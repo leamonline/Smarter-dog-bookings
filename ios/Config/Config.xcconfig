@@ -20,7 +20,5 @@ TURNSTILE_SITE_KEY = 0x4AAAAAADMvAmN7LsBYiIqZ
 
 #include? "Config.local.xcconfig"
 
-// Assigned after the optional local file so a local override wins.
-INFOPLIST_KEY_SupabaseURL = $(SUPABASE_URL)
-INFOPLIST_KEY_SupabasePublishableKey = $(SUPABASE_PUBLISHABLE_KEY)
-INFOPLIST_KEY_TurnstileSiteKey = $(TURNSTILE_SITE_KEY)
+// Info.plist reads $(SUPABASE_URL), $(SUPABASE_PUBLISHABLE_KEY) and
+// $(TURNSTILE_SITE_KEY) directly, so a local or Xcode Cloud override wins.

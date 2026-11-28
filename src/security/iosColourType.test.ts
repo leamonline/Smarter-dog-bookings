@@ -320,7 +320,7 @@ describe("sign-in screens use the catalogue", () => {
       expect(source, file).not.toContain("DashRibbon");
     }
     expect(read("ios/SmarterDog/RootView.swift")).toContain('IconCircle(systemName: "pawprint.fill")');
-    expect(read("ios/SmarterDog/SecurityCheckView.swift")).toContain('data-theme="auto"');
+    expect(read("ios/SmarterDog/SecurityCheckView.swift")).toContain('data-theme="light"');
   });
 
   it("ships the vector decorations as single-scale PDFs", () => {

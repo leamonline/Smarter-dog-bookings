@@ -1,7 +1,8 @@
 name: iPhone auth
 
-# The sign-in decisions have no UIKit dependency, so Linux can run them.
-# This does not compile the iPhone app. Xcode Cloud still does that.
+# `auth-core` runs the pure-Swift decision tests on Linux.
+# `ios-build` compiles the full SwiftUI + Supabase iPhone app for the simulator
+# on macOS so UI/SDK regressions are caught before Xcode Cloud archives.
 on:
   push:
     branches: [main]
@@ -36,3 +37,19 @@ jobs:
           skip-verify-signature: false
       - name: Test sign-in decisions
         run: swift test --package-path ios
+
+  ios-build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Build iPhone app for simulator
+        run: >-
+          xcodebuild build
+          -project SmarterDog.xcodeproj
+          -scheme SmarterDog
+          -configuration Debug
+          -destination "generic/platform=iOS Simulator"
+          -onlyUsePackageVersionsFromResolvedFile
+          CODE_SIGNING_ALLOWED=NO

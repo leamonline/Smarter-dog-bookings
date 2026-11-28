@@ -1,6 +1,6 @@
 # iPhone booking flow
 
-Status: Draft (design check, no code yet)
+Status: Active (booking and cancellation flows implemented and tested in `ios/`, gated behind `#if DEBUG` flags `-sampleBooking`, `-sampleCancellation`, and staging-only `-liveBooking`; not yet enabled in Release)
 Issue: Not yet assigned; link a dedicated iOS issue before implementation
 Base: `main` at `a4b8efc` (after #1266)
 Last verified: 2026-11-23

@@ -183,6 +183,8 @@ describe("the Xcode project is the committed skeleton", () => {
     }
     const swift = swiftFiles.map((file) => read(file)).join("\n");
     expect(swift).toContain("SupabaseClient(");
+    const salonClient = read("ios/SmarterDog/SalonClient.swift");
+    expect(salonClient).toContain("static let shared: SupabaseClient?");
     // All network traffic goes through the Supabase library, with ONE reviewed exception: the
     // two customer writes in SupabaseBookingClient.swift (making a booking and cancelling one).
     // Each must read the database's own error fields, which the pinned library's error type does
@@ -259,11 +261,18 @@ describe("the Xcode project is the committed skeleton", () => {
   it("keeps secrets out of the committed config", () => {
     const config = read("ios/Config/Config.xcconfig");
     const placeholder = config.indexOf("SUPABASE_URL");
+    const publishable = config.indexOf("SUPABASE_PUBLISHABLE_KEY");
+    const turnstile = config.indexOf("TURNSTILE_SITE_KEY");
     const include = config.indexOf('#include? "Config.local.xcconfig"');
-    const infoKey = config.indexOf("INFOPLIST_KEY_SupabaseURL");
     expect(placeholder).toBeGreaterThanOrEqual(0);
     expect(placeholder).toBeLessThan(include);
-    expect(include).toBeLessThan(infoKey);
+    expect(publishable).toBeGreaterThanOrEqual(0);
+    expect(publishable).toBeLessThan(include);
+    expect(turnstile).toBeGreaterThanOrEqual(0);
+    expect(turnstile).toBeLessThan(include);
+    // Xcode ignores custom INFOPLIST_KEY_ entries; Info.plist references $(...) directly.
+    expect(config).not.toContain("INFOPLIST_KEY_Supabase");
+    expect(config).not.toContain("INFOPLIST_KEY_Turnstile");
     // The live project URL is public and is committed on purpose. No other
     // Supabase host belongs in this file.
     const hosts = [...config.matchAll(/[a-z0-9-]+\.supabase\.co/g)].map((match) => match[0]);

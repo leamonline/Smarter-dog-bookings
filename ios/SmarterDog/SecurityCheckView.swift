@@ -130,7 +130,7 @@ private enum TurnstilePage {
         <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
         </head>
         <body>
-        <div class="cf-turnstile" data-sitekey="\(siteKey)" data-theme="auto" data-callback="onToken" data-expired-callback="onExpired" data-error-callback="onFailed"></div>
+        <div class="cf-turnstile" data-sitekey="\(siteKey)" data-theme="light" data-callback="onToken" data-expired-callback="onExpired" data-error-callback="onFailed"></div>
         <script>
           function post(event, token) {
             window.webkit.messageHandlers.turnstile.postMessage({ event: event, token: token || "" });
