@@ -15,6 +15,9 @@ let package = Package(
             exclude: [
                 "Assets.xcassets",
                 "Fonts",
+                "Info.plist",
+                "ICON-COMPOSER-SETTINGS.md",
+                "SmarterDog.icon",
                 "AppColor.swift",
                 "AppFont.swift",
                 "AppMetrics.swift",

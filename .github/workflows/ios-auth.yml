@@ -1,7 +1,7 @@
 name: iPhone auth
 
-# The sign-in decisions have no UIKit dependency, so Linux can run them.
-# This does not compile the iPhone app. Xcode Cloud still does that.
+# `auth-core` runs the pure-Swift decision tests on Linux.
+# Xcode Cloud (`SmarterDog | Default | Build - iOS`) compiles the full iPhone app on PRs.
 on:
   push:
     branches: [main]
