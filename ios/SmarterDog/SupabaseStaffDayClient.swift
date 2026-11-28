@@ -32,6 +32,12 @@ final class SupabaseStaffDayClient: StaffDayClient, Sendable {
             .limit(1)
             .execute()
             .value
+        async let configRows: [StaffSalonConfigRow]? = try? supabase
+            .from("salon_config")
+            .select("pricing")
+            .limit(1)
+            .execute()
+            .value
 
         let bookings = try await bookingRows
         let dogIDs = Array(Set(bookings.compactMap(\.dog_id))).sorted()
@@ -48,7 +54,14 @@ final class SupabaseStaffDayClient: StaffDayClient, Sendable {
             .in("id", values: humanIDs)
             .execute()
             .value
-        return StaffDayRead(bookings: bookings, dogs: dogs, humans: humans, setting: try await settingRows.first)
+        let configPricing = await configRows?.first?.pricing
+        return StaffDayRead(
+            bookings: bookings,
+            dogs: dogs,
+            humans: humans,
+            setting: try await settingRows.first,
+            configPricing: configPricing
+        )
     }
 
     /// Mirrors `useBookings.updateBooking`: sends ONLY the columns present in
@@ -61,7 +74,8 @@ final class SupabaseStaffDayClient: StaffDayClient, Sendable {
                 request.patch,
                 bookingId: request.bookingId,
                 requireStaffSource: guardCond.requireStaffConfirmationSource,
-                requireStatus: requiredStatus
+                requireStatus: requiredStatus,
+                expectedRevision: guardCond.expectedRevision
             )
             if let row = first {
                 return .updated(row)
@@ -71,7 +85,8 @@ final class SupabaseStaffDayClient: StaffDayClient, Sendable {
                     fallbackPatch,
                     bookingId: request.bookingId,
                     requireStaffSource: guardCond.requireStaffConfirmationSource,
-                    requireStatus: nil
+                    requireStatus: nil,
+                    expectedRevision: guardCond.expectedRevision
                 )
                 return second.map(StaffBookingWriteOutcome.updated) ?? .notMatched
             }
@@ -82,7 +97,8 @@ final class SupabaseStaffDayClient: StaffDayClient, Sendable {
             request.patch,
             bookingId: request.bookingId,
             requireStaffSource: guardCond.requireStaffConfirmationSource,
-            requireStatus: nil
+            requireStatus: nil,
+            expectedRevision: guardCond.expectedRevision
         )
         return updated.map(StaffBookingWriteOutcome.updated) ?? .notMatched
     }
@@ -91,7 +107,8 @@ final class SupabaseStaffDayClient: StaffDayClient, Sendable {
         _ patch: StaffBookingPatch,
         bookingId: String,
         requireStaffSource: Bool,
-        requireStatus: String?
+        requireStatus: String?,
+        expectedRevision: Int?
     ) async throws -> StaffBookingRow? {
         var query = try supabase
             .from("bookings")
@@ -102,6 +119,9 @@ final class SupabaseStaffDayClient: StaffDayClient, Sendable {
         }
         if let requireStatus {
             query = query.eq("status", value: requireStatus)
+        }
+        if let expectedRevision {
+            query = query.eq("staff_revision", value: expectedRevision)
         }
         return try await query
             .select(StaffBookingRow.select)

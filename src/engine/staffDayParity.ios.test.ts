@@ -20,12 +20,25 @@ import { STATUS_TONES, UNKNOWN_STATUS_TONE } from "../constants/statusPalette";
 import { WHATSAPP_TEMPLATES } from "../constants/whatsappTemplates";
 import { renderSmsCollectionNotice } from "../lib/reminders/templates";
 import type { Booking } from "../types/index";
+import { computeBookingPricing } from "./bookingRules";
 import { collectionNoticeReadiness, collectionNoticeRoute, releasesHeldNotice } from "./collectionNotice";
-import { buildDayStack, ownerSurname, READY_OVERDUE_MINUTES, stackConfirmation } from "./dayStack";
+import {
+  buildCollectedRows,
+  buildDayStack,
+  checkoutChain,
+  money,
+  nextCheckoutStep,
+  ownerSurname,
+  READY_OVERDUE_MINUTES,
+  selectCollected,
+  stackConfirmation,
+  type CheckoutButton,
+  type CheckoutStep,
+} from "./dayStack";
 import { applyReminderFailures } from "./reminderFailure";
 import { orderSafetyFacts } from "./safetyOrder";
 import { reverseStatusFor, tokenActions, zoneForStatus, type TokenActionId } from "./salonBoard";
-import { formatDuration } from "./today";
+import { buildTakingsByMethod, formatDuration } from "./today";
 
 const root = join(__dirname, "..", "..");
 const JSON_PATH = join(root, "ios/AuthCoreTests/staff-day-parity.json");
@@ -351,6 +364,109 @@ function buildCollectionFixtures() {
   return { routes: routeCases, readiness: readinessCases, releases: releaseCases, texts: textCases };
 }
 
+function buildCheckoutFixtures() {
+  const moneyCases = [0, 10, 32, 32.5, 42, 46.75].map((amount) => ({
+    amount,
+    text: money(amount),
+  }));
+
+  const chainInputs: Array<{
+    step: CheckoutStep;
+    amountDue: number | null;
+    method: "cash" | "card" | null;
+  }> = [
+    { step: null, amountDue: 42, method: null },
+    { step: null, amountDue: 0, method: null },
+    { step: "method", amountDue: 42, method: null },
+    { step: "method", amountDue: 32.5, method: null },
+    { step: "method", amountDue: 0, method: null },
+    { step: "confirm", amountDue: 42, method: "cash" },
+    { step: "confirm", amountDue: 32.5, method: "card" },
+    { step: "confirm", amountDue: 0, method: null },
+  ];
+  const chains = chainInputs.map((input) => ({
+    step: input.step ?? "start",
+    amountDue: input.amountDue,
+    method: input.method,
+    buttons: checkoutChain(input).map((b) => ({
+      id: b.id,
+      label: b.label,
+      kind: b.kind,
+      method: b.method ?? null,
+    })),
+  }));
+
+  const transitionInputs: Array<{
+    buttonId: CheckoutButton["id"];
+    step: CheckoutStep;
+    amountDue: number | null;
+  }> = [
+    { buttonId: "start", step: null, amountDue: 42 },
+    { buttonId: "start", step: null, amountDue: 0 },
+    { buttonId: "cash", step: "method", amountDue: 42 },
+    { buttonId: "card", step: "method", amountDue: 42 },
+    { buttonId: "collect", step: "confirm", amountDue: 42 },
+    { buttonId: "collect", step: "confirm", amountDue: 0 },
+    { buttonId: "back", step: "confirm", amountDue: 42 },
+    { buttonId: "back", step: "confirm", amountDue: 0 },
+    { buttonId: "back", step: "method", amountDue: 42 },
+  ];
+  const transitions = transitionInputs.map((input) => {
+    const next = nextCheckoutStep(input.buttonId, { step: input.step, amountDue: input.amountDue });
+    return {
+      buttonId: input.buttonId,
+      step: input.step ?? "start",
+      amountDue: input.amountDue,
+      next: next === null ? "start" : next,
+    };
+  });
+
+  const pricingCases = [
+    { id: "small-full-due", service: "full-groom", size: "small", addons: [], payment: "Due at Pick-up", depositAmount: null, priceOverride: null, customPrice: null },
+    { id: "medium-full-flea-deposit", service: "full-groom", size: "medium", addons: ["Flea Bath"], payment: "Deposit Paid", depositAmount: 10, priceOverride: null, customPrice: null },
+    { id: "large-bath-custom", service: "bath-and-brush", size: "large", addons: [], payment: "Due at Pick-up", depositAmount: null, priceOverride: null, customPrice: 50 },
+    { id: "override-beats-custom", service: "full-groom", size: "small", addons: ["Flea Bath"], payment: "Deposit Paid", depositAmount: 15, priceOverride: 35.5, customPrice: 50 },
+    { id: "paid-in-full", service: "full-groom", size: "medium", addons: [], payment: "Paid in Full", depositAmount: null, priceOverride: null, customPrice: null },
+    { id: "puppy-large-normalises", service: "puppy-groom", size: "large", addons: [], payment: "Due at Pick-up", depositAmount: null, priceOverride: null, customPrice: null },
+  ].map((c) => {
+    const res = computeBookingPricing({
+      service: c.service,
+      size: c.size,
+      addons: c.addons,
+      payment: c.payment,
+      depositAmount: c.depositAmount,
+      priceOverride: c.priceOverride,
+      customPrice: c.customPrice,
+    });
+    return { ...c, ...res };
+  });
+
+  const collectedNow = new Date(at("14:00"));
+  const collectedBookings = [
+    { id: "c-paid-card", slot: "08:30", status: B.COMPLETED, service: "full-groom", size: "medium", completedAt: at("10:00"), payment: "Paid in Full", paymentMethod: "card", paidAmount: 46, _bookingDate: GMT_DAY },
+    { id: "c-paid-cash", slot: "09:00", status: B.COMPLETED, service: "bath-and-brush", size: "small", completedAt: at("11:30"), payment: "Paid in Full", paymentMethod: "cash", paidAmount: 38, _bookingDate: GMT_DAY },
+    { id: "c-unpaid", slot: "09:30", status: B.COMPLETED, service: "full-groom", size: "small", completedAt: at("12:15"), payment: "Due at Pick-up", paymentMethod: null, paidAmount: null, _bookingDate: GMT_DAY },
+    { id: "c-cancelled-paid", slot: "10:00", status: B.CANCELLED, service: "full-groom", size: "small", completedAt: null, payment: "Paid in Full", paymentMethod: "card", paidAmount: 42, _bookingDate: GMT_DAY },
+  ] as unknown as Booking[];
+  const takings = buildTakingsByMethod(collectedBookings);
+  const collected = selectCollected(collectedBookings, GMT_DAY, collectedNow);
+  const collectedRows = buildCollectedRows(collected, takings).map((row) => ({
+    id: String(row.booking.id),
+    amount: row.amount,
+    label: row.label,
+    settled: row.settled,
+  }));
+
+  return {
+    money: moneyCases,
+    chains,
+    transitions,
+    pricing: pricingCases,
+    takingsTotal: takings.total,
+    collectedRows,
+  };
+}
+
 function rowsFor(scenario: Scenario) {
   const now = new Date(scenario.now);
   const bookings = scenario.bookings.map((b) => toBooking(b, scenario.date));
@@ -390,6 +506,7 @@ function build() {
     actions: buildActionFixtures(),
     reversals: buildReverseFixtures(),
     collection: buildCollectionFixtures(),
+    checkout: buildCheckoutFixtures(),
   };
 }
 

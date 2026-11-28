@@ -48,6 +48,16 @@ struct StaffBooking: Equatable, Sendable {
     var safetyFacts: [String]
     var notes: String
     var groupId: String?
+    /// Phase S3 pricing, payment and optimistic concurrency fields.
+    var size: String = "small"
+    var addons: [String] = []
+    var payment: String? = nil
+    var paymentMethod: String? = nil
+    var paidAmount: Double? = nil
+    var priceOverride: Double? = nil
+    var depositAmount: Double? = nil
+    var customPrice: Double? = nil
+    var staffRevision: Int? = nil
 }
 
 /// Where a dog is in its day. Mirrors the website's `FeedStage`.
@@ -75,6 +85,8 @@ struct StaffDayRow: Identifiable, Equatable, Sendable {
     let tone: StaffStatusTone
     /// Warnings in the order a groomer reads them.
     let safety: [String]
+    /// Balance still owed (£) for this visit (0 when Paid in Full).
+    var amountDue: Double = 0
 }
 
 enum StaffDayStack {

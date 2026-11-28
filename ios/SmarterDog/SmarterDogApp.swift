@@ -198,6 +198,9 @@ final class SampleStaffDayClient: StaffDayClient, @unchecked Sendable {
                 if request.guardCondition.requireStaffConfirmationSource && row.reminder_confirmed_source != "staff" {
                     return .notMatched
                 }
+                if let expectedRev = request.guardCondition.expectedRevision, (row.staff_revision ?? 0) != expectedRev {
+                    return .notMatched
+                }
                 var patchToApply = request.patch
                 if let requiredStatus = request.guardCondition.requireStatus, row.status != requiredStatus {
                     guard let fallback = request.guardCondition.fallbackPatchOnZeroRows else {
@@ -209,11 +212,16 @@ final class SampleStaffDayClient: StaffDayClient, @unchecked Sendable {
                     row.status = status
                     if status == StaffDayStack.arrived && row.checked_in_at == nil { row.checked_in_at = nowISO }
                     if status == StaffDayStack.ready && row.ready_at == nil { row.ready_at = nowISO }
+                    if status == StaffDayStack.completed && row.completed_at == nil { row.completed_at = nowISO }
                     if status == StaffDayStack.booked || status == StaffDayStack.reconfirmed {
                         row.checked_in_at = nil
                         row.ready_at = nil
+                        row.completed_at = nil
                     } else if status == StaffDayStack.arrived {
                         row.ready_at = nil
+                        row.completed_at = nil
+                    } else if status == StaffDayStack.ready {
+                        row.completed_at = nil
                     }
                 }
                 switch patchToApply.cancelReason {
@@ -231,6 +239,22 @@ final class SampleStaffDayClient: StaffDayClient, @unchecked Sendable {
                 case .null: row.reminder_confirmed_source = nil
                 case .value(let source): row.reminder_confirmed_source = source
                 }
+                switch patchToApply.payment {
+                case .unchanged: break
+                case .null: row.payment = nil
+                case .value(let payment): row.payment = payment
+                }
+                switch patchToApply.paymentMethod {
+                case .unchanged: break
+                case .null: row.payment_method = nil
+                case .value(let method): row.payment_method = method
+                }
+                switch patchToApply.paidAmount {
+                case .unchanged: break
+                case .null: row.paid_amount = nil
+                case .value(let amount): row.paid_amount = amount
+                }
+                row.staff_revision = (row.staff_revision ?? 0) + 1
                 list[idx] = row
                 bookingsByDate[date] = list
                 return .updated(row)

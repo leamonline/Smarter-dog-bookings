@@ -234,6 +234,53 @@ final class StaffTodayModel {
         await execute(plan: retryAction.plan, before: retryAction.before)
     }
 
+    /// Phase S3 check-out: take payment (when owed) and mark Completed in ONE write,
+    /// guarded by `staff_revision` (#1194). Never writes payment columns on a bare handover.
+    @discardableResult
+    func performCheckout(
+        on row: StaffDayRow,
+        method: StaffPaymentMethod?,
+        amountTaken: Double?
+    ) async -> Bool {
+        guard let client, client.supportsWrites else {
+            showError("Changes aren't enabled in this view.", retry: nil)
+            return false
+        }
+        let booking = row.booking
+        let bookingId = booking.id
+        guard !busyBookingIDs.contains(bookingId) else { return false }
+
+        let plan = StaffCheckout.checkoutPlan(for: booking, method: method, amountTaken: amountTaken)
+        busyBookingIDs.insert(bookingId)
+        defer { busyBookingIDs.remove(bookingId) }
+
+        do {
+            let outcome = try await client.updateBooking(plan.request)
+            switch outcome {
+            case .updated(let persisted):
+                applyPersistedRow(persisted)
+                let undo = StaffCheckout.undoAction(
+                    before: booking,
+                    persisted: persisted,
+                    takingPayment: plan.takingPayment
+                )
+                banner = StaffBanner(message: plan.successMessage, tone: .success, undo: undo)
+                lastFeedback = StaffFeedbackEvent(kind: .success, announcement: plan.successMessage)
+                return true
+
+            case .notMatched:
+                banner = StaffBanner(message: plan.conflictMessage, tone: .info)
+                lastFeedback = StaffFeedbackEvent(kind: .warning, announcement: plan.conflictMessage)
+                await refreshQuietly()
+                return false
+            }
+        } catch {
+            let friendly = StaffDayActions.friendlyError(raw: error.localizedDescription, fallback: plan.failureMessage)
+            showError(friendly, retry: nil)
+            return false
+        }
+    }
+
     private func execute(plan: StaffMovePlan, before: StaffBooking) async -> Bool {
         guard let client, client.supportsWrites else {
             showError("Changes aren't enabled in this view.", retry: nil)
