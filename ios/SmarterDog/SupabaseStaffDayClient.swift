@@ -15,9 +15,7 @@ final class SupabaseStaffDayClient: StaffDayClient, Sendable {
         self.supportsMessaging = supportsMessaging
     }
 
-    static func make() -> SupabaseStaffDayClient? {
-        SalonClient.make().map { SupabaseStaffDayClient(supabase: $0) }
-    }
+    static let shared: SupabaseStaffDayClient? = SalonClient.shared.map { SupabaseStaffDayClient(supabase: $0) }
 
     func loadDay(_ date: String) async throws -> StaffDayRead {
         async let bookingRows: [StaffBookingRow] = supabase

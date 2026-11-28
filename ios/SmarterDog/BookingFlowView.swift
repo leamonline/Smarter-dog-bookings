@@ -9,7 +9,7 @@ struct BookingFlowView: View {
 
     /// `canBook` switches the confirm step on. It is false everywhere except the Debug-only live
     /// booking mode, which only runs against the staging project.
-    init(client: SalonBookingDataClient? = SupabaseBookingClient.make(), canBook: Bool = false) {
+    init(client: SalonBookingDataClient? = SupabaseBookingClient.shared, canBook: Bool = false) {
         _model = State(initialValue: BookingFlowModel(client: client, canBook: canBook))
     }
 

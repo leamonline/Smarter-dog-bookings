@@ -11,10 +11,7 @@ final class SupabaseDogsClient: SalonDogsClient, Sendable {
         self.supabase = supabase
     }
 
-    static func make() -> SupabaseDogsClient? {
-        guard let supabase = SalonClient.make() else { return nil }
-        return SupabaseDogsClient(supabase: supabase)
-    }
+    static let shared: SupabaseDogsClient? = SalonClient.shared.map(SupabaseDogsClient.init)
 
     private struct IdRow: Decodable { var id: String }
 
