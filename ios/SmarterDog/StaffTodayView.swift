@@ -14,7 +14,7 @@ struct StaffTodayView: View {
     /// `clock` is the real time in the app. Debug sample mode pins it so the made-up
     /// day reads like a working morning whenever it is opened.
     init(
-        client: StaffDayClient? = SupabaseStaffDayClient.make(),
+        client: StaffDayClient? = SupabaseStaffDayClient.shared,
         clock: @escaping @Sendable () -> Date = { Date() }
     ) {
         _model = State(initialValue: StaffTodayModel(client: client, clock: clock))

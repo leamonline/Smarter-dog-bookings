@@ -40,7 +40,7 @@ struct CustomerHomeView: View {
     var auth: AuthService
     @State private var model: HomeModel
 
-    init(account: AccountCard, auth: AuthService, client: SalonHomeClient? = SupabaseHomeClient.make()) {
+    init(account: AccountCard, auth: AuthService, client: SalonHomeClient? = SupabaseHomeClient.shared) {
         self.account = account
         self.auth = auth
         _model = State(initialValue: HomeModel(client: client))

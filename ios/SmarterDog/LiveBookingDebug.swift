@@ -79,7 +79,7 @@ struct LiveBookingDebugView: View {
             phase = .blocked("Set STAGING_TEST_EMAIL and STAGING_TEST_PASSWORD as environment variables in the Xcode scheme (Product, Scheme, Edit Scheme, Run, Arguments). See ios/README.md.")
             return
         }
-        guard let supabase = SalonClient.make() else {
+        guard let supabase = SalonClient.shared else {
             phase = .blocked("The app has no Supabase configuration.")
             return
         }
@@ -151,7 +151,7 @@ struct LiveStaffTodayDebugView: View {
     }
 
     private func signIn() async {
-        guard LiveBookingGuard.isStaging(SupabaseConfig.urlString), let supabase = SalonClient.make() else {
+        guard LiveBookingGuard.isStaging(SupabaseConfig.urlString), let supabase = SalonClient.shared else {
             failure = "This mode requires the staging project. See ios/README.md."
             return
         }

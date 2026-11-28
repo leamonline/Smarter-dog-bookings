@@ -10,10 +10,7 @@ final class SupabaseBookingClient: SalonBookingDataClient, SalonCancelClient, Se
         self.supabase = supabase
     }
 
-    static func make() -> SupabaseBookingClient? {
-        guard let supabase = SalonClient.make() else { return nil }
-        return SupabaseBookingClient(supabase: supabase)
-    }
+    static let shared: SupabaseBookingClient? = SalonClient.shared.map(SupabaseBookingClient.init)
 
     func loadDogs() async throws -> [BookingDogRow] {
         try await supabase

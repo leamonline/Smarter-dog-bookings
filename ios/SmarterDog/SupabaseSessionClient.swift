@@ -17,7 +17,7 @@ final class SupabaseSessionClient: SalonSessionClient, Sendable {
     private let supabase: SupabaseClient
 
     static func make() -> SupabaseSessionClient? {
-        guard let supabase = SalonClient.make() else { return nil }
+        guard let supabase = SalonClient.shared else { return nil }
         return SupabaseSessionClient(supabase: supabase)
     }
 

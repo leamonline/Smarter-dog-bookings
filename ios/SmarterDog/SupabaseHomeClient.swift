@@ -11,10 +11,7 @@ final class SupabaseHomeClient: SalonHomeClient, Sendable {
         self.supabase = supabase
     }
 
-    static func make() -> SupabaseHomeClient? {
-        guard let supabase = SalonClient.make() else { return nil }
-        return SupabaseHomeClient(supabase: supabase)
-    }
+    static let shared: SupabaseHomeClient? = SalonClient.shared.map(SupabaseHomeClient.init)
 
     func loadHome() async throws -> (bookings: [BookingRow], dogs: [DogRow]) {
         // The salon's own date, so a visit this evening is still "today".

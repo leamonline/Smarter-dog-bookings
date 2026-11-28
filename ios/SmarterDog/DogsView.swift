@@ -59,7 +59,7 @@ struct DogsView: View {
     @State private var model: DogsModel
     @State private var editor: EditorTarget?
 
-    init(onChanged: @escaping () -> Void = {}, client: SalonDogsClient? = SupabaseDogsClient.make()) {
+    init(onChanged: @escaping () -> Void = {}, client: SalonDogsClient? = SupabaseDogsClient.shared) {
         self.onChanged = onChanged
         _model = State(initialValue: DogsModel(client: client))
     }
