@@ -200,6 +200,20 @@ struct StaffTodayView: View {
                     rowButton(row)
                 }
             }
+            if !snapshot.collectedRows.isEmpty {
+                SectionLabel(text: "Collected")
+                    .padding(.top, AppSpace.s1)
+                    .accessibilityAddTraits(.isHeader)
+                VStack(spacing: 0) {
+                    ForEach(Array(snapshot.collectedRows.enumerated()), id: \.element.id) { index, item in
+                        StaffCollectedRowView(item: item)
+                        if index < snapshot.collectedRows.count - 1 {
+                            Divider().overlay(AppColor.separator)
+                        }
+                    }
+                }
+                .cardSurface()
+            }
             if !snapshot.cancelled.isEmpty {
                 SectionLabel(text: "Cancelled")
                     .padding(.top, AppSpace.s1)
@@ -379,6 +393,12 @@ struct StaffDayRowView: View {
                             .foregroundStyle(Color(hex: tone.ink))
                             .lineLimit(1)
                         Spacer(minLength: AppSpace.s1)
+                        if row.stage == .ready && row.amountDue > 0 {
+                            Text("\(StaffCheckout.money(row.amountDue)) due")
+                                .font(.caption.weight(.bold).monospacedDigit())
+                                .foregroundStyle(Color(hex: tone.ink))
+                                .fixedSize()
+                        }
                         statusAccessory(tone)
                     }
                 }
@@ -463,14 +483,21 @@ struct StaffStatusPill: View {
 
 // MARK: - The details and legal moves
 
-/// One dog's visit details and its legal Phase S2 status moves.
+/// One dog's visit details and its legal Phase S2/S3 status and check-out moves.
 struct StaffRowDetail: View {
     let row: StaffDayRow
     var model: StaffTodayModel
     let onClose: () -> Void
 
+    @State private var checkoutStep: StaffCheckoutStep = .start
+    @State private var selectedMethod: StaffPaymentMethod? = nil
+
     private var actions: [StaffBookingAction] {
         model.canWrite ? StaffDayActions.legalActions(for: row) : []
+    }
+
+    private var showsCheckout: Bool {
+        model.canWrite && row.stage == .ready
     }
 
     private var isBusy: Bool {
@@ -562,12 +589,6 @@ struct StaffRowDetail: View {
                     }
 
                     VStack(alignment: .leading, spacing: AppSpace.half) {
-                        if row.stage == .ready {
-                            Text("Check-out and payment are on the website for now.")
-                                .font(.subheadline)
-                                .foregroundStyle(AppColor.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
                         TextLink(title: "Open Today on the website", destination: StaffLinks.today)
                     }
                 }
@@ -588,7 +609,9 @@ struct StaffRowDetail: View {
 
     @ViewBuilder
     private var actionsSection: some View {
-        if !actions.isEmpty {
+        if showsCheckout {
+            checkoutSection
+        } else if !actions.isEmpty {
             VStack(alignment: .leading, spacing: AppSpace.s1) {
                 SectionLabel(text: "Next step")
                 ForEach(actions) { action in
@@ -600,6 +623,87 @@ struct StaffRowDetail: View {
                 .font(.subheadline)
                 .foregroundStyle(AppColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var checkoutSection: some View {
+        let buttons = StaffCheckout.chain(
+            step: checkoutStep,
+            amountDue: row.amountDue,
+            method: selectedMethod
+        )
+        return VStack(alignment: .leading, spacing: AppSpace.s1) {
+            SectionLabel(text: "Check out")
+            if row.amountDue > 0 {
+                Text("\(StaffCheckout.money(row.amountDue)) due")
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(AppColor.textPrimary)
+            } else {
+                Text("Paid in full")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColor.success)
+            }
+            ForEach(buttons) { button in
+                checkoutButton(button)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func checkoutButton(_ button: StaffCheckoutButton) -> some View {
+        switch button.emphasis {
+        case .primary:
+            PrimaryButton(title: button.label, busy: isBusy, busyTitle: "Saving…") {
+                handleCheckoutTap(button)
+            }
+        case .secondary:
+            Button {
+                handleCheckoutTap(button)
+            } label: {
+                Text(button.label)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(AppColor.textPrimary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(AppColor.surfaceRaised, in: Capsule())
+                    .overlay(Capsule().strokeBorder(AppColor.separator, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .disabled(isBusy)
+            .opacity(isBusy ? 0.6 : 1)
+        case .quiet:
+            Button {
+                handleCheckoutTap(button)
+            } label: {
+                Text(button.label)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColor.accentBlueDeep)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .disabled(isBusy)
+            .opacity(isBusy ? 0.6 : 1)
+        }
+    }
+
+    private func handleCheckoutTap(_ button: StaffCheckoutButton) {
+        if let method = button.method {
+            selectedMethod = method
+        }
+        switch StaffCheckout.nextStep(buttonId: button.id, step: checkoutStep, amountDue: row.amountDue) {
+        case .step(let next):
+            if next == .start || next == .method {
+                selectedMethod = nil
+            }
+            checkoutStep = next
+        case .done:
+            let amount: Double? = row.amountDue > 0 ? row.amountDue : nil
+            let method: StaffPaymentMethod? = amount != nil ? selectedMethod : nil
+            Task {
+                let saved = await model.performCheckout(on: row, method: method, amountTaken: amount)
+                if saved {
+                    onClose()
+                }
+            }
         }
     }
 
@@ -646,6 +750,33 @@ struct StaffRowDetail: View {
                 onClose()
             }
         }
+    }
+}
+
+private struct StaffCollectedRowView: View {
+    let item: StaffCollectedRow
+
+    var body: some View {
+        HStack(spacing: AppSpace.s1) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(StaffDaySelector.dogName(item.booking))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColor.textPrimary)
+                if let time = StaffDaySelector.timeText(item.booking.slot) {
+                    Text(time)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(AppColor.textSecondary)
+                }
+            }
+            Spacer(minLength: AppSpace.s1)
+            Text(item.settled
+                ? "\(StaffCheckout.money(item.amount)) · \(item.label)"
+                : "\(StaffCheckout.money(item.amount)) \(item.label)")
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(item.settled ? AppColor.textSecondary : AppColor.warning)
+        }
+        .padding(.vertical, AppSpace.s1)
+        .accessibilityElement(children: .combine)
     }
 }
 

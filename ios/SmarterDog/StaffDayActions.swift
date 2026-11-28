@@ -53,16 +53,25 @@ enum PatchField<Value: Equatable & Sendable & Encodable>: Equatable, Sendable {
 }
 
 /// A minimal column update to `public.bookings`.
-/// Deliberately contains ONLY status, cancellation reason and staff-confirmation
-/// columns — never payment, slot, booking_date or price fields.
+/// Only columns explicitly changed are encoded in the JSON PATCH payload so a
+/// tap on one device can never overwrite unrelated columns saved on another.
 struct StaffBookingPatch: Equatable, Sendable, Encodable {
     var status: PatchField<String> = .unchanged
     var cancelReason: PatchField<String> = .unchanged
     var reminderConfirmedAt: PatchField<String> = .unchanged
     var reminderConfirmedSource: PatchField<String> = .unchanged
+    var payment: PatchField<String> = .unchanged
+    var paymentMethod: PatchField<String> = .unchanged
+    var paidAmount: PatchField<Double> = .unchanged
 
     var isEmpty: Bool {
-        !status.isChanged && !cancelReason.isChanged && !reminderConfirmedAt.isChanged && !reminderConfirmedSource.isChanged
+        !status.isChanged
+            && !cancelReason.isChanged
+            && !reminderConfirmedAt.isChanged
+            && !reminderConfirmedSource.isChanged
+            && !payment.isChanged
+            && !paymentMethod.isChanged
+            && !paidAmount.isChanged
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -70,6 +79,9 @@ struct StaffBookingPatch: Equatable, Sendable, Encodable {
         case cancel_reason
         case reminder_confirmed_at
         case reminder_confirmed_source
+        case payment
+        case payment_method
+        case paid_amount
     }
 
     func encode(to encoder: Encoder) throws {
@@ -78,6 +90,9 @@ struct StaffBookingPatch: Equatable, Sendable, Encodable {
         try encodeField(cancelReason, forKey: .cancel_reason, into: &container)
         try encodeField(reminderConfirmedAt, forKey: .reminder_confirmed_at, into: &container)
         try encodeField(reminderConfirmedSource, forKey: .reminder_confirmed_source, into: &container)
+        try encodeField(payment, forKey: .payment, into: &container)
+        try encodeField(paymentMethod, forKey: .payment_method, into: &container)
+        try encodeField(paidAmount, forKey: .paid_amount, into: &container)
     }
 
     private func encodeField<T: Encodable>(
@@ -108,6 +123,8 @@ struct StaffBookingWriteGuard: Equatable, Sendable {
     /// If `requireStatus` matched 0 rows, retry once with this narrower patch
     /// (clearing only the staff confirmation, leaving the newer status intact).
     var fallbackPatchOnZeroRows: StaffBookingPatch? = nil
+    /// Optimistic concurrency guard (#1194): require `staff_revision = expectedRevision`.
+    var expectedRevision: Int? = nil
 
     static let none = StaffBookingWriteGuard()
 }

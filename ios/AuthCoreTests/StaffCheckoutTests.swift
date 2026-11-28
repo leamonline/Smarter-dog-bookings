@@ -1,0 +1,364 @@
+import XCTest
+@testable import AuthCore
+
+@MainActor
+final class StaffCheckoutTests: XCTestCase {
+    private let day = "2026-11-24"
+    private let clock: @Sendable () -> Date = {
+        ISO8601DateFormatter().date(from: "2026-11-24T14:00:00Z")!
+    }
+
+    // MARK: - Website parity
+
+    func testCheckoutRulesMatchWebsiteParityFixture() async throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .appendingPathComponent("staff-day-parity.json")
+        let data = try Data(contentsOf: url)
+        let fixture = try JSONDecoder().decode(ParityRoot.self, from: data)
+        let checkout = fixture.checkout
+
+        for item in checkout.money {
+            XCTAssertEqual(StaffCheckout.money(item.amount), item.text, "money(\(item.amount))")
+        }
+
+        for item in checkout.chains {
+            let step = StaffCheckoutStep(rawValue: item.step)!
+            let method = item.method.flatMap(StaffPaymentMethod.init(rawValue:))
+            let actual = StaffCheckout.chain(step: step, amountDue: item.amountDue, method: method)
+            XCTAssertEqual(actual.count, item.buttons.count, "chain \(item.step)/\(String(describing: item.amountDue))")
+            for (got, want) in zip(actual, item.buttons) {
+                XCTAssertEqual(got.id.rawValue, want.id)
+                XCTAssertEqual(got.label, want.label)
+                XCTAssertEqual(got.method?.rawValue, want.method)
+            }
+        }
+
+        for item in checkout.transitions {
+            let button = StaffCheckoutButton.ButtonID(rawValue: item.buttonId)!
+            let step = StaffCheckoutStep(rawValue: item.step)!
+            let actual = StaffCheckout.nextStep(buttonId: button, step: step, amountDue: item.amountDue)
+            let actualStr: String
+            switch actual {
+            case .done: actualStr = "done"
+            case .step(let s): actualStr = s.rawValue
+            }
+            XCTAssertEqual(actualStr, item.next, "transition \(item.buttonId) from \(item.step)")
+        }
+
+        for item in checkout.pricing {
+            let booking = StaffBooking(
+                id: item.id, date: day, slot: "09:00", service: item.service,
+                status: StaffDayStack.ready, cancelReason: nil,
+                checkedInAt: nil, readyAt: nil, completedAt: nil,
+                reminderState: "none", confirmationChannel: nil,
+                dogName: "Biscuit", breed: "Cockapoo", ownerName: "Sam Taylor",
+                safetyFacts: [], notes: "", groupId: nil,
+                size: item.size, addons: item.addons, payment: item.payment,
+                priceOverride: item.priceOverride, depositAmount: item.depositAmount,
+                customPrice: item.customPrice
+            )
+            let got = StaffCheckout.computePricing(for: booking)
+            XCTAssertEqual(got.basePrice, item.basePrice, accuracy: 0.001, item.id)
+            XCTAssertEqual(got.addonsTotal, item.addonsTotal, accuracy: 0.001, item.id)
+            XCTAssertEqual(got.subtotal, item.subtotal, accuracy: 0.001, item.id)
+            XCTAssertEqual(got.depositPaid, item.depositPaid, accuracy: 0.001, item.id)
+            XCTAssertEqual(got.amountDue, item.amountDue, accuracy: 0.001, item.id)
+            XCTAssertEqual(got.isPaidInFull, item.isPaidInFull, item.id)
+            XCTAssertEqual(got.isDepositPaid, item.isDepositPaid, item.id)
+        }
+
+        let collectedBookings = [
+            makeBooking(id: "c-paid-card", slot: "08:30", status: StaffDayStack.completed, service: "full-groom", size: "medium", completedAt: "2026-11-24T10:00:00.000Z", payment: "Paid in Full", paymentMethod: "card", paidAmount: 46),
+            makeBooking(id: "c-paid-cash", slot: "09:00", status: StaffDayStack.completed, service: "bath-and-brush", size: "small", completedAt: "2026-11-24T11:30:00.000Z", payment: "Paid in Full", paymentMethod: "cash", paidAmount: 38),
+            makeBooking(id: "c-unpaid", slot: "09:30", status: StaffDayStack.completed, service: "full-groom", size: "small", completedAt: "2026-11-24T12:15:00.000Z", payment: "Due at Pick-up"),
+            makeBooking(id: "c-cancelled-paid", slot: "10:00", status: StaffDayStack.cancelled, service: "full-groom", size: "small", payment: "Paid in Full", paymentMethod: "card", paidAmount: 42),
+        ]
+        let takings = StaffCheckout.buildTakings(bookings: collectedBookings)
+        XCTAssertEqual(takings.total, checkout.takingsTotal, accuracy: 0.001)
+        let collectedRows = StaffCheckout.collectedRows(bookings: collectedBookings, date: day)
+        XCTAssertEqual(collectedRows.count, checkout.collectedRows.count)
+        for (got, want) in zip(collectedRows, checkout.collectedRows) {
+            XCTAssertEqual(got.id, want.id)
+            XCTAssertEqual(got.amount, want.amount, accuracy: 0.001)
+            XCTAssertEqual(got.label, want.label)
+            XCTAssertEqual(got.settled, want.settled)
+        }
+    }
+
+    // MARK: - Single-write checkout & Undo (asserting persisted row)
+
+    func testPaidCheckoutWritesOneAtomicPatchAndUndoRevertsPaymentAndStatus() async throws {
+        let initial = makeRow(id: "b1", status: StaffDayStack.ready, payment: "Due at Pick-up", revision: 3)
+        let client = FakeCheckoutClient(rows: [initial])
+        let model = StaffTodayModel(client: client, clock: clock)
+        await model.load()
+
+        guard case .loaded(let snapBefore) = model.state, let row = snapBefore.rows.first else {
+            return XCTFail("Expected ready row")
+        }
+        XCTAssertEqual(row.amountDue, 42)
+
+        let ok = await model.performCheckout(on: row, method: .card, amountTaken: 42)
+        XCTAssertTrue(ok)
+        XCTAssertEqual(client.writeCount, 1)
+
+        // Assert the persisted row, not just the outgoing request.
+        let persisted = try XCTUnwrap(client.row(id: "b1"))
+        XCTAssertEqual(persisted.status, StaffDayStack.completed)
+        XCTAssertEqual(persisted.payment, StaffCheckout.paidInFull)
+        XCTAssertEqual(persisted.payment_method, "card")
+        XCTAssertEqual(persisted.paid_amount, 42)
+        XCTAssertEqual(persisted.staff_revision, 4)
+
+        // Snapshot updates takings and shows collected row.
+        guard case .loaded(let snapAfter) = model.state else { return XCTFail("Expected loaded") }
+        XCTAssertEqual(snapAfter.rows.count, 0)
+        XCTAssertEqual(snapAfter.goneHome, 1)
+        XCTAssertEqual(snapAfter.takingsTotal, 42)
+        XCTAssertEqual(snapAfter.collectedRows.first?.settled, true)
+        XCTAssertEqual(snapAfter.collectedRows.first?.label, "Card")
+
+        // Undo reverts status AND payment, guarded by saved revision 4.
+        let undo = try XCTUnwrap(model.banner?.undo)
+        XCTAssertEqual(undo.request.guardCondition.expectedRevision, 4)
+        let undone = await model.performUndo(undo)
+        XCTAssertTrue(undone)
+
+        let reverted = try XCTUnwrap(client.row(id: "b1"))
+        XCTAssertEqual(reverted.status, StaffDayStack.ready)
+        XCTAssertEqual(reverted.payment, "Due at Pick-up")
+        XCTAssertNil(reverted.payment_method)
+        XCTAssertNil(reverted.paid_amount)
+        XCTAssertEqual(reverted.staff_revision, 5)
+    }
+
+    func testBareHandoverWhenAlreadyPaidOmitsPaymentColumnsAndUndoPreservesPayment() async throws {
+        let initial = makeRow(
+            id: "b2",
+            status: StaffDayStack.ready,
+            payment: "Paid in Full",
+            paymentMethod: "card",
+            paidAmount: 42,
+            revision: 2
+        )
+        let client = FakeCheckoutClient(rows: [initial])
+        let model = StaffTodayModel(client: client, clock: clock)
+        await model.load()
+
+        guard case .loaded(let snapBefore) = model.state, let row = snapBefore.rows.first else {
+            return XCTFail("Expected ready row")
+        }
+        XCTAssertEqual(row.amountDue, 0)
+
+        let ok = await model.performCheckout(on: row, method: nil, amountTaken: nil)
+        XCTAssertTrue(ok)
+
+        // Verify the JSON PATCH omitted every payment column (#878).
+        let encoded = try XCTUnwrap(client.lastEncodedPatchKeys)
+        XCTAssertEqual(encoded, ["status"])
+
+        // Persisted row keeps its earlier payment intact.
+        let persisted = try XCTUnwrap(client.row(id: "b2"))
+        XCTAssertEqual(persisted.status, StaffDayStack.completed)
+        XCTAssertEqual(persisted.payment, "Paid in Full")
+        XCTAssertEqual(persisted.payment_method, "card")
+        XCTAssertEqual(persisted.paid_amount, 42)
+
+        // Undo returns the dog to Ready WITHOUT wiping the earlier payment.
+        let undo = try XCTUnwrap(model.banner?.undo)
+        let undone = await model.performUndo(undo)
+        XCTAssertTrue(undone)
+
+        let reverted = try XCTUnwrap(client.row(id: "b2"))
+        XCTAssertEqual(reverted.status, StaffDayStack.ready)
+        XCTAssertEqual(reverted.payment, "Paid in Full")
+        XCTAssertEqual(reverted.payment_method, "card")
+        XCTAssertEqual(reverted.paid_amount, 42)
+    }
+
+    func testRevisionConflictOnCheckoutAndUndoFailsClosedAndPreservesPersistedRow() async throws {
+        let initial = makeRow(id: "b3", status: StaffDayStack.ready, payment: "Due at Pick-up", revision: 1)
+        let client = FakeCheckoutClient(rows: [initial])
+        let model = StaffTodayModel(client: client, clock: clock)
+        await model.load()
+
+        guard case .loaded(let snap) = model.state, let row = snap.rows.first else {
+            return XCTFail("Expected row")
+        }
+
+        // Simulate another till bumping staff_revision before checkout lands.
+        client.bumpRevision(id: "b3", newPayment: "Paid in Full", newMethod: "cash", newAmount: 42)
+
+        let ok = await model.performCheckout(on: row, method: .card, amountTaken: 42)
+        XCTAssertFalse(ok)
+        XCTAssertEqual(model.banner?.tone, .info)
+        XCTAssertEqual(model.banner?.message, StaffCheckout.conflictMessage)
+
+        // Persisted row was NOT overwritten by the stale checkout.
+        let persisted = try XCTUnwrap(client.row(id: "b3"))
+        XCTAssertEqual(persisted.payment_method, "cash")
+        XCTAssertEqual(persisted.status, StaffDayStack.ready)
+    }
+
+    func testGroupedBookingCheckoutUpdatesOnlySelectedDog() async throws {
+        let dog1 = makeRow(id: "g1", status: StaffDayStack.ready, payment: "Due at Pick-up", groupId: "grp-9", revision: 1)
+        let dog2 = makeRow(id: "g2", status: StaffDayStack.ready, payment: "Due at Pick-up", groupId: "grp-9", revision: 1)
+        let client = FakeCheckoutClient(rows: [dog1, dog2])
+        let model = StaffTodayModel(client: client, clock: clock)
+        await model.load()
+
+        guard case .loaded(let snap) = model.state, let first = snap.rows.first(where: { $0.id == "g1" }) else {
+            return XCTFail("Expected g1")
+        }
+        let ok = await model.performCheckout(on: first, method: .cash, amountTaken: 42)
+        XCTAssertTrue(ok)
+
+        XCTAssertEqual(client.row(id: "g1")?.status, StaffDayStack.completed)
+        XCTAssertEqual(client.row(id: "g1")?.payment_method, "cash")
+        XCTAssertEqual(client.row(id: "g2")?.status, StaffDayStack.ready)
+        XCTAssertEqual(client.row(id: "g2")?.payment, "Due at Pick-up")
+        XCTAssertNil(client.row(id: "g2")?.paid_amount)
+    }
+
+    // MARK: - Helpers
+
+    private func makeRow(
+        id: String,
+        status: String,
+        payment: String? = "Due at Pick-up",
+        paymentMethod: String? = nil,
+        paidAmount: Double? = nil,
+        groupId: String? = nil,
+        revision: Int = 0
+    ) -> StaffBookingRow {
+        StaffBookingRow(
+            id: id, booking_date: day, slot: "09:00", service: "full-groom",
+            status: status, cancel_reason: nil, dog_id: "d1",
+            checked_in_at: "2026-11-24T09:00:00Z", ready_at: "2026-11-24T10:30:00Z",
+            completed_at: nil, reminder_confirmed_at: nil, confirmation_channel: nil,
+            notes: nil, dog_name_snapshot: "Biscuit", breed_snapshot: "Cockapoo",
+            owner_name_snapshot: "Sam Taylor", group_id: groupId,
+            size: "small", addons: [], payment: payment,
+            payment_method: paymentMethod, paid_amount: paidAmount,
+            price_override: nil, deposit_amount: nil, staff_revision: revision,
+            notification_log: nil
+        )
+    }
+
+    private func makeBooking(
+        id: String,
+        slot: String,
+        status: String,
+        service: String,
+        size: String,
+        completedAt: String? = nil,
+        payment: String? = nil,
+        paymentMethod: String? = nil,
+        paidAmount: Double? = nil
+    ) -> StaffBooking {
+        StaffBooking(
+            id: id, date: day, slot: slot, service: service, status: status,
+            cancelReason: nil, checkedInAt: nil, readyAt: nil, completedAt: completedAt,
+            reminderState: "none", confirmationChannel: nil, dogName: "Biscuit",
+            breed: "Cockapoo", ownerName: "Sam Taylor", safetyFacts: [], notes: "",
+            groupId: nil, size: size, addons: [], payment: payment,
+            paymentMethod: paymentMethod, paidAmount: paidAmount
+        )
+    }
+}
+
+private final class FakeCheckoutClient: StaffDayClient, @unchecked Sendable {
+    let supportsWrites = true
+    let supportsMessaging = false
+    private let lock = NSLock()
+    private var rows: [StaffBookingRow]
+    private(set) var writeCount = 0
+    private(set) var lastEncodedPatchKeys: Set<String>?
+
+    init(rows: [StaffBookingRow]) {
+        self.rows = rows
+    }
+
+    func row(id: String) -> StaffBookingRow? {
+        lock.withLock { rows.first(where: { $0.id == id }) }
+    }
+
+    func bumpRevision(id: String, newPayment: String, newMethod: String, newAmount: Double) {
+        lock.withLock {
+            guard let idx = rows.firstIndex(where: { $0.id == id }) else { return }
+            rows[idx].payment = newPayment
+            rows[idx].payment_method = newMethod
+            rows[idx].paid_amount = newAmount
+            rows[idx].staff_revision = (rows[idx].staff_revision ?? 0) + 1
+        }
+    }
+
+    func loadDay(_ date: String) async throws -> StaffDayRead {
+        let snapshot = lock.withLock { rows }
+        return StaffDayRead(bookings: snapshot, dogs: [], humans: [], setting: StaffDaySettingRow(setting_date: date, is_open: true))
+    }
+
+    func updateBooking(_ request: StaffBookingWriteRequest) async throws -> StaffBookingWriteOutcome {
+        let encodedData = try JSONEncoder().encode(request.patch)
+        let jsonObject = (try JSONSerialization.jsonObject(with: encodedData) as? [String: Any]) ?? [:]
+        return lock.withLock {
+            writeCount += 1
+            lastEncodedPatchKeys = Set(jsonObject.keys)
+            guard let idx = rows.firstIndex(where: { $0.id == request.bookingId }) else { return .notMatched }
+            var current = rows[idx]
+            if let expectedRev = request.guardCondition.expectedRevision,
+               (current.staff_revision ?? 0) != expectedRev {
+                return .notMatched
+            }
+            if case .value(let s) = request.patch.status {
+                current.status = s
+                if s == StaffDayStack.completed { current.completed_at = "2026-11-24T14:00:00Z" }
+                if s == StaffDayStack.ready { current.completed_at = nil }
+            }
+            switch request.patch.payment {
+            case .unchanged: break
+            case .null: current.payment = nil
+            case .value(let v): current.payment = v
+            }
+            switch request.patch.paymentMethod {
+            case .unchanged: break
+            case .null: current.payment_method = nil
+            case .value(let v): current.payment_method = v
+            }
+            switch request.patch.paidAmount {
+            case .unchanged: break
+            case .null: current.paid_amount = nil
+            case .value(let v): current.paid_amount = v
+            }
+            current.staff_revision = (current.staff_revision ?? 0) + 1
+            rows[idx] = current
+            return .updated(current)
+        }
+    }
+}
+
+private struct ParityRoot: Decodable {
+    let checkout: CheckoutParity
+}
+
+private struct CheckoutParity: Decodable {
+    struct MoneyCase: Decodable { let amount: Double; let text: String }
+    struct ChainButton: Decodable { let id: String; let label: String; let kind: String; let method: String? }
+    struct ChainCase: Decodable { let step: String; let amountDue: Double?; let method: String?; let buttons: [ChainButton] }
+    struct TransitionCase: Decodable { let buttonId: String; let step: String; let amountDue: Double?; let next: String }
+    struct PricingCase: Decodable {
+        let id: String; let service: String; let size: String; let addons: [String]
+        let payment: String?; let depositAmount: Double?; let priceOverride: Double?; let customPrice: Double?
+        let basePrice: Double; let addonsTotal: Double; let subtotal: Double
+        let depositPaid: Double; let amountDue: Double; let isPaidInFull: Bool; let isDepositPaid: Bool
+    }
+    struct CollectedRowCase: Decodable { let id: String; let amount: Double; let label: String; let settled: Bool }
+
+    let money: [MoneyCase]
+    let chains: [ChainCase]
+    let transitions: [TransitionCase]
+    let pricing: [PricingCase]
+    let takingsTotal: Double
+    let collectedRows: [CollectedRowCase]
+}

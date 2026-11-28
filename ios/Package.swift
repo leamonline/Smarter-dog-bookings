@@ -62,6 +62,7 @@ let package = Package(
                 "StaffStatusPalette.swift",
                 "StaffDayModels.swift",
                 "StaffDayActions.swift",
+                "StaffCheckout.swift",
                 "StaffCollectionNotice.swift",
                 "StaffTodayModel.swift",
             ]

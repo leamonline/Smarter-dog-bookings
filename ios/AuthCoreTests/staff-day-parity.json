@@ -1765,5 +1765,372 @@
     "smsText": "Hi! We've finished pampering Bella, Max and Daisy and they're ready to head home in __ mins. See you soon! X - Smarter Dog Grooming"
    }
   ]
+ },
+ "checkout": {
+  "money": [
+   {
+    "amount": 0,
+    "text": "£0"
+   },
+   {
+    "amount": 10,
+    "text": "£10"
+   },
+   {
+    "amount": 32,
+    "text": "£32"
+   },
+   {
+    "amount": 32.5,
+    "text": "£32.50"
+   },
+   {
+    "amount": 42,
+    "text": "£42"
+   },
+   {
+    "amount": 46.75,
+    "text": "£46.75"
+   }
+  ],
+  "chains": [
+   {
+    "step": "start",
+    "amountDue": 42,
+    "method": null,
+    "buttons": [
+     {
+      "id": "start",
+      "label": "Check out",
+      "kind": "primary",
+      "method": null
+     }
+    ]
+   },
+   {
+    "step": "start",
+    "amountDue": 0,
+    "method": null,
+    "buttons": [
+     {
+      "id": "start",
+      "label": "Check out",
+      "kind": "primary",
+      "method": null
+     }
+    ]
+   },
+   {
+    "step": "method",
+    "amountDue": 42,
+    "method": null,
+    "buttons": [
+     {
+      "id": "cash",
+      "label": "Cash £42",
+      "kind": "primary",
+      "method": "cash"
+     },
+     {
+      "id": "card",
+      "label": "Card £42",
+      "kind": "primary",
+      "method": "card"
+     },
+     {
+      "id": "back",
+      "label": "Back",
+      "kind": "quiet",
+      "method": null
+     }
+    ]
+   },
+   {
+    "step": "method",
+    "amountDue": 32.5,
+    "method": null,
+    "buttons": [
+     {
+      "id": "cash",
+      "label": "Cash £32.50",
+      "kind": "primary",
+      "method": "cash"
+     },
+     {
+      "id": "card",
+      "label": "Card £32.50",
+      "kind": "primary",
+      "method": "card"
+     },
+     {
+      "id": "back",
+      "label": "Back",
+      "kind": "quiet",
+      "method": null
+     }
+    ]
+   },
+   {
+    "step": "method",
+    "amountDue": 0,
+    "method": null,
+    "buttons": [
+     {
+      "id": "collect",
+      "label": "Collected",
+      "kind": "primary",
+      "method": null
+     },
+     {
+      "id": "back",
+      "label": "Back",
+      "kind": "quiet",
+      "method": null
+     }
+    ]
+   },
+   {
+    "step": "confirm",
+    "amountDue": 42,
+    "method": "cash",
+    "buttons": [
+     {
+      "id": "collect",
+      "label": "Collected · £42 cash",
+      "kind": "primary",
+      "method": null
+     },
+     {
+      "id": "back",
+      "label": "Back",
+      "kind": "quiet",
+      "method": null
+     }
+    ]
+   },
+   {
+    "step": "confirm",
+    "amountDue": 32.5,
+    "method": "card",
+    "buttons": [
+     {
+      "id": "collect",
+      "label": "Collected · £32.50 card",
+      "kind": "primary",
+      "method": null
+     },
+     {
+      "id": "back",
+      "label": "Back",
+      "kind": "quiet",
+      "method": null
+     }
+    ]
+   },
+   {
+    "step": "confirm",
+    "amountDue": 0,
+    "method": null,
+    "buttons": [
+     {
+      "id": "collect",
+      "label": "Collected",
+      "kind": "primary",
+      "method": null
+     },
+     {
+      "id": "back",
+      "label": "Back",
+      "kind": "quiet",
+      "method": null
+     }
+    ]
+   }
+  ],
+  "transitions": [
+   {
+    "buttonId": "start",
+    "step": "start",
+    "amountDue": 42,
+    "next": "method"
+   },
+   {
+    "buttonId": "start",
+    "step": "start",
+    "amountDue": 0,
+    "next": "confirm"
+   },
+   {
+    "buttonId": "cash",
+    "step": "method",
+    "amountDue": 42,
+    "next": "confirm"
+   },
+   {
+    "buttonId": "card",
+    "step": "method",
+    "amountDue": 42,
+    "next": "confirm"
+   },
+   {
+    "buttonId": "collect",
+    "step": "confirm",
+    "amountDue": 42,
+    "next": "done"
+   },
+   {
+    "buttonId": "collect",
+    "step": "confirm",
+    "amountDue": 0,
+    "next": "done"
+   },
+   {
+    "buttonId": "back",
+    "step": "confirm",
+    "amountDue": 42,
+    "next": "method"
+   },
+   {
+    "buttonId": "back",
+    "step": "confirm",
+    "amountDue": 0,
+    "next": "start"
+   },
+   {
+    "buttonId": "back",
+    "step": "method",
+    "amountDue": 42,
+    "next": "start"
+   }
+  ],
+  "pricing": [
+   {
+    "id": "small-full-due",
+    "service": "full-groom",
+    "size": "small",
+    "addons": [],
+    "payment": "Due at Pick-up",
+    "depositAmount": null,
+    "priceOverride": null,
+    "customPrice": null,
+    "basePrice": 42,
+    "addonsTotal": 0,
+    "subtotal": 42,
+    "depositPaid": 0,
+    "amountDue": 42,
+    "isPaidInFull": false,
+    "isDepositPaid": false
+   },
+   {
+    "id": "medium-full-flea-deposit",
+    "service": "full-groom",
+    "size": "medium",
+    "addons": [
+     "Flea Bath"
+    ],
+    "payment": "Deposit Paid",
+    "depositAmount": 10,
+    "priceOverride": null,
+    "customPrice": null,
+    "basePrice": 46,
+    "addonsTotal": 10,
+    "subtotal": 56,
+    "depositPaid": 10,
+    "amountDue": 46,
+    "isPaidInFull": false,
+    "isDepositPaid": true
+   },
+   {
+    "id": "large-bath-custom",
+    "service": "bath-and-brush",
+    "size": "large",
+    "addons": [],
+    "payment": "Due at Pick-up",
+    "depositAmount": null,
+    "priceOverride": null,
+    "customPrice": 50,
+    "basePrice": 50,
+    "addonsTotal": 0,
+    "subtotal": 50,
+    "depositPaid": 0,
+    "amountDue": 50,
+    "isPaidInFull": false,
+    "isDepositPaid": false
+   },
+   {
+    "id": "override-beats-custom",
+    "service": "full-groom",
+    "size": "small",
+    "addons": [
+     "Flea Bath"
+    ],
+    "payment": "Deposit Paid",
+    "depositAmount": 15,
+    "priceOverride": 35.5,
+    "customPrice": 50,
+    "basePrice": 35.5,
+    "addonsTotal": 10,
+    "subtotal": 45.5,
+    "depositPaid": 15,
+    "amountDue": 30.5,
+    "isPaidInFull": false,
+    "isDepositPaid": true
+   },
+   {
+    "id": "paid-in-full",
+    "service": "full-groom",
+    "size": "medium",
+    "addons": [],
+    "payment": "Paid in Full",
+    "depositAmount": null,
+    "priceOverride": null,
+    "customPrice": null,
+    "basePrice": 46,
+    "addonsTotal": 0,
+    "subtotal": 46,
+    "depositPaid": 0,
+    "amountDue": 0,
+    "isPaidInFull": true,
+    "isDepositPaid": false
+   },
+   {
+    "id": "puppy-large-normalises",
+    "service": "puppy-groom",
+    "size": "large",
+    "addons": [],
+    "payment": "Due at Pick-up",
+    "depositAmount": null,
+    "priceOverride": null,
+    "customPrice": null,
+    "basePrice": 60,
+    "addonsTotal": 0,
+    "subtotal": 60,
+    "depositPaid": 0,
+    "amountDue": 60,
+    "isPaidInFull": false,
+    "isDepositPaid": false
+   }
+  ],
+  "takingsTotal": 84,
+  "collectedRows": [
+   {
+    "id": "c-unpaid",
+    "amount": 42,
+    "label": "owed",
+    "settled": false
+   },
+   {
+    "id": "c-paid-cash",
+    "amount": 38,
+    "label": "Cash",
+    "settled": true
+   },
+   {
+    "id": "c-paid-card",
+    "amount": 46,
+    "label": "Card",
+    "settled": true
+   }
+  ]
  }
 }
