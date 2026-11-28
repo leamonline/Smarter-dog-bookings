@@ -209,7 +209,9 @@ Each is its own pull request, merged only after the full CI bar.
    `ios/AuthCoreTests/capacity-parity.json`, generated from the governed
    scenario list with the real website engine's answers by
    `src/engine/capacityParityFixtures.ios.test.ts`, which fails when the file is
-   stale. Not ported: several dogs (a later slice), staff overrides, and the
+   stale. Several dogs: `groupedAllocations` (the website's `findGroupedSlots`) was
+   ported on 28 November 2026 and matches the website's arrangement dog by dog for
+   every group scenario; no screen uses it yet. Not ported: staff overrides, and the
    extra-slot grid builder (extra slots reach customers only as same-day
    openings). `docs/capacity-engine.md` now says four copies.
 3. **Read-only wizard.** Dogs, services, date and time screens ending at a
