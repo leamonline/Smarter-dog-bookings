@@ -131,7 +131,7 @@ Deno.test("a Reconfirmed booking can be rescheduled and cancelled when the custo
           conversation_id: CONVO,
           action: mode,
           payload: mode === "reschedule"
-            ? { old_booking_id: BOOKING, booking_date: futureDate, slot: "10:00" }
+            ? { old_booking_id: BOOKING, new_date: futureDate, new_slot: "10:00" }
             : { old_booking_id: BOOKING, reason: "Customer asked to cancel" },
           state: "awaiting_customer_confirm",
           customer_confirm_expires_at: expiresAt,

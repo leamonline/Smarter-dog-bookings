@@ -88,9 +88,9 @@ select is(
 );
 
 select is(
-  (select array[deposit_required::text, deposit_required_reason, deposit_required_set_at::text]
+  (select array[deposit_required::text, deposit_required_reason, (deposit_required_set_at = timestamptz '2026-11-22 10:00:00+00')::text]
      from public.humans where id = '27100000-0000-4000-8000-000000000001'),
-  array['true', 'Deposit required after a no-show: Pepper on 22 Nov 2026', '2026-11-22 10:00:00+00'],
+  array['true', 'Deposit required after a no-show: Pepper on 22 Nov 2026', 'true'],
   'loser deposit_required flag and reason are preserved on winner'
 );
 

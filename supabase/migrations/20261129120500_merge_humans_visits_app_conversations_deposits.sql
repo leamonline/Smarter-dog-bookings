@@ -140,10 +140,10 @@ begin
       select 1 from public.bookings b where b.visit_id = v.id
     );
 
-  delete from public.booking_lineages l
-  where l.human_id = p_loser
+  delete from public.booking_lineages bl
+  where bl.human_id = p_loser
     and not exists (
-      select 1 from public.booking_visits v where v.lineage_id = l.id
+      select 1 from public.booking_visits bv where bv.lineage_id = bl.id
     );
 
   -- Preserve customer_booking_rule_overrides without violating the

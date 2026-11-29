@@ -9,6 +9,15 @@ select plan(9);
 
 select ((now() at time zone 'Europe/London')::time < time '23:50') as can_run_same_day \gset
 
+create or replace function pg_temp.open_day(p_offset int)
+returns date language plpgsql as $$
+declare d date := (now() at time zone 'Europe/London')::date + p_offset;
+begin
+  while extract(isodow from d) > 3 loop d := d + 1; end loop;
+  return d;
+end;
+$$;
+
 set local session_replication_role = replica;
 insert into auth.users (id) values
   ('27000000-0000-4000-8000-000000000001');
@@ -33,20 +42,22 @@ insert into public.bookings (id, dog_id, group_id, booking_date, slot, status, s
    (now() at time zone 'Europe/London')::date + 8, '10:00', 'Reconfirmed', 'full-groom', 'small'),
   -- WhatsApp atomic reschedule: Reconfirmed booking
   ('27000000-0000-4000-8000-000000000301', '27000000-0000-4000-8000-000000000012', null,
-   (now() at time zone 'Europe/London')::date + 9, '10:30', 'Reconfirmed', 'full-groom', 'small');
+   pg_temp.open_day(30), '10:30', 'Reconfirmed', 'full-groom', 'small');
 set local session_replication_role = origin;
 
-insert into public.whatsapp_flow_sessions (flow_token, human_id, flow_type, status, expires_at) values
-  ('reconfirmed-flow-token-1', '27000000-0000-4000-8000-000000000003', 'cancel_reschedule', 'active', now() + interval '1 hour');
+insert into public.whatsapp_flow_sessions (flow_token, phone_e164, human_id, flow_type, status, expires_at) values
+  ('reconfirmed-flow-token-1', '+447700900270', '27000000-0000-4000-8000-000000000003', 'cancel_reschedule', 'active', now() + interval '1 hour');
 
 -- ── Portal: cancelling future Reconfirmed booking succeeds ──────────
 select set_config('request.jwt.claim.sub', '27000000-0000-4000-8000-000000000001', true);
 select set_config('request.jwt.claims', '{"sub":"27000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+set local role authenticated;
 
 select lives_ok(
   $$select * from public.cancel_customer_booking('27000000-0000-4000-8000-000000000101', 'Plans changed')$$,
   'customer portal can cancel a future Reconfirmed booking'
 );
+set local role postgres;
 select is(
   (select status from public.bookings where id = '27000000-0000-4000-8000-000000000101'),
   'Cancelled',
@@ -54,10 +65,12 @@ select is(
 );
 
 \if :can_run_same_day
+set local role authenticated;
 select lives_ok(
   $$select * from public.cancel_customer_booking('27000000-0000-4000-8000-000000000102', 'Ill today')$$,
   'customer portal can cancel a same-day Reconfirmed booking'
 );
+set local role postgres;
 select is(
   (select status from public.bookings where id = '27000000-0000-4000-8000-000000000102'),
   'No-show',
@@ -68,6 +81,7 @@ select skip('after 23:50 London time a same-day appointment has started', 2);
 \endif
 
 -- ── WhatsApp cancel & reschedule RPCs accept Reconfirmed ────────────
+set local role postgres;
 select set_config('request.jwt.claim.sub', '', true);
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 
@@ -118,8 +132,8 @@ select lives_ok(
           'service', 'full-groom'
         ))
       )$$,
-    ((now() at time zone 'Europe/London')::date + 10)::text,
-    ((now() at time zone 'Europe/London')::date + 9)::text
+    pg_temp.open_day(37)::text,
+    pg_temp.open_day(30)::text
   ),
   'reschedule_whatsapp_booking_group moves a Reconfirmed booking'
 );
