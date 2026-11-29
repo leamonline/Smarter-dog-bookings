@@ -1,16 +1,59 @@
 import { Button } from "../ui/index.js";
+import { BookingCardNew } from "../booking/BookingCardNew.jsx";
+import { RearrangeFrame } from "../booking/RearrangeFrame.jsx";
+import { STATUS_TONES } from "../../constants/statusPalette";
+import { needsRearranging, rearrangeSummary } from "../../engine/closedDay";
 
-export function ClosedDayView({ onOpen }) {
+const RED = STATUS_TONES.noShow;
+
+// A closed day. When nothing is booked it says so. When bookings were already
+// in the diary they are still listed, in red and flagged, because closing a day
+// never moves them: the customers are still expecting to come in, and the
+// rearrangement to-dos are only a list. Staff open each card to reschedule it.
+export function ClosedDayView({ onOpen, bookings = [] }) {
+  const sorted = [...(bookings || [])].sort((a, b) =>
+    String(a.slot || "").localeCompare(String(b.slot || "")),
+  );
+  const toRearrange = sorted.filter((booking) => needsRearranging(booking, false));
+
   return (
-    <div className="py-12 px-4 text-center bg-sd-cloud-tint rounded-b-tile border border-slate-200 border-t-0">
-      <svg className="w-10 h-10 mx-auto mb-3 text-slate-300" viewBox="0 0 24 24" fill="currentColor"><ellipse cx="8" cy="6" rx="2.5" ry="3" /><ellipse cx="16" cy="6" rx="2.5" ry="3" /><ellipse cx="4.5" cy="12" rx="2" ry="2.5" /><ellipse cx="19.5" cy="12" rx="2" ry="2.5" /><ellipse cx="12" cy="16.5" rx="5" ry="4" /></svg>
-      <div className="text-base font-semibold text-slate-800 mb-1">Closed today</div>
-      <div className="text-body text-ink-muted leading-relaxed mb-4">
-        Nothing scheduled for today.
+    <div className="bg-sd-cloud-tint rounded-b-tile border border-slate-200 border-t-0">
+      {sorted.length > 0 ? (
+        <div className="flex flex-col gap-3 p-3 md:p-4">
+          {toRearrange.length > 0 ? (
+            <div
+              role="status"
+              data-testid="closed-day-rearrange-banner"
+              className="rounded-tile border-2 px-4 py-3 text-body font-bold"
+              style={{ borderColor: RED.edge, backgroundColor: RED.tint, color: RED.ink }}
+            >
+              Closed — {rearrangeSummary(toRearrange.length)}
+            </div>
+          ) : null}
+          {sorted.map((booking) =>
+            needsRearranging(booking, false) ? (
+              <RearrangeFrame key={booking.id}>
+                <BookingCardNew booking={booking} />
+              </RearrangeFrame>
+            ) : (
+              <BookingCardNew key={booking.id} booking={booking} />
+            ),
+          )}
+        </div>
+      ) : (
+        <div className="py-12 px-4 text-center">
+          <svg className="w-10 h-10 mx-auto mb-3 text-slate-300" viewBox="0 0 24 24" fill="currentColor"><ellipse cx="8" cy="6" rx="2.5" ry="3" /><ellipse cx="16" cy="6" rx="2.5" ry="3" /><ellipse cx="4.5" cy="12" rx="2" ry="2.5" /><ellipse cx="19.5" cy="12" rx="2" ry="2.5" /><ellipse cx="12" cy="16.5" rx="5" ry="4" /></svg>
+          <div className="text-base font-semibold text-slate-800 mb-1">Closed today</div>
+          <div className="text-body text-ink-muted leading-relaxed mb-4">
+            Nothing scheduled for today.
+          </div>
+        </div>
+      )}
+      <div className={`flex justify-center px-4 ${sorted.length > 0 ? "pb-4" : "pb-12"}`}>
+        <Button variant="primary" onClick={onOpen}>
+          Reopen the day
+        </Button>
       </div>
-      <Button variant="primary" onClick={onOpen}>
-        Reopen the day
-      </Button>
     </div>
   );
 }
