@@ -1,6 +1,22 @@
 import SwiftUI
 import UIKit
 
+struct StaffDateJump: Equatable, Sendable {
+    let id = UUID()
+    let date: String?
+}
+
+private struct StaffDateJumpKey: EnvironmentKey {
+    static let defaultValue: StaffDateJump? = nil
+}
+
+extension EnvironmentValues {
+    var staffDateJump: StaffDateJump? {
+        get { self[StaffDateJumpKey.self] }
+        set { self[StaffDateJumpKey.self] = newValue }
+    }
+}
+
 /// Staff Today: the day's dogs in appointment order, with legal salon-floor status
 /// moves, one-tap Undo, opt-in Ready-for-collection messaging and live Realtime
 /// updates. Mirrors the staff website's Today stack (`StaffDayStack` + `StaffDayActions`).
@@ -10,6 +26,7 @@ struct StaffTodayView: View {
     @State private var presentedPrompt: StaffCollectionPrompt?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.staffDateJump) private var dateJump
 
     /// `clock` is the real time in the app. Debug sample mode pins it so the made-up
     /// day reads like a working morning whenever it is opened.
@@ -68,7 +85,19 @@ struct StaffTodayView: View {
         .sheet(item: $presentedPrompt, onDismiss: presentQueuedCollectionPromptIfReady) { prompt in
             StaffCollectionNoticeSheet(prompt: prompt, client: model.client, attempts: model.collectionAttempts)
         }
-        .task { await model.load() }
+        .task {
+            if dateJump == nil {
+                await model.load()
+            }
+        }
+        .task(id: dateJump?.id) {
+            guard let jump = dateJump else { return }
+            if let date = jump.date {
+                await model.show(date)
+            } else {
+                await model.showToday()
+            }
+        }
         // ST-10: a colleague's change on another till appears without manual refresh.
         .task { await model.listenForRealtimeUpdates() }
         // Coming back to the app: the salon may have moved on.
