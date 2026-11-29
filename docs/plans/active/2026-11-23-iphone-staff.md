@@ -403,6 +403,10 @@ are implemented on staff Today (`StaffDayActions.swift`, `StaffCollectionNotice.
 - **Sample mode:** `-sampleStaffToday` runs status moves and Undo in memory with
   zero network calls, and keeps collection messaging disabled with truthful copy.
 
+**S3 (28 November 2026, PR #1336).** Check-out with payment (`StaffCheckout.swift`, `StaffTodayView.swift`, `StaffTodayModel.swift`, `SupabaseStaffDayClient.swift`) delivers ST-9: 4-level price precedence, 3-step/2-step check-out chain, atomic single-write checkout omitting payment columns when already Paid in Full, payment-safe Undo, `staff_revision` optimistic concurrency guards (#1194), and a Collected section showing settled and unsettled rows. Parity tested in `StaffCheckoutTests.swift` and `staff-day-parity.json`.
+
+**S4 (29 November 2026).** Native staff APNs notifications (`StaffPush.swift`, `AppPushDelegate.swift`, `SupabasePushClient.swift`, `SmarterDog.entitlements`, `StaffRootView.swift`, and `notify-staff/handler.ts`) deliver ST-11 behind `STAFF_APNS_ENABLED` (default off). Staff opt in from the More tab, tapping a notification jumps to the matching date on Today or the relevant staff page, and Sign out sets `notifications_enabled = false`.
+
 ## Checkpoint
 
 The S2 review follow-up for [#1328](https://github.com/leamonline/Smarter-dog-bookings/pull/1328)
@@ -417,11 +421,9 @@ The guarded clients and migration must pass the staged release gates before
 collection messaging is ready for release. The Debug staging staff route
 keeps provider calls disabled.
 
-S3 remains behind verified S2 and the staff booking revision dependency
-tracked by [#1194](https://github.com/leamonline/Smarter-dog-bookings/issues/1194).
-Checkout and Undo must compare the observed and saved revisions respectively,
-and prove persisted payment and grouped booking parity. Staging staff
-read-back, physical VoiceOver and internal TestFlight evidence are pending.
+S3 (`PR #1336`) and S4 code and parity tests are implemented; staging staff
+read-back, APNs sandbox/production delivery verification, physical VoiceOver and
+internal TestFlight evidence remain pending before flipping `STAFF_APNS_ENABLED`.
 
 ## Open questions
 
@@ -431,10 +433,5 @@ read-back, physical VoiceOver and internal TestFlight evidence are pending.
 2. **Staging:** may we seed the staging project with a test staff account and
    sample bookings for S2 and S3 checks? (Shared with the booking plan's
    question 1.)
-3. **Payments in S3:** which methods do staff take (cash, card on a separate
-   reader, bank transfer)? The app records the method; it does not take card
-   payments itself.
-4. **Notifications (S4):** which events should buzz a staff phone (every new
-   message and booking change, as web push, or a smaller set), and should the
-   lock screen show the customer's and dog's names, as web push does, or only
-   "New message" / "Booking changed" until the phone is unlocked?
+3. **Payments in S3:** Cash and Card check-out is implemented (`Cash £X` / `Card £X`); bank transfer remains displayable from existing rows.
+4. **Notifications (S4) — Decided (29 November 2026):** All 6 existing staff event categories (`message`, `new_booking`, `cancellation`, `reschedule`, `new_client`, `waitlist`), honouring each staff member's `staff_alert_prefs`, with **generic lock-screen copy only** (no customer or dog names, phone numbers, or notes on the lock screen).

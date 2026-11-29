@@ -91,10 +91,8 @@ Wrapping those writes in RPCs is a later change. The app should call the same
 tables and RPCs the website uses, not a private shortcut.
 
 **Built in the app so far** ([iPhone staff plan](plans/active/2026-11-23-iphone-staff.md)):
-Today, read plus Phase S2 status moves (issue #1327). It reads `bookings` for one London date with an
-embedded `notification_log(trigger_type,status,sent_at,created_at,human_id)` (the last two decide a live failed reminder, as on the website), the `dogs` and `humans`
-on them (`humans`: `id,name,surname,phone`; the phone is only for the detail
-sheet's Call button, which opens the iPhone's dialler), and that date's `day_settings`. Status moves (`Reconfirmed`, `Check in`, `Mark ready`, `Confirm booking`, `Unconfirm booking`, `Didn't show`, `They turned up`, plus one-tap Undo) update only the changed columns on `bookings` under staff RLS (`is_staff()`), and subscribe to `bookings` Realtime updates. After `Mark ready`, staff can opt in to send `ready_for_collection_v2` via `whatsapp-send` or `ready_for_collection_sms` via `sms-send` after loading owner and `human_trusted_contacts` cards. Check-out with payment (phase S3) and every other row below stay on the website for now, reached from the More tab.
+Today, Phase S2 status moves (issue #1327), Phase S3 check-out with payment (PR #1336), and Phase S4 native staff push opt-in/routing. It reads `bookings` for one London date with an
+embedded `notification_log(trigger_type,status,sent_at,created_at,human_id)` (the last two decide a live failed reminder, as on the website), the `dogs` (`custom_price`), `humans` (`id,name,surname,phone`) and `salon_config` (`pricing`), and that date's `day_settings`. Status moves (`Reconfirmed`, `Check in`, `Mark ready`, `Confirm booking`, `Unconfirm booking`, `Didn't show`, `They turned up`, plus one-tap Undo) and S3 check-out (`Cash`/`Card` + `Completed`, guarded by `staff_revision`) update only the changed columns on `bookings` under staff RLS (`is_staff()`), and subscribe to `bookings` Realtime updates. After `Mark ready`, staff can opt in to send `ready_for_collection_v2` via `whatsapp-send` or `ready_for_collection_sms` via `sms-send` after loading owner and `human_trusted_contacts` cards. **More** offers notification opt-in (`register-device-token` with `role = 'staff'`, set to `notifications_enabled: false` on Sign out) and links out to the staff website for every other row below.
 
 | Screen | Call | Notes |
 |---|---|---|
@@ -196,6 +194,7 @@ them. Never prefix them with `VITE_`.
 | `APNS_PRIVATE_KEY` | The contents of the downloaded `.p8` file. If the secret is stored on one line, write the line breaks as `\n` |
 | `APNS_BUNDLE_ID` | `uk.co.smarterdog.app`, unless the Xcode bundle id was changed. It must match the app exactly |
 | `IOS_PUSH_ENABLED` | Leave unset until a TestFlight build can register a token and you want a reminder to try push. `true` turns it on |
+| `STAFF_APNS_ENABLED` | Leave unset until a TestFlight build registers a staff token and APNs secrets are set. `true` enables generic staff APNs alerts from `notify-staff` (independent of `STAFF_PUSH_ENABLED` Web Push) |
 
 `register-device-token` and `apns-send` also use `SUPABASE_URL`,
 `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `SEND_INTERNAL_SECRET`,
@@ -218,7 +217,7 @@ to `api.sandbox.push.apple.com`. TestFlight and App Store builds talk to
 - Staff booking edits are still direct table writes under RLS.
 - Since ADR 015, a customer's cancel on the appointment's own day is saved as a No-show, and two no-shows in 12 months set `deposit_required`. The app adds no rule for this.
 - Confirmations, cancellations and collection notices are not APNs.
-- Staff operational alerts stay on Web Push (`notify-staff`), not APNs.
+- Staff operational alerts on Web Push (`STAFF_PUSH_ENABLED`) and iPhone APNs (`STAFF_APNS_ENABLED`, generic lock-screen copy without customer or dog names) are independently gated inside `notify-staff`; `register-device-token` registers staff tokens from the More tab and disables them on Sign out.
 - The visit-policy commands stay off.
 
 ## Database

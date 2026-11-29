@@ -361,9 +361,9 @@ final class StaffTodayModel {
         }
     }
 
-    // MARK: - Private helpers
+    // MARK: - Navigation
 
-    private func show(_ newDate: String) async {
+    func show(_ newDate: String) async {
         guard newDate != date else {
             await load()
             return

@@ -333,7 +333,7 @@
     },
     "notify-staff": {
       "authFamily": "webhook-bearer-or-internal-secret",
-      "authSource": "index.ts",
+      "authSource": "handler.ts",
       "caller": "AFTER INSERT triggers on booking_events, whatsapp_messages, salon_todos and waitlist_entries, via pg_net",
       "role": "service",
       "gatewayVerifyJwt": false,
@@ -342,8 +342,8 @@
       "originPolicy": null,
       "replayDefence": "none at the transport",
       "unauthorizedResponse": "401 unauthorized",
-      "emptySecretBehaviour": "closed — !!WEBHOOK_SECRET guards the bearer branch; timingSafeEqualHeader guards the internal branch",
-      "notes": "Staff Web Push fan-out, dark-launched behind STAFF_PUSH_ENABLED. Returns 500 when VAPID keys are absent rather than sending unsigned pushes."
+      "emptySecretBehaviour": "closed — !!webhookSecret guards the bearer branch; timingSafeEqualHeader guards the internal branch",
+      "notes": "Staff Web Push and native iOS APNs fan-out, dark-launched behind STAFF_PUSH_ENABLED and STAFF_APNS_ENABLED (both default off). Returns 500 when Web Push is enabled alone without VAPID keys; APNs uses generic lock-screen copy without customer PII."
     },
     "notify-waitlist-joined": {
       "authFamily": "webhook-bearer",

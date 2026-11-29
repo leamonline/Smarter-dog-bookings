@@ -13,6 +13,7 @@
 // Staff-only.
 // ============================================================
 
+import { apnsTokenIsFresh } from "./apnsChannel.ts";
 import { formatDateShort, formatTime, sanitise } from "./format.ts";
 
 export const STAFF_EVENT_TYPES = [
@@ -265,4 +266,121 @@ export function reconcilePushDeliveries(
 
   const bumps = [...byCount.entries()].map(([failureCount, ids]) => ({ failureCount, ids }));
   return { sent, failed, deadIds, usedIds, bumps };
+}
+
+// ── Native iOS APNs helpers (Phase S4) ───────────────────────
+
+export interface StaffApnsMessage {
+  title: string;
+  body: string;
+  data: Record<string, string>;
+  category: StaffEventType;
+  triggerType: string;
+}
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Build generic lock-screen APNs alert copy and safe deep-link metadata for a
+ * staff event. Never includes customer names, dog names, phone numbers or notes.
+ */
+export function buildStaffApnsMessage(
+  eventType: StaffEventType,
+  ctx: StaffPushContext & { bookingId?: string | null } = {},
+): StaffApnsMessage {
+  const triggerType = `staff_${eventType}`;
+  let title: string;
+  let body: string;
+  let destination: string;
+
+  switch (eventType) {
+    case "message":
+      title = "New message";
+      body = "A customer messaged the salon";
+      destination = "inbox";
+      break;
+    case "new_booking":
+      title = "New booking";
+      body = "A new booking was added";
+      destination = "today";
+      break;
+    case "cancellation":
+      title = "Booking cancelled";
+      body = "A booking was cancelled";
+      destination = "today";
+      break;
+    case "reschedule":
+      title = "Booking changed";
+      body = "A booking time was changed";
+      destination = "today";
+      break;
+    case "new_client":
+      title = "New client to review";
+      body = "A new client signed up";
+      destination = "customers";
+      break;
+    case "waitlist":
+      title = "Waitlist request";
+      body = "A customer joined the waitlist";
+      destination = "calendar";
+      break;
+  }
+
+  const data: Record<string, string> = {
+    kind: "staff_alert",
+    event_type: eventType,
+    destination,
+  };
+  if (typeof ctx.bookingDate === "string" && ISO_DATE_RE.test(ctx.bookingDate)) {
+    data.booking_date = ctx.bookingDate;
+  }
+  if (typeof ctx.bookingId === "string" && UUID_RE.test(ctx.bookingId)) {
+    data.booking_id = ctx.bookingId;
+  }
+
+  return { title, body, data, category: eventType, triggerType };
+}
+
+export interface StaffDeviceTokenRow {
+  id: string;
+  user_id: string;
+  role: string;
+  apns_token: string;
+  environment: "sandbox" | "production";
+  bundle_id: string;
+  last_seen_at: string | null;
+  notifications_enabled: boolean;
+}
+
+/**
+ * Filter `device_tokens` rows eligible to receive a staff APNs push:
+ *   - `role === "staff"` and `bundle_id === expectedBundleId`
+ *   - `notifications_enabled` and `last_seen_at` within 14 days (`apnsTokenIsFresh`)
+ *   - actor suppression (`user_id !== actorId`)
+ *   - per-staff `staff_alert_prefs` category opt-in (missing row = all enabled)
+ */
+export function selectApnsRecipients(
+  tokens: StaffDeviceTokenRow[],
+  prefsByUser: Map<string, StaffAlertPrefsRow>,
+  eventType: StaffEventType,
+  actorId: string | null | undefined,
+  expectedBundleId: string,
+  now: Date,
+): StaffDeviceTokenRow[] {
+  const column = CATEGORY_COLUMN[eventType];
+  return tokens.filter((token) => {
+    if (token.role !== "staff") return false;
+    if (token.bundle_id !== expectedBundleId) return false;
+    if (!apnsTokenIsFresh({
+      notificationsEnabled: token.notifications_enabled,
+      lastSeenAt: token.last_seen_at,
+    }, now)) {
+      return false;
+    }
+    if (actorId && token.user_id === actorId) return false;
+    const prefs = prefsByUser.get(token.user_id);
+    if (!prefs) return true;
+    return prefs[column as keyof StaffAlertPrefsRow] === true;
+  });
 }
