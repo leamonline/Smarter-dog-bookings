@@ -27,8 +27,7 @@ struct RootView: View {
                 MessageScreen(
                     title: "Staff access needed",
                     message: "\(email) is signed in, but it doesn't have a staff profile for this salon.",
-                    auth: auth,
-                    pushDelegate: pushDelegate
+                    auth: auth
                 )
             case .accountMissing:
                 MessageScreen(
@@ -36,14 +35,22 @@ struct RootView: View {
                     message: "You're signed in, but we don't have a customer record for this number yet. Join the Pack on the website. Once the salon has approved you, sign in here again.",
                     linkTitle: "Join the Pack on the website",
                     link: SalonLinks.book,
-                    auth: auth,
-                    pushDelegate: pushDelegate
+                    auth: auth
                 )
             case .accountError(let message):
-                AccountErrorView(message: message, auth: auth, pushDelegate: pushDelegate)
+                AccountErrorView(message: message, auth: auth)
             }
         }
         .tint(AppColor.accentBlueDeep)
+        // Off the staff side: drop a pending staff notification tap, and switch off
+        // any staff push token left on this phone.
+        .task(id: auth.phase) {
+            await pushDelegate?.coordinator.settle(
+                on: auth.phase,
+                bundleId: AppPushDelegate.bundleIdentifier,
+                environment: AppPushDelegate.currentEnvironment
+            )
+        }
     }
 }
 
@@ -144,7 +151,6 @@ private struct MessageScreen: View {
     var linkTitle: String?
     var link: URL?
     var auth: AuthService
-    var pushDelegate: AppPushDelegate? = nil
 
     var body: some View {
         PaperScreen {
@@ -160,13 +166,7 @@ private struct MessageScreen: View {
                 TextLink(title: linkTitle, destination: link)
             }
             Button("Sign out") {
-                Task {
-                    await pushDelegate?.coordinator.disableOnSignOut(
-                        bundleId: AppPushDelegate.bundleIdentifier,
-                        environment: AppPushDelegate.currentEnvironment
-                    )
-                    await auth.signOut()
-                }
+                Task { await auth.signOut() }
             }
             .buttonStyle(TextLinkButtonStyle())
         }
@@ -176,7 +176,6 @@ private struct MessageScreen: View {
 private struct AccountErrorView: View {
     let message: String
     var auth: AuthService
-    var pushDelegate: AppPushDelegate? = nil
 
     var body: some View {
         PaperScreen {
@@ -189,13 +188,7 @@ private struct AccountErrorView: View {
                 auth.refreshAccount()
             }
             Button("Sign out") {
-                Task {
-                    await pushDelegate?.coordinator.disableOnSignOut(
-                        bundleId: AppPushDelegate.bundleIdentifier,
-                        environment: AppPushDelegate.currentEnvironment
-                    )
-                    await auth.signOut()
-                }
+                Task { await auth.signOut() }
             }
             .buttonStyle(TextLinkButtonStyle())
         }

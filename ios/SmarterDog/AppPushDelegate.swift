@@ -6,7 +6,10 @@ import UserNotifications
 /// `UNUserNotificationCenterDelegate` tap handling into `StaffPushCoordinator`.
 @MainActor
 final class AppPushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
-    let coordinator = StaffPushCoordinator(client: SupabasePushClient.shared)
+    let coordinator = StaffPushCoordinator(
+        client: SupabasePushClient.shared,
+        store: UserDefaultsStaffPushTokenStore()
+    )
 
     static var currentEnvironment: StaffPushEnvironment {
         #if DEBUG
