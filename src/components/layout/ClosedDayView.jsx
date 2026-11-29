@@ -29,7 +29,17 @@ export function ClosedDayView({ onOpen, bookings = [] }) {
             >
               Closed — {rearrangeSummary(toRearrange.length)}
             </div>
-          ) : null}
+          ) : (
+            // Only finished or cancelled bookings are left. Still say the day is
+            // closed, or one plain card looks like an ordinary open day.
+            <div
+              role="status"
+              data-testid="closed-day-nothing-to-rearrange"
+              className="rounded-tile border border-slate-200 bg-white px-4 py-3 text-body font-semibold text-slate-700"
+            >
+              Closed — nothing left to rearrange
+            </div>
+          )}
           {sorted.map((booking) =>
             needsRearranging(booking, false) ? (
               <RearrangeFrame key={booking.id}>

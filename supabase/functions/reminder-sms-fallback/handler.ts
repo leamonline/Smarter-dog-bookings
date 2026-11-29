@@ -34,6 +34,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isAuthorizedWebhook } from "../_shared/webhook-auth.ts";
+import { isDayClosed } from "../_shared/closedDay.ts";
 import { channelAvailableFor, HUMAN_CONTACT_COLUMNS, type RecipientHuman } from "../_shared/recipients.ts";
 import {
   failedSendMayHaveGone,
@@ -209,14 +210,25 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
       ...new Set(candidates.map((r) => r.booking_id).filter(Boolean)),
     ] as string[];
     const bookingStatus = new Map<string, string>();
+    const bookingDate = new Map<string, string>();
     if (bookingIds.length) {
       const { data: bks } = await supabase
         .from("bookings")
-        .select("id, status")
+        .select("id, status, booking_date")
         .in("id", bookingIds);
-      for (const b of (bks ?? []) as { id: string; status: string }[]) {
+      for (const b of (bks ?? []) as { id: string; status: string; booking_date: string | null }[]) {
         bookingStatus.set(b.id, b.status);
+        if (b.booking_date) bookingDate.set(b.id, b.booking_date);
       }
+    }
+
+    // A closed day moves nothing, so its bookings are still live and the
+    // WhatsApp that failed is still a "see you tomorrow". Texting it would send
+    // the customer to a closed salon. Cancellation notices are exempt: those are
+    // exactly what a customer on a closed day should still receive.
+    const closedDates = new Set<string>();
+    for (const date of new Set(bookingDate.values())) {
+      if (await isDayClosed(supabase, date)) closedDates.add(date);
     }
 
     // 4. Which sends still need an SMS chase? Soften the "not delivered"
@@ -230,6 +242,7 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
     const needsSms = candidates.filter((r) => {
       if (!r.message_text) return false; // nothing to resend
       if (!r.booking_id || !noticeStillRelevant(r.trigger_type, bookingStatus.get(r.booking_id))) return false;
+      if (r.trigger_type !== "cancelled" && closedDates.has(bookingDate.get(r.booking_id) ?? "")) return false;
       // The WhatsApp send may have gone out but was never confirmed. It has no
       // message id, so no delivery receipt can ever clear it, and texting now
       // could be a second copy. Staff see the row as failed and decide.

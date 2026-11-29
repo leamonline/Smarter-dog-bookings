@@ -55,6 +55,20 @@ describe("ClosedDayView", () => {
     expect(within(flagged[0]).getByTestId("card")).toHaveTextContent("10:00 live");
   });
 
+  it("still says the day is closed when only finished bookings are left", () => {
+    render(
+      <ClosedDayView
+        onOpen={() => {}}
+        bookings={[booking("gone", "09:00", "Cancelled"), booking("done", "10:00", "Completed")]}
+      />,
+    );
+    expect(screen.getByTestId("closed-day-nothing-to-rearrange")).toHaveTextContent(
+      "Closed — nothing left to rearrange",
+    );
+    expect(screen.queryByTestId("closed-day-rearrange-banner")).toBeNull();
+    expect(screen.queryAllByRole("group", { name: "Needs to be rearranged" })).toHaveLength(0);
+  });
+
   it("still offers to reopen the day", async () => {
     const onOpen = vi.fn();
     render(<ClosedDayView onOpen={onOpen} bookings={[booking("a", "08:30", "Booked")]} />);
