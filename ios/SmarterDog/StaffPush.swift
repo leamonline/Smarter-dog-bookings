@@ -116,17 +116,33 @@ enum StaffPush {
         }
     }
 
+    /// A real calendar date in `yyyy-MM-dd` form, or nil. Rejects impossible
+    /// dates such as 31 February, which would otherwise make Today fail to load.
+    /// Plain arithmetic, so no time zone or locale can change the answer.
     static func validISODate(_ raw: String?) -> String? {
         guard let raw, raw.count == 10 else { return nil }
         let parts = raw.split(separator: "-", omittingEmptySubsequences: false)
         guard parts.count == 3,
               parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
-              parts.allSatisfy({ $0.allSatisfy(\.isNumber) }),
+              parts.allSatisfy({ $0.allSatisfy { $0.isASCII && $0.isNumber } }),
+              let year = Int(parts[0]), year >= 1,
               let month = Int(parts[1]), (1...12).contains(month),
-              let day = Int(parts[2]), (1...31).contains(day) else {
+              let day = Int(parts[2]), (1...daysIn(month: month, year: year)).contains(day) else {
             return nil
         }
         return raw
+    }
+
+    private static func daysIn(month: Int, year: Int) -> Int {
+        switch month {
+        case 2:
+            let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+            return leap ? 29 : 28
+        case 4, 6, 9, 11:
+            return 30
+        default:
+            return 31
+        }
     }
 
     private static func nonEmpty(_ value: String?) -> String? {

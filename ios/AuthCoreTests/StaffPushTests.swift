@@ -94,6 +94,26 @@ final class StaffPushTests: XCTestCase {
         XCTAssertNil(coordinator.lastRegisteredToken)
     }
 
+    func testValidISODateAcceptsRealDatesOnly() async {
+        for good in ["2026-12-01", "2026-01-31", "2028-02-29", "2000-02-29", "2026-04-30", "2026-12-31"] {
+            XCTAssertEqual(StaffPush.validISODate(good), good, good)
+        }
+        for bad in [
+            "2026-02-31", "2026-02-29", "1900-02-29", "2026-04-31", "2026-06-31",
+            "2026-13-01", "2026-00-10", "2026-12-00", "0000-01-01",
+            "2026-1-01", "26-12-01", "2026/12/01", "2026-12-0a", "２０２６-12-01", "",
+        ] {
+            XCTAssertNil(StaffPush.validISODate(bad), bad)
+        }
+        XCTAssertNil(StaffPush.validISODate(nil))
+
+        // An impossible date in a tap still opens Today, just on today's date.
+        XCTAssertEqual(
+            StaffPush.route(from: ["kind": "staff_alert", "destination": "today", "booking_date": "2026-02-31"]),
+            .today(date: nil)
+        )
+    }
+
     func testSessionActionMapsEveryPhase() async {
         let card = AccountCard(name: "Sam Taylor", roleLabel: "Staff")
         XCTAssertEqual(StaffPush.sessionAction(for: .restoring), .none)
