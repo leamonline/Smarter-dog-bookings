@@ -70,7 +70,7 @@ final class StaffPushTests: XCTestCase {
 
     func testCoordinatorDefersRegistrationUntilStaffSessionActivatesAndDisablesOnSignOut() async {
         let client = FakePushClient()
-        let coordinator = StaffPushCoordinator(client: client)
+        let coordinator = StaffPushCoordinator(client: client, tokenStore: InMemoryStaffPushTokenStore())
 
         // Token arrives before staff session is confirmed -> cached, not sent yet.
         await coordinator.didReceiveDeviceToken(validToken.uppercased(), bundleId: bundleId, environment: .sandbox)
@@ -96,7 +96,7 @@ final class StaffPushTests: XCTestCase {
 
     func testCoordinatorStoresAndConsumesNotificationTapDestinationOnce() async {
         let client = FakePushClient()
-        let coordinator = StaffPushCoordinator(client: client)
+        let coordinator = StaffPushCoordinator(client: client, tokenStore: InMemoryStaffPushTokenStore())
 
         coordinator.handleNotificationTap(userInfo: [
             "kind": "staff_alert",
@@ -106,6 +106,29 @@ final class StaffPushTests: XCTestCase {
         ])
         XCTAssertEqual(coordinator.consumePendingDestination(), .today(date: "2026-12-02"))
         XCTAssertNil(coordinator.consumePendingDestination())
+    }
+
+    func testColdLaunchCoordinatorDisablesPersistedTokenOnSignOutBeforeNewApnsTokenArrives() async {
+        let store = InMemoryStaffPushTokenStore()
+        let firstClient = FakePushClient()
+        let firstSession = StaffPushCoordinator(client: firstClient, tokenStore: store)
+        await firstSession.didReceiveDeviceToken(validToken, bundleId: bundleId, environment: .production)
+        await firstSession.activateStaffSession(bundleId: bundleId, environment: .production)
+        XCTAssertEqual(store.loadRegisteredToken(), validToken)
+
+        // Simulate app restart before APNs re-delivers a device token.
+        let secondClient = FakePushClient()
+        let relaunched = StaffPushCoordinator(client: secondClient, tokenStore: store)
+        await relaunched.disableOnSignOut(bundleId: bundleId, environment: .production)
+
+        XCTAssertEqual(secondClient.sentPayloads.count, 1)
+        XCTAssertEqual(secondClient.sentPayloads[0], StaffPushRegistrationPayload(
+            apns_token: validToken,
+            environment: .production,
+            bundle_id: bundleId,
+            notifications_enabled: false
+        ))
+        XCTAssertNil(store.loadRegisteredToken())
     }
 }
 

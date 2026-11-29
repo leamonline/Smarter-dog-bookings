@@ -74,12 +74,12 @@ enum BookingStatusName {
 /// booked, so they have no entry. Names are the asset catalogue image sets.
 enum ServiceMascot {
     static func assetName(forService service: String) -> String? {
-        switch service.trimmingCharacters(in: .whitespacesAndNewlines) {
-        case "Full Groom": "MascotFullGroom"
-        case "Bath & Brush": "MascotBathBrush"
-        case "Bath & De-shed": "MascotBathDeshed"
-        case "Puppy Groom": "MascotPuppyGroom"
-        default: nil
+        switch BookingService.fromDatabase(service) {
+        case .fullGroom: "MascotFullGroom"
+        case .bathAndBrush: "MascotBathBrush"
+        case .bathAndDeshed: "MascotBathDeshed"
+        case .puppyGroom: "MascotPuppyGroom"
+        case nil: nil
         }
     }
 }
@@ -157,7 +157,7 @@ enum HomeSelector {
                 UpcomingGroom(
                     id: row.id,
                     dogName: row.dog_id.flatMap { names[$0] } ?? "Your dog",
-                    service: nonEmpty(row.service) ?? "Grooming",
+                    service: BookingService.displayName(for: row.service),
                     dateText: dateText(row.booking_date),
                     timeText: "Drop off \(timeText(row.slot))",
                     statusText: effectiveStatus(row.status),

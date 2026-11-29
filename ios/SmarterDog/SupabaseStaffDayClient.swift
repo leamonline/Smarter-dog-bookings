@@ -249,29 +249,37 @@ final class SupabaseStaffDayClient: StaffDayClient, Sendable {
     }
 
     /// Subscribes to `public.bookings` changes via Supabase Realtime so a colleague's
-    /// move on another till refreshes Today automatically (ST-10).
+    /// move on another till refreshes Today automatically (ST-10). Reconnects
+    /// with bounded exponential backoff on transient channel drops.
     func observeBookings() -> AsyncStream<Void> {
         let supabase = supabase
         return AsyncStream { continuation in
-            let channel = supabase.realtimeV2.channel("ios-staff-today-bookings-\(UUID().uuidString)")
-            let changes = channel.postgresChange(AnyAction.self, schema: "public", table: "bookings")
             let task = Task {
-                do {
-                    try await channel.subscribeWithError()
-                } catch {
-                    continuation.finish()
-                    return
-                }
-                for await _ in changes {
+                var attempt = 0
+                while !Task.isCancelled {
+                    let channel = supabase.realtimeV2.channel("ios-staff-today-bookings-\(UUID().uuidString)")
+                    let changes = channel.postgresChange(AnyAction.self, schema: "public", table: "bookings")
+                    do {
+                        try await channel.subscribeWithError()
+                        attempt = 0
+                        continuation.yield(())
+                        for await _ in changes {
+                            if Task.isCancelled { break }
+                            continuation.yield(())
+                        }
+                    } catch {
+                        // Fall through to cleanup and bounded retry backoff.
+                    }
+                    await supabase.realtimeV2.removeChannel(channel)
                     if Task.isCancelled { break }
-                    continuation.yield(())
+                    let delaySeconds = min(30, 1 << min(attempt, 5))
+                    attempt += 1
+                    try? await Task.sleep(for: .seconds(delaySeconds))
                 }
-                await supabase.realtimeV2.removeChannel(channel)
                 continuation.finish()
             }
             continuation.onTermination = { _ in
                 task.cancel()
-                Task { await supabase.realtimeV2.removeChannel(channel) }
             }
         }
     }

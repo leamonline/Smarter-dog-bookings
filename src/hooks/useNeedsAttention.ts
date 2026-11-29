@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../supabase/client";
 import { dbBookingsToArray } from "../supabase/transforms";
-import { BOOKING_STATUS } from "../constants/salon";
+import { BOOKING_STATUS, keepingNullStatusOr } from "../constants/salon";
 import { londonDateStr } from "../engine/londonTime";
 import {
   buildNeedsAttention,
@@ -63,7 +63,7 @@ export function useNeedsAttention(): NeedsAttentionState {
         .select("*")
         .gte("booking_date", addDaysStr(todayStr, -NEEDS_ATTENTION_LOOKBACK_DAYS))
         .lt("booking_date", todayStr)
-        .neq("status", BOOKING_STATUS.CANCELLED)
+        .or(keepingNullStatusOr([BOOKING_STATUS.CANCELLED]))
         .order("booking_date", { ascending: false })
         .order("slot", { ascending: true })
         .abortSignal(controller.signal);

@@ -56,8 +56,11 @@ const TEMPLATE_STATUS_FIELD = "message_template_status_update";
 // ── Environment ─────────────────────────────────────────────
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const META_APP_SECRET = Deno.env.get("META_APP_SECRET")!;
-const META_WEBHOOK_VERIFY_TOKEN = Deno.env.get("META_WEBHOOK_VERIFY_TOKEN")!;
+const META_APP_SECRET = Deno.env.get("META_APP_SECRET") ?? "";
+const META_WEBHOOK_VERIFY_TOKEN = Deno.env.get("META_WEBHOOK_VERIFY_TOKEN") ?? "";
+
+/** Cap webhook POST bodies at 256 KB to prevent unbounded memory/DB writes. */
+const MAX_WEBHOOK_BYTES = 262_144;
 
 // ── Types (minimal — we keep the full payload in jsonb) ──────
 interface MetaChange {
@@ -92,7 +95,7 @@ async function verifySignature(
   headerValue: string | null,
   appSecret: string,
 ): Promise<boolean> {
-  if (!headerValue) return false;
+  if (!appSecret || !headerValue) return false;
 
   // Meta sends "sha256=<hex>"
   const [algo, hex] = headerValue.split("=");
@@ -245,9 +248,46 @@ serve(async (req) => {
     return new Response("method not allowed", { status: 405 });
   }
 
-  // Read raw body for HMAC verification. Note: we MUST NOT
-  // JSON.parse first or the stringified form will drift.
-  const rawBody = await req.arrayBuffer();
+  const contentLengthHeader = req.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declaredLength = Number(contentLengthHeader);
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_WEBHOOK_BYTES) {
+      return new Response("payload too large", { status: 413 });
+    }
+  }
+
+  // Read raw body for HMAC verification, bounded at MAX_WEBHOOK_BYTES so
+  // oversized unauthenticated payloads cannot exhaust memory or bloat storage.
+  let rawBody: ArrayBuffer;
+  if (req.body) {
+    const reader = req.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > MAX_WEBHOOK_BYTES) {
+          await reader.cancel().catch(() => undefined);
+          return new Response("payload too large", { status: 413 });
+        }
+        chunks.push(value);
+      }
+    }
+    const combined = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    rawBody = combined.buffer;
+  } else {
+    rawBody = await req.arrayBuffer();
+    if (rawBody.byteLength > MAX_WEBHOOK_BYTES) {
+      return new Response("payload too large", { status: 413 });
+    }
+  }
   const signatureHeader = req.headers.get("x-hub-signature-256");
 
   const signatureValid = await verifySignature(

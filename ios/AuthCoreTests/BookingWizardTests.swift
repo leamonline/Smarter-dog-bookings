@@ -253,7 +253,7 @@ final class BookingWizardTests: XCTestCase {
         let request = try state.request()
         XCTAssertEqual(request.p_booking_date, "2026-12-01")
         XCTAssertEqual(request.p_bookings, [
-            BookingRequest.Row(dog_id: "d1", slot: "09:30", service: "Full Groom", addons: ["Sensitive Shampoo"], payment: "Due at Pick-up"),
+            BookingRequest.Row(dog_id: "d1", slot: "09:30", service: "full-groom", addons: ["Sensitive Shampoo"], payment: "Due at Pick-up"),
         ])
     }
 

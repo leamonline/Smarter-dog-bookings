@@ -98,12 +98,12 @@ serve(async (req) => {
     const templateApproved = tmpl?.status === "approved";
     const canSend = BROADCAST_ENABLED && templateApproved;
 
-    // 4. Enumerate the day's Booked bookings, enriched with dog → owner.
+    // 4. Enumerate the day's Booked/Reconfirmed (and legacy NULL-status) bookings, enriched with dog → owner.
     const { data: rows, error: rowsErr } = await supabase
       .from("bookings")
       .select("id, slot, notify_human_ids, dog_id, dogs!inner(human_id, name)")
       .eq("booking_date", bookingDate)
-      .eq("status", "Booked");
+      .or('status.is.null,status.in.("Booked","Reconfirmed")');
     if (rowsErr) {
       console.error("broadcast bookings query failed:", rowsErr.message);
       return json(500, { error: "bookings query failed" });

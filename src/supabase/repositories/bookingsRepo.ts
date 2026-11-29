@@ -584,20 +584,35 @@ export async function listCustomerBookings(
   };
 }
 
-// Older page for "Load more past appointments": bookings strictly before
-// `beforeDate`, newest first, capped at `limit`.
+// Older page for "Load more past appointments": bookings before the
+// `(beforeDate, beforeId)` composite cursor (or strictly before `beforeDate`
+// when `beforeId` is omitted), newest first, capped at `limit`.
 export async function listOlderCustomerBookings(
   client: SupabaseClient,
-  { dogIds, beforeDate, limit }: { dogIds: string[]; beforeDate: string; limit: number },
+  {
+    dogIds,
+    beforeDate,
+    beforeId,
+    limit,
+  }: { dogIds: string[]; beforeDate: string; beforeId?: string; limit: number },
 ): Promise<{ bookings: CustomerBookingSummary[]; error: Error | null }> {
   if (dogIds.length === 0) return { bookings: [], error: null };
-  const { data, error } = await client
+  let query = client
     .from("bookings")
     .select(CUSTOMER_BOOKING_COLUMNS)
-    .in("dog_id", dogIds)
-    .lt("booking_date", beforeDate)
+    .in("dog_id", dogIds);
+
+  if (beforeId) {
+    query = query.or(
+      `booking_date.lt.${beforeDate},and(booking_date.eq.${beforeDate},id.lt.${beforeId})`,
+    );
+  } else {
+    query = query.lt("booking_date", beforeDate);
+  }
+
+  const { data, error } = await query
     .order("booking_date", { ascending: false })
-    .order("slot", { ascending: false })
+    .order("id", { ascending: false })
     .limit(limit);
   if (error) return { bookings: [], error: new Error(error.message) };
   return {

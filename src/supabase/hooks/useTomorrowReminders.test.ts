@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import { BOOKING_STATUS, keepingNullStatusOr } from "../../constants/salon";
 import type { Database } from "../database.types";
-import { selectTomorrowReminderBookings } from "./useTomorrowReminders";
+import { buildReminderSentMap, selectTomorrowReminderBookings } from "./useTomorrowReminders";
 
 type Call = { method: string; args: unknown[] };
 
@@ -36,5 +36,24 @@ describe("selectTomorrowReminderBookings", () => {
     ]);
     expect(argsOf(calls, "not")).toEqual([]);
     expect(argsOf(calls, "order")).toEqual([["slot", { ascending: true }]]);
+  });
+});
+
+describe("buildReminderSentMap", () => {
+  it("ignores failed logs, prefers sent over pending, and keeps the latest sent", () => {
+    const map = buildReminderSentMap([
+      { booking_id: "b1", status: "sent", sent_at: "2026-11-03T09:00:00Z", channel: "whatsapp" },
+      { booking_id: "b1", status: "pending", sent_at: "2026-11-03T09:01:00Z", channel: "sms" },
+      { booking_id: "b1", status: "failed", sent_at: "2026-11-03T09:02:00Z", channel: "sms" },
+      { booking_id: "b2", status: "pending", sent_at: "2026-11-03T09:00:00Z", channel: "whatsapp" },
+      { booking_id: "b2", status: "sent", sent_at: "2026-11-03T09:05:00Z", channel: "sms" },
+      { booking_id: "b3", status: "failed", sent_at: "2026-11-03T09:00:00Z", channel: "whatsapp" },
+    ]);
+
+    expect(map.get("b1")?.status).toBe("sent");
+    expect(map.get("b1")?.channel).toBe("whatsapp");
+    expect(map.get("b2")?.status).toBe("sent");
+    expect(map.get("b2")?.channel).toBe("sms");
+    expect(map.get("b3")).toBeUndefined();
   });
 });

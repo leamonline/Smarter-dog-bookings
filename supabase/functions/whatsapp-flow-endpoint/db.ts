@@ -202,6 +202,33 @@ export function makeFlowDb(supabase: SupabaseClient): FlowDb {
       return (data as ExistingBooking[]) ?? [];
     },
 
+    async getBookingsForDateRange(
+      fromDate: string,
+      toDate: string,
+    ): Promise<Array<ExistingBooking & { booking_date: string }>> {
+      const PAGE_SIZE = 1000;
+      const rows: Array<ExistingBooking & { booking_date: string }> = [];
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data, error } = await supabase
+          .from("bookings")
+          .select("id, booking_date, slot, size")
+          .gte("booking_date", fromDate)
+          .lte("booking_date", toDate)
+          .or(occupyingStatusOr())
+          .order("booking_date", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, from + PAGE_SIZE - 1);
+        if (error) {
+          console.error("getBookingsForDateRange failed:", error.message);
+          return rows;
+        }
+        const page = (data ?? []) as Array<ExistingBooking & { booking_date: string }>;
+        rows.push(...page);
+        if (page.length < PAGE_SIZE) break;
+      }
+      return rows;
+    },
+
     async getDayOverrides(dateStr: string): Promise<Record<string, SlotOverrides>> {
       // day_settings is staff-only under RLS; the service role reads it
       // directly. Degrade to {} on any error — a read blip must never stop
@@ -216,6 +243,27 @@ export function makeFlowDb(supabase: SupabaseClient): FlowDb {
         return {};
       }
       return sanitizeDayOverrides((data as { overrides?: unknown } | null)?.overrides);
+    },
+
+    async getDayOverridesForDateRange(
+      fromDate: string,
+      toDate: string,
+    ): Promise<Record<string, Record<string, SlotOverrides>>> {
+      const { data, error } = await supabase
+        .from("day_settings")
+        .select("setting_date, overrides")
+        .gte("setting_date", fromDate)
+        .lte("setting_date", toDate);
+      if (error) {
+        console.error("getDayOverridesForDateRange failed:", error.message);
+        return {};
+      }
+      const byDate: Record<string, Record<string, SlotOverrides>> = {};
+      for (const row of (data ?? []) as Array<{ setting_date: string; overrides?: unknown }>) {
+        if (!row.setting_date) continue;
+        byDate[row.setting_date] = sanitizeDayOverrides(row.overrides);
+      }
+      return byDate;
     },
 
     async getImmediateSlots(): Promise<Array<{ setting_date: string; slot: string }>> {
@@ -405,7 +453,7 @@ export interface OldBookingRow {
   slot: string;
 }
 
-/** Re-fetch the still-active ('Booked'), owned bookings of the old visit. The
+/** Re-fetch the still-active ('Booked' or 'Reconfirmed'), owned bookings of the old visit. The
  *  dogs!inner + human_id filter is the server-side ownership guard. */
 export async function getActiveOwnedBookings(
   supabase: SupabaseClient,
@@ -415,7 +463,7 @@ export async function getActiveOwnedBookings(
   let q = supabase
     .from("bookings")
     .select("id, dog_id, service, group_id, booking_date, slot, dogs!inner(human_id)")
-    .eq("status", "Booked")
+    .in("status", ["Booked", "Reconfirmed"])
     .eq("dogs.human_id", humanId);
   if (sel.groupId) q = q.eq("group_id", sel.groupId);
   else if (sel.bookingId) q = q.eq("id", sel.bookingId);

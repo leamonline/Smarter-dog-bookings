@@ -94,6 +94,23 @@ final class StaffDayActionsTests: XCTestCase {
         XCTAssertEqual(Set(fallbackJSON.keys), ["reminder_confirmed_at", "reminder_confirmed_source"], "fallback clears confirmation without rolling back a concurrent check-in")
     }
 
+    func testCheckInPlanAndUndoCarryStaffRevisionGuard() throws {
+        var booking = makeBooking(status: "Booked")
+        booking.staffRevision = 7
+        let plan = StaffDayActions.plan(action: .checkIn, for: booking, now: tuesday10am)
+        XCTAssertEqual(plan.request.guardCondition.expectedRevision, 7)
+
+        let persisted = StaffBookingRow(
+            id: "b1", booking_date: "2026-11-24", slot: "09:00", service: "full-groom", status: "Arrived",
+            cancel_reason: nil, dog_id: "d1", checked_in_at: nil, ready_at: nil, completed_at: nil,
+            reminder_confirmed_at: nil, reminder_confirmed_source: nil,
+            confirmation_channel: nil, notes: nil, dog_name_snapshot: "Bella", breed_snapshot: nil,
+            owner_name_snapshot: nil, group_id: nil, staff_revision: 8, notification_log: nil
+        )
+        let undo = try XCTUnwrap(StaffDayActions.undoAction(for: .checkIn, before: booking, persisted: persisted))
+        XCTAssertEqual(undo.request.guardCondition.expectedRevision, 8)
+    }
+
     func testSelectIncludesReminderConfirmedSource() {
         XCTAssertTrue(StaffBookingRow.select.contains("reminder_confirmed_source"))
         XCTAssertTrue(StaffCollectionContact.select.contains("whatsapp_opted_out"))
@@ -430,7 +447,7 @@ final class StaffTodayActionsModelTests: XCTestCase {
         XCTAssertEqual(model.collectionPrompt?.readyDogNames, ["Bella"], "no-show on sibling releases Bella's held notice")
     }
 
-    func testUnconfirmNotMatchedShowsCustomerConfirmationStandsMessage() async throws {
+    func testUnconfirmNotMatchedShowsCustomerConfirmationStandsMessageAndRefreshes() async throws {
         var r = row("b1", dogId: "d1", status: "Reconfirmed")
         r.reminder_confirmed_source = "staff"
         let client = StubWriteClient(dayRead: sampleRead(bookings: [r]))
@@ -438,12 +455,14 @@ final class StaffTodayActionsModelTests: XCTestCase {
         let now = tuesday10am
         let model = StaffTodayModel(client: client, clock: { now })
         await model.load()
+        let loadsBefore = client.loadCount
 
         let bookingRow = try XCTUnwrap(model.row(id: "b1"))
         let saved = await model.perform(.unconfirm, on: bookingRow)
         XCTAssertFalse(saved)
         XCTAssertEqual(model.banner?.tone, .info)
         XCTAssertEqual(model.banner?.message, StaffDayActions.unconfirmNotMatchedMessage)
+        XCTAssertEqual(client.loadCount, loadsBefore + 1)
     }
 
     func testRealtimeUpdateRefreshesDayQuietly() async {

@@ -36,6 +36,46 @@ protocol StaffPushRegistrationClient: Sendable {
     func registerDevice(_ payload: StaffPushRegistrationPayload) async throws
 }
 
+/// Persists the last APNs token registered for a staff session so sign-out can
+/// still disable push delivery after a cold launch before APNs re-delivers a token.
+protocol StaffPushTokenStore: Sendable {
+    func loadRegisteredToken() -> String?
+    func saveRegisteredToken(_ token: String?)
+}
+
+final class UserDefaultsStaffPushTokenStore: StaffPushTokenStore, @unchecked Sendable {
+    private let key = "uk.co.smarterdog.staffPush.lastRegisteredToken"
+
+    func loadRegisteredToken() -> String? {
+        UserDefaults.standard.string(forKey: key)
+    }
+
+    func saveRegisteredToken(_ token: String?) {
+        if let token {
+            UserDefaults.standard.set(token, forKey: key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+}
+
+final class InMemoryStaffPushTokenStore: StaffPushTokenStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var token: String?
+
+    init(token: String? = nil) {
+        self.token = token
+    }
+
+    func loadRegisteredToken() -> String? {
+        lock.withLock { token }
+    }
+
+    func saveRegisteredToken(_ token: String?) {
+        lock.withLock { self.token = token }
+    }
+}
+
 enum StaffPush {
     /// Format raw APNs device token bytes as lowercase hexadecimal.
     static func hexToken(from data: Data) -> String {
@@ -93,11 +133,19 @@ final class StaffPushCoordinator {
     private(set) var isBusy = false
 
     private let client: (any StaffPushRegistrationClient)?
+    private let tokenStore: any StaffPushTokenStore
     private var isStaffSessionActive = false
     private var cachedToken: String?
 
-    init(client: (any StaffPushRegistrationClient)?) {
+    init(
+        client: (any StaffPushRegistrationClient)?,
+        tokenStore: any StaffPushTokenStore = UserDefaultsStaffPushTokenStore()
+    ) {
         self.client = client
+        self.tokenStore = tokenStore
+        let persisted = tokenStore.loadRegisteredToken()
+        self.lastRegisteredToken = persisted
+        self.cachedToken = persisted
     }
 
     func updateAuthorizationState(_ state: StaffPushAuthorizationState) {
@@ -129,11 +177,15 @@ final class StaffPushCoordinator {
     /// Disable remote push delivery for this token before clearing the Supabase
     /// session on Sign out so another user on the phone isn't notified for staff.
     func disableOnSignOut(bundleId: String, environment: StaffPushEnvironment) async {
+        if cachedToken == nil, let lastRegisteredToken {
+            cachedToken = lastRegisteredToken
+        }
         if cachedToken != nil && lastRegisteredToken != nil {
             await registerCurrentToken(bundleId: bundleId, environment: environment, enabled: false)
         }
         isStaffSessionActive = false
         lastRegisteredToken = nil
+        tokenStore.saveRegisteredToken(nil)
         pendingDestination = nil
         registrationError = nil
     }
@@ -165,7 +217,9 @@ final class StaffPushCoordinator {
         do {
             try await client.registerDevice(payload)
             registrationError = nil
-            lastRegisteredToken = enabled ? token : nil
+            let registered = enabled ? token : nil
+            lastRegisteredToken = registered
+            tokenStore.saveRegisteredToken(registered)
         } catch {
             if enabled {
                 registrationError = "Could not register this iPhone for notifications yet."

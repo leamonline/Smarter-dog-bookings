@@ -143,22 +143,28 @@ async function invokeInternal(
   fn: string,
   payload: unknown,
 ): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/${fn}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-internal-secret": SEND_INTERNAL_SECRET,
-      Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
-    },
-    body: JSON.stringify(payload),
-  });
-  let body: Record<string, unknown> = {};
   try {
-    body = await res.json();
-  } catch {
-    /* non-JSON */
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/${fn}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-internal-secret": SEND_INTERNAL_SECRET,
+        Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15_000),
+    });
+    let body: Record<string, unknown> = {};
+    try {
+      body = await res.json();
+    } catch {
+      /* non-JSON */
+    }
+    return { ok: res.ok, status: res.status, body };
+  } catch (err) {
+    console.error(`reminder-send: invokeInternal(${fn}) failed:`, err);
+    return { ok: false, status: 599, body: { error: "network_error", outcome: "unknown" } };
   }
-  return { ok: res.ok, status: res.status, body };
 }
 
 /**
@@ -349,6 +355,15 @@ serve(async (req) => {
     }
     const phoneE164 = toValidE164((human as HumanRow).phone);
 
+    const resolveMessageText = (ch: RequestedChannel): string | null => {
+      if (ch === "apns") return pushBody;
+      if (ch === "whatsapp") return pushBody ?? body.sms?.text?.trim() ?? null;
+      if (ch === "sms") return body.sms?.text?.trim() ?? null;
+      if (ch === "email") return body.email?.body?.trim() ?? null;
+      return null;
+    };
+    let messageText = resolveMessageText(deliver);
+
     // 4. Idempotent claim: one pending log row per booking in the group.
     const pendingEntries = groupBookings.map((b) => ({
       booking_id: b.id,
@@ -357,6 +372,7 @@ serve(async (req) => {
       channel: deliver,
       trigger_type: "reminder",
       status: "pending",
+      message_text: messageText,
     }));
     const { data: pendingRows, error: pendingErr } = await supabase
       .from("notification_log")
@@ -393,7 +409,11 @@ serve(async (req) => {
         providerMessageId = push.providerId;
       } else if (push.fallback && channel === "whatsapp" && avail.whatsapp.ok) {
         deliver = "whatsapp";
-        await supabase.from("notification_log").update({ channel: "whatsapp" }).in("id", pendingIds);
+        messageText = resolveMessageText("whatsapp");
+        await supabase
+          .from("notification_log")
+          .update({ channel: "whatsapp", message_text: messageText })
+          .in("id", pendingIds);
       } else if (push.outcomeUnknown) {
         outcomeUnknown = true;
       } else {
@@ -414,9 +434,9 @@ serve(async (req) => {
         params: wa.params ?? [],
         human_id: humanId,
       });
-      sent = result.ok && result.body.ok === true;
-      outcomeUnknown = !sent && failedSendMayHaveGone(result);
       providerMessageId = (result.body.meta_message_id as string | null) ?? null;
+      sent = result.ok && result.body.ok === true && providerMessageId != null;
+      outcomeUnknown = !sent && failedSendMayHaveGone(result);
       if (!sent) failDetail = String(result.body.detail ?? result.body.error ?? `whatsapp-send ${result.status}`);
     } else if (!sent && deliver === "sms") {
       const text = body.sms?.text?.trim();
@@ -431,9 +451,9 @@ serve(async (req) => {
         template_name: "appointment_reminder",
         human_id: humanId,
       });
+      providerMessageId = (result.body.twilio_sid as string | null) ?? null;
       sent = result.ok && result.body.ok === true;
       outcomeUnknown = !sent && failedSendMayHaveGone(result);
-      providerMessageId = (result.body.twilio_sid as string | null) ?? null;
       if (!sent) failDetail = String(result.body.detail ?? result.body.error ?? `sms-send ${result.status}`);
     } else if (!sent && deliver === "email") {
       const subject = body.email?.subject?.trim();
@@ -457,6 +477,8 @@ serve(async (req) => {
       .update({
         status: sent ? "sent" : "failed",
         sent_at: sent ? new Date().toISOString() : null,
+        provider_message_id: providerMessageId,
+        message_text: messageText,
         error_message: sent ? null : outcomeUnknown ? unknownOutcomeLogMessage() : failDetail,
       })
       .in("id", pendingIds);

@@ -355,11 +355,19 @@ describe("useCustomerDashboardData", () => {
     });
   });
 
-  it("pages older bookings from the oldest loaded date and stops when a short page returns", async () => {
+  it("pages older bookings from the oldest loaded (date, id) cursor, stops on a short page, and preserves hasMorePast on error", async () => {
     const older = { ...BOOKING, id: "40000000-0000-4000-8000-000000000002", bookingDate: "2098-01-05" };
-    mocks.listOlderCustomerBookings.mockResolvedValue({ bookings: [older], error: null });
+    mocks.listOlderCustomerBookings
+      .mockResolvedValueOnce({ bookings: [], error: new Error("temporary failure") })
+      .mockResolvedValueOnce({ bookings: [older], error: null });
     const { result } = renderHook(() => useCustomerDashboardData(HUMAN));
     await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => {
+      await result.current.loadMore();
+    });
+    expect(result.current.hasMorePast).toBe(true);
+    expect(result.current.loadingMore).toBe(false);
 
     await act(async () => {
       await result.current.loadMore();
@@ -368,6 +376,7 @@ describe("useCustomerDashboardData", () => {
     expect(mocks.listOlderCustomerBookings).toHaveBeenCalledWith(expect.anything(), {
       dogIds: [DOG.id],
       beforeDate: BOOKING.bookingDate,
+      beforeId: BOOKING.id,
       limit: 20,
     });
     expect(result.current.olderBookings).toEqual([older]);

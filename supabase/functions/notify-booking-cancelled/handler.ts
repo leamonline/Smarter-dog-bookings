@@ -1,6 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { sendSms } from "../_shared/twilio.ts";
+import { fetchWithTimeout } from "../_shared/http.ts";
 import {
+  ProviderNotConfiguredError,
   ProviderOutcomeUnknownError,
   failedSendMayHaveGone,
   unknownOutcomeLogMessage,
@@ -169,7 +171,7 @@ async function invokeInternal(
 ): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
   let res: Response;
   try {
-    res = await fetch(`${SUPABASE_URL}/functions/v1/${fn}`, {
+    res = await fetchWithTimeout(`${SUPABASE_URL}/functions/v1/${fn}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -383,6 +385,11 @@ export async function handleBookingCancelled(req: Request): Promise<Response> {
         try {
           sms = await sendSms(human.phone, message);
         } catch (err) {
+          if (err instanceof ProviderNotConfiguredError) {
+            console.error(`Twilio SMS not configured: ${err.message}`);
+            failures.push(err.message);
+            return false;
+          }
           if (!(err instanceof ProviderOutcomeUnknownError)) throw err;
           outcomeUnknown = true;
           console.error(`Twilio SMS outcome unknown: ${err.message}`);
@@ -427,39 +434,44 @@ export async function handleBookingCancelled(req: Request): Promise<Response> {
         return false;
       };
 
-      if (channel === "whatsapp") {
-        const result = await invokeInternal("whatsapp-send", {
-          mode: "template",
-          to: human.phone,
-          template_name: BOOKING_CANCELLED_TEMPLATE,
-          language: BOOKING_CANCELLED_TEMPLATE_LANGUAGE,
-          // {{1}} first name, {{2}} dog name, {{3}} long date and time.
-          params: [firstName, dogName, appointmentWhen],
-          human_id: human.id,
-        });
-        const metaId = whatsappAccepted(result);
-        if (metaId) {
-          sent = true;
-          providerMessageId = metaId;
-        } else {
-          const why = whatsappRejection(result);
-          console.error(`cancelled whatsapp-send failed: ${why}`);
-          // (This includes a 200 `ok: true` with no message id: Meta may have
-          // taken the message and not named it.)
-          if (failedSendMayHaveGone(result)) {
-            // Meta may have taken it. Texting or emailing now could send the
-            // customer the same cancellation twice.
-            outcomeUnknown = true;
-            failures.push("The WhatsApp notice may have been sent: it was not confirmed, so no other channel was tried.");
+      try {
+        if (channel === "whatsapp") {
+          const result = await invokeInternal("whatsapp-send", {
+            mode: "template",
+            to: human.phone,
+            template_name: BOOKING_CANCELLED_TEMPLATE,
+            language: BOOKING_CANCELLED_TEMPLATE_LANGUAGE,
+            // {{1}} first name, {{2}} dog name, {{3}} long date and time.
+            params: [firstName, dogName, appointmentWhen],
+            human_id: human.id,
+          });
+          const metaId = whatsappAccepted(result);
+          if (metaId) {
+            sent = true;
+            providerMessageId = metaId;
           } else {
-            failures.push(why);
-            if (!(await trySms())) await tryEmail();
+            const why = whatsappRejection(result);
+            console.error(`cancelled whatsapp-send failed: ${why}`);
+            // (This includes a 200 `ok: true` with no message id: Meta may have
+            // taken the message and not named it.)
+            if (failedSendMayHaveGone(result)) {
+              // Meta may have taken it. Texting or emailing now could send the
+              // customer the same cancellation twice.
+              outcomeUnknown = true;
+              failures.push("The WhatsApp notice may have been sent: it was not confirmed, so no other channel was tried.");
+            } else {
+              failures.push(why);
+              if (!(await trySms())) await tryEmail();
+            }
           }
+        } else if (channel === "sms") {
+          if (!(await trySms())) await tryEmail();
+        } else {
+          await tryEmail();
         }
-      } else if (channel === "sms") {
-        if (!(await trySms())) await tryEmail();
-      } else {
-        await tryEmail();
+      } catch (err) {
+        console.error(`notify-booking-cancelled recipient ${humanId} failed:`, err);
+        failures.push(err instanceof Error ? err.message : String(err));
       }
 
       const errorMessage = sent

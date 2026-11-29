@@ -105,3 +105,75 @@ Deno.test("the correct secret advances past auth to body validation", async () =
   assertNotEquals(invalidChoice.status, 401);
   assertEquals(invalidChoice.status, 400);
 });
+
+Deno.test("a Reconfirmed booking can be rescheduled and cancelled when the customer confirms", async () => {
+  const ACTION = "00000000-0000-4000-8000-0000000000a1";
+  const CONVO = "00000000-0000-4000-8000-0000000000a2";
+  const HUMAN = "00000000-0000-4000-8000-0000000000a3";
+  const DOG = "00000000-0000-4000-8000-0000000000a4";
+  const BOOKING = "00000000-0000-4000-8000-0000000000a5";
+  const futureDate = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+  const expiresAt = new Date(Date.now() + 3600_000).toISOString();
+
+  for (const mode of ["reschedule", "cancel"] as const) {
+    const bookingPatches: Array<{ search: string; body: Record<string, unknown> }> = [];
+    const oldFetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+      const method = init?.method ?? "GET";
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      const reply = (value: unknown, status = 200) => Response.json(value, { status });
+
+      if (url.pathname === "/rest/v1/whatsapp_booking_actions") {
+        if (method === "PATCH") return reply([{ id: ACTION }]);
+        return reply({
+          id: ACTION,
+          conversation_id: CONVO,
+          action: mode,
+          payload: mode === "reschedule"
+            ? { old_booking_id: BOOKING, booking_date: futureDate, slot: "10:00" }
+            : { old_booking_id: BOOKING, reason: "Customer asked to cancel" },
+          state: "awaiting_customer_confirm",
+          customer_confirm_expires_at: expiresAt,
+          target_booking_id: BOOKING,
+        });
+      }
+      if (url.pathname === "/rest/v1/bookings") {
+        if (method === "PATCH") {
+          bookingPatches.push({ search: url.search, body });
+          return reply([{ id: BOOKING }]);
+        }
+        return reply({
+          id: BOOKING,
+          status: "Reconfirmed",
+          booking_date: futureDate,
+          slot: "09:30",
+          dog_id: DOG,
+          dogs: { human_id: HUMAN },
+        });
+      }
+      if (url.pathname === "/rest/v1/whatsapp_conversations") return reply({ human_id: HUMAN });
+      if (url.pathname === "/rest/v1/dogs") return reply({ name: "Luna" });
+      if (url.pathname.endsWith("/functions/v1/whatsapp-send")) return reply({ ok: true });
+      throw new Error(`unexpected ${method} ${url.pathname}`);
+    };
+
+    try {
+      const res = await handleApplyCustomerConfirm(
+        post(
+          { "x-internal-secret": TEST_SECRET },
+          JSON.stringify({ booking_action_id: ACTION, choice: "yes", caller_conversation_id: CONVO }),
+        ),
+      );
+      assertEquals(res.status, 200);
+      assertEquals(await res.text(), mode === "reschedule" ? "rescheduled" : "cancelled");
+      assertEquals(bookingPatches.length, 1);
+      const statusFilter = decodeURIComponent(bookingPatches[0].search);
+      if (!statusFilter.includes("Reconfirmed")) {
+        throw new Error(`expected PATCH bookings filter to include Reconfirmed, got: ${statusFilter}`);
+      }
+    } finally {
+      globalThis.fetch = oldFetch;
+    }
+  }
+});

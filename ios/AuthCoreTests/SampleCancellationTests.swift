@@ -11,7 +11,7 @@ final class SampleCancellationTests: XCTestCase {
         let upcoming = HomeSelector.snapshot(bookings: before.bookings, dogs: before.dogs, now: now).upcoming
         let target = try XCTUnwrap(upcoming.first?.cancelTarget)
         XCTAssertEqual(target.dogNames, ["Biscuit", "Moose"])
-        XCTAssertNil(upcoming.last?.cancelTarget)
+        XCTAssertNotNil(upcoming.last?.cancelTarget)
 
         let model = CancelFlowModel(target: target, client: client)
         model.choice = CancelReason.choices.first
