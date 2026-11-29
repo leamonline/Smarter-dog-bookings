@@ -1,6 +1,7 @@
 // A closed day moves nothing, so its bookings stay live. The SMS safety net
 // must not chase a failed day-before reminder for a closed day (it would send
-// the customer to a closed salon), but must still chase a cancellation notice.
+// the customer to a closed salon), but must still chase a confirmation or a
+// cancellation notice.
 import { assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
 
 for (const [key, value] of Object.entries({
@@ -83,4 +84,8 @@ Deno.test("a day with no day_settings row is not closed, so the reminder is stil
 
 Deno.test("a cancellation notice is still texted on a closed day", async () => {
   assertEquals(await sweep("cancelled", "Cancelled", false), 1);
+});
+
+Deno.test("a booking confirmation is still texted on a closed day", async () => {
+  assertEquals(await sweep("confirmed", "Booked", false), 1);
 });

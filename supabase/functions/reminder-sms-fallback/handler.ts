@@ -228,10 +228,11 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
       }
     }
 
-    // A closed day moves nothing, so its bookings are still live and the
-    // WhatsApp that failed is still a "see you tomorrow". Texting it would send
-    // the customer to a closed salon. Cancellation notices are exempt: those are
-    // exactly what a customer on a closed day should still receive.
+    // A closed day moves nothing, so its bookings are still live and a failed
+    // day-before reminder is still a "see you tomorrow". Texting it would send
+    // the customer to a closed salon. Only reminders are held back: a booking
+    // confirmation or a cancellation notice is still true and still worth
+    // delivering on a closed day.
     const closedDates = new Set<string>();
     for (const date of new Set(bookingDateById.values())) {
       if (date && (await isDayClosed(supabase, date))) closedDates.add(date);
@@ -248,7 +249,7 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
     const needsSms = candidates.filter((r) => {
       if (!r.message_text) return false; // nothing to resend
       if (!r.booking_id || !noticeStillRelevant(r.trigger_type, bookingStatus.get(r.booking_id))) return false;
-      if (r.trigger_type !== "cancelled" && closedDates.has(bookingDateById.get(r.booking_id) ?? "")) return false;
+      if (r.trigger_type === "reminder" && closedDates.has(bookingDateById.get(r.booking_id) ?? "")) return false;
       // The WhatsApp send may have gone out but was never confirmed. It has no
       // message id, so no delivery receipt can ever clear it, and texting now
       // could be a second copy. Staff see the row as failed and decide.

@@ -3,14 +3,17 @@ import { BOOKING_STATUS } from "../constants/salon";
 import { bookingsNeedingRearranging, needsRearranging, rearrangeSummary } from "./closedDay";
 
 describe("needsRearranging", () => {
-  it("flags every live status on a closed day", () => {
-    for (const status of [
-      BOOKING_STATUS.BOOKED,
-      BOOKING_STATUS.RECONFIRMED,
-      BOOKING_STATUS.ARRIVED,
-      BOOKING_STATUS.READY_FOR_COLLECTION,
-    ]) {
+  it("flags a visit that has not started on a closed day", () => {
+    for (const status of [BOOKING_STATUS.BOOKED, BOOKING_STATUS.RECONFIRMED]) {
       expect(needsRearranging({ status }, false)).toBe(true);
+    }
+    // A legacy row with no status is a Booked visit.
+    expect(needsRearranging({ status: null }, false)).toBe(true);
+  });
+
+  it("leaves a dog that is already in the salon alone", () => {
+    for (const status of [BOOKING_STATUS.ARRIVED, BOOKING_STATUS.READY_FOR_COLLECTION]) {
+      expect(needsRearranging({ status }, false)).toBe(false);
     }
   });
 

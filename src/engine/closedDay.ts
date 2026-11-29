@@ -6,11 +6,11 @@
 // they are, so both staff views have to say so — otherwise a closed day looks
 // like an empty one while customers are still expecting to come in.
 //
-// "Still live" means the visit has not reached a terminal state. A completed
-// groom happened, a no-show is over, and a cancelled booking already freed its
-// seat; none of those need rearranging. This is the same line the Day settings
-// confirmation draws (WeekCalendarView), kept here so the two views and the
-// confirmation cannot drift apart.
+// What needs moving is a visit that has not started: Booked or Reconfirmed. A
+// completed groom happened, a no-show is over, and a cancelled booking already
+// freed its seat. A dog that is Arrived or Ready for collection is physically in
+// the salon, so it cannot be rearranged; it keeps its normal status and staff
+// finish the visit. (A missing status is a legacy Booked row and is flagged.)
 //
 // Pure: no React, no Supabase.
 import { BOOKING_STATUS } from "../constants/salon";
@@ -18,19 +18,22 @@ import { BOOKING_STATUS } from "../constants/salon";
 /** The words staff see. One source so the calendar and Today say the same thing. */
 export const REARRANGE_LABEL = "Needs to be rearranged";
 
-const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
+/** Finished, or already in the salon: nothing left to move. */
+const NOT_REARRANGEABLE_STATUSES: ReadonlySet<string> = new Set([
+  BOOKING_STATUS.ARRIVED,
+  BOOKING_STATUS.READY_FOR_COLLECTION,
   BOOKING_STATUS.COMPLETED,
   BOOKING_STATUS.CANCELLED,
   BOOKING_STATUS.NO_SHOW,
 ]);
 
-/** True when the day is closed and this booking is still waiting to happen. */
+/** True when the day is closed and this booking has not started yet. */
 export function needsRearranging(
   booking: { status?: string | null } | null | undefined,
   isDayOpen: boolean,
 ): boolean {
   if (isDayOpen || !booking) return false;
-  return !TERMINAL_STATUSES.has(String(booking.status ?? ""));
+  return !NOT_REARRANGEABLE_STATUSES.has(String(booking.status ?? ""));
 }
 
 /** The bookings on a closed day that still need rearranging, in input order. */
