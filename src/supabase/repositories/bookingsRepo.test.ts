@@ -300,7 +300,7 @@ describe("customer dashboard reads", () => {
   function fakeQueryClient(result: unknown) {
     const calls: Record<string, unknown[][]> = {};
     const q: Record<string, unknown> = {};
-    for (const m of ["select", "in", "gte", "lt", "order", "limit"]) {
+    for (const m of ["select", "in", "gte", "lt", "or", "order", "limit"]) {
       calls[m] = [];
       q[m] = vi.fn((...args: unknown[]) => {
         calls[m].push(args);
@@ -403,7 +403,23 @@ describe("customer dashboard reads", () => {
     expect(error?.message).toBe("permission denied");
   });
 
-  it("passes the page limit through on the older page", async () => {
+  it("passes the page limit and composite cursor through on the older page", async () => {
+    const { client, calls } = fakeQueryClient({ data: [dbRow], error: null });
+
+    await listOlderCustomerBookings(client, {
+      dogIds: [DOG],
+      beforeDate: "2099-06-15",
+      beforeId: TARGET,
+      limit: 20,
+    });
+
+    expect(calls.limit).toEqual([[20]]);
+    expect(calls.or).toEqual([
+      [`booking_date.lt.2099-06-15,and(booking_date.eq.2099-06-15,id.lt.${TARGET})`],
+    ]);
+  });
+
+  it("keeps bare beforeDate compatibility when beforeId is omitted", async () => {
     const { client, calls } = fakeQueryClient({ data: [dbRow], error: null });
 
     await listOlderCustomerBookings(client, {

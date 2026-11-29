@@ -2,6 +2,8 @@ import SwiftUI
 
 @main
 struct SmarterDogApp: App {
+    @UIApplicationDelegateAdaptor(AppPushDelegate.self) private var pushDelegate
+
     init() {
         AppFont.registerBundledFonts()
     }
@@ -48,10 +50,10 @@ struct SmarterDogApp: App {
                 // throwaway test customer. It refuses to run against any other project.
                 LiveBookingDebugView()
             } else {
-                ConnectedRootView()
+                ConnectedRootView(pushDelegate: pushDelegate)
             }
             #else
-            ConnectedRootView()
+            ConnectedRootView(pushDelegate: pushDelegate)
             #endif
         }
     }
@@ -59,8 +61,9 @@ struct SmarterDogApp: App {
 
 private struct ConnectedRootView: View {
     @State private var auth = AuthService.connected()
+    var pushDelegate: AppPushDelegate
 
-    var body: some View { RootView(auth: auth) }
+    var body: some View { RootView(auth: auth, pushDelegate: pushDelegate) }
 }
 
 #if DEBUG

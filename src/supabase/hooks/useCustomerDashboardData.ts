@@ -221,19 +221,45 @@ export function useCustomerDashboardData(
     if (!customerSupabase) return;
     const dogIds = dogs.map((d) => d.id);
     if (dogIds.length === 0) return;
+    const runId = bookingsRun.current;
     setLoadingMore(true);
-    const alreadyLoaded = [...bookings, ...olderBookings];
-    const oldestDate = alreadyLoaded.reduce(
-      (min, b) => (b.bookingDate < min ? b.bookingDate : min),
-      alreadyLoaded[0]?.bookingDate || toDateStr(new Date()),
-    );
-    const { bookings: moreRows } = await listOlderCustomerBookings(
-      customerSupabase,
-      { dogIds, beforeDate: oldestDate, limit: OLDER_PAGE_SIZE },
-    );
-    setOlderBookings((prev) => [...prev, ...moreRows]);
-    if (moreRows.length < OLDER_PAGE_SIZE) setHasMorePast(false);
-    setLoadingMore(false);
+    try {
+      const alreadyLoaded = [...bookings, ...olderBookings];
+      const oldest = alreadyLoaded.reduce<CustomerBookingSummary | null>((min, b) => {
+        if (!min) return b;
+        if (b.bookingDate < min.bookingDate) return b;
+        if (b.bookingDate === min.bookingDate && b.id < min.id) return b;
+        return min;
+      }, null);
+      const beforeDate = oldest?.bookingDate ?? toDateStr(new Date());
+      const { bookings: moreRows, error } = await listOlderCustomerBookings(
+        customerSupabase,
+        {
+          dogIds,
+          beforeDate,
+          ...(oldest ? { beforeId: oldest.id } : {}),
+          limit: OLDER_PAGE_SIZE,
+        },
+      );
+      if (runId !== bookingsRun.current) return;
+      if (error) {
+        logger.error("CustomerDashboard loadMore failed", error, {
+          tags: { component: "CustomerDashboard", op: "loadMore" },
+        });
+        return;
+      }
+      const existingIds = new Set(alreadyLoaded.map((b) => b.id));
+      const uniqueNew = moreRows.filter((b) => !existingIds.has(b.id));
+      setOlderBookings((prev) => {
+        const seen = new Set([...bookings.map((b) => b.id), ...prev.map((b) => b.id)]);
+        return [...prev, ...uniqueNew.filter((b) => !seen.has(b.id))];
+      });
+      if (moreRows.length < OLDER_PAGE_SIZE) setHasMorePast(false);
+    } finally {
+      if (runId === bookingsRun.current) {
+        setLoadingMore(false);
+      }
+    }
   }, [dogs, bookings, olderBookings]);
 
   const refreshBookings = useCallback(async () => {

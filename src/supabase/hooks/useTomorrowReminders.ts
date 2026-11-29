@@ -128,6 +128,28 @@ export function selectTomorrowReminderBookings(client: SupabaseClient<Database>,
     .order("slot", { ascending: true });
 }
 
+/**
+ * Pick the highest-precedence reminder log per booking_id from ordered rows.
+ * Ignores 'failed' rows, prefers 'sent' over 'pending', and keeps the latest
+ * matching row (rows are expected in ascending `sent_at` order).
+ */
+export function buildReminderSentMap(logs: readonly ReminderLog[]): Map<string, ReminderLog> {
+  const sentMap = new Map<string, ReminderLog>();
+  for (const log of logs) {
+    if (!log.booking_id) continue;
+    if (log.status !== "sent" && log.status !== "pending") continue;
+    const existing = sentMap.get(log.booking_id);
+    if (!existing) {
+      sentMap.set(log.booking_id, log);
+    } else if (existing.status === "sent") {
+      if (log.status === "sent") sentMap.set(log.booking_id, log);
+    } else {
+      sentMap.set(log.booking_id, log);
+    }
+  }
+  return sentMap;
+}
+
 async function refresh(): Promise<void> {
   if (!supabase) {
     if (state.loading) setState({ loading: false });
@@ -149,23 +171,16 @@ async function refresh(): Promise<void> {
     if (bookingsErr) throw bookingsErr;
 
     const bookingIds = (bookings ?? []).map((b) => b.id);
-    const sentMap = new Map<string, ReminderLog>();
+    let sentMap = new Map<string, ReminderLog>();
     if (bookingIds.length > 0) {
       const { data: logs, error: logsErr } = await supabase
         .from("notification_log")
         .select("booking_id, status, sent_at, channel")
         .in("booking_id", bookingIds)
-        .eq("trigger_type", "reminder");
+        .eq("trigger_type", "reminder")
+        .order("sent_at", { ascending: true, nullsFirst: true });
       if (logsErr) throw logsErr;
-      // Prefer the most recent 'sent' row per booking; fall back to a
-      // 'pending' row to indicate "in flight"; ignore failed ones.
-      for (const log of logs ?? []) {
-        if (!log.booking_id) continue;
-        const existing = sentMap.get(log.booking_id);
-        if (!existing || log.status === "sent") {
-          sentMap.set(log.booking_id, log);
-        }
-      }
+      sentMap = buildReminderSentMap(logs ?? []);
     }
 
     setState({

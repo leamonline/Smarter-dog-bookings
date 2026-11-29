@@ -171,10 +171,20 @@ export interface FlowDb {
   // feed the 2-2-1 group allocator; the group insert goes through the
   // create_whatsapp_booking_group RPC (atomic, shared group_id).
   getBookingsForDate(dateStr: string): Promise<ExistingBooking[]>;
+  // Optional batched range readers used by availableGroupDateOptions to avoid
+  // an N+1 query burst across candidate dates in the 60-day window.
+  getBookingsForDateRange?(
+    fromDate: string,
+    toDate: string,
+  ): Promise<Array<ExistingBooking & { booking_date: string }>>;
   // Staff seat blocks for the date (day_settings.overrides, run through
   // sanitizeDayOverrides) so the allocator sees the same reduced capacity as
   // the portal's slot picker. {} when the day has no row.
   getDayOverrides(dateStr: string): Promise<Record<string, SlotOverrides>>;
+  getDayOverridesForDateRange?(
+    fromDate: string,
+    toDate: string,
+  ): Promise<Record<string, Record<string, SlotOverrides>>>;
   // Today's staff-flagged "last minute" slots (get_immediate_slots RPC). The
   // server applies the London today + 30-minute cutoff on every call, so a
   // slot drops off this list the moment its cutoff passes.
@@ -477,6 +487,46 @@ export async function availableGroupDateOptions(
   windowDays = 60,
 ): Promise<FlowOption[]> {
   const candidates = await availableDateOptions(db, groupDaySize(dogs.map((d) => d.size)), today, windowDays);
+  if (candidates.length === 0) return [];
+
+  if (db.getBookingsForDateRange && db.getDayOverridesForDateRange) {
+    const sortedDates = candidates.map((c) => c.id).sort();
+    const fromDate = sortedDates[0];
+    const toDate = sortedDates[sortedDates.length - 1];
+    const todayStr = toDateStr(today);
+    const hasToday = sortedDates.includes(todayStr);
+
+    const [rangeBookings, rangeOverrides, immediateRows] = await Promise.all([
+      db.getBookingsForDateRange(fromDate, toDate),
+      db.getDayOverridesForDateRange(fromDate, toDate),
+      hasToday ? db.getImmediateSlots() : Promise.resolve([]),
+    ]);
+
+    const bookingsByDate = new Map<string, ExistingBooking[]>();
+    for (const row of rangeBookings) {
+      const list = bookingsByDate.get(row.booking_date);
+      const entry: ExistingBooking = { slot: row.slot, size: row.size };
+      if (list) list.push(entry);
+      else bookingsByDate.set(row.booking_date, [entry]);
+    }
+
+    const flaggedToday = hasToday
+      ? new Set(immediateRows.filter((r) => r.setting_date === todayStr).map((r) => r.slot))
+      : null;
+
+    return candidates.filter((c) => {
+      const existing = bookingsByDate.get(c.id) ?? [];
+      const overrides = rangeOverrides[c.id] ?? {};
+      const flagged = c.id === todayStr ? flaggedToday : null;
+      const grid = flagged ? buildSlotGrid([...flagged]) : [...SALON_SLOTS];
+      let allocations = findGroupedSlots(dogs, existing as CapacityBooking[], grid, undefined, overrides);
+      if (flagged) {
+        allocations = allocations.filter((a) => allocationIsImmediate(a, flagged));
+      }
+      return allocations.length > 0;
+    });
+  }
+
   const fits = await Promise.all(
     candidates.map(async (c) => (await groupAllocations(db, dogs, c.id, today)).length > 0),
   );

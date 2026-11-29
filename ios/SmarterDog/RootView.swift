@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     var auth: AuthService
+    var pushDelegate: AppPushDelegate? = nil
 
     var body: some View {
         Group {
@@ -19,7 +20,7 @@ struct RootView: View {
                     CustomerHomeView(account: account, auth: auth)
                 }
             case .staff(let account):
-                StaffRootView(account: account, auth: auth)
+                StaffRootView(account: account, auth: auth, pushDelegate: pushDelegate)
             case .pending(let account):
                 PendingApprovalView(account: account, auth: auth)
             case .staffDenied(let email):
@@ -41,6 +42,15 @@ struct RootView: View {
             }
         }
         .tint(AppColor.accentBlueDeep)
+        // Off the staff side: drop a pending staff notification tap, and switch off
+        // any staff push token left on this phone.
+        .task(id: auth.phase) {
+            await pushDelegate?.coordinator.settle(
+                on: auth.phase,
+                bundleId: AppPushDelegate.bundleIdentifier,
+                environment: AppPushDelegate.currentEnvironment
+            )
+        }
     }
 }
 

@@ -35,6 +35,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isAuthorizedWebhook } from "../_shared/webhook-auth.ts";
 import { isDayClosed } from "../_shared/closedDay.ts";
+import { fetchWithTimeout } from "../_shared/http.ts";
 import { channelAvailableFor, HUMAN_CONTACT_COLUMNS, type RecipientHuman } from "../_shared/recipients.ts";
 import {
   failedSendMayHaveGone,
@@ -70,10 +71,15 @@ export const CHASED_TRIGGERS: Readonly<Record<string, string>> = {
  * so each booking keeps its own SMS: grouping two cancelled dogs would claim
  * both and text only the first dog's name.
  */
-export function smsGroupKey(row: { human_id: string | null; trigger_type: string; booking_id: string | null }): string {
+export function smsGroupKey(row: {
+  human_id: string | null;
+  trigger_type: string;
+  booking_id: string | null;
+  booking_date?: string | null;
+}): string {
   return row.trigger_type === "cancelled"
     ? `${row.human_id}|${row.trigger_type}|${row.booking_id}`
-    : `${row.human_id}|${row.trigger_type}`;
+    : `${row.human_id}|${row.trigger_type}|${row.booking_date ?? ""}`;
 }
 
 /**
@@ -116,7 +122,7 @@ async function invokeInternal(
 ): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
   let res: Response;
   try {
-    res = await fetch(`${SUPABASE_URL}/functions/v1/${fn}`, {
+    res = await fetchWithTimeout(`${SUPABASE_URL}/functions/v1/${fn}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -210,15 +216,15 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
       ...new Set(candidates.map((r) => r.booking_id).filter(Boolean)),
     ] as string[];
     const bookingStatus = new Map<string, string>();
-    const bookingDate = new Map<string, string>();
+    const bookingDateById = new Map<string, string | null>();
     if (bookingIds.length) {
       const { data: bks } = await supabase
         .from("bookings")
         .select("id, status, booking_date")
         .in("id", bookingIds);
-      for (const b of (bks ?? []) as { id: string; status: string; booking_date: string | null }[]) {
+      for (const b of (bks ?? []) as { id: string; status: string; booking_date?: string | null }[]) {
         bookingStatus.set(b.id, b.status);
-        if (b.booking_date) bookingDate.set(b.id, b.booking_date);
+        bookingDateById.set(b.id, b.booking_date ?? null);
       }
     }
 
@@ -227,8 +233,8 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
     // the customer to a closed salon. Cancellation notices are exempt: those are
     // exactly what a customer on a closed day should still receive.
     const closedDates = new Set<string>();
-    for (const date of new Set(bookingDate.values())) {
-      if (await isDayClosed(supabase, date)) closedDates.add(date);
+    for (const date of new Set(bookingDateById.values())) {
+      if (date && (await isDayClosed(supabase, date))) closedDates.add(date);
     }
 
     // 4. Which sends still need an SMS chase? Soften the "not delivered"
@@ -242,7 +248,7 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
     const needsSms = candidates.filter((r) => {
       if (!r.message_text) return false; // nothing to resend
       if (!r.booking_id || !noticeStillRelevant(r.trigger_type, bookingStatus.get(r.booking_id))) return false;
-      if (r.trigger_type !== "cancelled" && closedDates.has(bookingDate.get(r.booking_id) ?? "")) return false;
+      if (r.trigger_type !== "cancelled" && closedDates.has(bookingDateById.get(r.booking_id) ?? "")) return false;
       // The WhatsApp send may have gone out but was never confirmed. It has no
       // message id, so no delivery receipt can ever clear it, and texting now
       // could be a second copy. Staff see the row as failed and decide.
@@ -272,7 +278,8 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
     const byGroup = new Map<string, ReminderRow[]>();
     for (const r of needsSms) {
       if (!r.human_id) continue;
-      const key = smsGroupKey(r);
+      const bookingDate = r.booking_id ? (bookingDateById.get(r.booking_id) ?? null) : null;
+      const key = smsGroupKey({ ...r, booking_date: bookingDate });
       if (!byGroup.has(key)) byGroup.set(key, []);
       byGroup.get(key)!.push(r);
     }
@@ -327,6 +334,7 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
       const { data: unconfirmed, error: unconfirmedErr } = await supabase
         .from("notification_log")
         .select("id")
+        .eq("human_id", humanId)
         .eq("trigger_type", fallbackTrigger)
         .like("error_message", `${UNKNOWN_OUTCOME_PREFIX}%`)
         .in("booking_id", bookingRows.map((r) => r.booking_id!))

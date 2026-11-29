@@ -50,6 +50,20 @@
       "failsClosedOnEmptySecret": true,
       "emptySecretRationale": "timingSafeEqualHeader returns false when either side is missing or empty, so an unset SEND_INTERNAL_SECRET cannot be matched by an empty header. The bearer branch is guarded by !!WEBHOOK_SECRET."
     },
+    "webhook-bearer-or-staff-jwt-or-internal-secret": {
+      "description": "Authorization: Bearer <WEBHOOK_SECRET> (trigger), x-internal-secret: <SEND_INTERNAL_SECRET> (service caller), OR a staff Supabase session JWT verified via auth.getUser() + is_staff().",
+      "requiredPrimitives": [
+        "isAuthorizedWebhook",
+        "timingSafeEqualHeader",
+        "auth.getUser",
+        "is_staff"
+      ],
+      "unauthorizedStatuses": [
+        401
+      ],
+      "failsClosedOnEmptySecret": true,
+      "emptySecretRationale": "Unset WEBHOOK_SECRET / SEND_INTERNAL_SECRET closes the secret branches and leaves only verified staff JWTs."
+    },
     "webhook-bearer-or-staff-jwt": {
       "description": "Either Authorization: Bearer <WEBHOOK_SECRET> (cron) or a staff user's Supabase JWT verified by auth.getUser() then gated on the is_staff() RPC.",
       "requiredPrimitives": [
@@ -318,22 +332,22 @@
       "notes": "The staff path exists so the browser never needs WEBHOOK_SECRET."
     },
     "notify-customer-welcome": {
-      "authFamily": "webhook-bearer-or-internal-secret",
+      "authFamily": "webhook-bearer-or-staff-jwt-or-internal-secret",
       "authSource": "index.ts",
-      "caller": "Postgres trigger via pg_net, or a service-role Edge Function",
-      "role": "service",
+      "caller": "Postgres trigger via pg_net, a service-role Edge Function, or the staff dashboard approval flow",
+      "role": "service or staff",
       "gatewayVerifyJwt": false,
       "configToml": "declared-false",
       "serviceRole": true,
       "originPolicy": "NOTIFY_WELCOME_ALLOWED_ORIGINS",
-      "replayDefence": "none at the transport",
+      "replayDefence": "none at the transport; idempotent pending claim in notification_log prevents duplicate welcomes",
       "unauthorizedResponse": "401 Unauthorized",
-      "emptySecretBehaviour": "closed — the bearer branch is guarded by WEBHOOK_SECRET being set and the internal branch by timingSafeEqualHeader",
-      "notes": "Skips the getUser() call when the credential is a webhook or service bearer rather than a user JWT."
+      "emptySecretBehaviour": "closed — the bearer branch is guarded by WEBHOOK_SECRET being set, the internal branch by timingSafeEqualHeader, and staff callers require auth.getUser() + is_staff()",
+      "notes": "Skips getUser() when the credential is a webhook bearer, service-role token, or internal secret."
     },
     "notify-staff": {
       "authFamily": "webhook-bearer-or-internal-secret",
-      "authSource": "index.ts",
+      "authSource": "handler.ts",
       "caller": "AFTER INSERT triggers on booking_events, whatsapp_messages, salon_todos and waitlist_entries, via pg_net",
       "role": "service",
       "gatewayVerifyJwt": false,
@@ -342,8 +356,8 @@
       "originPolicy": null,
       "replayDefence": "none at the transport",
       "unauthorizedResponse": "401 unauthorized",
-      "emptySecretBehaviour": "closed — !!WEBHOOK_SECRET guards the bearer branch; timingSafeEqualHeader guards the internal branch",
-      "notes": "Staff Web Push fan-out, dark-launched behind STAFF_PUSH_ENABLED. Returns 500 when VAPID keys are absent rather than sending unsigned pushes."
+      "emptySecretBehaviour": "closed — !!webhookSecret guards the bearer branch; timingSafeEqualHeader guards the internal branch",
+      "notes": "Staff Web Push and native iOS APNs fan-out, dark-launched behind STAFF_PUSH_ENABLED and STAFF_APNS_ENABLED (both default off). Returns 500 when Web Push is enabled alone without VAPID keys; APNs uses generic lock-screen copy without customer PII."
     },
     "notify-waitlist-joined": {
       "authFamily": "webhook-bearer",
