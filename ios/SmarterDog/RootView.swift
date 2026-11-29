@@ -42,6 +42,15 @@ struct RootView: View {
             }
         }
         .tint(AppColor.accentBlueDeep)
+        // Off the staff side: drop a pending staff notification tap, and switch off
+        // any staff push token left on this phone.
+        .task(id: auth.phase) {
+            await pushDelegate?.coordinator.settle(
+                on: auth.phase,
+                bundleId: AppPushDelegate.bundleIdentifier,
+                environment: AppPushDelegate.currentEnvironment
+            )
+        }
     }
 }
 
