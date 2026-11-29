@@ -287,7 +287,7 @@ serve(async (req) => {
       // the customer to come in on a day the salon is closed.
       if (await isDayClosed(supabase, anchor.booking_date)) {
         return new Response(
-          JSON.stringify({ error: "salon is closed that day — won't remind" }),
+          JSON.stringify({ error: "salon is closed that day — reopen the day first if this booking should still be reminded" }),
           { status: 422, headers: { ...corsFor(req), "Content-Type": "application/json" } },
         );
       }

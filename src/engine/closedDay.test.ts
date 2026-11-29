@@ -17,6 +17,10 @@ describe("needsRearranging", () => {
     }
   });
 
+  it("does not flag a status it does not know", () => {
+    expect(needsRearranging({ status: "In progress" }, false)).toBe(false);
+  });
+
   it("leaves finished visits alone", () => {
     for (const status of [
       BOOKING_STATUS.COMPLETED,

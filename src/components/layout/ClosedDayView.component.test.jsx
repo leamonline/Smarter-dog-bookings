@@ -18,6 +18,12 @@ describe("ClosedDayView", () => {
     expect(screen.queryByTestId("closed-day-rearrange-banner")).not.toBeInTheDocument();
   });
 
+  it("names the date when it is not today", () => {
+    render(<ClosedDayView onOpen={() => {}} bookings={[]} dateObj={new Date(2026, 11, 2)} />);
+    expect(screen.getByText("Closed on Wednesday 2 December")).toBeInTheDocument();
+    expect(screen.getByText("Nothing scheduled for Wednesday 2 December.")).toBeInTheDocument();
+  });
+
   it("keeps live bookings visible, flagged, in time order", () => {
     render(
       <ClosedDayView

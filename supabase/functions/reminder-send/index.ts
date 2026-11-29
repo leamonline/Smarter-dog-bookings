@@ -293,7 +293,7 @@ serve(async (req) => {
     // Closing a day moves nothing, so the booking is still on it. A reminder
     // would tell the customer to come in on a day the salon is closed.
     if (await isDayClosed(supabase, anchor.booking_date as string)) {
-      return json(req, { error: "salon is closed that day — won't remind" }, 422);
+      return json(req, { error: "salon is closed that day — reopen the day first if this booking should still be reminded" }, 422);
     }
     const anchorDog = Array.isArray(anchor.dogs) ? anchor.dogs[0] : anchor.dogs;
     const humanId = anchorDog?.human_id ?? null;

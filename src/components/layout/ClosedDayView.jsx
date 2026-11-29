@@ -6,11 +6,17 @@ import { needsRearranging, rearrangeSummary } from "../../engine/closedDay";
 
 const RED = STATUS_TONES.noShow;
 
+function formatLong(dateObj) {
+  return dateObj.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+}
+
 // A closed day. When nothing is booked it says so. When bookings were already
 // in the diary they are still listed, in red and flagged, because closing a day
 // never moves them: the customers are still expecting to come in, and the
 // rearrangement to-dos are only a list. Staff open each card to reschedule it.
-export function ClosedDayView({ onOpen, bookings = [] }) {
+export function ClosedDayView({ onOpen, bookings = [], dateObj = null }) {
+  // Without a date it is today's view, which is what this screen used to be.
+  const when = dateObj ? formatLong(dateObj) : "today";
   const sorted = [...(bookings || [])].sort((a, b) =>
     String(a.slot || "").localeCompare(String(b.slot || "")),
   );
@@ -53,9 +59,11 @@ export function ClosedDayView({ onOpen, bookings = [] }) {
       ) : (
         <div className="py-12 px-4 text-center">
           <svg className="w-10 h-10 mx-auto mb-3 text-slate-300" viewBox="0 0 24 24" fill="currentColor"><ellipse cx="8" cy="6" rx="2.5" ry="3" /><ellipse cx="16" cy="6" rx="2.5" ry="3" /><ellipse cx="4.5" cy="12" rx="2" ry="2.5" /><ellipse cx="19.5" cy="12" rx="2" ry="2.5" /><ellipse cx="12" cy="16.5" rx="5" ry="4" /></svg>
-          <div className="text-base font-semibold text-slate-800 mb-1">Closed today</div>
+          <div className="text-base font-semibold text-slate-800 mb-1">
+            {dateObj ? `Closed on ${when}` : "Closed today"}
+          </div>
           <div className="text-body text-ink-muted leading-relaxed mb-4">
-            Nothing scheduled for today.
+            Nothing scheduled for {when}.
           </div>
         </div>
       )}

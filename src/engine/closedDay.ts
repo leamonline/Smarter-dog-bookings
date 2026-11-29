@@ -18,22 +18,23 @@ import { BOOKING_STATUS } from "../constants/salon";
 /** The words staff see. One source so the calendar and Today say the same thing. */
 export const REARRANGE_LABEL = "Needs to be rearranged";
 
-/** Finished, or already in the salon: nothing left to move. */
-const NOT_REARRANGEABLE_STATUSES: ReadonlySet<string> = new Set([
-  BOOKING_STATUS.ARRIVED,
-  BOOKING_STATUS.READY_FOR_COLLECTION,
-  BOOKING_STATUS.COMPLETED,
-  BOOKING_STATUS.CANCELLED,
-  BOOKING_STATUS.NO_SHOW,
+/** Visits that have not started. A missing status is a legacy Booked row. */
+const REARRANGEABLE_STATUSES: ReadonlySet<string> = new Set([
+  BOOKING_STATUS.BOOKED,
+  BOOKING_STATUS.RECONFIRMED,
 ]);
 
-/** True when the day is closed and this booking has not started yet. */
+/**
+ * True when the day is closed and this booking has not started yet. An
+ * allow-list, so a status added to the database later is never flagged by
+ * accident; if it ever needs moving it has to be added here on purpose.
+ */
 export function needsRearranging(
   booking: { status?: string | null } | null | undefined,
   isDayOpen: boolean,
 ): boolean {
   if (isDayOpen || !booking) return false;
-  return !NOT_REARRANGEABLE_STATUSES.has(String(booking.status ?? ""));
+  return REARRANGEABLE_STATUSES.has(booking.status || BOOKING_STATUS.BOOKED);
 }
 
 /** The bookings on a closed day that still need rearranging, in input order. */
