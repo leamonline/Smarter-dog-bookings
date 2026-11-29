@@ -40,6 +40,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { occupyingStatusOr } from "../_shared/salonConstants.ts";
+import { isDayClosed } from "../_shared/closedDay.ts";
 import { timingSafeEqualHeader } from "../_shared/webhook-auth.ts";
 import { normaliseUkPhone } from "../_shared/twilio.ts";
 import { sendEmail } from "../_shared/email.ts";
@@ -288,6 +289,11 @@ serve(async (req) => {
     // NULL is Booked (booking_occupies_seat) and is still reminded.
     if (anchor.status === "Cancelled" || anchor.status === "No-show") {
       return json(req, { error: "booking is cancelled or a no-show — won't remind" }, 422);
+    }
+    // Closing a day moves nothing, so the booking is still on it. A reminder
+    // would tell the customer to come in on a day the salon is closed.
+    if (await isDayClosed(supabase, anchor.booking_date as string)) {
+      return json(req, { error: "salon is closed that day — reopen the day first if this booking should still be reminded" }, 422);
     }
     const anchorDog = Array.isArray(anchor.dogs) ? anchor.dogs[0] : anchor.dogs;
     const humanId = anchorDog?.human_id ?? null;

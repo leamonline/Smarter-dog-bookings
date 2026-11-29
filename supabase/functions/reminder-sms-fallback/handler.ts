@@ -34,6 +34,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isAuthorizedWebhook } from "../_shared/webhook-auth.ts";
+import { isDayClosed } from "../_shared/closedDay.ts";
 import { fetchWithTimeout } from "../_shared/http.ts";
 import { channelAvailableFor, HUMAN_CONTACT_COLUMNS, type RecipientHuman } from "../_shared/recipients.ts";
 import {
@@ -227,6 +228,16 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
       }
     }
 
+    // A closed day moves nothing, so its bookings are still live and a failed
+    // day-before reminder is still a "see you tomorrow". Texting it would send
+    // the customer to a closed salon. Only reminders are held back: a booking
+    // confirmation or a cancellation notice is still true and still worth
+    // delivering on a closed day.
+    const closedDates = new Set<string>();
+    for (const date of new Set(bookingDateById.values())) {
+      if (date && (await isDayClosed(supabase, date))) closedDates.add(date);
+    }
+
     // 4. Which sends still need an SMS chase? Soften the "not delivered"
     //    signal so we don't double-message someone who already got the
     //    WhatsApp when Meta's delivered/read webhook merely lagged:
@@ -238,6 +249,7 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
     const needsSms = candidates.filter((r) => {
       if (!r.message_text) return false; // nothing to resend
       if (!r.booking_id || !noticeStillRelevant(r.trigger_type, bookingStatus.get(r.booking_id))) return false;
+      if (r.trigger_type === "reminder" && closedDates.has(bookingDateById.get(r.booking_id) ?? "")) return false;
       // The WhatsApp send may have gone out but was never confirmed. It has no
       // message id, so no delivery receipt can ever clear it, and texting now
       // could be a second copy. Staff see the row as failed and decide.

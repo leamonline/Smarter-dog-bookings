@@ -121,6 +121,38 @@ function action(label, dogName = "Jack") {
   return screen.getByLabelText(`${label} — ${dogName}`);
 }
 
+describe("the day stack page — a closed day with bookings", () => {
+  it("keeps a live booking on the stack, red and flagged, with a banner counting it", () => {
+    renderToday();
+
+    expect(screen.getByTestId("today-rearrange-banner")).toHaveTextContent(
+      "Salon closed — 1 booking needs to be rearranged",
+    );
+    expect(card()).toHaveAttribute("data-status-key", "rearrange");
+    expect(within(card()).getByText("Needs to be rearranged")).toBeInTheDocument();
+    // The flag replaces the status pill, so the two never fight for the strip.
+    expect(within(card()).queryByText("Expected")).not.toBeInTheDocument();
+  });
+
+  it("does not flag a visit that already finished", () => {
+    renderToday({
+      bookingsByDate: { "2026-07-16": [{ ...selectedBooking, status: "Completed" }] },
+    });
+
+    expect(screen.queryByTestId("today-rearrange-banner")).not.toBeInTheDocument();
+    // A finished visit has left the stack for the collected summary, so there
+    // is no card for the flag to land on.
+    expect(document.querySelector('[data-status-key="rearrange"]')).toBeNull();
+  });
+
+  it("flags nothing on an open day", () => {
+    renderToday({ dayOpenState: { "2026-07-16": true } });
+
+    expect(screen.queryByTestId("today-rearrange-banner")).not.toBeInTheDocument();
+    expect(card()).toHaveAttribute("data-status-key", "expected");
+  });
+});
+
 describe("the day stack page — selected-date operations", () => {
   it("uses the selected closed date for the heading, and points the empty state at the next open day", async () => {
     const onSelectDate = vi.fn();
@@ -319,7 +351,9 @@ describe("the day stack page — selected-date operations", () => {
     const onUpdateBooking = vi.fn()
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(selectedBooking);
-    renderToday({ onUpdateBooking });
+    // An open day: on the (default) closed fixture the card carries the red
+    // "Needs to be rearranged" flag in place of the status word.
+    renderToday({ onUpdateBooking, dayOpenState: { "2026-07-16": true } });
 
     openDog();
     fireEvent.click(action("Check in"));

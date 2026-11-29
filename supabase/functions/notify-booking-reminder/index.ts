@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { createInternalInvoker } from "../_shared/internalInvoker.ts";
 import { bookedOrNullStatusOr, occupyingStatusOr } from "../_shared/salonConstants.ts";
+import { isDayClosed } from "../_shared/closedDay.ts";
 import { isAuthorizedWebhook } from "../_shared/webhook-auth.ts";
 import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
 import { sendEmail } from "../_shared/email.ts";
@@ -282,6 +283,14 @@ serve(async (req) => {
           { status: 422, headers: { ...corsFor(req), "Content-Type": "application/json" } },
         );
       }
+      // Closing a day moves nothing, so the booking is still here. Don't tell
+      // the customer to come in on a day the salon is closed.
+      if (await isDayClosed(supabase, anchor.booking_date)) {
+        return new Response(
+          JSON.stringify({ error: "salon is closed that day — reopen the day first if this booking should still be reminded" }),
+          { status: 422, headers: { ...corsFor(req), "Content-Type": "application/json" } },
+        );
+      }
       // Filter on the embedded relationship (dogs!inner) to fetch only this
       // customer's bookings for the day, each row already carrying its dog name.
       const { data: rows, error: gatherErr } = await supabase
@@ -300,6 +309,15 @@ serve(async (req) => {
       // is Booked (booking_occupies_seat). Equality drops it; the `or` keeps
       // it and still leaves every other status out.
       const tomorrow = tomorrowDateString();
+      // A closed day keeps its bookings until staff rearrange them, so skip
+      // the whole pass rather than remind customers to come in.
+      if (await isDayClosed(supabase, tomorrow)) {
+        console.log(`Skipped: salon is closed on ${tomorrow}, no reminders sent`);
+        return new Response(
+          `Skipped: salon is closed on ${tomorrow}`,
+          { status: 200, headers: corsFor(req) },
+        );
+      }
       const { data: rows, error: cronErr } = await supabase
         .from("bookings")
         .select("id, booking_date, slot, service, group_id, notify_human_ids, dog_id, dogs!inner(human_id, name)")
