@@ -185,15 +185,8 @@ const defaultDeps: NotifyStaffDeps = {
 export function createNotifyStaffHandler(deps: NotifyStaffDeps) {
   return async function handleNotifyStaff(req: Request): Promise<Response> {
     try {
-      const webPushOn = deps.webPushEnabled();
-      const apnsOn = deps.apnsEnabled();
-
-      // 0. Dark-launch gates — silently do nothing until at least one channel is enabled.
-      if (!webPushOn && !apnsOn) {
-        return json({ skipped: true, reason: "STAFF_PUSH_ENABLED and STAFF_APNS_ENABLED are off" }, 200);
-      }
-
-      // 1. Auth — accept EITHER the webhook Bearer (triggers) OR x-internal-secret.
+      // 0. Auth BEFORE dark-launch gates — never let unauthenticated callers
+      // probe whether push switches are on or off. Accepts EITHER webhook Bearer OR x-internal-secret.
       const webhookSecret = deps.webhookSecret();
       const bearerOk =
         !!webhookSecret &&
@@ -204,6 +197,14 @@ export function createNotifyStaffHandler(deps: NotifyStaffDeps) {
       );
       if (!bearerOk && !internalOk) {
         return json({ error: "unauthorized" }, 401);
+      }
+
+      const webPushOn = deps.webPushEnabled();
+      const apnsOn = deps.apnsEnabled();
+
+      // 1. Dark-launch gates — silently do nothing until at least one channel is enabled.
+      if (!webPushOn && !apnsOn) {
+        return json({ skipped: true, reason: "STAFF_PUSH_ENABLED and STAFF_APNS_ENABLED are off" }, 200);
       }
 
       // 2. If Web Push is the only enabled channel, preserve 500 when VAPID keys are missing.

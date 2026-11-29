@@ -275,7 +275,7 @@ struct StaffTodayView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(StaffDaySelector.accessibilityLabel(row))
-        .accessibilityHint(actions.isEmpty ? "Shows the details" : "Shows details and actions")
+        .accessibilityHint(actions.isEmpty && row.stage != .ready ? "Shows the details" : "Shows details and actions")
         .accessibilityAddTraits(.isButton)
         .accessibilityActions {
             ForEach(actions) { action in
@@ -408,6 +408,12 @@ struct StaffDayRowView: View {
                             .font(.headline)
                             .foregroundStyle(Color(hex: tone.ink))
                             .fixedSize(horizontal: false, vertical: true)
+                        if row.stage == .ready && row.amountDue > 0 {
+                            Text("\(StaffCheckout.money(row.amountDue)) due")
+                                .font(.caption.weight(.bold).monospacedDigit())
+                                .foregroundStyle(Color(hex: tone.ink))
+                                .fixedSize()
+                        }
                     }
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: AppSpace.s1) {

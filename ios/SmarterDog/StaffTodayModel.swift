@@ -312,11 +312,12 @@ final class StaffTodayModel {
                 let message = plan.notMatchedMessage ?? plan.failureMessage
                 banner = StaffBanner(message: message, tone: .info)
                 lastFeedback = StaffFeedbackEvent(kind: .warning, announcement: message)
+                await refreshQuietly()
                 return false
             }
         } catch {
             let friendly = StaffDayActions.friendlyError(raw: error.localizedDescription, fallback: plan.failureMessage)
-            let retryAction = plan.notMatchedMessage == nil ? StaffRetryAction(plan: plan, before: before) : nil
+            let retryAction = StaffRetryAction(plan: plan, before: before)
             showError(friendly, retry: retryAction)
             return false
         }
@@ -343,6 +344,7 @@ final class StaffTodayModel {
                 let message = undo.notMatchedMessage ?? undo.failureMessage
                 banner = StaffBanner(message: message, tone: .info)
                 lastFeedback = StaffFeedbackEvent(kind: .warning, announcement: message)
+                await refreshQuietly()
                 return false
             }
         } catch {
@@ -353,11 +355,31 @@ final class StaffTodayModel {
     }
 
     /// Observe live `bookings` changes until the enclosing task is cancelled.
-    func listenForRealtimeUpdates() async {
+    /// Leading-edge refreshes happen immediately; rapid bursts within 250ms
+    /// coalesce into a single trailing refresh so batch writes do not flood the API.
+    func listenForRealtimeUpdates(coalesceWindow: Duration = .milliseconds(250)) async {
         guard let client else { return }
+        var lastRefreshAt: ContinuousClock.Instant?
+        var trailingTask: Task<Void, Never>?
+        defer { trailingTask?.cancel() }
+
         for await _ in client.observeBookings() {
             if Task.isCancelled { break }
+            let now = ContinuousClock.now
+            if let prev = lastRefreshAt, now - prev < coalesceWindow {
+                if trailingTask == nil {
+                    trailingTask = Task { [weak self] in
+                        try? await Task.sleep(for: coalesceWindow)
+                        guard !Task.isCancelled else { return }
+                        await self?.refreshQuietly()
+                    }
+                }
+                continue
+            }
+            trailingTask?.cancel()
+            trailingTask = nil
             await refreshQuietly()
+            lastRefreshAt = ContinuousClock.now
         }
     }
 

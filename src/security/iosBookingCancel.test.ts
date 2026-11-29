@@ -59,11 +59,19 @@ describe("iPhone cancel mirrors the website and the database", () => {
 
   it("offers Cancel only for the status the database will cancel", () => {
     const sql = latestCancelImpl();
-    // The server refuses unless every booking in the visit is exactly 'Booked'.
-    expect(sql).toContain("count(*) filter (where b.status = 'Booked')");
-    expect(swift).toContain("visit.allSatisfy({ $0.status == BookingStatusName.booked })");
+    // The server refuses unless every booking in the visit is Booked or Reconfirmed.
+    expect(sql).toContain("count(*) filter (where b.status in ('Booked', 'Reconfirmed'))");
+    expect(swift).toContain(
+      "static let cancellableStatuses: Set<String> = [BookingStatusName.booked, BookingStatusName.reconfirmed]",
+    );
+    expect(swift).toContain(
+      "visit.allSatisfy({ row in row.status.map(cancellableStatuses.contains) == true })",
+    );
     // The website follows the same rule, so neither offers a button the server refuses.
-    expect(card).toContain("visitRows.every((booking) => booking.status === BOOKING_STATUS.BOOKED)");
+    expect(card).toContain(
+      "status === BOOKING_STATUS.BOOKED || status === BOOKING_STATUS.RECONFIRMED",
+    );
+    expect(card).toContain("visitRows.every((booking) => isCancellableStatus(booking.status))");
   });
 
   it("sends the same parameters the database takes", () => {

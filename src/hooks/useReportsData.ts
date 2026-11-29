@@ -14,9 +14,9 @@ import {
   type AnalyticsEvent,
 } from "../engine/reportsAnalytics";
 import { fetchDaySettingsWeek } from "../supabase/queries/bootQueries.js";
+import { fetchAllPostgrestPages } from "../supabase/pagination";
 import { logger } from "../lib/logger";
 import type { Booking, Dog, Human } from "../types/index";
-import type { Database } from "../supabase/database.types";
 
 /** Open-day predicate: did/does the salon open on this "YYYY-MM-DD" date? */
 export type IsOpenDate = (dateStr: string) => boolean;
@@ -33,17 +33,6 @@ function defaultIsOpen(dateStr: string): boolean {
 
 type ReportDogMap = Record<string, { humanId: string; customPrice: number | null }>;
 type ReportHumanMap = Record<string, string>;
-
-// Raw rows as selected by the reports queries — subsets of the generated
-// Supabase schema rows, matching the column lists in the .select() calls.
-type ReportDogQueryRow = Pick<
-  Database["public"]["Tables"]["dogs"]["Row"],
-  "id" | "human_id" | "custom_price"
->;
-type ReportHumanQueryRow = Pick<
-  Database["public"]["Tables"]["humans"]["Row"],
-  "id" | "name" | "surname"
->;
 
 // Offline report sources can hold app-shaped bookings or legacy sample rows
 // (numeric ids, snake_case fields), so every field is read defensively.
@@ -608,6 +597,7 @@ export function buildReportInsights(stats: ReturnType<typeof computeReportStats>
 
 export function useReportsData(days: number, source?: SalonReportSource) {
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [reportSource, setReportSource] =
     useState<ReportSourceData>(EMPTY_REPORT_SOURCE);
   // Per-date open/closed across the analytics window. Empty ⇒ every date falls
@@ -618,25 +608,33 @@ export function useReportsData(days: number, source?: SalonReportSource) {
   const [daySettingsLevers, setDaySettingsLevers] = useState<DaySettingsLevers>({});
   const [bookingEvents, setBookingEvents] = useState<AnalyticsEvent[]>([]);
 
+  // In online mode the hook reads Supabase directly, so SalonContext realtime
+  // churn on `source` must not trigger a full refetch storm; only offline/demo
+  // mode reacts to `source` changes.
+  const offlineSource = supabase ? undefined : source;
+
   useEffect(() => {
     const controller = new AbortController();
 
     async function load() {
       if (!supabase) {
-        const offlineSource = buildReportSourceFromSalon(source);
+        const computedOfflineSource = buildReportSourceFromSalon(offlineSource);
         if (!controller.signal.aborted) {
-          setReportSource(offlineSource);
+          setReportSource(computedOfflineSource);
           // Offline has no historical per-date settings — default (Mon–Wed) —
           // and no events/levers, so the outcomes + uptake reports degrade.
           setDayOpenByDate({});
           setDaySettingsLevers({});
           setBookingEvents([]);
+          setError(null);
           setLoading(false);
         }
         return;
       }
 
+      const client = supabase;
       setLoading(true);
+      setError(null);
       try {
         const since = new Date();
         since.setDate(since.getDate() - days * 2);
@@ -645,22 +643,53 @@ export function useReportsData(days: number, source?: SalonReportSource) {
         const todayStr = toLocal(new Date());
 
         const [bk, dg, hm, ds, ev] = await Promise.all([
-          supabase
-            .from("bookings")
-            .select("id, booking_date, service, size, status, payment, slot, dog_id, addons, deposit_amount, price_override, cancel_reason, created_by_role, source, reminder_confirmed_at, checked_in_at, ready_at, payment_method, paid_amount")
-            .gte("booking_date", sinceStr)
-            .order("booking_date")
-            .abortSignal(controller.signal),
-          supabase.from("dogs").select("id, human_id, custom_price").abortSignal(controller.signal),
-          supabase.from("humans").select("id, name, surname").abortSignal(controller.signal),
+          fetchAllPostgrestPages(
+            (from, to) =>
+              client
+                .from("bookings")
+                .select("id, booking_date, service, size, status, payment, slot, dog_id, addons, deposit_amount, price_override, cancel_reason, created_by_role, source, reminder_confirmed_at, checked_in_at, ready_at, payment_method, paid_amount")
+                .gte("booking_date", sinceStr)
+                .order("booking_date", { ascending: true })
+                .order("id", { ascending: true })
+                .range(from, to)
+                .abortSignal(controller.signal),
+            { signal: controller.signal },
+          ),
+          fetchAllPostgrestPages(
+            (from, to) =>
+              client
+                .from("dogs")
+                .select("id, human_id, custom_price")
+                .order("id", { ascending: true })
+                .range(from, to)
+                .abortSignal(controller.signal),
+            { signal: controller.signal },
+          ),
+          fetchAllPostgrestPages(
+            (from, to) =>
+              client
+                .from("humans")
+                .select("id, name, surname")
+                .order("id", { ascending: true })
+                .range(from, to)
+                .abortSignal(controller.signal),
+            { signal: controller.signal },
+          ),
           // Same source/shape useDaySettings uses, over the analytics window.
-          fetchDaySettingsWeek(supabase, sinceStr, todayStr, controller.signal),
+          fetchDaySettingsWeek(client, sinceStr, todayStr, controller.signal),
           // Lifecycle events (reschedule/cancel) for the outcomes report (2C).
-          supabase
-            .from("booking_events")
-            .select("event_type, occurred_at, booking_date, slot, service, cancel_reason, previous_booking_date, previous_slot")
-            .gte("occurred_at", sinceIso)
-            .abortSignal(controller.signal),
+          fetchAllPostgrestPages(
+            (from, to) =>
+              client
+                .from("booking_events")
+                .select("event_type, occurred_at, booking_date, slot, service, cancel_reason, previous_booking_date, previous_slot")
+                .gte("occurred_at", sinceIso)
+                .order("occurred_at", { ascending: true })
+                .order("id", { ascending: true })
+                .range(from, to)
+                .abortSignal(controller.signal),
+            { signal: controller.signal },
+          ),
         ]);
 
         if (controller.signal.aborted) return;
@@ -677,12 +706,12 @@ export function useReportsData(days: number, source?: SalonReportSource) {
         }
 
         const dogMap: ReportDogMap = {};
-        (dg.data || []).forEach((d: ReportDogQueryRow) => {
+        dg.data.forEach((d) => {
           dogMap[d.id] = { humanId: d.human_id, customPrice: d.custom_price };
         });
 
         const humanMap: ReportHumanMap = {};
-        (hm.data || []).forEach((h: ReportHumanQueryRow) => {
+        hm.data.forEach((h) => {
           humanMap[h.id] = `${h.name || ""} ${h.surname || ""}`.trim();
         });
 
@@ -710,19 +739,21 @@ export function useReportsData(days: number, source?: SalonReportSource) {
 
         // Events degrade gracefully too — an empty feed just means the outcomes
         // report shows its "collecting from …" caveat rather than erroring.
-        const events: AnalyticsEvent[] = !ev.error ? ((ev.data || []) as AnalyticsEvent[]) : [];
+        const events: AnalyticsEvent[] = !ev.error ? (ev.data as AnalyticsEvent[]) : [];
 
         setReportSource({
-          bookings: (bk.data || []) as ReportBookingRow[],
+          bookings: bk.data as ReportBookingRow[],
           dogMap,
           humanMap,
         });
         setDayOpenByDate(dayOpen);
         setDaySettingsLevers(levers);
         setBookingEvents(events);
+        setError(null);
       } catch (err) {
         if (!controller.signal.aborted) {
           logger.error("ReportsView: failed to load data", err);
+          setError(err instanceof Error ? err.message : "Failed to load reports data");
         }
       }
       if (!controller.signal.aborted) setLoading(false);
@@ -732,7 +763,7 @@ export function useReportsData(days: number, source?: SalonReportSource) {
     return () => {
       controller.abort();
     };
-  }, [days, source]);
+  }, [days, offlineSource]);
 
   // Open-day predicate: explicit day_settings row wins, else weekday default.
   const isOpen = useMemo<IsOpenDate>(
@@ -772,7 +803,7 @@ export function useReportsData(days: number, source?: SalonReportSource) {
     };
   }, [reportSource, bookingEvents, daySettingsLevers, days, isOpen]);
 
-  return { loading, stats, chartLabels, insights, analytics };
+  return { loading, error, stats, chartLabels, insights, analytics };
 }
 
 export type ReportsAnalytics = ReturnType<typeof useReportsData>["analytics"];

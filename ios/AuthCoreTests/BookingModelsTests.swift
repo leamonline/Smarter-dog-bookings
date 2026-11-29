@@ -160,8 +160,21 @@ final class BookingModelsTests: XCTestCase {
         let request = try BookingRequest.make(date: "2026-12-01", choices: [choice(addOns: ["Flea Bath"])])
         XCTAssertEqual(request.p_booking_date, "2026-12-01")
         XCTAssertEqual(request.p_bookings, [
-            BookingRequest.Row(dog_id: "d1", slot: "09:30", service: "Full Groom", addons: ["Flea Bath"], payment: "Due at Pick-up"),
+            BookingRequest.Row(dog_id: "d1", slot: "09:30", service: "full-groom", addons: ["Flea Bath"], payment: "Due at Pick-up"),
         ])
+        let all = try BookingRequest.make(
+            date: "2026-12-01",
+            choices: [
+                choice("d1", .fullGroom),
+                choice("d2", .bathAndBrush),
+                choice("d3", .bathAndDeshed),
+                choice("d4", .puppyGroom),
+            ]
+        )
+        XCTAssertEqual(
+            all.p_bookings.map(\.service),
+            ["full-groom", "bath-and-brush", "bath-and-deshed", "puppy-groom"]
+        )
         let json = String(decoding: try JSONEncoder().encode(request), as: UTF8.self)
         for key in ["p_bookings", "p_booking_date", "dog_id", "slot", "service", "addons", "payment"] {
             XCTAssertTrue(json.contains("\"\(key)\""), key)

@@ -470,3 +470,25 @@ jobs:
             pr-smoke-test-list.txt
           if-no-files-found: warn
           retention-days: 7
+
+  combined-build:
+    # Verifies the merged Vercel output (marketing root + booking shell under
+    # /app/) builds cleanly and writes the expected entrypoints and robots.txt.
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci --prefix website
+      - name: Build and verify combined output
+        run: |
+          node scripts/build-combined.mjs
+          test -f dist-combined/index.html
+          test -f dist-combined/app/index.html
+          test -f dist-combined/robots.txt
+          test -f dist-combined/sitemap.xml

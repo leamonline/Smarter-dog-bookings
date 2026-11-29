@@ -199,10 +199,10 @@ final class CancelFlowModelTests: XCTestCase {
         XCTAssertEqual(groom.first?.cancelTarget, CancelTarget(id: targetId, dogNames: ["Rex"], whenText: "Tuesday 1 December at 09:30"))
     }
 
-    func testHomeDoesNotOfferCancelForAReconfirmedVisit() async {
+    func testHomeOffersCancelForAReconfirmedVisit() async {
         let groom = home([BookingRow(id: targetId, booking_date: "2026-12-01", slot: "09:30", service: "Full Groom", status: "Reconfirmed", dog_id: "d1")])
         XCTAssertEqual(groom.count, 1)
-        XCTAssertNil(groom.first?.cancelTarget)
+        XCTAssertEqual(groom.first?.cancelTarget, CancelTarget(id: targetId, dogNames: ["Rex"], whenText: "Tuesday 1 December at 09:30"))
     }
 
     func testHomeNamesBothDogsOfAVisitAndTheEarliestTime() async {

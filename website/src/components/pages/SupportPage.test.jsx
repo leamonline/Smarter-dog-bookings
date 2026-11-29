@@ -40,8 +40,8 @@ describe('SupportPage', () => {
     const main = within(screen.getByRole('main'));
 
     expect(main.getByText(/Monday to Wednesday, 8:30am to 3:00pm/)).toBeInTheDocument();
-    expect(main.getByRole('link', { name: 'smarterdog.co.uk' })).toHaveAttribute('href', '/');
-    expect(main.getByText(/keep your dogs’ details and appointments/)).toBeInTheDocument();
+    expect(main.getAllByRole('link', { name: 'smarterdog.co.uk' })[0]).toHaveAttribute('href', '/');
+    expect(main.getByText(/view your upcoming appointments and keep your dogs’ details up to date/)).toBeInTheDocument();
     expect(main.getByText(/You sign in with your mobile number and a password, or with a one-time code sent by SMS/)).toBeInTheDocument();
     expect(main.getByText('To delete your customer account, email or message us and we will help.')).toBeInTheDocument();
     expect(main.getByRole('link', { name: 'smarterdog.co.uk/privacy' })).toHaveAttribute('href', '/privacy');
@@ -49,6 +49,9 @@ describe('SupportPage', () => {
 
     const mainEl = screen.getByRole('main');
     expect(mainEl.innerHTML).not.toMatch(/tel:/i);
+    expect(mainEl.textContent).not.toMatch(/Apple Pay/i);
+    expect(mainEl.textContent).not.toMatch(/pay it in the app/i);
+    expect(mainEl.textContent).not.toMatch(/book a groom/i);
     expect(mainEl.textContent).not.toMatch(/In-app path/);
     expect(mainEl.textContent).not.toMatch(/Delete account/);
     expect(mainEl.textContent).not.toMatch(/\[/);

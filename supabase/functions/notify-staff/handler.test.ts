@@ -148,9 +148,18 @@ function req(body: unknown, secret: string | null = "internal-secret") {
   });
 }
 
-Deno.test("when both switches are off, nothing runs and 200 skipped is returned", async () => {
+Deno.test("when both switches are off, unauthenticated callers still receive 401", async () => {
   const { handle, webCalls, apnsCalls, logs } = world();
   const res = await handle(req({ event_type: "new_booking" }, null));
+  assertEquals(res.status, 401);
+  assertEquals(webCalls, []);
+  assertEquals(apnsCalls, []);
+  assertEquals(logs, []);
+});
+
+Deno.test("when both switches are off, authorised calls return 200 skipped", async () => {
+  const { handle, webCalls, apnsCalls, logs } = world();
+  const res = await handle(req({ event_type: "new_booking" }));
   assertEquals(res.status, 200);
   const json = await res.json();
   assertEquals(json.skipped, true);
