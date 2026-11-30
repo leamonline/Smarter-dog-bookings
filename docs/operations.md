@@ -171,6 +171,20 @@ pointing the job back at `production` alone and deleting the extra environment.
 Both secrets belong on the environment only, never at repository level, for
 the reason `migrations.md` gives: an unconfigured environment must fail closed.
 
+## Backup alerts
+
+[`backup-watchdog.yml`](../.github/workflows/backup-watchdog.yml) runs daily at
+09:41 UTC and reads only run and artifact metadata (no secrets, no downloads).
+It fails, and opens or updates one `backup-alert` issue, when the latest
+scheduled backup failed, was skipped, is older than `BACKUP_MAX_AGE_HOURS`
+(default 192, eight days, while the backup is weekly), has no database or Storage
+artifact, or has an artifact under half the size of the previous one. A failed
+run emails the repository admins. The logic and its tests are in
+[`backup_freshness.py`](../scripts/operations/backup_freshness.py). When the
+backup becomes daily, set the repository variable to `36`: scheduled runs have
+started up to about seven hours late. The watchdog cannot detect its own absence
+or an unread email; the AE-07 notes in `docs/research` give the reasoning.
+
 ## Restoring into a scratch project
 
 A restore is **always** into a fresh, disposable Supabase project first.
