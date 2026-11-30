@@ -12,18 +12,19 @@ export interface NoShowItem {
 }
 
 export interface NoShowHistory {
-  /** No-show appointments in the last 12 months, counted from `since`. */
+  /** No-show appointments in the window: from `since` or 12 months ago, through London today. */
   count: number;
   /** How many no-shows require a deposit. The database owns the number (ADR 015). */
   threshold: number;
   /** The day the two-no-show rule started; earlier no-shows do not count. */
   since: string | null;
+  /** The same window as `count`. Older and future-dated no-shows are omitted. */
   items: NoShowItem[];
 }
 
 const UNAVAILABLE = "No-show history unavailable";
 
-/** Staff-only read of `staff_customer_no_show_history` (migration 20261124200000). */
+/** Staff-only read of `staff_customer_no_show_history` (migrations 20261124200000 and 20261130210000). */
 export async function getNoShowHistory(humanId: string, client: SupabaseClient | null = supabase): Promise<NoShowHistory> {
   if (!client) throw new Error(UNAVAILABLE);
   const { data, error } = await client.rpc("staff_customer_no_show_history", { p_human_id: humanId });
