@@ -111,13 +111,22 @@ struct StaffBookingPatch: Equatable, Sendable, Encodable {
     }
 }
 
+/// What the "Didn't show" confirmation says. Kept here, away from the views, so the
+/// wording is tested. The facts come from migration 20261124200000: two no-shows in
+/// 12 months turn the owner's deposit tag on, and nothing turns it back off but staff.
+enum StaffDidntShowWarning {
+    static let message =
+        "Two no-shows in 12 months put an owner on deposit. If this is their second, "
+        + "Undo will not take them off it; staff clear it on the customer's record."
+}
+
 /// Server-side WHERE guards for concurrent-write safety, matching `useBookings.ts`.
 struct StaffBookingWriteGuard: Equatable, Sendable {
     /// Filter `reminder_confirmed_source = 'staff'` so a customer's own
     /// confirmation that raced in is never wiped.
     var requireStaffConfirmationSource: Bool = false
-    /// When set, require `status = requireStatus` on the first attempt.
-    /// Used when undoing a staff Confirm that moved `Booked -> Reconfirmed` so
+    /// When set, require `status = requireStatus` on the first attempt. Used when
+    /// undoing a staff Confirm that moved `Booked -> Reconfirmed` so
     /// a check-in from another device is never rolled back.
     var requireStatus: String? = nil
     /// If `requireStatus` matched 0 rows, retry once with this narrower patch
@@ -178,7 +187,7 @@ enum StaffDayActions {
         case StaffDayStack.booked, StaffDayStack.reconfirmed:
             var actions: [StaffBookingAction] = []
             if booking.status == StaffDayStack.booked {
-                actions.append(StaffBookingAction(id: .reconfirm, label: "Reconfirmed", emphasis: .secondary))
+                actions.append(StaffBookingAction(id: .reconfirm, label: "Mark reconfirmed", emphasis: .secondary))
             }
             actions.append(StaffBookingAction(id: .checkIn, label: "Check in", emphasis: .primary))
             if StaffDayStack.isUnconfirmed(booking) {

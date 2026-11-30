@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — iPhone staff Today: a calmer, safer screen
+
+- The top of Today is one row: **back**, a **calendar tile** showing the day you're on (yellow on today), and **forward**. Tap the tile for a month view with a big **Today** button at the top, and tap any date to jump there. "Back to today", the big date heading and the date line are gone, because the tile already says the day, so the header is the same height on every day. The totals ("8 dogs · 1 gone home · £46 taken") sit under the tile with the full width.
+- The salon's **dog mark** now sits at the left of the colour stripe at the top of Today and More, and the stripe shortens to fill the rest of the row. The customer screens keep the plain stripe.
+- **"Didn't show" asks first.** The alert says two no-shows in 12 months put an owner on deposit and that Undo does not take them off it. Undo reverses the status but nothing switches the deposit tag back off except staff. It applies from the card's menu, from VoiceOver and from the detail sheet.
+- The detail sheet opens to just under the calendar tile with everything on it: Done sits in the top row, the dog's name appears once, and the website link is a quiet footer. When an owner has no phone number it says so instead of leaving the Call button out silently.
+- **Collected** dogs are a flat, quiet band instead of a raised white card, so the dogs still to do lead, and a tap opens a read-only receipt (what was taken, and how). Money still owed keeps its warning colour.
+- **Cancelled** cards are less faded: their text measured 3.5:1 and 2.9:1 against 4.5:1 needed, and now clears 5:1. A test holds that floor.
+- A closed or empty day no longer says the same thing four times.
+- The **"Reconfirmed" button is now "Mark reconfirmed"**, on the iPhone and the website, because it read like a status, not something to press. The parity file is regenerated: four action labels changed and no status words.
+
 ## Unreleased — CI: browser tests run in the Playwright image
 
 - The two browser-test jobs (`pr-production-smoke` on pull requests, `e2e` on `main`) now run inside Microsoft's official Playwright image instead of installing Playwright's system libraries from Ubuntu's package mirror on every run. On 24 November that mirror slowed to about 65 kB/s for an hour and a half, and the install step took 33 minutes instead of under one. A small `playwright-version` job reads the locked Playwright version so the image always matches it, including after a Dependabot upgrade. The browser cache steps are gone, as the image carries the browsers. If the version job fails, the browser jobs fail too rather than being skipped (`src/security/playwrightContainerCi.test.ts`).

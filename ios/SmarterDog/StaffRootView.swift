@@ -30,7 +30,7 @@ struct StaffMoreView: View {
     var auth: AuthService
 
     var body: some View {
-        PaperScreen {
+        PaperScreen(staffMark: true) {
             VStack(alignment: .leading, spacing: AppSpace.half) {
                 Text("More")
                     .appHeading(.largeTitle)

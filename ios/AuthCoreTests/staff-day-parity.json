@@ -1038,7 +1038,7 @@
    "actions": [
     {
      "id": "reconfirm",
-     "label": "Reconfirmed",
+     "label": "Mark reconfirmed",
      "kind": "default"
     },
     {
@@ -1066,7 +1066,7 @@
    "actions": [
     {
      "id": "reconfirm",
-     "label": "Reconfirmed",
+     "label": "Mark reconfirmed",
      "kind": "default"
     },
     {
@@ -1098,7 +1098,7 @@
    "actions": [
     {
      "id": "reconfirm",
-     "label": "Reconfirmed",
+     "label": "Mark reconfirmed",
      "kind": "default"
     },
     {
@@ -1131,7 +1131,7 @@
    "actions": [
     {
      "id": "reconfirm",
-     "label": "Reconfirmed",
+     "label": "Mark reconfirmed",
      "kind": "default"
     },
     {

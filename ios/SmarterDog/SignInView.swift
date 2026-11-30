@@ -472,13 +472,21 @@ struct SignInView: View {
 /// 12pt on a hero screen. The checkerboard edge is gone (style board decision 4).
 struct PaperScreen<Content: View>: View {
     var heroStripe = false
+    /// Staff screens put the dog mark at the left of the stripe's row.
+    var staffMark = false
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         VStack(spacing: 0) {
-            BrandStripe(height: heroStripe ? 12 : 7)
-                .padding(.horizontal, AppSpace.s2)
-                .padding(.top, AppSpace.s1)
+            Group {
+                if staffMark {
+                    StaffBrandBar()
+                } else {
+                    BrandStripe(height: heroStripe ? 12 : 7)
+                }
+            }
+            .padding(.horizontal, AppSpace.s2)
+            .padding(.top, AppSpace.s1)
             ScrollView {
                 VStack(alignment: .leading, spacing: AppSpace.s3) {
                     content()
