@@ -34,6 +34,11 @@ const EVENT_RE = /^[a-z][a-z0-9_]{0,63}$/;
 const MAX_STRING = 120;
 const MAX_ERROR_MESSAGE = 200;
 
+/** True only for a well-formed UUID: the one shape allowed in a request-id header. */
+export function isRequestId(value: unknown): value is string {
+  return typeof value === "string" && UUID_RE.test(value.trim());
+}
+
 /** Accept a caller's `x-request-id` only if it is a UUID; else mint one. */
 export function resolveRequestId(inbound?: string | null): string {
   const candidate = (inbound ?? "").trim();

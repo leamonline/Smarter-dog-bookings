@@ -107,6 +107,19 @@ import {
   UNKNOWN_OUTCOME_TEXT,
 } from "../_shared/sendOutcome.ts";
 import { type IdentityDb, observeSendIdentity } from "../_shared/sendIdentity.ts";
+import { createLogger, type Logger, resolveRequestId } from "../_shared/log.ts";
+
+// One logger per request, so every line from this request (including those
+// written by helper functions that only receive `req`) shares one request id.
+const requestLoggers = new WeakMap<Request, Logger>();
+function logFor(req: Request): Logger {
+  let log = requestLoggers.get(req);
+  if (!log) {
+    log = createLogger("whatsapp-send", resolveRequestId(req.headers.get("x-request-id")));
+    requestLoggers.set(req, log);
+  }
+  return log;
+}
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -322,10 +335,7 @@ async function callMeta(body: unknown): Promise<MetaSendSuccess> {
  * treated as unknown, never as a clean failure.
  */
 function providerFailure(req: Request, err: unknown, where: string): Response {
-  console.error(
-    `whatsapp-send ${where}: Meta send failed:`,
-    err instanceof Error ? err.message : String(err),
-  );
+  logFor(req).error("provider_send_failed", { step: where, outcome: "failed" }, { err });
   if (err instanceof ProviderNotConfiguredError) {
     return json(req, {
       ok: false,
@@ -1575,6 +1585,8 @@ export async function handleSendRequest(req: Request): Promise<Response> {
       );
     }
     if (optOut.reason === "staff_override" || optOut.reason === "stop_acknowledgement") {
+      // Audit line, deliberately NOT routed through the allowlisted logger: it
+      // must name the staff user who overrode an opt-out (see optOut.test.ts).
       console.log(
         `whatsapp-send: staff override of an opt-out (${parsed.mode}${approvesAcknowledgement ? ", STOP acknowledgement" : ""}) by ${auth.userId}`,
       );
@@ -1619,8 +1631,7 @@ export async function handleSendRequest(req: Request): Promise<Response> {
       return json(req, { error: `unknown mode: ${(parsed as any).mode}` }, 400);
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error("whatsapp-send unhandled error:", message);
+    logFor(req).error("unhandled_error", {}, { err });
     return json(req, { error: "internal error" }, 500);
   }
 }

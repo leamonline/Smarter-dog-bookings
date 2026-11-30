@@ -38,10 +38,12 @@ date; do not delete the old answer from history.
 ## The scheduled encrypted dump
 
 [`.github/workflows/database-backup.yml`](../.github/workflows/database-backup.yml)
-takes a weekly `pg_dump` of production, **Sundays 03:23 UTC**, and can be run
+takes a daily `pg_dump` of production at **03:23 UTC**, and can be run
 by hand from Actions → **Encrypted database backup** → *Run workflow* (from
-`main` only). Sunday night is as far as the week allows from the Mon–Wed
-08:00–14:00 London booking window, and the salon is closed Thursday to Sunday.
+`main` only). That is hours before the Mon–Wed 08:00–14:00 London booking
+window and while the salon is closed. It was weekly (Sundays) until the AE-07
+change; daily is the typical 24-hour recovery point, but GitHub has started
+scheduled runs up to about seven hours late, so the worst case is about 31 hours.
 
 **It is enabled (19 October 2026).** The job is skipped entirely unless the
 repository variable `DATABASE_BACKUP_ENABLED` is `true`, and that variable is now
@@ -73,7 +75,7 @@ in place here when the migration workflow dropped it on 3 November 2026, so a
 backup you start by hand will still refuse while the repository is private.
 The migration steps are in [migrations.md](migrations.md#how-to-apply-a-migration).
 A run started **by hand** runs under the `production` GitHub environment.
-The **scheduled** Sunday run runs under `production-scheduled-backup`, which
+The **scheduled** run runs under `production-scheduled-backup`, which
 has no reviewers (see "Scheduled runs need no approval" below). Either way its
 first step checks, before checkout, that the environment for this trigger
 exists; that `production` has required reviewers (manual runs) or that
@@ -109,7 +111,7 @@ instead of producing empty backups.
 
 **File backup route.** [PR #1144](https://github.com/leamonline/Smarter-dog-bookings/pull/1144)
 adds [the Storage archive utility](../scripts/operations/storage_archive.py)
-and a separate weekly file archive. The SQL artifact is uploaded first, so a
+and a separate file archive in the same scheduled run. The SQL artifact is uploaded first, so a
 file-backup failure cannot discard it; file failure still fails the job. The
 separate `storage-backup-production-<date>-run<id>` artifact has the same
 90-day retention. Its encrypted manifest includes bucket configuration, object
@@ -145,7 +147,7 @@ the owner**: a password manager entry plus a printed copy in the same place as
 the business's other critical papers. It must never be stored in GitHub, in
 the repository, in `.env*`, or on a shared drive. **Losing the private key makes
 every backup unreadable**; rotate by generating a new pair, replacing the
-secret **in both environments at once** (a missed copy keeps encrypting Sunday
+secret **in both environments at once** (a missed copy keeps encrypting scheduled
 backups to the old key), and keeping the old private key until the last
 artifact encrypted to it, manual or scheduled, has passed its 90-day expiry. Anyone who obtains the private key and a downloaded artifact has the
 whole customer database, so an artifact download is a customer-data access and
@@ -157,13 +159,13 @@ needs the authority `AGENTS.md` describes.
 |---|---|---|
 | `production` environment secret | `PRODUCTION_SUPABASE_ACCESS_TOKEN` | Supabase Management API token; already required by the production migration workflow |
 | `production` environment secret | `BACKUP_AGE_PUBLIC_KEY` | The `age1…` recipient the dump is encrypted to |
-| `production-scheduled-backup` environment secret | `PRODUCTION_SUPABASE_ACCESS_TOKEN` | Its own copy, for the Sunday scheduled run |
+| `production-scheduled-backup` environment secret | `PRODUCTION_SUPABASE_ACCESS_TOKEN` | Its own copy, for the scheduled run |
 | `production-scheduled-backup` environment secret | `BACKUP_AGE_PUBLIC_KEY` | Its own copy of the same `age1…` recipient |
 | Repository variable | `DATABASE_BACKUP_ENABLED` | `true` to run; anything else skips the job |
 
 **Scheduled runs need no approval** (owner decision, 19 October 2026). The
-Sunday run uses `production-scheduled-backup`, an environment with no required
-reviewers, so a week's backup is not lost because nobody approved it. It stays
+scheduled run uses `production-scheduled-backup`, an environment with no required
+reviewers, so a backup is not lost because nobody approved it. It stays
 safe because that environment can deploy only from `main`, only the `schedule`
 event may use it (the workflow's first step refuses anything else), and a
 schedule runs the copy of the workflow already merged to `main`. A run started
@@ -173,18 +175,39 @@ pointing the job back at `production` alone and deleting the extra environment.
 Both secrets belong on the environment only, never at repository level, for
 the reason `migrations.md` gives: an unconfigured environment must fail closed.
 
+## Independent encrypted copy (prepared, not enabled)
+
+`database-backup.yml` has an optional last step that copies the encrypted
+`*.tar.gz.age` files to an S3-compatible bucket outside GitHub, then checks the
+stored size. It does nothing until the owner has done all of the following, none
+of which has been done:
+
+1. Create the destination account and a private bucket (Cloudflare R2 is the
+   proposal in the [AE-07 feasibility note](research/2026-11-30-ae-07-backup-feasibility.md)).
+2. Add a **bucket lock** retention rule and a lifecycle rule that expires copies after the retention you choose. R2 has no write-only token, so the lock is what limits a leaked token.
+3. Create a token scoped to that one bucket with *Object Read & Write*.
+4. Add four secrets to **both** `production` and `production-scheduled-backup`
+   (never repository level): `OFFSITE_S3_ENDPOINT`, `OFFSITE_S3_BUCKET`,
+   `OFFSITE_S3_ACCESS_KEY_ID`, `OFFSITE_S3_SECRET_ACCESS_KEY`.
+5. Set repository variable `OFFSITE_BACKUP_ENABLED` to `true`.
+
+Only ciphertext is uploaded, so the destination holds nothing readable without
+the offline key. Once enabled, a failed copy fails the backup job and the
+watchdog reports it. Restoring from this copy is the same drill as for a GitHub
+artifact.
+
 ## Backup alerts
 
 [`backup-watchdog.yml`](../.github/workflows/backup-watchdog.yml) runs daily at
 09:41 UTC and reads only run and artifact metadata (no secrets, no downloads).
 It fails, and opens or updates one `backup-alert` issue, when the latest
 scheduled backup failed, was skipped, is older than `BACKUP_MAX_AGE_HOURS`
-(default 192, eight days, while the backup is weekly), has no database or Storage
+(default 36 hours for the daily backup), has no database or Storage
 artifact, or has an artifact under half the size of the previous one. A failed
 run emails the repository admins. The logic and its tests are in
-[`backup_freshness.py`](../scripts/operations/backup_freshness.py). When the
-backup becomes daily, set the repository variable to `36`: scheduled runs have
-started up to about seven hours late. The watchdog cannot detect its own absence
+[`backup_freshness.py`](../scripts/operations/backup_freshness.py). The
+36-hour default allows for scheduled runs that have started up to about seven
+hours late; use 192 if the backup ever returns to weekly. The watchdog cannot detect its own absence
 or an unread email; the AE-07 notes in `docs/research` give the reasoning.
 
 ## Restoring into a scratch project
