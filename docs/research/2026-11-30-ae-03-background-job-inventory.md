@@ -154,8 +154,10 @@ one rule, not twenty call sites.
 
 ## Verification still needed
 
-None of these needs customer data. They need a read-only database session, which
-this thread does not have and was not authorised to use.
+None of these needs customer data. The exact queries are in the
+[comparison and pilot plan](2026-11-30-ae-03-job-mechanism-comparison-and-pilot-plan.md#2-read-only-verification-queries).
+They must run through technically enforced read-only access or be run by the owner;
+this thread has neither and did not use a write-capable connector.
 
 1. List live jobs: `select jobid, jobname, schedule, active from cron.job order by jobname;`. Compare with section B.
 2. List live triggers: `select tgname, tgrelid::regclass, tgenabled from pg_trigger where not tgisinternal and tgname ~ '(notify|fire|slack|staff_push)';`. Confirm T1–T10, including that T3 is detached.
