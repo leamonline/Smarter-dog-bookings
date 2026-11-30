@@ -25,6 +25,24 @@ database. The staff and customer interfaces share a deployment and domain
 model, while database transactions and row-level security form the final data
 boundary.
 
+### Applications in this repository
+
+Three clients share the one Supabase project. Rechecked 30 November 2026 at
+`main@76505a0` for the [Architecture Evolution Programme](../plans/active/2026-11-30-architecture-evolution-programme.md).
+
+| Application | Path | Stack | Ships through | Talks to Supabase |
+|---|---|---|---|---|
+| Booking app (staff `/staff`, customer `/book`) | `src/` | React 19 + Vite 7 SPA | Root Vercel deployment on merge to `main` | Yes: two clients, RLS, RPCs, Realtime, Edge Functions |
+| iPhone app "Smarter Dog" (customers and staff) | `ios/`, `SmarterDog.xcodeproj` | SwiftUI | Xcode Cloud (Linux CI runs the sign-in tests only) | Yes: same Auth project; allowed calls are fixed by the [iOS API contract](../ios-api-contract.md) |
+| Marketing website smarterdog.co.uk | `website/` | React 19 + Vite 8 with prerendered routes (not Astro) | The same root Vercel deployment via `scripts/build-combined.mjs`; `website.yml` only lints, tests and builds | No booking data; links into `/book` |
+
+Consequences for architecture work: a database or RPC change has up to three
+consumers (web, iOS, Edge Functions) and the iOS app updates on Apple's
+schedule, not on merge, so contract changes need a compatibility window. A bad
+root deployment takes down the marketing site as well as the booking app.
+The apps keep separate CSS, routing, auth and service workers
+([ADR 009](decisions/009-independent-applications-in-one-repository.md)).
+
 ```mermaid
 flowchart LR
   subgraph callers["Untrusted and semi-trusted callers"]
