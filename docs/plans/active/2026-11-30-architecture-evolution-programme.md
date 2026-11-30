@@ -163,12 +163,12 @@ Updated 30 November 2026 by the programme-coordination session.
 |---|---|---|---|---|
 | AE-00 | #1345 | Done | #1355 merged `dc037df` | — |
 | AE-01 | #1346 | Classification drafted; no confirmed vulnerability | #1357 (draft) | Drop its edit to this file, merge `main`, then prepare the privilege migration and negative authorisation tests as new PRs |
-| AE-03 | #1348 | Inventory and ADR 017 drafted | #1358 (draft) | Drop its edit to this file, merge `main`, amend ADR 017 per the decision log; read-only checks only via enforced read-only access |
+| AE-03 | #1348 | Inventory, job-mechanism comparison and pilot plan merged; ADR 017 Proposed | #1358 merged `34e5fa2` | Amend ADR 017 per the decision log before final acceptance; read-only checks only via enforced read-only access |
 | AE-06 | #1351 | Refusal logging fix and design drafted; CI green at `1a0e839` | #1359 (draft) | Narrow the `23505` handling, then structured logging work packages |
 | AE-07 | #1352 | Verification merged | #1356 merged `8dd7508` | Daily backups, alerts, restore-drill plan, key custody proposal |
 | AE-09 | #1354 | Claim protocol live | #1355 | Single-writer rule for this file (this change) |
 
-**Evidence.** #1355 CI at head `78640ea`: all required checks passed. #1357 and
-#1358 have merge conflicts with `main` on this file, so their Actions checks
-have not run; Xcode Cloud shows `action_required` on both. #1359 is clean and
+**Evidence.** #1355 CI at head `78640ea`: all required checks passed. #1358 merged
+without editing this file. #1357 had a merge conflict on this file, so its
+Actions checks had not run. #1359 is clean and
 green.
