@@ -322,6 +322,41 @@ enum StaffDaySelector {
         return formatter.string(from: date)
     }
 
+    /// The header's date line: "Today · Tuesday 24 November" or "Wednesday 2 December".
+    static func headerDateText(_ iso: String, isToday: Bool) -> String {
+        let text = dateText(iso)
+        return isToday ? "Today · \(text)" : text
+    }
+
+    /// The pieces of the calendar tile in the header: "WED", "2", "DEC".
+    static func tileParts(_ iso: String) -> (weekday: String, day: String, month: String)? {
+        guard let date = noonUTC(iso) else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE"
+        let weekday = formatter.string(from: date).uppercased()
+        formatter.dateFormat = "d"
+        let day = formatter.string(from: date)
+        formatter.dateFormat = "MMM"
+        let month = formatter.string(from: date).uppercased()
+        return (weekday, day, month)
+    }
+
+    /// A `Date` the month picker can show for `iso`: noon UTC, so the picker (which is told
+    /// to use UTC) lands on the same day whatever the phone's own time zone is.
+    static func pickerDate(_ iso: String) -> Date {
+        noonUTC(iso) ?? Date()
+    }
+
+    /// The `yyyy-MM-dd` day a month-picker selection means. The inverse of `pickerDate`.
+    static func iso(fromPickerDate date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
     private static func noonUTC(_ iso: String) -> Date? {
         let pieces = iso.split(separator: "-").compactMap { Int($0) }
         guard pieces.count == 3 else { return nil }

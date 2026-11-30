@@ -524,7 +524,7 @@ export function tokenActions(token: TokenActionSubject, context: TokenActionCont
     // It is offered, never forced: staff can check a dog straight in from
     // Booked if it simply turns up, and skipping the step is legitimate.
     if (booking.status === BOOKING_STATUS.BOOKED) {
-      actions.push({ id: "reconfirm", label: "Reconfirmed", kind: "default" });
+      actions.push({ id: "reconfirm", label: "Mark reconfirmed", kind: "default" });
     }
     // "Check in", the step's name on the card: the first of the
     // check in → mark ready → check out sequence the lifted card presents.

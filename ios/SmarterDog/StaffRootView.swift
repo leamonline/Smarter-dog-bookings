@@ -83,7 +83,7 @@ struct StaffMoreView: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        PaperScreen {
+        PaperScreen(staffMark: true) {
             VStack(alignment: .leading, spacing: AppSpace.half) {
                 Text("More")
                     .appHeading(.largeTitle)

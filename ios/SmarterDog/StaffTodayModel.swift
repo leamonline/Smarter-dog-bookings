@@ -210,6 +210,8 @@ final class StaffTodayModel {
     func showPreviousDay() async { await show(StaffDaySelector.shift(date, days: -1)) }
     func showNextDay() async { await show(StaffDaySelector.shift(date, days: 1)) }
     func showToday() async { await show(today) }
+    /// Jump to a date picked on the calendar sheet (`yyyy-MM-dd`).
+    func showDate(_ iso: String) async { await show(iso) }
 
     func takeCollectionPrompt() -> StaffCollectionPrompt? {
         defer { collectionPrompt = nil }
