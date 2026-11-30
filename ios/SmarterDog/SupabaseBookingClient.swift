@@ -139,7 +139,7 @@ final class SupabaseBookingClient: SalonBookingDataClient, SalonCancelClient, Se
         } catch {
             return .notSent
         }
-        var urlRequest = URLRequest(url: base.appendingPathComponent(path))
+        var urlRequest = URLRequest(url: SupabaseRPCURL.endpoint(base: base, path: path))
         urlRequest.httpMethod = "POST"
         urlRequest.timeoutInterval = 30
         urlRequest.httpBody = body
