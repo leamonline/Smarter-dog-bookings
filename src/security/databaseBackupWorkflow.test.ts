@@ -54,3 +54,26 @@ describe("database-backup.yml file recovery", () => {
     expect(workflow).toContain("if: ${{ always() && steps.storage.outcome == 'success' }}");
   });
 });
+
+describe("database-backup.yml independent destination (AE-07)", () => {
+  const start = workflow.indexOf("- name: Copy the encrypted backups to the independent destination");
+  const end = workflow.indexOf("- name: Summarise the outcome");
+  const step = workflow.slice(start, end);
+
+  it("exists and stays inert unless the owner enables it", () => {
+    expect(start).toBeGreaterThan(-1);
+    expect(step).toContain("vars.OFFSITE_BACKUP_ENABLED == 'true'");
+  });
+
+  it("uploads only encrypted files and never plaintext", () => {
+    expect(step).toContain("backup-artifact/*.tar.gz.age");
+    expect(step).not.toMatch(/\.sql\b/);
+  });
+
+  it("takes credentials only from secrets and verifies the stored size", () => {
+    expect(step).toContain("secrets.OFFSITE_S3_ACCESS_KEY_ID");
+    expect(step).toContain("secrets.OFFSITE_S3_SECRET_ACCESS_KEY");
+    expect(step).toContain("head-object");
+    expect(step).not.toMatch(/AKIA|r2\.cloudflarestorage\.com/);
+  });
+});
