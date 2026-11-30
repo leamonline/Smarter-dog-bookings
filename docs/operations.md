@@ -137,7 +137,9 @@ age-keygen -o smarter-dog-backup-key.txt     # prints the public key (age1…) t
 ```
 
 Put the **public** line (`age1…`) in the `BACKUP_AGE_PUBLIC_KEY` secret of
-**both** environments, `production` and `production-scheduled-backup`. Keep
+**both** environments (the secret may hold **two** recipients, separated by a
+newline, space or comma: either private key then decrypts every new backup. The
+workflow refuses more than two, malformed values and duplicates), `production` and `production-scheduled-backup`. Keep
 `smarter-dog-backup-key.txt` (the `AGE-SECRET-KEY-…` line) **offline, held by
 the owner**: a password manager entry plus a printed copy in the same place as
 the business's other critical papers. It must never be stored in GitHub, in

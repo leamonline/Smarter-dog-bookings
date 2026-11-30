@@ -54,3 +54,16 @@ describe("database-backup.yml file recovery", () => {
     expect(workflow).toContain("if: ${{ always() && steps.storage.outcome == 'success' }}");
   });
 });
+
+describe("database-backup.yml key redundancy (AE-07)", () => {
+  it("validates one or two distinct age recipients before touching production", () => {
+    expect(workflow).toContain('"${#recipients[@]}" -gt 2');
+    expect(workflow).toContain("^age1[a-z0-9]{58}$");
+    expect(workflow).toContain("lists the same recipient twice");
+  });
+
+  it("encrypts to every configured recipient and never to a single raw secret value", () => {
+    expect(workflow).toContain('age --encrypt "${recipient_args[@]}"');
+    expect(workflow).not.toContain('--recipient "$BACKUP_AGE_PUBLIC_KEY"');
+  });
+});
