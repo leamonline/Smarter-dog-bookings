@@ -1,5 +1,5 @@
 import { assertEquals, assertMatch, assertNotEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
-import { buildLine, createLogger, redact, resolveRequestId } from "./log.ts";
+import { buildLine, createLogger, isRequestId, redact, resolveRequestId } from "./log.ts";
 
 const ID = "123e4567-e89b-42d3-a456-426614174000";
 
@@ -70,4 +70,9 @@ Deno.test("a PostgREST-style plain object error keeps its message, redacted", ()
   const line = buildLine("f", ID, "error", "boom", {}, { err: { message: "bad row for jo@example.com", details: "secret" } });
   assertEquals(line.error_message, "bad row for [redacted-email]");
   assertEquals(JSON.stringify(line).includes("secret"), false);
+});
+
+Deno.test("isRequestId accepts only a UUID", () => {
+  assertEquals(isRequestId(ID), true);
+  for (const bad of ["", "abc", `${ID}\n`.slice(0, 35), undefined, 5, null]) assertEquals(isRequestId(bad), false);
 });

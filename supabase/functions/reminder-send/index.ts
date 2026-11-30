@@ -50,7 +50,7 @@ import { failedSendMayHaveGone, UNKNOWN_OUTCOME_TEXT, unknownOutcomeLogMessage }
 import { iosPushEnabled } from "../_shared/apnsChannel.ts";
 import { loadDeviceTokensForHuman, sendableDeviceTokens } from "../_shared/deviceTokens.ts";
 import { postApnsSend, reminderPushBody, type ApnsSendToken } from "../_shared/reminderPush.ts";
-import { createLogger, resolveRequestId } from "../_shared/log.ts";
+import { createLogger, isRequestId, resolveRequestId } from "../_shared/log.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -144,6 +144,7 @@ function channelAvailability(human: HumanRow): Record<Channel, { ok: boolean; re
 async function invokeInternal(
   fn: string,
   payload: unknown,
+  requestId?: string,
 ): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/${fn}`, {
@@ -152,6 +153,8 @@ async function invokeInternal(
         "Content-Type": "application/json",
         "x-internal-secret": SEND_INTERNAL_SECRET,
         Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+        // Carry the correlation id so whatsapp-send / sms-send lines join ours.
+        ...(isRequestId(requestId) ? { "x-request-id": requestId } : {}),
       },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(15_000),
@@ -442,7 +445,7 @@ serve(async (req) => {
         language: wa.language ?? "en_GB",
         params: wa.params ?? [],
         human_id: humanId,
-      });
+      }, log.requestId);
       providerMessageId = (result.body.meta_message_id as string | null) ?? null;
       sent = result.ok && result.body.ok === true && providerMessageId != null;
       outcomeUnknown = !sent && failedSendMayHaveGone(result);
@@ -459,7 +462,7 @@ serve(async (req) => {
         text,
         template_name: "appointment_reminder",
         human_id: humanId,
-      });
+      }, log.requestId);
       providerMessageId = (result.body.twilio_sid as string | null) ?? null;
       sent = result.ok && result.body.ok === true;
       outcomeUnknown = !sent && failedSendMayHaveGone(result);
