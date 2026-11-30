@@ -31,7 +31,9 @@ name: Encrypted database backup
 # Each environment holds its own copy of the secrets:
 #   PRODUCTION_SUPABASE_ACCESS_TOKEN  Supabase Management API token (already
 #                                     used by production-apply-migrations.yml)
-#   BACKUP_AGE_PUBLIC_KEY             the `age1…` recipient; the private key is
+#   BACKUP_AGE_PUBLIC_KEY             one or two `age1…` recipients (whitespace
+#                                     or comma separated; either private key
+#                                     can decrypt); the private key is
 #                                     NEVER stored in GitHub
 # Both must exist ONLY on those environments, never at repository level: GitHub creates a referenced environment with no protection rules if
 # it does not exist, so an unconfigured environment would otherwise run with
@@ -150,8 +152,21 @@ jobs:
           # else (a private key pasted by mistake, a truncated value) is refused
           # before production is touched, so a dump can never be made that nobody
           # can read, or that leaks the private key into the step log.
-          if [[ ! "$BACKUP_AGE_PUBLIC_KEY" =~ ^age1[a-z0-9]{58}$ ]]; then
-            echo "::error::BACKUP_AGE_PUBLIC_KEY is not an age recipient (expected age1 followed by 58 characters); refusing to continue."
+          # One or two recipients are allowed (key redundancy, AE-07): each must
+          # be well-formed and they must differ.
+          mapfile -t recipients < <(printf '%s' "$BACKUP_AGE_PUBLIC_KEY" | tr ',[:space:]' '\n' | sed '/^$/d')
+          if [ "${#recipients[@]}" -lt 1 ] || [ "${#recipients[@]}" -gt 2 ]; then
+            echo "::error::BACKUP_AGE_PUBLIC_KEY must hold one or two age recipients; refusing to continue."
+            exit 1
+          fi
+          for recipient in "${recipients[@]}"; do
+            if [[ ! "$recipient" =~ ^age1[a-z0-9]{58}$ ]]; then
+              echo "::error::BACKUP_AGE_PUBLIC_KEY holds a value that is not an age recipient (expected age1 followed by 58 characters); refusing to continue."
+              exit 1
+            fi
+          done
+          if [ "${#recipients[@]}" -eq 2 ] && [ "${recipients[0]}" = "${recipients[1]}" ]; then
+            echo "::error::BACKUP_AGE_PUBLIC_KEY lists the same recipient twice, which gives no redundancy; refusing to continue."
             exit 1
           fi
           echo "Target: PRODUCTION ($PRODUCTION_PROJECT_REF); $EVENT_NAME by $ACTOR, attempt $RUN_ATTEMPT"
@@ -251,8 +266,15 @@ jobs:
           } > "$plaintext_dir/manifest.txt"
           cp migration-list.txt "$plaintext_dir/migration-list.txt"
 
+          mapfile -t recipients < <(printf '%s' "$BACKUP_AGE_PUBLIC_KEY" | tr ',[:space:]' '\n' | sed '/^$/d')
+          recipient_args=()
+          for recipient in "${recipients[@]}"; do
+            recipient_args+=(--recipient "$recipient")
+          done
+          test "${#recipient_args[@]}" -eq $((2 * ${#recipients[@]}))
+          test "${#recipients[@]}" -ge 1
           tar -C "$plaintext_dir" -czf - manifest.txt migration-list.txt schema.sql data.sql \
-            | age --encrypt --recipient "$BACKUP_AGE_PUBLIC_KEY" --output "$bundle"
+            | age --encrypt "${recipient_args[@]}" --output "$bundle"
           test -s "$bundle"
 
           # Sizes and digests only: no row content reaches the log or the summary.

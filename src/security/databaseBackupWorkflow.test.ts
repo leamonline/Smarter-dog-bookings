@@ -55,6 +55,19 @@ describe("database-backup.yml file recovery", () => {
   });
 });
 
+describe("database-backup.yml key redundancy (AE-07)", () => {
+  it("validates one or two distinct age recipients before touching production", () => {
+    expect(workflow).toContain('"${#recipients[@]}" -gt 2');
+    expect(workflow).toContain("^age1[a-z0-9]{58}$");
+    expect(workflow).toContain("lists the same recipient twice");
+  });
+
+  it("encrypts to every configured recipient and never to a single raw secret value", () => {
+    expect(workflow).toContain('age --encrypt "${recipient_args[@]}"');
+    expect(workflow).not.toContain('--recipient "$BACKUP_AGE_PUBLIC_KEY"');
+  });
+});
+
 describe("database-backup.yml independent destination (AE-07)", () => {
   const start = workflow.indexOf("- name: Copy the encrypted backups to the independent destination");
   const end = workflow.indexOf("- name: Summarise the outcome");
