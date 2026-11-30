@@ -89,3 +89,4 @@ as not run, never as passed.
 - **Revision:** branch `claude/project-thread-uz5n5j`, base `main@76505a0`, PR for AE-00 (see #1345). Writer: Claude Code (AE-00 only).
 - **Evidence:** discovery note complete; issues #1344–#1354 created with label `programme:ae`; `check:docs` result recorded in the PR.
 - **Next:** owner reviews ADR 016 and approves the first workstreams. Until then, only autonomous first deliverables may start, each with a claim.
+- **AE-01 (30 Nov 2026):** read-only classification of 97 executable `SECURITY DEFINER` functions and isolation assessment in [the AE-01 note](../../research/2026-11-30-ae-01-privilege-classification.md). No confirmed vulnerability. One low finding (F1, excess `TRUNCATE`/`anon` table grants) awaits an owner decision before any migration. Claim: #1346 comment, branch `claude/project-thread-mk6a4m`. Next: owner picks A/B/C in the note; baseline refresh (F3) is a safe follow-up.
