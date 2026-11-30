@@ -117,7 +117,7 @@ retry, and a durable scheduler would remove the need for it.
 |---|---|---|---|
 | `check-migrations-drift.yml` | daily 07:17 UTC | Compares repository and production migration history | Detects, does not repair |
 | `check-advisors-drift.yml` | Mondays 06:20 UTC | Diffs Supabase advisors against the baseline | Detects only |
-| `database-backup.yml` | Sundays 03:23 UTC | Encrypted `pg_dump` | Off until `DATABASE_BACKUP_ENABLED=true`. Owned by AE-07, not assessed here |
+| `database-backup.yml` | Sundays 03:23 UTC | Encrypted `pg_dump` | Running (verified from Actions history by AE-07, see PR #1356). Owned by AE-07, not assessed here |
 
 ## D. Edge Functions that send, and how each guards a duplicate
 

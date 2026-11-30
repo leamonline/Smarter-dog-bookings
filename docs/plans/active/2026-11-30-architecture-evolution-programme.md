@@ -1,6 +1,6 @@
 # Architecture Evolution Programme (AE)
 
-- Status: Active (AE-00 complete on merge; implementation awaits owner approval)
+- Status: Active. ADR 016 accepted in principle (30 Nov 2026); AE-01, AE-06 and AE-07 investigations authorised; AE-03 inventory authorised (no schema)
 - Issue: [#1344](https://github.com/leamonline/Smarter-dog-bookings/issues/1344)
 - Base: `main@76505a002d3a32dde6ae4b74502814b04c4070d4`
 - Last verified: 30 November 2026
@@ -17,7 +17,9 @@ Evidence lives in the [AE-00 discovery](../../research/2026-11-30-ae-00-architec
 
 A secure, resilient, maintainable modular monolith with durable background
 processing, reached through small verified pull requests, with no loss of
-current behaviour.
+current behaviour. Scope covers every application in the repository: the
+booking SPA, the iPhone app and the marketing website
+([overview](../../architecture/overview.md#applications-in-this-repository)).
 
 ## Non-goals
 
@@ -38,8 +40,16 @@ current behaviour.
 | AE-02 | [#1347](https://github.com/leamonline/Smarter-dog-bookings/issues/1347) | Client-only rule inventory | Any trigger/RPC change; substrate decision |
 | AE-05 | [#1350](https://github.com/leamonline/Smarter-dog-bookings/issues/1350) | RPC and Edge contract inventory | RPC signature changes |
 | AE-04 | [#1349](https://github.com/leamonline/Smarter-dog-bookings/issues/1349) | Module map | Boundary ADR; large moves |
-| AE-07 | [#1352](https://github.com/leamonline/Smarter-dog-bookings/issues/1352) | Failure-scenario re-verification | Enabling backups or restores (#986) |
+| AE-07 | [#1352](https://github.com/leamonline/Smarter-dog-bookings/issues/1352) | Read-only verification of Supabase-managed backups, scheduled coverage, retention and restore readiness (brought forward, 30 Nov) | Enabling backups, restores or plan changes (#986) |
 | AE-08 | [#1353](https://github.com/leamonline/Smarter-dog-bookings/issues/1353) | Index finding classification; plan hygiene | Index migrations; feature deletion |
+
+**Authorised now (owner, 30 Nov 2026):** AE-01 read-only privilege
+classification, security review and isolation assessment; AE-06
+expected-refusal logging and server-side observability design; AE-07
+read-only backup and recovery verification; AE-03.1 inventory. Advisor
+warnings are findings to verify, not confirmed vulnerabilities. The weekly
+GitHub backup workflow is running (scheduled successes 1 to 29 Nov 2026);
+AE-07 verifies its coverage, Supabase-managed backups and restore readiness.
 
 **Why this order.** AE-06 first makes every later change observable. AE-01
 research is read-only and closes the widest exposure. AE-03 depends on the
@@ -63,10 +73,26 @@ as not run, never as passed.
 | G0 Scope | Issue with acceptance criteria; claim posted; no overlapping claim or open PR | Claim comment link |
 | G1 Design | ADR for a new pattern or boundary; owner approval for high-risk surfaces (RLS, auth, capacity, booking RPCs, background delivery) | ADR link or approval comment |
 | G2 Checks | `check:docs`, `lint`, `typecheck`, `check:migrations`, `test`, `build`; plus `check:edge-types`, Deno tests, `test:db` where applicable | Command output at head SHA |
-| G3 Compatibility | Old client with new schema and new client with old schema both safe, or expand/contract split across PRs; migration applied to production before dependent code merges (ADR 006) | Compatibility note; `migrations-applied` check |
+| G3 Compatibility | Old and new web, iOS and Edge clients safe against old and new schema, or expand/contract split across PRs (iOS releases lag merges); migration rehearsed on staging, then applied to production before dependent code merges (ADR 006) | Compatibility note; staging run link; `migrations-applied` check |
 | G4 Recovery | Rollback or roll-forward path named for each layer touched ([rollback.md](../../rollback.md)) | PR section |
 | G5 Release | Post-deploy observation of the changed behaviour (Sentry, logs or a synthetic check), no customer data | Linked evidence |
 | G6 Close-out | Issue updated; checkpoint below updated; docs changed with behaviour | Commit link |
+
+## Test environments
+
+| Environment | What it has | Use it for | Cannot do |
+|---|---|---|---|
+| CI local Supabase (`db-tests.yml`, `supabase/setup-cli`) | Full schema from migrations, pgTAP, concurrency tests; disposable | Schema behaviour, RLS, grants, triggers, races | Hosted-only behaviour: `pg_net` to deployed functions, Vault secrets, hosted cron, provider calls |
+| Staging project (`btjnxvgkpdbfrrqxvkfj`) | Schema rehearsal through `staging-apply-migrations.yml` (dispatch from `main`; commit on `main` or open PR head); no data, no Edge Functions | Migration rehearsal before production (G3) | Integration tests of Edge Functions, cron or `pg_net`; previews use sample data, not staging |
+| Production | Live data | Nothing in this programme without separate authorisation | — |
+
+The owner decision of 28 Sep 2026 stands: staging is a migration-rehearsal
+target only. **Gap:** nothing hosted can run an Edge Function, cron or
+`pg_net` integration test. AE-03.3 (the job pilot) and any AE-06 Edge
+reporting change need one. The AE-03.2 ADR must say how the pilot is proven:
+deploying named functions to staging (an infrastructure change needing
+approval), a local `supabase functions serve` harness in CI, or a
+dark-launched production flag. Until then, those changes stop at G3.
 
 ## Workstream entry and exit
 
@@ -86,7 +112,9 @@ as not run, never as passed.
 
 ## Checkpoint
 
-- **Revision:** branch `claude/project-thread-uz5n5j`, base `main@76505a0`, PR for AE-00 (see #1345). Writer: Claude Code (AE-00 only).
-- **Evidence:** discovery note complete; issues #1344–#1354 created with label `programme:ae`; `check:docs` result recorded in the PR.
-- **Next:** owner reviews ADR 016 and approves the first workstreams. Until then, only autonomous first deliverables may start, each with a claim.
+- **Revision:** AE-00 PR [#1355](https://github.com/leamonline/Smarter-dog-bookings/pull/1355), branch `claude/project-thread-uz5n5j`, base `main@76505a0`. Writer: Claude Code, AE-00 only.
+- **Evidence:** discovery note done; issues #1344 to #1354 under label `programme:ae`. CI on the first head `96c0fe0` (30 Nov 2026) passed: `build`, `coverage`, `agent-tests`, `pr-production-smoke`, `migrations-applied`, `release-tool-tests`, `combined-build`, `playwright-version`, `auth-core`, Xcode Cloud iOS build, Vercel preview; `e2e` skipped as designed for pull requests. The PR records the final head.
+- **Correction:** the weekly `database-backup.yml` is running, not off (verified from Actions run history, 30 Nov 2026; detail in AE-07 PR #1356).
+- **Decisions:** ADR 016 accepted in principle; job mechanism needs its own ADR; #603 Tranche B `STOP` unchanged.
+- **Next:** separate sessions claim AE-01 (#1346), AE-06 (#1351), AE-07 (#1352) and AE-03.1 (#1348) under the [work-claim protocol](../../project-management.md#work-claims). Each keeps its own checkpoint on its issue.
 - **AE-03.1 (Claude Code, claim on #1348):** read-only inventory written in [docs/research/2026-11-30-ae-03-background-job-inventory.md](../../research/2026-11-30-ae-03-background-job-inventory.md); [ADR 017](../../architecture/decisions/017-postgresql-native-durable-job-mechanism.md) drafted as Proposed. Committed source only; production not read. Next safe action: an authorised read-only database session runs the six checks in the inventory and records counts on #1348. No schema or job code until ADR 017 is accepted.

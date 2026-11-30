@@ -16,16 +16,29 @@ project, Deno Edge Functions, PostgreSQL as authority) with strong release
 controls and agent governance. The programme should **extend** that, not
 replace it. The real gaps are:
 
-1. **Background work is fire-and-forget.** Side effects leave the database
-   through `pg_net` with no durable record, claim or retry (AE-03).
-2. **Database privileges are broader than callers need.** 94 executable
-   SECURITY DEFINER warnings in the advisor baseline (AE-01).
+1. **Background work is mostly fire-and-forget.** Side effects leave the
+   database through `pg_net`; only notifications have a partial durable record
+   (`notification_log` with `pending`/`sent`/`failed` and a stale-row reaper).
+   Other paths have no claim, attempt record or retry (AE-03).
+2. **Database privileges need verification.** The advisor baseline flags 94
+   executable SECURITY DEFINER functions. These are warnings, not confirmed
+   vulnerabilities: practical exposure depends on each function's own checks
+   (AE-01).
 3. **Server-side failures are invisible.** Sentry covers only the browser
    (AE-06).
-4. **Recovery is unproven on a schedule.** The backup workflow is off by
-   default (AE-07).
+4. **Restore readiness is not yet proven.** The weekly `database-backup.yml`
+   is running (corrected 30 Nov 2026, see AE-07). Supabase-managed backups and
+   a restore from a scheduled dump still need verifying (AE-07).
 5. **Large shared files and hand-written RPC wrappers** concentrate change
    risk (AE-04, AE-05).
+
+## Applications in scope
+
+The booking SPA (`src/`), the SwiftUI iPhone app (`ios/`, Xcode Cloud) and the
+marketing website (`website/`, React 19 + Vite 8 with prerendering, **not
+Astro**). See the [overview](../architecture/overview.md#applications-in-this-repository).
+The iPhone app repeats booking rules outside the parity harness and ships on
+Apple's schedule, which matters for AE-02 and AE-05.
 
 ## What already exists (reuse, do not rebuild)
 
@@ -80,7 +93,8 @@ Each row is the evidence behind a work package on the named issue.
 
 - **Confirmed:** 17 migrations call `net.http_post` (booking-status notifications, waitlist, WhatsApp agent, reminders, staff push, Slack alerts, pipeline health).
 - **Confirmed:** cron jobs `daily-booking-reminder`, `prune_abandoned_signups_daily`, `prune_measurement_telemetry_daily`, `prune_slack_alerts_daily`, `suggest_conversation_closures_daily`, plus the Slack sweep and summary.
-- **Confirmed:** no job, attempt or claim table in any migration (search for `claimed_at`, `attempt_count`, `next_attempt`, `pgmq`, `outbox` found none).
+- **Confirmed:** `notification_log` (migration `20260403160647`) gives notifications a `pending` row, a later `sent`/`failed` update and a stale-row reaper ([overview](../architecture/overview.md#asynchronous-work-and-delivery-semantics)).
+- **Not found:** a generic job, attempt or claim table (search for `claimed_at`, `attempt_count`, `next_attempt`, `pgmq`, `outbox` found none). A negative search is not proof of absence.
 - **Inference:** a dropped `pg_net` request or a crashed function loses the work silently; recovery depends on staff noticing.
 - **Constraint:** the #603 roadmap says Tranche B "does not require … a generic queue". A generic job mechanism is a new architectural decision (ADR 016 proposes the direction; AE-03.2 decides the design).
 
@@ -104,7 +118,8 @@ Each row is the evidence behind a work package on the named issue.
 
 ### AE-07 Resilience — [#1352](https://github.com/leamonline/Smarter-dog-bookings/issues/1352)
 
-- **Confirmed:** `database-backup.yml` stays off until `DATABASE_BACKUP_ENABLED=true`; #986 open.
+- **Corrected 30 Nov 2026:** the first draft of this note said `database-backup.yml` was off. It is gated by `DATABASE_BACKUP_ENABLED`, and that gate is evidently on: GitHub Actions shows successful scheduled Sunday runs on 1, 8, 15, 22 and 29 Nov 2026 (plus manual runs on 19 and 27 Oct). The AE-07 thread (PR #1356) reports database and Storage coverage with 90-day artefact retention. #986 is still open.
+- **Not checked:** Supabase-managed backups, point-in-time recovery, plan tier and retention. AE-07.1 verifies these read-only.
 - **Confirmed:** rollback for three layers documented ([rollback.md](../rollback.md)); recovery drill evidence dated 27 Oct 2026.
 - **Confirmed:** `fetchWithTimeout` fail-closed Edge invoker merged 29 Nov 2026; no equivalent shared client retry policy found.
 
@@ -121,14 +136,17 @@ Each row is the evidence behind a work package on the named issue.
 
 ## Owner decisions that block implementation
 
-1. Accept, amend or reject [ADR 016](../architecture/decisions/016-architecture-evolution-programme.md).
-2. Which workstreams start first (the plan recommends AE-06 and AE-01 research).
-3. Whether a generic PostgreSQL job mechanism is acceptable in principle (AE-03), given the #603 wording.
+Decisions 1 to 3 were taken on 30 November 2026: [ADR 016](../architecture/decisions/016-architecture-evolution-programme.md) accepted in
+principle; AE-01, AE-06 and AE-07 investigations start; a generic job
+mechanism is acceptable in principle, subject to its own ADR.
+
 4. Horizon for the dormant visit substrate (AE-02.2, carried from the 12 Oct audit).
-5. Enable scheduled backups (#986) and leaked-password protection (AE-01.3).
+5. Close #986 once AE-07 has verified a restore, and enable leaked-password protection (AE-01.3).
+6. How hosted integration tests run, given staging is rehearsal-only (see the plan's test environments).
 
 ## Limits
 
 - No live schema, grant or log query was run; advisor counts are the 23 Oct baseline.
 - The GitHub Project board was not read.
 - Vercel environment separation was not re-inspected; the completed isolation plan is the latest evidence.
+- Staging capabilities come from repository documents and workflows, not a live read.
