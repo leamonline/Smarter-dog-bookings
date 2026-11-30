@@ -1,16 +1,19 @@
 # Architecture Evolution Programme (AE)
 
-- Status: Active. ADR 016 accepted in principle (30 Nov 2026); AE-01, AE-06 and AE-07 investigations authorised; AE-03 inventory authorised (no schema)
+- Status: Active. Owner decisions of 30 Nov 2026 recorded in the [decision log](#decision-log)
 - Issue: [#1344](https://github.com/leamonline/Smarter-dog-bookings/issues/1344)
 - Base: `main@76505a002d3a32dde6ae4b74502814b04c4070d4`
 - Last verified: 30 November 2026
 - Owners: programme sequencing and gates; each workstream issue names its own paths
 - Dependencies: none for AE-00; later workstreams listed below
 - Related requirements: [requirements](../../product/requirements.md)
-- Related ADRs: [ADR 016](../../architecture/decisions/016-architecture-evolution-programme.md) (Proposed), ADR 001, 003, 004, 006
+- Related ADRs: [ADR 016](../../architecture/decisions/016-architecture-evolution-programme.md) (accepted in principle), ADR 017 (Proposed, in #1358), ADR 001, 003, 004, 006
 
-This file is the canonical programme roadmap: order, gates and the resumable
-checkpoint. Live status, assignees and blockers live on the GitHub issues.
+This file is the canonical programme roadmap: order, gates, owner decisions
+and the resumable checkpoint. **One writer:** only the programme-coordination
+session edits this file. Workstream sessions record progress on their own
+issue and research note, and the coordinator copies the result here, so
+parallel PRs never conflict on it. Live status, assignees and blockers live on the GitHub issues.
 Evidence lives in the [AE-00 discovery](../../research/2026-11-30-ae-00-architecture-discovery.md).
 
 ## Goal
@@ -110,10 +113,62 @@ dark-launched production flag. Until then, those changes stop at G3.
 | Privilege revocation breaks a caller | Classify callers first; revoke in small migrations with pgTAP coverage |
 | Documentation sprawl | One plan, one discovery note, issues for status; update rather than add |
 
+## Decision log
+
+Owner decisions. Each binds future work until the owner changes it. None
+authorises a production migration, deployment, credential change, live-data
+restore, paid subscription or customer-facing communication.
+
+### 30 November 2026 (morning)
+
+- ADR 016 accepted in principle. A generic PostgreSQL-native job mechanism is acceptable in principle; its design needs its own ADR.
+- AE-01, AE-06 and AE-07 investigations and the AE-03.1 inventory authorised. AE-07 brought forward.
+
+### 30 November 2026 (second round)
+
+**General.** Read-only production access must be technically enforced, not
+instruction-enforced. The earlier AE-01 production catalogue reads were
+accepted once because no customer records were read and nothing was written;
+that sets no precedent for write-capable connectors. If enforced read-only
+access is unavailable, give the owner the exact queries to run.
+
+**AE-01 (#1346).**
+- Prepare (not apply) a narrow migration removing unnecessary table privileges, including `TRUNCATE`, `TRIGGER` and `REFERENCES`, with a default-privilege review, dependency analysis, pgTAP tests and recovery instructions.
+- Telemetry ownership and unbounded-input findings become separate small work packages.
+- Source classification of the 97 SECURITY DEFINER functions is not proof of behavioural security. Prioritise negative authorisation tests for the highest-risk functions.
+- Close the credential-isolation gap under #1324.
+
+**AE-06 (#1351).**
+- Reuse the existing Sentry project with a `runtime=edge` tag, subject to separate secret and deployment approval.
+- Build shared structured logging, validated correlation ids, a strict telemetry field allowlist, privacy redaction and a daily heartbeat. Monitoring runs seven days a week.
+- Before PR #1359 is finalised: SQLSTATE `23505` must not be downgraded wholesale. Only explicitly recognised constraints and operations are expected refusals; any other unique violation stays reportable.
+
+**AE-03 (#1348).**
+- The six read-only verification queries may run only through technically enforced read-only access; otherwise hand them to the owner. Never use the write-capable connector.
+- ADR 017 must be amended before final acceptance: reconcile atomic job persistence with "enqueue never affects the originating transaction"; protect the whole WhatsApp chain against duplicates, including provider calls; define lease expiry, fencing, crash recovery, ambiguous outcomes, idempotency and reconciliation; never auto-retry an unknown provider outcome; do not treat zero stuck jobs as evidence against durability; define cutover and rollback without losing or duplicating in-flight jobs; reconcile integration testing with a staging project that has no Edge Functions.
+- Then an evidence-backed comparison and a synthetic pilot plan, before any schema or implementation approval.
+
+**AE-07 (#1352).**
+- Options C and D together. Prefer daily encrypted database backups if they fit existing costs and limits.
+- Alerts for failed, skipped, incomplete and missing backups.
+- An initial end-to-end restore drill from scheduled database and Storage artefacts (non-production target), then quarterly drills.
+- Propose independent encrypted backup storage and redundant offline key custody. The private decryption key stays outside cloud agents and CI.
+- Targets: 24-hour recovery point, 4-hour recovery time, subject to measured feasibility. Stay on Supabase Free for now.
+
 ## Checkpoint
 
-- **Revision:** AE-00 PR [#1355](https://github.com/leamonline/Smarter-dog-bookings/pull/1355), branch `claude/project-thread-uz5n5j`, base `main@76505a0`. Writer: Claude Code, AE-00 only.
-- **Evidence:** discovery note done; issues #1344 to #1354 under label `programme:ae`. CI on the first head `96c0fe0` (30 Nov 2026) passed: `build`, `coverage`, `agent-tests`, `pr-production-smoke`, `migrations-applied`, `release-tool-tests`, `combined-build`, `playwright-version`, `auth-core`, Xcode Cloud iOS build, Vercel preview; `e2e` skipped as designed for pull requests. The PR records the final head.
-- **Correction:** the weekly `database-backup.yml` is running, not off (verified from Actions run history, 30 Nov 2026; detail in AE-07 PR #1356).
-- **Decisions:** ADR 016 accepted in principle; job mechanism needs its own ADR; #603 Tranche B `STOP` unchanged.
-- **Next:** separate sessions claim AE-01 (#1346), AE-06 (#1351), AE-07 (#1352) and AE-03.1 (#1348) under the [work-claim protocol](../../project-management.md#work-claims). Each keeps its own checkpoint on its issue.
+Updated 30 November 2026 by the programme-coordination session.
+
+| Workstream | Issue | State | PR | Next |
+|---|---|---|---|---|
+| AE-00 | #1345 | Done | #1355 merged `dc037df` | — |
+| AE-01 | #1346 | Classification drafted; no confirmed vulnerability | #1357 (draft) | Drop its edit to this file, merge `main`, then prepare the privilege migration and negative authorisation tests as new PRs |
+| AE-03 | #1348 | Inventory, job-mechanism comparison and pilot plan merged; ADR 017 Proposed | #1358 merged `34e5fa2` | Amend ADR 017 per the decision log before final acceptance; read-only checks only via enforced read-only access |
+| AE-06 | #1351 | Refusal logging fix and design drafted; CI green at `1a0e839` | #1359 (draft) | Narrow the `23505` handling, then structured logging work packages |
+| AE-07 | #1352 | Verification merged | #1356 merged `8dd7508` | Daily backups, alerts, restore-drill plan, key custody proposal |
+| AE-09 | #1354 | Claim protocol live | #1355 | Single-writer rule for this file (this change) |
+
+**Evidence.** #1355 CI at head `78640ea`: all required checks passed. #1358 merged
+without editing this file. #1357 had a merge conflict on this file, so its
+Actions checks had not run. #1359 is clean and
+green.
