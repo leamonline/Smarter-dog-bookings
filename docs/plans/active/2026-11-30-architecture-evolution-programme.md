@@ -89,3 +89,4 @@ as not run, never as passed.
 - **Revision:** branch `claude/project-thread-uz5n5j`, base `main@76505a0`, PR for AE-00 (see #1345). Writer: Claude Code (AE-00 only).
 - **Evidence:** discovery note complete; issues #1344–#1354 created with label `programme:ae`; `check:docs` result recorded in the PR.
 - **Next:** owner reviews ADR 016 and approves the first workstreams. Until then, only autonomous first deliverables may start, each with a claim.
+- **AE-03.1 (Claude Code, claim on #1348):** read-only inventory written in [docs/research/2026-11-30-ae-03-background-job-inventory.md](../../research/2026-11-30-ae-03-background-job-inventory.md); [ADR 017](../../architecture/decisions/017-postgresql-native-durable-job-mechanism.md) drafted as Proposed. Committed source only; production not read. Next safe action: an authorised read-only database session runs the six checks in the inventory and records counts on #1348. No schema or job code until ADR 017 is accepted.
