@@ -32,6 +32,7 @@ Implementation does not silently overrule signed product policy. Record a materi
 - Make routine engineering decisions within the authorised issue. Obtain separate approval for business, authentication or security policy changes, production database changes or deployments (including deploy-triggering merges), payment activation, destructive operations, customer-facing communications, live convergence decisions and material architecture changes outside scope.
 - Work from an up-to-date branch off `main`; `main` deploys the frontend and changed Edge Functions.
 - Find or create the corresponding issue. Check its blockers before implementation.
+- Claim the work on its issue before writing, and release or hand it over before stopping ([work claims](docs/project-management.md#work-claims)).
 - Give each parallel agent exclusive ownership. Do not assign simultaneous writers to migrations, generated database types, shared RPC wrappers, hooks, configuration or the same UI integration point.
 - Keep changes within the issue and plan. Preserve unrelated user changes in a dirty worktree.
 - Do not introduce a major architectural pattern or change a settled boundary without an ADR.

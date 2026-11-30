@@ -15,7 +15,8 @@ It does not duplicate those sources.
 | Question | Read |
 |---|---|
 | What is the product and what matters? | [`../PROJECT.md`](../PROJECT.md) |
-| What is being done, and in what order? | [`../ROADMAP.md`](../ROADMAP.md) and [GitHub issue #603](https://github.com/leamonline/Smarter-dog-bookings/issues/603) |
+| What is being done, and in what order? | [`../ROADMAP.md`](../ROADMAP.md), [GitHub issue #603](https://github.com/leamonline/Smarter-dog-bookings/issues/603) and the [Architecture Evolution Programme](plans/active/2026-11-30-architecture-evolution-programme.md) (epic [#1344](https://github.com/leamonline/Smarter-dog-bookings/issues/1344); evidence in the [AE-00 discovery](research/2026-11-30-ae-00-architecture-discovery.md)) |
+| How do I claim or hand over work so agents do not collide? | [Work claims](project-management.md#work-claims) |
 | How should an AI agent work here? | [`../AGENTS.md`](../AGENTS.md) |
 | How do I pick up or hand over authorised work? | [Task intake and recovery](project-management.md#authorised-development-and-session-recovery) and the [skill registry](../prompts/README.md#repository-skills) |
 | Where do cloud development and verification run? | [Cloud development runbook](runbooks/cloud-development.md) |

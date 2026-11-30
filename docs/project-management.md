@@ -2,7 +2,7 @@
 
 Status: Active
 Last verified: 11 August 2026
-Programme: #603
+Programme: #603; Architecture Evolution Programme: #1344
 
 The repository is durable project memory. GitHub Issues and a repository Project are the live execution layer: priority, ownership, status, blockers and day-to-day discussion belong there.
 
@@ -222,6 +222,38 @@ required checks and their publishers. Read the latest attempt from each expected
 check. An expected test that is missing or skipped needs investigation. The
 full `e2e` matrix runs after merge and on manual dispatch.
 `pr-production-smoke` is the pre-merge browser test.
+
+## Work claims
+
+A claim tells every other agent and human that a slice of work has one
+writer. It applies to all work, and is required for `programme:ae` issues.
+
+1. **Check.** Read the issue, its open PRs and recent comments. A claim is
+   live if it is under 72 hours old or its draft PR has commits in that time.
+   Do not take a live claim; pick another slice or ask on the issue.
+2. **Claim.** Comment on the issue:
+
+   ```text
+   Claim: <agent or person> · branch <name> · base <short SHA>
+   Paths: <paths this work writes>
+   Shared surfaces: <none | migrations | database.types.ts | rpc.ts | shared hooks | supabase/config.toml>
+   Next: <first deliverable>
+   ```
+
+   Open a draft PR early so the branch is visible. Use an isolated worktree
+   or a fresh cloud session per claim.
+3. **Shared surfaces** (listed in [AGENTS.md](../AGENTS.md)) have one writer
+   across the repository. Before claiming one, search open PRs for changes to
+   it; if one exists, wait or depend on it.
+4. **Hand over.** Before stopping, update the plan's `## Checkpoint` (or one
+   progress comment on the issue) using the [checkpoint standard](../.agent/PLANS.md#checkpoint-and-recovery),
+   then comment `Released` or `Handover: <who/any>` with the head SHA.
+5. **Resume.** Read the checkpoint, confirm branch, head SHA and uncommitted
+   state, re-run checks affected by drift, then post a fresh claim.
+
+A claim is not approval. Owner approval gates in the
+[programme plan](plans/active/2026-11-30-architecture-evolution-programme.md#verification-gates)
+still apply.
 
 ## Traceable completion
 
