@@ -12,6 +12,7 @@ import { createStaffBookingGroup } from "../rpc";
 import type { StaffBookingGroupRow } from "../rpc";
 import { BOOKING_STATUS } from "../../constants/salon";
 import { isCapacityRejection } from "../../engine/capacity";
+import { isExpectedRefusal } from "../../engine/expectedRefusal";
 import { logger } from "../../lib/logger";
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import type { Booking, BookingsByDate } from "../../types/index";
@@ -130,6 +131,7 @@ type StaffInsertPayload = StaffBookingGroupRow & { booking_date: string; size: s
 interface PostgrestErrorLike {
   code?: string;
   message?: string;
+  details?: string | null;
 }
 
 /** Realtime `old` is only the primary key without REPLICA IDENTITY FULL, so both sides are partial. */
@@ -154,16 +156,17 @@ function friendlyBookingError(err: PostgrestErrorLike | null | undefined): strin
   return raw || "Couldn't save the booking — please try again.";
 }
 
-// A capacity-gate refusal is the database doing its job: the groomer is told
-// "That slot just filled up" and picks another time, so it is not sent to
-// Sentry as an error. Anything else (RLS, a bad payload, an outage) still is.
+// A refusal (capacity, calendar, pregnancy, booking_not_cancellable and the
+// other named rules) is the database doing its job: the person is told why and
+// carries on, so it is not sent to Sentry as an error. Anything else (RLS, a
+// bad payload, an outage) still is. The list lives in engine/expectedRefusal.
 function logBookingFailure(
   message: string,
   err: PostgrestErrorLike | null | undefined,
   op: string,
 ) {
   const tags = { hook: "useBookings", op };
-  if (isCapacityRejection(err?.message)) {
+  if (isExpectedRefusal(err)) {
     logger.warn(message, { tags, extra: { code: err?.code } });
     return;
   }
