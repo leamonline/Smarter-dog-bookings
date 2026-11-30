@@ -50,6 +50,7 @@ import { failedSendMayHaveGone, UNKNOWN_OUTCOME_TEXT, unknownOutcomeLogMessage }
 import { iosPushEnabled } from "../_shared/apnsChannel.ts";
 import { loadDeviceTokensForHuman, sendableDeviceTokens } from "../_shared/deviceTokens.ts";
 import { postApnsSend, reminderPushBody, type ApnsSendToken } from "../_shared/reminderPush.ts";
+import { createLogger, resolveRequestId } from "../_shared/log.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -251,6 +252,8 @@ async function recordEmailInbox(
 }
 
 serve(async (req) => {
+  // Pilot (AE-06): structured, allowlisted logging inside the request handler.
+  const log = createLogger("reminder-send", resolveRequestId(req.headers.get("x-request-id")));
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsFor(req) });
   }
@@ -307,7 +310,7 @@ serve(async (req) => {
       .eq("dogs.human_id", humanId)
       .or(occupyingStatusOr());
     if (gatherErr) {
-      console.error("reminder-send: day gather failed:", gatherErr.message);
+      log.error("day_gather_failed", { code: gatherErr.code }, { err: gatherErr });
       return json(req, { error: "bookings query failed" }, 500);
     }
     const groupBookings =
@@ -388,7 +391,7 @@ serve(async (req) => {
       if (pendingErr.code === "23505") {
         return json(req, { ok: true, skipped: "reminder already sent for this customer today" });
       }
-      console.error("reminder-send: pending log insert failed:", pendingErr.message);
+      log.error("pending_log_insert_failed", { code: pendingErr.code }, { err: pendingErr });
       return json(req, { error: "could not record reminder" }, 500);
     }
     const pendingIds = (pendingRows ?? []).map((r: { id: string }) => r.id);
@@ -490,7 +493,7 @@ serve(async (req) => {
       .in("id", pendingIds);
 
     if (!sent) {
-      console.error(`reminder-send: ${deliver} send failed:`, outcomeUnknown ? "outcome unknown" : failDetail);
+      log.error(outcomeUnknown ? "send_outcome_unknown" : "send_failed", { channel: deliver, outcome: outcomeUnknown ? "unknown" : "failed" });
       if (outcomeUnknown) {
         return json(req, {
           ok: false,
@@ -504,8 +507,7 @@ serve(async (req) => {
     }
     return json(req, { ok: true, channel: deliver, provider_message_id: providerMessageId });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error("reminder-send unhandled error:", message);
+    log.error("unhandled_error", {}, { err });
     return json(req, { error: "internal error" }, 500);
   }
 });
