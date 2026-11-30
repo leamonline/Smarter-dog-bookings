@@ -2,7 +2,7 @@
 
 Status: Active
 Last verified: 11 August 2026
-Programme: #603
+Programme: #603; Architecture Evolution Programme: #1344
 
 The repository is durable project memory. GitHub Issues and a repository Project are the live execution layer: priority, ownership, status, blockers and day-to-day discussion belong there.
 
@@ -222,6 +222,69 @@ required checks and their publishers. Read the latest attempt from each expected
 check. An expected test that is missing or skipped needs investigation. The
 full `e2e` matrix runs after merge and on manual dispatch.
 `pr-production-smoke` is the pre-merge browser test.
+
+## Work claims
+
+A claim gives a slice of work exactly one writer. It is required for
+`programme:ae` issues and recommended everywhere. All agents share one GitHub
+account, so the assignee field cannot tell writers apart; the claim comment is
+the lock.
+
+### Claim comment
+
+```text
+Claim: <agent + session or person> · branch <name> · base <short SHA>
+Paths: <paths this work writes>
+Shared surfaces: <none | migrations | database.types.ts | rpc.ts | shared hooks | supabase/config.toml>
+Next: <first deliverable>
+Last active: <YYYY-MM-DD HH:MM UTC>
+```
+
+A claim is **live** while its `Last active` time, its draft PR's latest commit
+or the claimant's latest comment on the issue is under 72 hours old. Otherwise
+it is **stale**. A `Released` or `Handover:` comment ends it at once.
+
+### Claiming
+
+1. **Check.** Read the issue's comments and its linked and open PRs (search
+   the branch and paths too). If a live claim exists, stop: pick another slice
+   or ask on the issue.
+2. **Post** the claim comment.
+3. **Re-read** the comments straight after posting. If another live claim was
+   posted earlier (by comment timestamp), the earlier one wins: edit yours to
+   `Withdrawn: earlier claim <link>` and stop before writing anything.
+4. **Branch** from current `main` in an isolated worktree or fresh cloud
+   session, and open a draft PR early so the branch is visible.
+5. **Keep it live.** Edit `Last active` (or push) at least daily while working.
+
+### Shared surfaces
+
+The shared surfaces in [AGENTS.md](../AGENTS.md) have one writer across the
+whole repository, not just per issue. Before claiming one, search open PRs for
+changes to it. If one exists, wait for it to merge or declare the dependency.
+
+### Taking over
+
+Never push to, rebase or reset another claimant's branch, and never take a
+live claim.
+
+1. A stale claim can be taken over only after posting
+   `Takeover intent: <who> · stale since <time>` and waiting 24 hours with no
+   reply from the claimant. The owner can waive the wait in a comment.
+2. The new claimant starts a new branch from the old branch's last pushed SHA,
+   cites it in the claim, and re-runs the checks the checkpoint lists.
+
+### Releasing and handing over
+
+Before stopping, update the plan's `## Checkpoint` (or one progress comment on
+the issue) to the [checkpoint standard](../.agent/PLANS.md#checkpoint-and-recovery),
+then comment `Released` or `Handover: <who/any> · head <SHA>`. To resume,
+read the checkpoint, confirm branch, head SHA and uncommitted state, re-run
+checks affected by drift, then post a fresh claim.
+
+A claim is not approval. The owner approval gates in the
+[programme plan](plans/active/2026-11-30-architecture-evolution-programme.md#verification-gates)
+still apply.
 
 ## Traceable completion
 

@@ -118,8 +118,10 @@ The utility rejects a changed source inventory, failed/missing downloads,
 size/digest mismatches and replacement of an existing backup file. Restore
 rejects production and persistent staging, validates the archive before remote
 writes, restores buckets privately, and re-downloads every object for comparison.
-Until that PR is merged and exercised, the scheduled workflow on `main` remains
-**database-only**. The tested one-off file archive is recorded below.
+That PR merged on 27 October 2026, and the scheduled workflow now archives
+Storage as well (verified 30 November: the 29 November run produced both
+artifacts; see [the AE-07 verification](research/2026-11-30-ae-07-backup-recovery-verification.md)).
+The tested one-off file archive is recorded below.
 
 **Where it goes.** A GitHub Actions artifact named
 `database-backup-production-<YYYY-MM-DD>-run<id>` on the workflow run, with the
