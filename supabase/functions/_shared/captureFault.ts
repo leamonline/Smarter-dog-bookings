@@ -128,3 +128,68 @@ export async function captureFault(
     return "failed";
   }
 }
+
+// ---------------------------------------------------------------------------
+// Heartbeat (AE-06 step 4)
+//
+// Silence is a failure too: a reporter that never sends looks identical to a
+// system with no faults. A scheduled function sends one Sentry cron check-in
+// per successful run; a Sentry cron monitor (created by the owner, separately)
+// raises an alert when the daily check-in is missing. Like captureFault this is
+// dormant without SENTRY_DSN_EDGE, carries no customer data, and never throws.
+// ---------------------------------------------------------------------------
+
+/** Monitor slugs are fixed here so a typo cannot create stray monitors. */
+export const HEARTBEAT_MONITORS = {
+  dailyBookingReminder: "edge-notify-booking-reminder-daily",
+} as const;
+
+export type HeartbeatMonitor = typeof HEARTBEAT_MONITORS[keyof typeof HEARTBEAT_MONITORS];
+
+/** Build the envelope for one cron check-in. */
+export function buildHeartbeatEnvelope(
+  monitor: HeartbeatMonitor,
+  status: "ok" | "error",
+  opts: EnvelopeOptions = {},
+  checkInId: string = crypto.randomUUID().replaceAll("-", ""),
+): string {
+  const header = JSON.stringify({ sent_at: new Date().toISOString() });
+  const itemHeader = JSON.stringify({ type: "check_in" });
+  const payload = JSON.stringify({
+    check_in_id: checkInId,
+    monitor_slug: monitor,
+    status,
+    ...(opts.release ? { release: opts.release } : {}),
+    ...(opts.environment ? { environment: opts.environment } : {}),
+  });
+  return `${header}\n${itemHeader}\n${payload}`;
+}
+
+/** Send one check-in. Resolves when the attempt finishes; never rejects. */
+export async function sendHeartbeat(
+  monitor: HeartbeatMonitor,
+  status: "ok" | "error" = "ok",
+  env: { get(name: string): string | undefined } = Deno.env,
+  send: typeof fetch = fetch,
+): Promise<"sent" | "skipped" | "failed"> {
+  try {
+    const dsn = parseDsn(env.get("SENTRY_DSN_EDGE"));
+    if (!dsn) return "skipped";
+    const body = buildHeartbeatEnvelope(monitor, status, {
+      release: env.get("GIT_SHA") || undefined,
+      environment: env.get("SENTRY_ENVIRONMENT") || "production",
+    });
+    const res = await send(`https://${dsn.host}/api/${dsn.projectId}/envelope/`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-sentry-envelope",
+        "X-Sentry-Auth": `Sentry sentry_version=7, sentry_key=${dsn.publicKey}, sentry_client=smarterdog-edge/1`,
+      },
+      body,
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    });
+    return res.ok ? "sent" : "failed";
+  } catch {
+    return "failed";
+  }
+}
