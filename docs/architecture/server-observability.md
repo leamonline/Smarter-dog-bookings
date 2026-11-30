@@ -1,7 +1,9 @@
 # Server-side observability design (AE-06)
 
-**Status:** Proposal for owner review. Nothing here is implemented. It needs no
-new infrastructure to start, but step 3 needs a Sentry decision (see Gates).
+**Status:** Direction approved by the owner on 30 November 2026: reuse the existing
+Sentry project with `runtime=edge` tagging. Each step still needs its own PR, and
+any production secret or deployment needs separate approval. Nothing past step 0
+is implemented.
 **Evidence date:** 30 November 2026, base `main@76505a0`.
 **Tracks:** [#1351](https://github.com/leamonline/Smarter-dog-bookings/issues/1351), programme plan AE-06.
 
@@ -41,17 +43,15 @@ Add `supabase/functions/_shared/log.ts` exposing `log.info | warn | error(event,
 
 Generate (or accept `x-request-id` from the caller) at the top of each function, include it in every log line and in outbound calls between functions, and store it on the durable rows we already write (`notification_log`, `whatsapp_events`). Where a column is missing, that is a schema change and belongs behind AE-03's approved job design, not this package.
 
-### 3. Report faults to Sentry from the server (needs a decision)
+### 3. Report faults to Sentry from the server (approved: existing project)
 
-Options, in order of preference:
+Server faults go to the **existing** Sentry project, tagged `runtime=edge`, through a `captureFault()` wrapper that fires only for `level=error && expected !== true`. `SENTRY_DSN_EDGE` is an Edge secret. Setting that secret and deploying are separate approvals, not covered by approving the design.
 
-| Option | Cost | Trade-off |
-|---|---|---|
-| A. Server events into the **existing** Sentry project, tagged `runtime=edge` | No new project | Mixes browser and server issues; separated by tag and alert rules |
-| B. A separate Sentry project and DSN | Needs approval (#994) | Cleaner alerting and quota, but a new secret to manage |
-| C. Logs only, plus the existing Slack health line | None | No grouping, no alerting on a single failure |
+Required properties:
 
-**Recommendation: A**, via a `captureFault()` wrapper that only fires for `level=error && expected !== true`. It uses the Deno Sentry SDK or the plain HTTP envelope API with `SENTRY_DSN_EDGE` as an Edge secret. Both A and B need a secret set in Supabase, so neither is started without owner approval.
+- **Strict field allowlist.** Only named scalar fields (counts, row ids, reason codes, function name) can be sent. Unknown fields are dropped, not redacted after the fact.
+- **Validated correlation id.** An inbound `x-request-id` is accepted only if it matches a strict pattern (for example a UUID); otherwise a fresh one is generated, so a caller cannot inject arbitrary text into logs.
+- **Redaction** ported from `src/lib/sentry.js`, applied as a second layer behind the allowlist.
 
 ### 4. Release and source-map tagging (#994)
 
@@ -59,7 +59,7 @@ Tag server events with the git SHA (`GIT_SHA` set by the existing Edge deploy wo
 
 ### 5. Detect silence, not just errors
 
-The past failure here was a reporter that never sent anything. Mirror `check:sentry`: a scheduled check that fails if no server heartbeat has arrived in 24 hours, so a misconfigured DSN cannot hide again.
+The past failure here was a reporter that never sent anything. Each function family sends a heartbeat, and a **daily** check fails if none arrived. It runs **seven days a week**: the salon is open Monday to Wednesday, but scheduled reminders, sweeps and inbound messages do not stop, so a quiet-day exemption would hide exactly the outages that matter.
 
 ## Rollout in small PRs
 
@@ -68,18 +68,13 @@ The past failure here was a reporter that never sent anything. Mirror `check:sen
 | 0 (done in this PR) | Browser: expected refusals logged as `warn` | No |
 | 1 | `_shared/log.ts` and tests; adopt in 2 pilot functions (`reminder-send`, `whatsapp-send`) | No |
 | 2 | Request id propagation between functions | No (no schema) |
-| 3 | `captureFault()` + `SENTRY_DSN_EDGE` | **Yes: secret, and A vs B** |
-| 4 | Heartbeat check | Yes if it uses a new schedule |
+| 3 | `captureFault()` + `SENTRY_DSN_EDGE` | **Yes: production secret and deployment** |
+| 4 | Daily heartbeat check, seven days a week | Yes if it needs a new production schedule |
 | 5 | Adopt across the remaining functions | No |
 
 ## Verification per step
 
 Unit tests for the redaction and the refusal/fault split; a function-level test that a refusal path emits `warn` and a fault emits `error`; for step 3, one deliberate synthetic fault in a non-production function, observed in Sentry, with no customer data. Rollback is removing the wrapper; behaviour of the functions themselves does not change.
-
-## Open questions for the owner
-
-- Option A or B for server events?
-- Is a 24-hour silence window right, given the salon is open Monday to Wednesday only?
 
 ## Not in scope
 

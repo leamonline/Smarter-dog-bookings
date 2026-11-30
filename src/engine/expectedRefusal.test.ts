@@ -13,8 +13,33 @@ describe("isExpectedRefusal", () => {
     expect(isExpectedRefusal({ message: "appointment_already_started" })).toBe(true);
   });
 
-  it("treats a duplicate dog and slot as a refusal", () => {
-    expect(isExpectedRefusal({ code: "23505", message: "duplicate key" })).toBe(true);
+  it("treats a duplicate dog and slot as a refusal only for the named indexes", () => {
+    for (const name of ["bookings_no_duplicate_dog_per_slot", "bookings_one_active_per_dog_slot"]) {
+      expect(
+        isExpectedRefusal({
+          code: "23505",
+          message: `duplicate key value violates unique constraint "${name}"`,
+        }),
+      ).toBe(true);
+    }
+  });
+
+  it("keeps any other unique violation reportable", () => {
+    expect(isExpectedRefusal({ code: "23505", message: "duplicate key" })).toBe(false);
+    expect(
+      isExpectedRefusal({
+        code: "23505",
+        message: 'duplicate key value violates unique constraint "humans_phone_key"',
+      }),
+    ).toBe(false);
+    expect(
+      isExpectedRefusal({
+        code: "23505",
+        message: 'duplicate key value violates unique constraint "booking_visits_one_active_lineage"',
+      }),
+    ).toBe(false);
+    // The name alone, without the 23505 code, is not enough either.
+    expect(isExpectedRefusal({ message: 'constraint "bookings_one_active_per_dog_slot"' })).toBe(false);
   });
 
   it("recognises gate refusals by DETAIL code or wording", () => {

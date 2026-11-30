@@ -40,6 +40,22 @@ const REFUSAL_MESSAGES: ReadonlySet<string> = new Set([
   "appointment_already_started",
 ]);
 
+// Unique indexes whose violation means "this dog already holds this slot".
+// SQLSTATE 23505 alone is NOT enough: any unique violation shares it, and an
+// unexpected one (a duplicate row from a bug or a retry loop) must stay
+// visible. PostgREST names the index in the message.
+const DUPLICATE_SLOT_CONSTRAINTS: readonly string[] = [
+  "bookings_no_duplicate_dog_per_slot",
+  "bookings_one_active_per_dog_slot",
+];
+
+function isDuplicateSlotViolation(code: string, text: string): boolean {
+  return (
+    code === "23505" &&
+    DUPLICATE_SLOT_CONSTRAINTS.some((name) => text.includes(`"${name}"`))
+  );
+}
+
 export function isExpectedRefusal(
   err: RefusalCandidate | null | undefined,
 ): boolean {
@@ -49,8 +65,8 @@ export function isExpectedRefusal(
 
   if (REFUSAL_SQLSTATES.has(code)) return true;
   if (REFUSAL_MESSAGES.has(message)) return true;
-  // Same dog, same slot: the unique constraint doing its job.
-  if (code === "23505") return true;
+  // Same dog, same slot: only the named unique indexes doing their job.
+  if (isDuplicateSlotViolation(code, `${message} ${err.details ?? ""}`)) return true;
   // The browser engine's own wording for a capacity rule.
   if (isCapacityRejection(message)) return true;
   // A booking gate (calendar, capacity, pregnancy) raises P0001. Only a
