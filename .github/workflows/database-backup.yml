@@ -320,6 +320,48 @@ jobs:
           retention-days: 90
           compression-level: 0
 
+      - name: Copy the encrypted backups to the independent destination
+        # AE-07. INERT until the owner creates the destination, adds the four
+        # OFFSITE_S3_* secrets to the backup environments (never repository
+        # level) and sets the repository variable OFFSITE_BACKUP_ENABLED=true.
+        # It uploads only the already-encrypted *.tar.gz.age files, so the
+        # destination never sees plaintext, and it compares the stored size with
+        # the local size. Once enabled, a failed copy fails the job so it is seen.
+        if: ${{ always() && vars.OFFSITE_BACKUP_ENABLED == 'true' && (steps.dump.outcome == 'success' || steps.storage.outcome == 'success') }}
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.OFFSITE_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.OFFSITE_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          OFFSITE_S3_ENDPOINT: ${{ secrets.OFFSITE_S3_ENDPOINT }}
+          OFFSITE_S3_BUCKET: ${{ secrets.OFFSITE_S3_BUCKET }}
+        run: |
+          set -euo pipefail
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY OFFSITE_S3_ENDPOINT OFFSITE_S3_BUCKET; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::OFFSITE_BACKUP_ENABLED is true but the secret behind $name did not reach the job"
+              exit 1
+            fi
+          done
+          copied=0
+          for file in backup-artifact/*.tar.gz.age storage-backup-artifact/*.tar.gz.age; do
+            [ -e "$file" ] || continue
+            base="$(basename "$file")"
+            kind=database
+            case "$base" in storage-*) kind=storage ;; esac
+            key="$kind/$base"
+            aws s3 cp "$file" "s3://$OFFSITE_S3_BUCKET/$key" --endpoint-url "$OFFSITE_S3_ENDPOINT" --no-progress
+            remote_bytes="$(aws s3api head-object --bucket "$OFFSITE_S3_BUCKET" --key "$key" --endpoint-url "$OFFSITE_S3_ENDPOINT" --query ContentLength --output text)"
+            local_bytes="$(stat -c %s "$file")"
+            if [ "$remote_bytes" != "$local_bytes" ]; then
+              echo "::error::Stored size $remote_bytes differs from local size $local_bytes for $key"
+              exit 1
+            fi
+            copied=$((copied + 1))
+            echo "| Independent copy | \`$key\`, $local_bytes bytes, size verified |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          test "$copied" -ge 1
+
       - name: Summarise the outcome
         if: ${{ always() }}
         shell: bash

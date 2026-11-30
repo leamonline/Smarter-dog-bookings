@@ -171,6 +171,27 @@ pointing the job back at `production` alone and deleting the extra environment.
 Both secrets belong on the environment only, never at repository level, for
 the reason `migrations.md` gives: an unconfigured environment must fail closed.
 
+## Independent encrypted copy (prepared, not enabled)
+
+`database-backup.yml` has an optional last step that copies the encrypted
+`*.tar.gz.age` files to an S3-compatible bucket outside GitHub, then checks the
+stored size. It does nothing until the owner has done all of the following, none
+of which has been done:
+
+1. Create the destination account and a private bucket (Cloudflare R2 is the
+   proposal in the [AE-07 feasibility note](research/2026-11-30-ae-07-backup-feasibility.md)).
+2. Add a **bucket lock** retention rule and a lifecycle rule that expires copies after the retention you choose. R2 has no write-only token, so the lock is what limits a leaked token.
+3. Create a token scoped to that one bucket with *Object Read & Write*.
+4. Add four secrets to **both** `production` and `production-scheduled-backup`
+   (never repository level): `OFFSITE_S3_ENDPOINT`, `OFFSITE_S3_BUCKET`,
+   `OFFSITE_S3_ACCESS_KEY_ID`, `OFFSITE_S3_SECRET_ACCESS_KEY`.
+5. Set repository variable `OFFSITE_BACKUP_ENABLED` to `true`.
+
+Only ciphertext is uploaded, so the destination holds nothing readable without
+the offline key. Once enabled, a failed copy fails the backup job and the
+watchdog reports it. Restoring from this copy is the same drill as for a GitHub
+artifact.
+
 ## Backup alerts
 
 [`backup-watchdog.yml`](../.github/workflows/backup-watchdog.yml) runs daily at
