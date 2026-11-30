@@ -1,0 +1,70 @@
+name: Backup watchdog
+
+# AE-07 / #986. Read-only alarm for the scheduled production backup
+# (database-backup.yml). It fails, and opens or updates one `backup-alert`
+# issue, when the latest scheduled run failed, was skipped, is too old, or
+# lacks a database or Storage artifact (or one that shrank below half its
+# predecessor). A failed run of THIS workflow emails the repository admins, the
+# same mechanism as check-migrations-drift.yml. It reads run and artifact
+# metadata only: no secrets, no artifact download, no production access.
+#
+# Threshold: BACKUP_MAX_AGE_HOURS (repository variable, optional). Default 192
+# (8 days) while the backup is weekly. When it becomes daily, set it to 36:
+# scheduled runs have started up to about 7 hours late, so 30 would false-alarm.
+
+on:
+  schedule:
+    # Daily 09:41 UTC, off-minute on purpose. Scheduled runs fire from main only.
+    - cron: '41 9 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+jobs:
+  watchdog:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      BACKUP_MAX_AGE_HOURS: ${{ vars.BACKUP_MAX_AGE_HOURS || '192' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/operations
+      - name: Check the latest scheduled backup
+        id: check
+        run: |
+          set +e
+          python3 scripts/operations/backup_freshness.py | tee "$RUNNER_TEMP/problems.txt"
+          code=${PIPESTATUS[0]}
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Open or update the alert issue
+        if: steps.check.outputs.code != '0'
+        run: |
+          gh label create backup-alert --color B60205 --description "Scheduled backup needs attention" 2>/dev/null || true
+          body="$(printf 'The backup watchdog found a problem (run %s):\n\n' "$GITHUB_RUN_ID"; sed 's/^/- /' "$RUNNER_TEMP/problems.txt")"
+          existing="$(gh issue list --label backup-alert --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "Scheduled backup needs attention" --label backup-alert --body "$body"
+          fi
+        env:
+          GH_REPO: ${{ github.repository }}
+      - name: Close alert issues once healthy
+        if: steps.check.outputs.code == '0'
+        run: |
+          for n in $(gh issue list --label backup-alert --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "Latest scheduled backup is healthy again (run $GITHUB_RUN_ID)."
+          done
+        env:
+          GH_REPO: ${{ github.repository }}
+      - name: Fail so the owner is emailed
+        if: steps.check.outputs.code != '0'
+        run: exit 1
