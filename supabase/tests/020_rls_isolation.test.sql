@@ -56,12 +56,18 @@ select ok(
   'B sees their own booking, not A''s'
 );
 
--- Anon (no JWT) has the table grant but no applicable policy → sees nothing.
+-- Anon (no JWT) holds no table privilege at all (20261130120000), on top of
+-- having no applicable policy, so the read is refused outright.
 reset role;
 set local request.jwt.claims = '';
 set local role anon;
 
-select is((select count(*) from public.humans), 0::bigint, 'anon sees no humans');
+select throws_ok(
+  $$ select count(*) from public.humans $$,
+  '42501',
+  null,
+  'anon cannot read humans (no table privilege, no policy)'
+);
 
 reset role;
 select * from finish();

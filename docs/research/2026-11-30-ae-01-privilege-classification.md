@@ -8,7 +8,7 @@
 
 ## Summary
 
-- **No confirmed vulnerability.** Every one of the 97 executable `SECURITY DEFINER` functions has either a visible caller check, a public read-only body, or a documented reason for neither. Nothing here was exploited or tested for exploitability, so "no confirmed vulnerability" means none found by reading, not none exists.
+- **No confirmed vulnerability, and no function is proven secure.** This is a *source classification*: for each of the 97 functions I read how it appears to be gated and sorted it by practical exposure. It is not *behavioural verification*. No function was called, and no negative test (a non-staff or wrong-owner caller being refused) was run for most of them. Nothing here was exploited or tested for exploitability, so "none found by reading" is the strongest honest claim.
 - **The advisor count is a grant count, not a risk count.** 97 functions are executable (5 by `anon`, 92 by `authenticated` only). The committed baseline of 23 October records 94 warnings, so about three newer functions have not been through the baseline review. All three are classified below.
 - **One real excess-privilege finding, low practical exposure:** `anon` holds `TRUNCATE`, `TRIGGER` and `REFERENCES` (plus full DML) on 27 of 71 public tables, and `authenticated` holds `TRUNCATE` on 30. This is confirmed on production, which closes the open question in audit item T9 (it was not just the local image). RLS does not govern `TRUNCATE`, but the API has no way to issue it, so this is defence in depth, not an open door.
 - **Environment isolation is good in code and thin in infrastructure.** Dev and preview guards exist in the repository. Staging is a separate project with no Edge Functions, so migration rehearsal works but integration testing does not.
@@ -21,7 +21,7 @@
 | All 71 public tables have RLS; the only policy naming `anon` is a `false` deny-all on `whatsapp_manage_sessions` | Confirmed: `pg_class`, `pg_policy` |
 | Every exposed function sets `search_path`; none of the `public` or `smarter_dog_private` definers lacks it | Confirmed |
 | `anon` and `authenticated` have no `USAGE` on `smarter_dog_private`, and cannot execute its dispatchers | Confirmed |
-| Gate class per function (appendix) | Inference from source text and the first statements. Not a line-by-line audit of 97 bodies |
+| Gate class per function (appendix) | Source classification only: inferred from function text and first statements. Not behaviourally verified and not a line-by-line audit of 97 bodies |
 | A gate check sits before any write in every gated function | Not verified |
 | Practical reachability of `TRUNCATE` grants | Inference: PostgREST exposes no truncate verb; `anon` and `authenticated` cannot log in to Postgres directly |
 | Vercel Preview variables, per-function `*_ALLOWED_ORIGINS` secrets | Not inspected |
@@ -53,6 +53,28 @@ The per-function list is in the [appendix](#appendix-per-function-classification
 
 Rejected as a finding: "94 executable `SECURITY DEFINER` functions is a vulnerability." The customer write path is deliberately RPC-only (CLAUDE.md), so these grants are the design. The useful work is proving each gate, not removing the grant.
 
+## Owner decisions recorded (30 November 2026)
+
+| Decision | Effect |
+|---|---|
+| F1: option A | A narrow migration is prepared, not applied: [plan](../plans/active/2026-11-30-ae-01-table-privilege-removal.md). Production application needs separate authorisation |
+| F2 | Telemetry ownership and unbounded input become separate small packages |
+| Verification level | Do not call the 97 functions proven secure. Prioritise negative authorisation tests for the highest-risk functions |
+| Production catalogue reads | Accepted for this occasion: no customer records, no writes. Not a permission for future write-capable production connector use |
+| #1324 | Production read-only access must be technically enforced, not instruction-dependent: [design](2026-11-30-ae-01-production-read-only-access-design.md) |
+
+### Negative-test priority queue (package N1)
+
+A rough text search of `supabase/tests` found a refusal assertion (`throws_ok` naming the function) for 32 of the 54 staff-gated, mixed and owner-gated functions. The 22 with none found are the starting queue. The search is a heuristic and can miss tests that call a function indirectly. Order by consequence:
+
+1. Destructive or money-moving: `merge_humans`, `settle_booking_refund_due`, `resolve_visit_deposit_money`, `record_legacy_visit_opening_money`, `preview_legacy_visit_opening_money`.
+2. Customer data and communications: `reject_customer_signup`, `replace_trusted_contacts`, `create_staff_booking_from_conversation`, `apply_whatsapp_booking_action`, `mark_whatsapp_conversation_read`, `get_staff_customer_credit_balance`.
+3. Token-issuing: `get_or_create_calendar_feed_token`, `revoke_calendar_feed_token`.
+4. Visit lifecycle: `decide_booking_change_request`, `record_customer_booking_contact`, `cancel_staff_booking_visit`, `reschedule_staff_booking_visit`, `update_staff_booking_visit`, `create_staff_visit`.
+5. Reads: `booking_refund_calendar_status`, `get_booking_visit_policy_events`, `dismiss_delivery_failure`.
+
+Each test should call as a signed-in non-staff customer and as a different customer where the function takes an id, and expect `42501` or the function's documented refusal.
+
 ## Environment isolation assessment
 
 | Control | State | Evidence |
@@ -80,7 +102,7 @@ Rejected as a finding: "94 executable `SECURITY DEFINER` functions is a vulnerab
 1. **Owner decision (lettered).** A: approve a small F1 migration, expand-only, with pgTAP, applied by the named production workflow. B: defer until AE-03 settles the grant model. C: do nothing. **Recommended: A**, because it removes a standing privilege that nothing uses and reverses with one `GRANT`.
 2. **Do not revoke `EXECUTE` on the 92 authenticated functions.** Moving gates is the real work, and the customer app depends on them.
 3. **Refresh the advisor baseline** after a reviewed pass over the three newest functions (F3). Read-only, can be a docs and JSON change.
-4. **Isolate agent credentials.** Decide whether the production connector should be read-only by default for every session, under #1324.
+4. **Isolate agent credentials.** Production read-only access must be technically enforced. The [design](2026-11-30-ae-01-production-read-only-access-design.md) stacks platform tool permissions, a database role and token scope under #1324.
 5. **Re-verify next:** the Vercel Preview variable, `*_ALLOWED_ORIGINS` secret names, default ACLs, and the live cron URLs. Each is a read-only owner or admin check.
 
 ## Limits
