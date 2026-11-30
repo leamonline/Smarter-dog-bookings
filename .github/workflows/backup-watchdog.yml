@@ -8,9 +8,9 @@ name: Backup watchdog
 # same mechanism as check-migrations-drift.yml. It reads run and artifact
 # metadata only: no secrets, no artifact download, no production access.
 #
-# Threshold: BACKUP_MAX_AGE_HOURS (repository variable, optional). Default 192
-# (8 days) while the backup is weekly. When it becomes daily, set it to 36:
-# scheduled runs have started up to about 7 hours late, so 30 would false-alarm.
+# Threshold: BACKUP_MAX_AGE_HOURS (repository variable, optional). Default 36
+# for the daily backup: scheduled runs have started up to about 7 hours late, so
+# 30 would false-alarm. Use 192 (8 days) if the backup ever goes back to weekly.
 
 on:
   schedule:
@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 5
     env:
       GITHUB_TOKEN: ${{ github.token }}
-      BACKUP_MAX_AGE_HOURS: ${{ vars.BACKUP_MAX_AGE_HOURS || '192' }}
+      BACKUP_MAX_AGE_HOURS: ${{ vars.BACKUP_MAX_AGE_HOURS || '36' }}
     steps:
       - uses: actions/checkout@v7
         with:

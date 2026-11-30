@@ -1,6 +1,6 @@
 name: Encrypted database backup
 
-# Weekly encrypted pg_dump of the PRODUCTION database (issue #986). The
+# Daily encrypted pg_dump of the PRODUCTION database (issue #986). The
 # repository describes the project as on the Supabase Free plan, which has no
 # automated backups; nothing in the repository can verify that. Until the owner
 # records the real posture in docs/operations.md, treat this as the only copy
@@ -22,7 +22,7 @@ name: Encrypted database backup
 # 19 October 2026, #986):
 #   - a run started by hand runs under `production`, so a required reviewer
 #     approves it;
-#   - the Sunday SCHEDULED run runs under `production-scheduled-backup`, which
+#   - the daily SCHEDULED run runs under `production-scheduled-backup`, which
 #     has no reviewers, so a backup is not lost because nobody tapped approve.
 #     That environment must be restricted to `main`, and only the `schedule`
 #     event may use it: the first step refuses anything else. A schedule fires
@@ -39,11 +39,13 @@ name: Encrypted database backup
 # Procedure, contents, restore and the drill log: docs/operations.md.
 on:
   schedule:
-    # Sundays 03:23 UTC (03:23 or 04:23 in London): the salon is closed Thursday
-    # to Sunday, so this is as far as the week allows from the Mon–Wed
-    # 08:00–14:00 London booking window. Off-minute on purpose, like the other
-    # scheduled workflows. Scheduled runs only fire on the default branch.
-    - cron: "23 3 * * 0"
+    # Daily 03:23 UTC (03:23 or 04:23 in London), hours before the Mon–Wed
+    # 08:00–14:00 London booking window and while the salon is closed. Daily
+    # gives a typical 24-hour recovery point (AE-07); GitHub has started
+    # scheduled runs up to about 7 hours late, so the worst case is longer.
+    # Off-minute on purpose, like the other scheduled workflows. Scheduled runs
+    # only fire on the default branch.
+    - cron: "23 3 * * *"
   workflow_dispatch: {}
 
 permissions:
@@ -51,7 +53,7 @@ permissions:
   actions: read # only to confirm the production environment really gates this job
 
 # Separate groups for scheduled and manual runs: a manual run waiting for the
-# production reviewer would otherwise hold the group and leave the Sunday run
+# production reviewer would otherwise hold the group and leave the scheduled run
 # pending (or replaced), which is the very loss the no-approval schedule exists
 # to prevent. Both only read production, so overlapping is harmless.
 concurrency:
