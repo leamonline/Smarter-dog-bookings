@@ -61,6 +61,10 @@ Tag server events with the git SHA (`GIT_SHA` set by the existing Edge deploy wo
 
 The past failure here was a reporter that never sent anything. Each function family sends a heartbeat, and a **daily** check fails if none arrived. It runs **seven days a week**: the salon is open Monday to Wednesday, but scheduled reminders, sweeps and inbound messages do not stop, so a quiet-day exemption would hide exactly the outages that matter.
 
+## Status of step 3
+
+The reporter code (`_shared/captureFault.ts`, wired into the shared logger) is **dormant until `SENTRY_DSN_EDGE` is set**. Merging it deploys code that sends nothing. It reports only unhandled error-level lines, posts the logger's already-allowlisted fields over Sentry's HTTP envelope API (no SDK), accepts only an `https` `*.sentry.io` DSN, and never throws or blocks beyond a 3-second timeout. Setting the secret, and the daily heartbeat check, remain separate approvals.
+
 ## Rollout in small PRs
 
 | Step | Change | Needs approval |

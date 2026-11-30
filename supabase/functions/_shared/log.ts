@@ -12,6 +12,8 @@
 //   - The request id is only trusted if it is a UUID; otherwise a fresh one is
 //     generated, so a caller cannot put arbitrary text into our logs.
 
+import { captureFault } from "./captureFault.ts";
+
 export type LogLevel = "info" | "warn" | "error";
 
 /** Field names that may appear in a log line. Add deliberately, never casually. */
@@ -142,15 +144,33 @@ export interface Logger {
   error(event: string, fields?: Record<string, unknown>, opts?: LogOptions): void;
 }
 
+/** Reports a finished fault line. Production default is the dormant Sentry reporter. */
+export type FaultReporter = (line: LogLine) => Promise<unknown>;
+
+// Keep an in-flight report alive after the response is sent, where the
+// platform offers that; otherwise the attempt simply runs best-effort.
+function keepAlive(p: Promise<unknown>): void {
+  const rt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  try {
+    rt?.waitUntil?.(p);
+  } catch { /* best effort */ }
+}
+
 export function createLogger(
   fn: string,
   requestId: string,
   sink: LogSink = consoleSink,
+  reporter: FaultReporter = (line) => captureFault(line),
 ): Logger {
   const emit = (level: LogLevel) =>
     (event: string, fields?: Record<string, unknown>, opts?: LogOptions) => {
       const line = buildLine(fn, requestId, level, event, fields, opts);
       sink(line.level, JSON.stringify(line));
+      // The log line is the record. Reporting is a best-effort extra, and with
+      // no SENTRY_DSN_EDGE it does nothing.
+      if (line.level === "error" && !line.expected) {
+        keepAlive(reporter(line).catch(() => undefined));
+      }
     };
   return { requestId, info: emit("info"), warn: emit("warn"), error: emit("error") };
 }
