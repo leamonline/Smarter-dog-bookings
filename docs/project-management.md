@@ -225,33 +225,64 @@ full `e2e` matrix runs after merge and on manual dispatch.
 
 ## Work claims
 
-A claim tells every other agent and human that a slice of work has one
-writer. It applies to all work, and is required for `programme:ae` issues.
+A claim gives a slice of work exactly one writer. It is required for
+`programme:ae` issues and recommended everywhere. All agents share one GitHub
+account, so the assignee field cannot tell writers apart; the claim comment is
+the lock.
 
-1. **Check.** Read the issue, its open PRs and recent comments. A claim is
-   live if it is under 72 hours old or its draft PR has commits in that time.
-   Do not take a live claim; pick another slice or ask on the issue.
-2. **Claim.** Comment on the issue:
+### Claim comment
 
-   ```text
-   Claim: <agent or person> · branch <name> · base <short SHA>
-   Paths: <paths this work writes>
-   Shared surfaces: <none | migrations | database.types.ts | rpc.ts | shared hooks | supabase/config.toml>
-   Next: <first deliverable>
-   ```
+```text
+Claim: <agent + session or person> · branch <name> · base <short SHA>
+Paths: <paths this work writes>
+Shared surfaces: <none | migrations | database.types.ts | rpc.ts | shared hooks | supabase/config.toml>
+Next: <first deliverable>
+Last active: <YYYY-MM-DD HH:MM UTC>
+```
 
-   Open a draft PR early so the branch is visible. Use an isolated worktree
-   or a fresh cloud session per claim.
-3. **Shared surfaces** (listed in [AGENTS.md](../AGENTS.md)) have one writer
-   across the repository. Before claiming one, search open PRs for changes to
-   it; if one exists, wait or depend on it.
-4. **Hand over.** Before stopping, update the plan's `## Checkpoint` (or one
-   progress comment on the issue) using the [checkpoint standard](../.agent/PLANS.md#checkpoint-and-recovery),
-   then comment `Released` or `Handover: <who/any>` with the head SHA.
-5. **Resume.** Read the checkpoint, confirm branch, head SHA and uncommitted
-   state, re-run checks affected by drift, then post a fresh claim.
+A claim is **live** while its `Last active` time, its draft PR's latest commit
+or the claimant's latest comment on the issue is under 72 hours old. Otherwise
+it is **stale**. A `Released` or `Handover:` comment ends it at once.
 
-A claim is not approval. Owner approval gates in the
+### Claiming
+
+1. **Check.** Read the issue's comments and its linked and open PRs (search
+   the branch and paths too). If a live claim exists, stop: pick another slice
+   or ask on the issue.
+2. **Post** the claim comment.
+3. **Re-read** the comments straight after posting. If another live claim was
+   posted earlier (by comment timestamp), the earlier one wins: edit yours to
+   `Withdrawn: earlier claim <link>` and stop before writing anything.
+4. **Branch** from current `main` in an isolated worktree or fresh cloud
+   session, and open a draft PR early so the branch is visible.
+5. **Keep it live.** Edit `Last active` (or push) at least daily while working.
+
+### Shared surfaces
+
+The shared surfaces in [AGENTS.md](../AGENTS.md) have one writer across the
+whole repository, not just per issue. Before claiming one, search open PRs for
+changes to it. If one exists, wait for it to merge or declare the dependency.
+
+### Taking over
+
+Never push to, rebase or reset another claimant's branch, and never take a
+live claim.
+
+1. A stale claim can be taken over only after posting
+   `Takeover intent: <who> · stale since <time>` and waiting 24 hours with no
+   reply from the claimant. The owner can waive the wait in a comment.
+2. The new claimant starts a new branch from the old branch's last pushed SHA,
+   cites it in the claim, and re-runs the checks the checkpoint lists.
+
+### Releasing and handing over
+
+Before stopping, update the plan's `## Checkpoint` (or one progress comment on
+the issue) to the [checkpoint standard](../.agent/PLANS.md#checkpoint-and-recovery),
+then comment `Released` or `Handover: <who/any> · head <SHA>`. To resume,
+read the checkpoint, confirm branch, head SHA and uncommitted state, re-run
+checks affected by drift, then post a fresh claim.
+
+A claim is not approval. The owner approval gates in the
 [programme plan](plans/active/2026-11-30-architecture-evolution-programme.md#verification-gates)
 still apply.
 
