@@ -239,6 +239,34 @@ final class AuthFlowTests: XCTestCase {
         XCTAssertEqual(fake.signOutCount, 1)
     }
 
+    func testTokenRefreshForSameResolvedUserDoesNotReEnterResolving() async {
+        let fake = FakeSalonClient()
+        fake.human = LinkedPerson(id: "human-refresh", name: "Sam", surname: "Taylor")
+        fake.signup = SignupState(approvedAt: "2026-11-01T10:00:00Z", submittedAt: nil, claimsExisting: false)
+        let auth = AuthService(client: fake, restoreTimeout: .seconds(2))
+        let home = SessionPhase.customer(AccountCard(name: "Sam Taylor", roleLabel: "Customer"))
+
+        fake.emit(.session(customer("user-refresh")))
+        let resolved = await until(home, auth)
+        XCTAssertEqual(resolved, home)
+        XCTAssertEqual(fake.linkCount, 1)
+        XCTAssertEqual(fake.staffProfileCount, 1)
+
+        // Emulate hourly tokenRefreshed for the same account: phase must stay settled without re-resolving.
+        fake.emit(.session(customer("user-refresh")))
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(auth.phase, home)
+        XCTAssertEqual(fake.linkCount, 1)
+        XCTAssertEqual(fake.staffProfileCount, 1)
+
+        // Explicit refreshAccount() still forces re-resolution.
+        auth.refreshAccount()
+        let refreshed = await settled(auth)
+        XCTAssertEqual(refreshed, home)
+        XCTAssertEqual(fake.linkCount, 2)
+        XCTAssertEqual(fake.staffProfileCount, 2)
+    }
+
     func testRestoreGivesUpWhenNoSessionArrives() async {
         let fake = FakeSalonClient()
         let auth = AuthService(client: fake, restoreTimeout: .milliseconds(20))
@@ -323,6 +351,7 @@ private final class FakeSalonClient: SalonSessionClient, @unchecked Sendable {
     private(set) var sendCodeCount = 0
     private(set) var verifiedCodes: [String] = []
     private(set) var linkCount = 0
+    private(set) var staffProfileCount = 0
     private(set) var signOutCount = 0
 
     private let continuation: AsyncStream<SalonAuthEvent>.Continuation
@@ -369,6 +398,7 @@ private final class FakeSalonClient: SalonSessionClient, @unchecked Sendable {
     }
 
     func staffProfile(userId: String) async throws -> StaffProfile? {
+        staffProfileCount += 1
         if let staffError { throw staffError }
         return staff
     }

@@ -171,6 +171,7 @@ struct StaffMovePlan: Equatable, Sendable {
 enum StaffDayActions {
     static let noShowReason = "No-show"
     static let unconfirmNotMatchedMessage = "Couldn't undo — if the customer has just confirmed themselves, their confirmation stands."
+    static let conflictNotMatchedMessage = "This booking changed on another device — refreshed to show the latest."
 
     /// Legal S2 actions for a row, in the exact order and wording of `tokenActions`
     /// in `src/engine/salonBoard.ts` (filtered to the S2 status/confirmation moves).
@@ -235,11 +236,12 @@ enum StaffDayActions {
                 action: action,
                 request: StaffBookingWriteRequest(
                     bookingId: booking.id,
-                    patch: StaffBookingPatch(status: .value(StaffDayStack.arrived))
+                    patch: StaffBookingPatch(status: .value(StaffDayStack.arrived)),
+                    guardCondition: StaffBookingWriteGuard(expectedRevision: booking.staffRevision)
                 ),
                 successMessage: "\(name) checked in — with us now",
                 failureMessage: "Check-in could not be saved.",
-                notMatchedMessage: nil,
+                notMatchedMessage: conflictNotMatchedMessage,
                 opensCollectionPrompt: false
             )
 
@@ -248,11 +250,12 @@ enum StaffDayActions {
                 action: action,
                 request: StaffBookingWriteRequest(
                     bookingId: booking.id,
-                    patch: StaffBookingPatch(status: .value(StaffDayStack.reconfirmed))
+                    patch: StaffBookingPatch(status: .value(StaffDayStack.reconfirmed)),
+                    guardCondition: StaffBookingWriteGuard(expectedRevision: booking.staffRevision)
                 ),
                 successMessage: "\(name)'s booking reconfirmed",
                 failureMessage: "Reconfirming this booking could not be saved.",
-                notMatchedMessage: nil,
+                notMatchedMessage: conflictNotMatchedMessage,
                 opensCollectionPrompt: false
             )
 
@@ -261,11 +264,12 @@ enum StaffDayActions {
                 action: action,
                 request: StaffBookingWriteRequest(
                     bookingId: booking.id,
-                    patch: StaffBookingPatch(status: .value(StaffDayStack.ready))
+                    patch: StaffBookingPatch(status: .value(StaffDayStack.ready)),
+                    guardCondition: StaffBookingWriteGuard(expectedRevision: booking.staffRevision)
                 ),
                 successMessage: "\(name) is ready to go home",
                 failureMessage: "Ready for collection could not be saved.",
-                notMatchedMessage: nil,
+                notMatchedMessage: conflictNotMatchedMessage,
                 opensCollectionPrompt: true
             )
 
@@ -281,11 +285,12 @@ enum StaffDayActions {
                         status: advancesToReconfirmed ? .value(StaffDayStack.reconfirmed) : .unchanged,
                         reminderConfirmedAt: .value(isoNow),
                         reminderConfirmedSource: .value("staff")
-                    )
+                    ),
+                    guardCondition: StaffBookingWriteGuard(expectedRevision: booking.staffRevision)
                 ),
                 successMessage: "\(name)'s booking confirmed",
                 failureMessage: "Confirming this booking could not be saved.",
-                notMatchedMessage: nil,
+                notMatchedMessage: conflictNotMatchedMessage,
                 opensCollectionPrompt: false
             )
 
@@ -298,7 +303,10 @@ enum StaffDayActions {
                         reminderConfirmedAt: .null,
                         reminderConfirmedSource: .null
                     ),
-                    guardCondition: StaffBookingWriteGuard(requireStaffConfirmationSource: true)
+                    guardCondition: StaffBookingWriteGuard(
+                        requireStaffConfirmationSource: true,
+                        expectedRevision: booking.staffRevision
+                    )
                 ),
                 successMessage: "\(name)'s booking is unconfirmed again",
                 failureMessage: unconfirmNotMatchedMessage,
@@ -314,11 +322,12 @@ enum StaffDayActions {
                     patch: StaffBookingPatch(
                         status: .value(StaffDayStack.noShow),
                         cancelReason: .value(noShowReason)
-                    )
+                    ),
+                    guardCondition: StaffBookingWriteGuard(expectedRevision: booking.staffRevision)
                 ),
                 successMessage: "\(name) marked as a no-show",
                 failureMessage: "Marking this booking as a no-show could not be saved.",
-                notMatchedMessage: nil,
+                notMatchedMessage: conflictNotMatchedMessage,
                 opensCollectionPrompt: false
             )
 
@@ -330,11 +339,12 @@ enum StaffDayActions {
                     patch: StaffBookingPatch(
                         status: .value(StaffDayStack.booked),
                         cancelReason: .null
-                    )
+                    ),
+                    guardCondition: StaffBookingWriteGuard(expectedRevision: booking.staffRevision)
                 ),
                 successMessage: "\(name) is back in today's appointments",
                 failureMessage: "Restoring this booking could not be saved.",
-                notMatchedMessage: nil,
+                notMatchedMessage: conflictNotMatchedMessage,
                 opensCollectionPrompt: false
             )
         }
@@ -353,11 +363,12 @@ enum StaffDayActions {
                 bookingId: before.id,
                 request: StaffBookingWriteRequest(
                     bookingId: before.id,
-                    patch: StaffBookingPatch(status: .value(previousStatus))
+                    patch: StaffBookingPatch(status: .value(previousStatus)),
+                    guardCondition: StaffBookingWriteGuard(expectedRevision: persisted.staff_revision)
                 ),
                 successMessage: "\(name) moved back to \(zoneTitle(for: previousStatus))",
                 failureMessage: "That change could not be undone.",
-                notMatchedMessage: nil
+                notMatchedMessage: conflictNotMatchedMessage
             )
         }
 
@@ -382,7 +393,8 @@ enum StaffDayActions {
                     guardCondition: StaffBookingWriteGuard(
                         requireStaffConfirmationSource: true,
                         requireStatus: restoreBooked ? StaffDayStack.reconfirmed : nil,
-                        fallbackPatchOnZeroRows: restoreBooked ? confirmationOnly : nil
+                        fallbackPatchOnZeroRows: restoreBooked ? confirmationOnly : nil,
+                        expectedRevision: persisted.staff_revision
                     )
                 ),
                 successMessage: "\(name)'s booking is unconfirmed again",
@@ -399,11 +411,12 @@ enum StaffDayActions {
                     patch: StaffBookingPatch(
                         status: .value(before.status),
                         cancelReason: cancelField
-                    )
+                    ),
+                    guardCondition: StaffBookingWriteGuard(expectedRevision: persisted.staff_revision)
                 ),
                 successMessage: "\(name) is back in today's appointments",
                 failureMessage: "That change could not be undone.",
-                notMatchedMessage: nil
+                notMatchedMessage: conflictNotMatchedMessage
             )
 
         case .checkIn, .reconfirm, .ready, .unconfirm, .undoNoShow:

@@ -6,9 +6,10 @@
 // Clients that cannot show HTML, and people who prefer plain text, get the text.
 
 import { portalUrlFrom, renderEmailHtml } from "./emailHtml.ts";
+import { fetchWithTimeout } from "./http.ts";
 
-const SENDGRID_KEY = Deno.env.get("SENDGRID_API_KEY")!;
-const SENDGRID_FROM = Deno.env.get("SENDGRID_FROM_EMAIL")!;
+const SENDGRID_KEY = Deno.env.get("SENDGRID_API_KEY") ?? "";
+const SENDGRID_FROM = Deno.env.get("SENDGRID_FROM_EMAIL") ?? "";
 const PORTAL_URL = portalUrlFrom(Deno.env.get("CUSTOMER_PORTAL_URL"));
 
 export interface EmailSendOptions {
@@ -38,6 +39,7 @@ export interface EmailSendResult {
   status: number;
   /** Provider reason when the send was not accepted. Null on success. */
   errorMessage: string | null;
+  outcome?: "accepted" | "rejected" | "unknown" | "not_configured";
 }
 
 function boundProviderText(text: string): string {
@@ -56,21 +58,39 @@ export async function sendEmailDetailed(
   text: string,
   options: EmailSendOptions = {},
 ): Promise<EmailSendResult> {
-  const res = await fetch("https://api.sendgrid.com/v3/mail/send", {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${SENDGRID_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      personalizations: [{ to: [{ email: to }] }],
-      from: { email: SENDGRID_FROM, name: "Smarter Dog Grooming" },
-      subject,
-      content: emailContent(subject, text, options),
-    }),
-  });
+  if (!SENDGRID_KEY || !SENDGRID_FROM) {
+    return {
+      ok: false,
+      status: 0,
+      errorMessage: "SendGrid credentials not configured",
+      outcome: "not_configured",
+    };
+  }
+  let res: Response;
+  try {
+    res = await fetchWithTimeout("https://api.sendgrid.com/v3/mail/send", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${SENDGRID_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        personalizations: [{ to: [{ email: to }] }],
+        from: { email: SENDGRID_FROM, name: "Smarter Dog Grooming" },
+        subject,
+        content: emailContent(subject, text, options),
+      }),
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      errorMessage: boundProviderText(err instanceof Error ? err.message : String(err)) || "SendGrid request timed out or failed",
+      outcome: "unknown",
+    };
+  }
   const ok = res.status >= 200 && res.status < 300;
-  if (ok) return { ok: true, status: res.status, errorMessage: null };
+  if (ok) return { ok: true, status: res.status, errorMessage: null, outcome: "accepted" };
 
   let errorMessage = `SendGrid HTTP ${res.status}`;
   try {
@@ -82,7 +102,8 @@ export async function sendEmailDetailed(
   } catch {
     // Non-JSON error body — the status line is the error we can record.
   }
-  return { ok: false, status: res.status, errorMessage };
+  const outcome = res.status >= 400 && res.status < 500 ? "rejected" : "unknown";
+  return { ok: false, status: res.status, errorMessage, outcome };
 }
 
 export async function sendEmail(

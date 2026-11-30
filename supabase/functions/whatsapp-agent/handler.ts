@@ -90,7 +90,10 @@ import {
 } from "../_shared/agentRisk.ts";
 import { isOptOutRequest, phoneMatchKey, phoneMatchPattern } from "../_shared/optOut.ts";
 import { isPositiveConfirm } from "../_shared/agentHelpers.ts";
-import { notificationLogPatchForStatus } from "../_shared/deliveryStatus.ts";
+import {
+  notificationLogPatchForStatus,
+  shouldAdvanceWhatsAppStatus,
+} from "../_shared/deliveryStatus.ts";
 import { chaseFailedCollectionNotice } from "../_shared/collectionFallback.ts";
 import { raiseFollowUpTodo } from "../_shared/staffFollowUp.ts";
 import { detectReplyConfirmation } from "../_shared/reminderConfirmation.ts";
@@ -1845,7 +1848,7 @@ interface ResolvedUpcoming {
   dogSizes: Record<string, DogSize>;
 }
 
-/** Fetch + group a customer's upcoming Booked visits (ownership via dogs join). */
+/** Fetch + group a customer's upcoming Booked/Reconfirmed visits (ownership via dogs join). */
 async function resolveUpcomingGroupsForHuman(
   supabase: SupabaseClient,
   humanId: string,
@@ -1855,7 +1858,7 @@ async function resolveUpcomingGroupsForHuman(
   const { data, error } = await supabase
     .from("bookings")
     .select("id, group_id, booking_date, slot, service, dog_id, dogs!inner(human_id, name, size)")
-    .eq("status", "Booked")
+    .in("status", ["Booked", "Reconfirmed"])
     .eq("dogs.human_id", humanId)
     .gte("booking_date", today)
     .order("booking_date")
@@ -2589,6 +2592,17 @@ async function sendCollectionFallbackSms(
 
 async function handleStatus(supabase: SupabaseClient, status: MetaStatus) {
   if (!status.id || !status.status) return;
+
+  const { data: currentRow } = await supabase
+    .from("whatsapp_messages")
+    .select("status")
+    .eq("meta_message_id", status.id)
+    .eq("direction", "outbound")
+    .maybeSingle();
+
+  if (!shouldAdvanceWhatsAppStatus(currentRow?.status as string | null | undefined, status.status)) {
+    return;
+  }
 
   const patch: Record<string, unknown> = { status: status.status };
   if (status.status === "delivered" && status.timestamp) {

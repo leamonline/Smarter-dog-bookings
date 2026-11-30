@@ -183,6 +183,15 @@ final class AuthService {
         }
     }
 
+    private var hasResolvedPhase: Bool {
+        switch phase {
+        case .customer, .staff, .pending, .staffDenied, .accountMissing:
+            return true
+        case .restoring, .needsConfiguration, .signedOut, .resolving, .accountError:
+            return false
+        }
+    }
+
     /// Role lookup starts in a separate task so the session listener can return
     /// before the next salon call. Holding the listener open can stall sign-in.
     private func handle(_ event: SalonAuthEvent) {
@@ -191,6 +200,10 @@ final class AuthService {
             guard let account else {
                 signedInUser = nil
                 phase = .signedOut
+                return
+            }
+            if account.id == signedInUser?.id && hasResolvedPhase {
+                signedInUser = account
                 return
             }
             beginResolve(user: account)

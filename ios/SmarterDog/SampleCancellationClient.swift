@@ -47,7 +47,7 @@ actor SampleCancellationClient: SalonHomeClient, SalonCancelClient {
             return .refused(code: nil)
         }
         let visit = BookingCancel.visit(of: row, in: bookings)
-        guard visit.allSatisfy({ $0.status == BookingStatusName.booked }) else {
+        guard visit.allSatisfy({ row in row.status.map(BookingCancel.cancellableStatuses.contains) == true }) else {
             return .refused(code: nil)
         }
         let ids = visit.map(\.id)

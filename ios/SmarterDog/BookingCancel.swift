@@ -182,15 +182,17 @@ enum BookingCancel {
         return together.contains { $0.id == target.id } ? together : [target] + together
     }
 
+    static let cancellableStatuses: Set<String> = [BookingStatusName.booked, BookingStatusName.reconfirmed]
+
     /// Whether to offer Cancel at all. Matches what the server will accept, so the customer is not
     /// shown a button that can only fail:
     ///  - the salon has not switched online cancellation off (unknown counts as allowed; the server decides),
-    ///  - every booking in the visit is exactly "Booked" (the server refuses Reconfirmed, Arrived and
+    ///  - every booking in the visit is "Booked" or "Reconfirmed" (the server refuses Arrived and
     ///    the rest, and a row with no status),
     ///  - the visit has not started yet, in London time.
     static func canCancel(visit: [BookingRow], allowCancellations: Bool?, now: Date) -> Bool {
         guard allowCancellations != false, !visit.isEmpty else { return false }
-        guard visit.allSatisfy({ $0.status == BookingStatusName.booked }) else { return false }
+        guard visit.allSatisfy({ row in row.status.map(cancellableStatuses.contains) == true }) else { return false }
         guard let start = earliestStart(of: visit) else { return false }
         return now < start
     }

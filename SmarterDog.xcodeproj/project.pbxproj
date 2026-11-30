@@ -16,6 +16,9 @@
 		5DA100000000000000000017 /* StaffTodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000007 /* StaffTodayView.swift */; };
 		5DA100000000000000000018 /* StaffDayActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000008 /* StaffDayActions.swift */; };
 		5DA10000000000000000001B /* StaffCheckout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA10000000000000000000B /* StaffCheckout.swift */; };
+		5DA10000000000000000001C /* StaffPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA10000000000000000000C /* StaffPush.swift */; };
+		5DA10000000000000000001D /* SupabasePushClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA10000000000000000000D /* SupabasePushClient.swift */; };
+		5DA10000000000000000001E /* AppPushDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA10000000000000000000E /* AppPushDelegate.swift */; };
 		5DA100000000000000000019 /* StaffCollectionNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000009 /* StaffCollectionNotice.swift */; };
 		5DA10000000000000000001A /* StaffCollectionNoticeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA10000000000000000000A /* StaffCollectionNoticeSheet.swift */; };
 		A10000000000000000000001 /* SmarterDogApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000011 /* SmarterDogApp.swift */; };
@@ -75,6 +78,10 @@
 		5DA100000000000000000007 /* StaffTodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffTodayView.swift; sourceTree = "<group>"; };
 		5DA100000000000000000008 /* StaffDayActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffDayActions.swift; sourceTree = "<group>"; };
 		5DA10000000000000000000B /* StaffCheckout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffCheckout.swift; sourceTree = "<group>"; };
+		5DA10000000000000000000C /* StaffPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffPush.swift; sourceTree = "<group>"; };
+		5DA10000000000000000000D /* SupabasePushClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabasePushClient.swift; sourceTree = "<group>"; };
+		5DA10000000000000000000E /* AppPushDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPushDelegate.swift; sourceTree = "<group>"; };
+		5DA10000000000000000000F /* SmarterDog.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SmarterDog.entitlements; sourceTree = "<group>"; };
 		5DA100000000000000000009 /* StaffCollectionNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffCollectionNotice.swift; sourceTree = "<group>"; };
 		5DA10000000000000000000A /* StaffCollectionNoticeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffCollectionNoticeSheet.swift; sourceTree = "<group>"; };
 		A10000000000000000000011 /* SmarterDogApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmarterDogApp.swift; sourceTree = "<group>"; };
@@ -205,6 +212,10 @@
 				5DA100000000000000000007 /* StaffTodayView.swift */,
 				5DA100000000000000000008 /* StaffDayActions.swift */,
 				5DA10000000000000000000B /* StaffCheckout.swift */,
+				5DA10000000000000000000C /* StaffPush.swift */,
+				5DA10000000000000000000D /* SupabasePushClient.swift */,
+				5DA10000000000000000000E /* AppPushDelegate.swift */,
+				5DA10000000000000000000F /* SmarterDog.entitlements */,
 				5DA100000000000000000009 /* StaffCollectionNotice.swift */,
 				5DA10000000000000000000A /* StaffCollectionNoticeSheet.swift */,
 				A100000000000000000000A2 /* DogsView.swift */,
@@ -356,6 +367,9 @@
 				5DA100000000000000000017 /* StaffTodayView.swift in Sources */,
 				5DA100000000000000000018 /* StaffDayActions.swift in Sources */,
 				5DA10000000000000000001B /* StaffCheckout.swift in Sources */,
+				5DA10000000000000000001C /* StaffPush.swift in Sources */,
+				5DA10000000000000000001D /* SupabasePushClient.swift in Sources */,
+				5DA10000000000000000001E /* AppPushDelegate.swift in Sources */,
 				5DA100000000000000000019 /* StaffCollectionNotice.swift in Sources */,
 				5DA10000000000000000001A /* StaffCollectionNoticeSheet.swift in Sources */,
 				A100000000000000000000B2 /* DogsView.swift in Sources */,
@@ -481,6 +495,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = ios/SmarterDog/SmarterDog.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = ML5PLXXF9R;
@@ -519,6 +534,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = ios/SmarterDog/SmarterDog.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = ML5PLXXF9R;

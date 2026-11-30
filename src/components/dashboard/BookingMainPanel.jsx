@@ -112,7 +112,7 @@ export function BookingMainPanel({
           </div>
         </>
       ) : (
-        <ClosedDayView onOpen={onOpenDay} />
+        <ClosedDayView onOpen={onOpenDay} bookings={bookings} dateObj={currentDateObj} />
       )}
     </section>
   );

@@ -51,6 +51,7 @@ function balanceWords(balance) {
  *   status: string;
  *   cancelReason?: string | null;
  *   confirmation?: "unconfirmed" | "reminderFailed" | "confirmed" | null;
+ *   flag?: string | null;
  *   time?: string;
  *   spokenTime?: string;
  *   dogName: string;
@@ -84,6 +85,7 @@ export function DayCard({
   status,
   cancelReason,
   confirmation = null,
+  flag = null,
   time,
   spokenTime = time,
   dogName,
@@ -127,7 +129,7 @@ export function DayCard({
     time || "--:--",
     dogName,
     money,
-    tone.label,
+    flag || tone.label,
     safetyFacts.length ? `${safetyFacts[0]}${moreSafety}` : null,
     undelivered ? undelivered.chip : null,
     meta,
@@ -190,13 +192,27 @@ export function DayCard({
               {money}
             </span>
           ) : null}{" "}
-          <BookingStatusBadge
-            status={status}
-            cancelReason={cancelReason}
-            confirmation={confirmation}
-            variant="pill"
-            className="shrink-0"
-          />
+          {flag ? (
+            // A flag outranks the booking's own status: the salon is closed, so
+            // "Reconfirmed" is no longer the news. Inverted like any state that
+            // needs chasing, so it reads as a job and not another calm label.
+            <span
+              data-stack-flag
+              aria-hidden="true"
+              className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-1 text-xs font-bold leading-none"
+              style={{ backgroundColor: tone.ink, color: tone.tint, borderColor: tone.ink }}
+            >
+              {flag}
+            </span>
+          ) : (
+            <BookingStatusBadge
+              status={status}
+              cancelReason={cancelReason}
+              confirmation={confirmation}
+              variant="pill"
+              className="shrink-0"
+            />
+          )}
         </span>{" "}
         <span className="wallet-line wallet-line-2 text-xs" style={{ color: "var(--card-meta)" }}>
           <span data-stack-meta className="min-w-0 flex-1 truncate">

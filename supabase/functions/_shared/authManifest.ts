@@ -18,6 +18,7 @@ export type AuthFamilyId =
   | "webhook-bearer"
   | "webhook-bearer-or-internal-secret"
   | "webhook-bearer-or-staff-jwt"
+  | "webhook-bearer-or-staff-jwt-or-internal-secret"
   | "staff-jwt"
   | "staff-jwt-or-internal-secret"
   | "internal-secret"

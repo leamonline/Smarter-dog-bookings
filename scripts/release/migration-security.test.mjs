@@ -8,6 +8,7 @@ import {createRequire} from 'node:module';
 import {prepareMigrationSource} from './migration-source.mjs';
 import {assertTrustedMigrationRun, checkTitle, checkIdentity, publishMigrationCheck} from './migration-check.mjs';
 import {assertMainOnlyEnvironment, verifyAutomationEnvironment} from './automation-environment.mjs';
+import {buildDispatchPlan, formatDispatchMarkdown, formatDispatchText, POSTCONDITION_PLACEHOLDER} from './format-migration-dispatch.mjs';
 
 const project = process.cwd(), repo = 'leamonline/Smarter-dog-bookings';
 const workflow = readFileSync(join(project,'.github/workflows/check-migrations-applied.yml'),'utf8');
@@ -145,4 +146,114 @@ test('malicious PR executable/config copies stay inert; real shell gate retains 
     git('reset','--hard',head);writeFileSync(join(root,'supabase/migrations',added),Buffer.from([0xff,0xfe]));const invalid=commit();assert.throws(()=>prepareMigrationSource(base,invalid,root));
     assert.throws(()=>prepareMigrationSource('--help',head,root),/exact/);
   } finally {process.chdir(original);rmSync(root,{recursive:true,force:true});}
+});
+
+test('format-migration-dispatch orders migrations, omits empty reapply, and rejects unsafe inputs', () => {
+  const sha = 'a'.repeat(40);
+  const plan = buildDispatchPlan({
+    ref: sha,
+    pending: ['supabase/migrations/20261130020000_second.sql', '20261130010000_first.sql'],
+  });
+  assert.deepEqual(plan.migrations, ['20261130010000_first.sql', '20261130020000_second.sql']);
+  assert.match(plan.stagingCommand, /gh workflow run staging-apply-migrations\.yml --ref main/);
+  assert.match(plan.stagingCommand, /-f confirm_staging_ref=btjnxvgkpdbfrrqxvkfj/);
+  assert.match(plan.stagingCommand, new RegExp(`-f ref=${sha}`));
+  assert.match(plan.stagingCommand, /-f migrations='20261130010000_first\.sql 20261130020000_second\.sql'/);
+  assert.doesNotMatch(plan.stagingCommand, /-f reapply=/);
+
+  assert.match(plan.productionCommand, /gh workflow run production-apply-migrations\.yml --ref main/);
+  assert.match(plan.productionCommand, /-f confirm_production_ref=nlzhllhkigmsvrzduefz/);
+  assert.match(plan.productionCommand, new RegExp(`-f postcondition='${POSTCONDITION_PLACEHOLDER}'`));
+  assert.doesNotMatch(plan.productionCommand, /select true/i);
+  assert.doesNotMatch(plan.productionCommand, /-f reapply=/);
+
+  const withReapply = buildDispatchPlan({
+    ref: sha,
+    pending: ['20261130020000_second.sql'],
+    reapply: ['20261130010000_first.sql'],
+  });
+  assert.deepEqual(withReapply.migrations, ['20261130010000_first.sql', '20261130020000_second.sql']);
+  assert.match(withReapply.stagingCommand, /-f reapply='20261130010000_first\.sql'/);
+  assert.match(withReapply.productionCommand, /-f reapply='20261130010000_first\.sql'/);
+
+  assert.match(formatDispatchText(plan), /1\. Run staging first/);
+  assert.match(formatDispatchMarkdown(withReapply), /### Migration dispatch commands \(ADR 006\)/);
+  assert.match(formatDispatchMarkdown(withReapply), /\| `reapply` \| `20261130010000_first\.sql` \|/);
+
+  assert.throws(() => buildDispatchPlan({ ref: 'not-a-sha', pending: ['20261130010000_first.sql'] }), /40-character/);
+  assert.throws(() => buildDispatchPlan({ ref: sha, pending: ['20261130010000_bad;rm.sql'] }), /Invalid migration filename/);
+  assert.throws(() => buildDispatchPlan({ ref: sha, pending: [] }), /At least one/);
+});
+
+test('check-migrations-applied emits trusted dispatch commands for pending/reapply only and never executes PR copies', () => {
+  const root = mkdtempSync(join(tmpdir(), 'migration-dispatch-gate-'));
+  const original = process.cwd();
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const first = '20261015000000_original.sql', added = '20261015000001_added.sql';
+  const commit = () => { git('add', '.'); git('-c', 'core.hooksPath=/dev/null', 'commit', '--quiet', '-m', 'synthetic'); return git('rev-parse', 'HEAD'); };
+  try {
+    git('init', '--quiet', '-b', 'main'); git('config', 'user.name', 'Synthetic Test'); git('config', 'user.email', 'test@example.invalid');
+    mkdirSync(join(root, 'supabase/migrations'), { recursive: true });
+    mkdirSync(join(root, 'scripts/release'), { recursive: true });
+    writeFileSync(join(root, 'supabase/migrations', first), 'select 1;\n');
+    const base = commit();
+    const prMarker = join(root, 'pr-formatter-ran');
+    writeFileSync(join(root, 'scripts/release/format-migration-dispatch.mjs'), `import {writeFileSync} from 'node:fs';writeFileSync(${JSON.stringify(prMarker)},'ran');`);
+    writeFileSync(join(root, 'supabase/migrations', added), 'select 2;\n');
+    const head = commit();
+    process.chdir(root);
+    const prepared = prepareMigrationSource(base, head, root);
+    const shell = parsed.jobs['migrations-applied'].steps.find(s => s.name === 'Verify migrations against prod').run;
+    const bin = join(root, 'bin'); mkdirSync(bin);
+    const ledger = join(root, 'ledger.json');
+    const summary = join(root, 'summary.md');
+    writeFileSync(join(bin, 'curl'), `#!${process.execPath}\nimport {readFileSync} from 'node:fs';process.stdout.write(readFileSync(${JSON.stringify(ledger)},'utf8'));`, { mode: 0o700 });
+    const env = {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      GITHUB_WORKSPACE: project,
+      MIGRATION_SOURCE_DIR: prepared.directory,
+      SUPABASE_PROJECT_REF: 'nlzhllhkigmsvrzduefz',
+      SUPABASE_ACCESS_TOKEN: 'synthetic-only',
+      ADDED_FILES: prepared.files,
+      DELETED_FILES: '',
+      MODIFIED_FILES: '',
+      PR_NUMBER: '1',
+      PR_HEAD_REPO: repo,
+      GITHUB_REPOSITORY: repo,
+      PR_AUTHOR_TYPE: 'User',
+      GH_TOKEN: '',
+      SOURCE_SHA: head,
+      GITHUB_STEP_SUMMARY: summary,
+    };
+    const row = { version: '20261015000001', name: 'added', recorded_sql: 'select 2;\n', provenance: null, local_release: null };
+    const execute = (rows, patch = {}) => {
+      writeFileSync(ledger, JSON.stringify(rows));
+      writeFileSync(summary, '', 'utf8');
+      return spawnSync('bash', ['-c', shell], { cwd: project, env: { ...env, ...patch }, encoding: 'utf8' });
+    };
+
+    const pending = execute([]);
+    assert.notEqual(pending.status, 0);
+    assert.match(pending.stdout, /gh workflow run staging-apply-migrations\.yml --ref main/);
+    assert.match(pending.stdout, new RegExp(`-f ref=${head}`));
+    assert.match(pending.stdout, /-f migrations='20261015000001_added\.sql'/);
+    assert.match(pending.stdout, /gh workflow run production-apply-migrations\.yml --ref main/);
+    assert.doesNotMatch(pending.stdout, /-f reapply=/);
+    assert.match(readFileSync(summary, 'utf8'), /### Migration dispatch commands \(ADR 006\)/);
+    assert.equal(existsSync(prMarker), false, 'PR copy of format-migration-dispatch.mjs must never execute');
+
+    const mismatch = execute([{ ...row, recorded_sql: 'select 99;\n' }]);
+    assert.notEqual(mismatch.status, 0);
+    assert.match(mismatch.stdout, /-f reapply='20261015000001_added\.sql'/);
+    assert.match(readFileSync(summary, 'utf8'), /\| `reapply` \| `20261015000001_added\.sql` \|/);
+
+    const editedOnly = execute([], { ADDED_FILES: '', MODIFIED_FILES: `supabase/migrations/${added}` });
+    assert.notEqual(editedOnly.status, 0);
+    assert.doesNotMatch(editedOnly.stdout, /gh workflow run/);
+    assert.equal(readFileSync(summary, 'utf8'), '');
+  } finally {
+    process.chdir(original);
+    rmSync(root, { recursive: true, force: true });
+  }
 });

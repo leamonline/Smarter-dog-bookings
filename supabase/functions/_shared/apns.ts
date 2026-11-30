@@ -93,9 +93,18 @@ async function importSigningKey(privateKeyPem: string): Promise<CryptoKey> {
   );
 }
 
+const APNS_JWT_TTL_SECONDS = 45 * 60;
+const jwtCache = new Map<string, { jwt: string; issuedAt: number }>();
+
+export function resetApnsTokenCacheForTests(): void {
+  jwtCache.clear();
+}
+
 /**
  * Apple provider token. Header is alg + kid (the Key ID). Claims are iss
- * (the Team ID) and iat. Apple treats the token as valid for one hour from iat.
+ * (the Team ID) and iat. Apple treats the token as valid for one hour from iat
+ * and asks providers not to regenerate it more often than every 20 minutes.
+ * Reuses a cached token within 45 minutes for matching credentials & clock.
  */
 export async function buildApnsJwt(args: {
   keyId: string;
@@ -104,16 +113,29 @@ export async function buildApnsJwt(args: {
   nowSeconds?: number;
 }): Promise<string> {
   const nowSeconds = args.nowSeconds ?? Math.floor(Date.now() / 1000);
+  const normalisedPem = normalisePem(args.privateKeyPem);
+  const cacheKey = `${args.keyId}:${args.teamId}:${normalisedPem}`;
+  const cached = jwtCache.get(cacheKey);
+  if (
+    cached &&
+    nowSeconds >= cached.issuedAt &&
+    nowSeconds - cached.issuedAt < APNS_JWT_TTL_SECONDS
+  ) {
+    return cached.jwt;
+  }
+
   const enc = (value: unknown) =>
     bytesToBase64Url(new TextEncoder().encode(JSON.stringify(value)));
   const signingInput = `${enc({ alg: "ES256", kid: args.keyId })}.${enc({ iss: args.teamId, iat: nowSeconds })}`;
-  const key = await importSigningKey(args.privateKeyPem);
+  const key = await importSigningKey(normalisedPem);
   const sig = await crypto.subtle.sign(
     { name: "ECDSA", hash: "SHA-256" },
     key,
     new TextEncoder().encode(signingInput),
   );
-  return `${signingInput}.${bytesToBase64Url(new Uint8Array(sig))}`;
+  const jwt = `${signingInput}.${bytesToBase64Url(new Uint8Array(sig))}`;
+  jwtCache.set(cacheKey, { jwt, issuedAt: nowSeconds });
+  return jwt;
 }
 
 function reasonFromBody(bodyText: string): string {

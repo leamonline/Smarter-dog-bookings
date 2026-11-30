@@ -1,9 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
+import { BOOKING_STATUS, keepingNullStatusOr } from "../constants/salon";
 import { addDaysStr, fetchUnpaidFortnightCount } from "./useUnpaidFortnight";
 
 function stubClient(rows: unknown[], error: { message: string } | null = null) {
   const builder: Record<string, unknown> = {};
-  for (const m of ["select", "gte", "lt", "neq"]) builder[m] = vi.fn().mockReturnValue(builder);
+  for (const m of ["select", "gte", "lt", "or", "neq"]) builder[m] = vi.fn().mockReturnValue(builder);
   (builder as { abortSignal: unknown }).abortSignal = vi.fn().mockResolvedValue({ data: rows, error });
   return { from: vi.fn().mockReturnValue(builder), _builder: builder as Record<string, ReturnType<typeof vi.fn>> };
 }
@@ -28,10 +29,10 @@ describe("fetchUnpaidFortnightCount", () => {
     ]);
     const n = await fetchUnpaidFortnightCount(client as never, "2026-07-10", new AbortController().signal);
     expect(n).toBe(3);
-    // Window: [today-14, today), cancelled excluded at the query.
+    // Window: [today-14, today), cancelled excluded while NULL status stays in.
     expect(client._builder.gte).toHaveBeenCalledWith("booking_date", "2026-06-26");
     expect(client._builder.lt).toHaveBeenCalledWith("booking_date", "2026-07-10");
-    expect(client._builder.neq).toHaveBeenCalledWith("status", "Cancelled");
+    expect(client._builder.or).toHaveBeenCalledWith(keepingNullStatusOr([BOOKING_STATUS.CANCELLED]));
   });
 
   it("throws on query error", async () => {
