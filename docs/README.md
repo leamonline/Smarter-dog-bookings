@@ -22,6 +22,7 @@ It does not duplicate those sources.
 | Where do cloud development and verification run? | [Cloud development runbook](runbooks/cloud-development.md) |
 | How should a substantial change be planned? | [`../.agent/PLANS.md`](../.agent/PLANS.md) |
 | What does the product currently do? | [`product/`](product/) and [`architecture/overview.md`](architecture/overview.md) |
+| How should server-side failures be observed? | [`architecture/server-observability.md`](architecture/server-observability.md) (proposal) |
 | Which decisions are settled? | [`architecture/decisions/`](architecture/decisions/) |
 | Which plan is active? | [`plans/active/`](plans/active/) |
 | Where is the marketing website, and how is it published? | [`../website/`](../website/) — an independent application in this repository ([ADR 009](architecture/decisions/009-independent-applications-in-one-repository.md)); the [approved design](superpowers/specs/2026-09-07-website-repository-consolidation-design.md) records the boundary; the site is published by the root Vercel deployment since the 11 September 2026 domain cutover; the old FTP publisher was retired on 20 October 2026, #999 (history: [publisher runbook](superpowers/runbooks/2026-09-07-website-publisher-cutover.md), [completed plan](plans/completed/2026-09-05-website-consolidation.md)) |

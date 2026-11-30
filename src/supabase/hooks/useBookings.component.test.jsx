@@ -582,6 +582,12 @@ describe("useBookings", () => {
     expect(logger.error).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledTimes(1);
 
+    // Calendar and pregnancy gates are refusals too, not just capacity.
+    vi.mocked(logger.warn).mockClear();
+    await book({ code: "P0001", message: "The salon is closed on that date" });
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+
     vi.mocked(logger.warn).mockClear();
     await book({ code: "42501", message: "new row violates row-level security policy" });
     expect(logger.error).toHaveBeenCalledTimes(1);
