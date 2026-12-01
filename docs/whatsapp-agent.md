@@ -5,7 +5,11 @@ calls Claude with the full conversation context (recent messages, customer +
 dogs, availability windows, persisted agent state) to classify intent/risk and
 draft a reply. It never sends to the customer directly and never mutates a
 booking — both go through guarded paths (`whatsapp-send` and the
-`apply_whatsapp_booking_action` RPC).
+`apply_whatsapp_booking_action` RPC). Only staff and the service role may
+call that RPC. Staff use the inbox Apply control and
+`create_staff_booking_from_conversation`. After a customer taps Yes,
+[`apply-customer-confirm`](../supabase/functions/apply-customer-confirm/handler.ts)
+calls it with the service-role client. Customers do not call the RPC.
 
 ## Staff approval integrity
 

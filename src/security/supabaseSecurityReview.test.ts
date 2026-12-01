@@ -427,27 +427,43 @@ describe("Supabase security review regressions", () => {
     expect(migration).toMatch(/alter table humans\s+add column\s+(?:if not exists\s+)?source text/i);
   });
 
-  it("keeps the staff-only is_staff() check on the legacy pending application path", () => {
+  it("restricts apply_whatsapp_booking_action to staff and the service role", () => {
     // apply_whatsapp_booking_action has been re-issued by multiple
-    // migrations (autonomous booking, then the whatsapp_conversation_id
-    // link in May 2026). Every replacement must preserve the security
-    // gates, so we assert against ALL of them rather than a single
-    // canonical one.
+    // migrations. Earlier bodies checked is_staff() only for pending.
+    // The latest body refuses every other caller, in every state.
     const candidates = getAllMigrationSqls().filter(
       (sql) =>
-        sql.includes("create or replace function apply_whatsapp_booking_action") &&
+        /create or replace function (?:public\.)?apply_whatsapp_booking_action/i.test(sql) &&
         sql.includes("state not in ('pending', 'confirmed')")
     );
-    expect(candidates.length).toBeGreaterThanOrEqual(1);
+    expect(candidates.length).toBeGreaterThanOrEqual(2);
 
-    for (const migration of candidates) {
-      // Autonomous path uses state='confirmed' (set under service-role) and skips is_staff.
-      // Staff path keeps is_staff() — verify the conditional gate is present.
+    const latest = candidates[candidates.length - 1];
+    const earlier = candidates.slice(0, -1);
+
+    for (const migration of earlier) {
       expect(migration).toMatch(/state = 'pending' and not is_staff\(\)/);
       expect(migration).toMatch(/'whatsapp_ai_auto'/);
       // Match 'whatsapp_ai' as a whole token — avoid matching as a prefix of 'whatsapp_ai_auto'.
       expect(migration).toMatch(/'whatsapp_ai'(?!_auto)/);
     }
+
+    expect(latest).toMatch(
+      /if auth\.role\(\) is distinct from 'service_role' and not is_staff\(\) then/,
+    );
+    expect(latest).not.toMatch(/state = 'pending' and not is_staff\(\)/);
+    expect(latest).toMatch(/'whatsapp_ai_auto'/);
+    expect(latest).toMatch(/'whatsapp_ai'(?!_auto)/);
+    expect(latest).toMatch(/set search_path to 'public', 'pg_temp'/i);
+    expect(latest).toMatch(
+      /revoke all on function public\.apply_whatsapp_booking_action\(uuid\) from anon/i,
+    );
+    expect(latest).toMatch(
+      /grant execute on function public\.apply_whatsapp_booking_action\(uuid\) to authenticated/i,
+    );
+    expect(latest).toMatch(
+      /grant execute on function public\.apply_whatsapp_booking_action\(uuid\) to service_role/i,
+    );
   });
 
   it("apply-customer-confirm requires the internal secret and only acts on awaiting_customer_confirm", () => {
