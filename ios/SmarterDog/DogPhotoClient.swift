@@ -9,7 +9,7 @@ struct DogPhotoFailure: Error, Equatable, Sendable {
     var message: String
 }
 
-final class DogPhotoClient {
+final class DogPhotoClient: Sendable {
     static let shared: DogPhotoClient? = SalonClient.shared.map(DogPhotoClient.init)
 
     private let supabase: SupabaseClient

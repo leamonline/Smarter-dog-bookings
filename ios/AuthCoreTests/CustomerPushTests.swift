@@ -126,7 +126,8 @@ final class CustomerPushCoordinatorTests: XCTestCase {
         coordinator.setSessionActive(true)
         await coordinator.setWanted(true, requestPermission: { .authorized }, registerWithApple: {})
         await coordinator.didReceiveDeviceToken(token)
-        XCTAssertEqual(client.uploads, [(token, true)])
+        XCTAssertEqual(client.uploads.map(\.token), [token])
+        XCTAssertEqual(client.uploads.map(\.enabled), [true])
         XCTAssertTrue(coordinator.toggleIsOn)
     }
 
