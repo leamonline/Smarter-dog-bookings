@@ -386,6 +386,23 @@ final class BookingFlowModel {
         try? wizard.choose(time: time, offered: offeredTimes)
     }
 
+    /// The single booking screen keeps every choice on one page. Confirm only runs on the
+    /// summary step, so a finished choice is moved there. Entering the time step drops the
+    /// offered list, and it is read again before the step can finish.
+    func advanceToSummary() async {
+        while step.rawValue < BookingStep.time.rawValue, canContinue {
+            next()
+        }
+        if step == .time {
+            if timesState != .loaded {
+                await loadTimes()
+            }
+            if canContinue {
+                next()
+            }
+        }
+    }
+
     // MARK: the confirm step
 
     /// Whether the confirm button may be pressed right now: booking is switched on, we are on the
@@ -482,7 +499,10 @@ final class BookingFlowModel {
             service: summary.service,
             whenText: summary.whenText,
             deposit: DepositNote.from(row),
-            bookingIds: ids
+            bookingIds: ids,
+            bookingDateISO: wizard.date,
+            dropOffSlot: wizard.time,
+            photoPath: wizard.dog?.photoPath
         )
     }
 

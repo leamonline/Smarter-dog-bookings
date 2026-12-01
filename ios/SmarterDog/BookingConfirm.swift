@@ -118,6 +118,9 @@ struct BookedSummary: Equatable, Sendable {
     var whenText: String
     var deposit: DepositNote
     var bookingIds: [String]
+    var bookingDateISO: String? = nil
+    var dropOffSlot: String? = nil
+    var photoPath: String? = nil
 }
 
 /// How a tap on confirm ended.

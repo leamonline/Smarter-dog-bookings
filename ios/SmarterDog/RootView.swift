@@ -16,9 +16,7 @@ struct RootView: View {
             case .signedOut:
                 SignInView(auth: auth)
             case .customer(let account):
-                NavigationStack {
-                    CustomerHomeView(account: account, auth: auth)
-                }
+                CustomerShell(account: account, auth: auth)
             case .staff(let account):
                 StaffRootView(account: account, auth: auth, pushDelegate: pushDelegate)
             case .pending(let account):

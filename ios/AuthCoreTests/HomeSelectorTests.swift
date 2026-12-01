@@ -122,6 +122,27 @@ final class HomeSelectorTests: XCTestCase {
         XCTAssertNil(ServiceMascot.assetName(forService: ""))
     }
 
+    func testNailTrimsAreLeftOutOfTheCustomerLists() {
+        let nail = BookingRow(id: "n", booking_date: "2026-12-01", slot: "10:00", service: "Nail Trim", status: "Booked", dog_id: "d1")
+        let past = BookingRow(id: "p", booking_date: "2026-11-01", slot: "10:00", service: "nail-clip", status: "Completed", dog_id: "d1")
+        let keep = booking("ok", "2026-12-01", "09:30", "Booked")
+        XCTAssertTrue(CustomerFeature.isNailTrim("Nail Trim"))
+        XCTAssertTrue(CustomerFeature.isNailTrim("Nail clip"))
+        XCTAssertFalse(CustomerFeature.isNailTrim("Full Groom"))
+        XCTAssertFalse(CustomerFeature.nailTrimIsBookable)
+        XCTAssertEqual(HomeSelector.upcoming(from: [nail, keep], dogs: dogs, now: now).map(\.id), ["ok"])
+        XCTAssertTrue(HomeSelector.pastVisits(from: [past], dogs: dogs, now: now).isEmpty)
+        XCTAssertEqual(CustomerFeature.bookable(BookingService.allCases).map(\.rawValue), [
+            "Full Groom", "Bath & Brush", "Bath & De-shed", "Puppy Groom",
+        ])
+    }
+
+    func testReadyClockUsesTheSalonOffset() {
+        XCTAssertEqual(VisitTiming.readyClock(slot: "10:00", offsetMinutes: 150), "12:30")
+        XCTAssertNil(VisitTiming.readyClock(slot: "10:00", offsetMinutes: nil))
+        XCTAssertEqual(HomeSelector.dayMonth("2026-11-11"), "11 November")
+    }
+
     func testAMissingStatusIsBookedNotHidden() {
         let nullStatus = BookingRow(id: "n", booking_date: "2026-12-01", slot: "09:30", service: "Full Groom", status: nil, dog_id: "d1")
         let blankStatus = BookingRow(id: "b", booking_date: "2026-12-02", slot: "09:30", service: "Full Groom", status: "  ", dog_id: "d1")

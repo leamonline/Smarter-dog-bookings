@@ -110,8 +110,10 @@ struct DogsView: View {
             if !items.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        Button {
-                            editor = EditorTarget(dogId: item.id, draft: item.draft)
+                        NavigationLink {
+                            DogProfileView(item: item, photoClient: DogPhotoClient.shared) {
+                                editor = EditorTarget(dogId: item.id, draft: item.draft)
+                            }
                         } label: {
                             DogListRow(item: item)
                         }

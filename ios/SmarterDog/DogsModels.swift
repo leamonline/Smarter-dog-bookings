@@ -16,6 +16,13 @@ struct DogDetailRow: Decodable, Equatable, Sendable {
     /// `yyyy-MM-dd`, or nil.
     var dob: String?
     var human_id: String?
+    var photo_path: String? = nil
+    /// `male` or `female`, when the customer has said.
+    var sex: String? = nil
+    var groom_notes: String? = nil
+    var alerts: [String]? = nil
+    /// `yyyy-MM-dd` of the last completed groom, when the database has one.
+    var last_groomed_date: String? = nil
 }
 
 /// What the form holds. Sizes are the database words: small, medium, large.
@@ -107,6 +114,57 @@ enum DogDraftCheck {
     }
 }
 
+struct CareNoteLine: Identifiable, Equatable, Sendable {
+    var id: String { fullNote }
+    var mascot: String
+    /// The short line on the card. The full note is what VoiceOver reads.
+    var shortLine: String
+    var fullNote: String
+}
+
+enum CareNotes {
+    static let shortLimit = 34
+
+    /// Handling alerts first, then the groom note. Empty when the dog has neither.
+    /// Customers can read these. `update_customer_dog` does not let them change them.
+    static func lines(alerts: [String], groomNotes: String) -> [CareNoteLine] {
+        var lines: [CareNoteLine] = []
+        for alert in alerts {
+            let trimmed = alert.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            lines.append(CareNoteLine(mascot: "MascotGentleHandling", shortLine: short(trimmed), fullNote: trimmed))
+        }
+        let notes = groomNotes.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !notes.isEmpty {
+            lines.append(CareNoteLine(mascot: "MascotFullGroom", shortLine: short(notes), fullNote: notes))
+        }
+        return lines
+    }
+
+    static func short(_ text: String) -> String {
+        guard text.count > shortLimit else { return text }
+        let end = text.index(text.startIndex, offsetBy: shortLimit - 1)
+        return String(text[..<end]).trimmingCharacters(in: .whitespaces) + "…"
+    }
+
+    /// Caveat caption. Decoration only. Matches the dog when sex is known.
+    static func script(sex: String?) -> String {
+        switch sex?.lowercased() {
+        case "female": "Good girl!"
+        case "male": "Good boy!"
+        default: "Good dog!"
+        }
+    }
+
+    static func sectionTitle(sex: String?) -> String {
+        switch sex?.lowercased() {
+        case "female": "HOW SHE LIKES IT"
+        case "male": "HOW HE LIKES IT"
+        default: "HOW THEY LIKE IT"
+        }
+    }
+}
+
 struct DogListItem: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
@@ -115,6 +173,11 @@ struct DogListItem: Identifiable, Equatable, Sendable {
     /// For example "You said: medium" while staff have not confirmed a size.
     let sizeNote: String?
     let draft: DogDraft
+    let photoPath: String?
+    let sex: String?
+    let careNotes: [CareNoteLine]
+    /// "11 November", when `last_groomed_date` is set.
+    let lastVisitText: String?
 }
 
 enum DogsSelector {
@@ -129,7 +192,14 @@ enum DogsSelector {
                     breed: nonEmpty(row.breed) ?? "",
                     sizeLetter: letter,
                     sizeNote: letter == nil ? reported.map { "You said: \($0). The salon will confirm." } : nil,
-                    draft: DogDraft(row: row)
+                    draft: DogDraft(row: row),
+                    photoPath: nonEmpty(row.photo_path),
+                    sex: nonEmpty(row.sex),
+                    careNotes: CareNotes.lines(alerts: row.alerts ?? [], groomNotes: row.groom_notes ?? ""),
+                    lastVisitText: row.last_groomed_date.flatMap { value in
+                        let day = String(value.prefix(10))
+                        return day.isEmpty ? nil : HomeSelector.dayMonth(day)
+                    }
                 )
             }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }

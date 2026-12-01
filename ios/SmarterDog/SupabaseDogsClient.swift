@@ -34,7 +34,7 @@ final class SupabaseDogsClient: SalonDogsClient, Sendable {
     func loadDogs() async throws -> [DogDetailRow] {
         try await supabase
             .from("dogs")
-            .select("id,name,breed,size,reported_size,dob,human_id")
+            .select("id,name,breed,size,reported_size,dob,human_id,photo_path,sex,groom_notes,alerts,last_groomed_date")
             .execute()
             .value
     }

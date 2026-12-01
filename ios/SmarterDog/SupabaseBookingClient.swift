@@ -15,7 +15,7 @@ final class SupabaseBookingClient: SalonBookingDataClient, SalonCancelClient, Se
     func loadDogs() async throws -> [BookingDogRow] {
         try await supabase
             .from("dogs")
-            .select("id,name,breed,size,is_pregnant")
+            .select("id,name,breed,size,is_pregnant,photo_path")
             .execute()
             .value
     }
