@@ -10,7 +10,9 @@
 --    staff-override gate (SDR01) therefore runs for Reconfirmed visits. The
 --    direct command still cancels through cancel_booking_impl(..., true),
 --    which enforces the notice window (SDC02) and writes cancellation_cause
---    'reschedule'.
+--    'reschedule'. request_customer_override_reschedule accepts the same two
+--    statuses, copied from 20260728133020, so a Reconfirmed override visit
+--    can ask staff to move it. No booking row is updated by that request.
 -- 3. confirm_customer_booking lets the signed-in customer confirm one of
 --    their own Booked rows. The WhatsApp Confirm button calls
 --    mark_reminder_confirmed(human_id), which stamps every eligible booking
@@ -693,5 +695,307 @@ revoke all on function public.confirm_customer_booking(uuid) from anon;
 revoke all on function public.confirm_customer_booking(uuid) from authenticated;
 revoke all on function public.confirm_customer_booking(uuid) from service_role;
 grant execute on function public.confirm_customer_booking(uuid) to authenticated;
+
+
+-- A Reconfirmed staff-override visit can ask staff to move it. Same body as
+-- 20260728133020_customer_override_reschedule_approval.sql, except every
+-- booking-status filter that required 'Booked' now allows Booked or
+-- Reconfirmed. The request still does not update a booking row.
+
+create or replace function public.request_customer_override_reschedule(
+  p_booking_id uuid,
+  p_bookings jsonb,
+  p_booking_date date,
+  p_reason text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_reason text := nullif(trim(coalesce(p_reason, '')), '');
+  v_target public.bookings%rowtype;
+  v_visit public.booking_visits%rowtype;
+  v_human_name text;
+  v_source_dog_names text;
+  v_source_slots text;
+  v_requested_slots text;
+  v_source_dog_ids uuid[];
+  v_requested_dog_ids uuid[];
+  v_destination_hash text;
+  v_existing public.booking_change_requests%rowtype;
+  v_request_id uuid;
+  v_sort_order integer;
+begin
+  if v_uid is null then
+    raise exception 'not_authenticated' using errcode = '28000';
+  end if;
+
+  if p_booking_id is null then
+    raise exception 'booking_not_cancellable' using errcode = 'SDC03';
+  end if;
+
+  if v_reason is null or char_length(v_reason) > 500 then
+    raise exception 'reschedule_reason_must_be_1_to_500_characters'
+      using errcode = '22023';
+  end if;
+
+  if p_booking_date is null or p_booking_date < current_date then
+    raise exception 'requested_booking_date_must_not_be_in_the_past'
+      using errcode = '22023';
+  end if;
+
+  if p_bookings is null
+     or jsonb_typeof(p_bookings) <> 'array'
+     or jsonb_array_length(p_bookings) < 1
+     or jsonb_array_length(p_bookings) > 4 then
+    raise exception 'A booking group must have between 1 and 4 dogs'
+      using errcode = '22023';
+  end if;
+
+  if exists (
+    select 1
+      from jsonb_array_elements(p_bookings) e
+     where coalesce(e->>'dog_id', '') !~
+             '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+        or coalesce(e->>'slot', '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+        or nullif(trim(coalesce(e->>'service', '')), '') is null
+        or (
+          e ? 'addons'
+          and jsonb_typeof(e->'addons') <> 'array'
+        )
+  ) then
+    raise exception 'invalid_reschedule_request_payload'
+      using errcode = '22023';
+  end if;
+
+  perform pg_advisory_xact_lock(
+    hashtextextended(
+      'customer_override_reschedule_request|'
+        || v_uid::text
+        || '|'
+        || p_booking_id::text,
+      0
+    )
+  );
+
+  select b.*
+    into v_target
+    from public.bookings b
+    join public.dogs d on d.id = b.dog_id
+    join public.humans h on h.id = d.human_id
+   where b.id = p_booking_id
+     and b.status in ('Booked', 'Reconfirmed')
+     and b.visit_membership_state = 'included'
+     and h.customer_user_id = v_uid;
+
+  if not found or v_target.visit_id is null then
+    raise exception 'booking_not_cancellable' using errcode = 'SDC03';
+  end if;
+
+  select *
+    into v_visit
+    from public.booking_visits
+   where id = v_target.visit_id
+     and lifecycle_state = 'active'
+   for update;
+
+  if not found then
+    raise exception 'booking_not_cancellable' using errcode = 'SDC03';
+  end if;
+
+  perform b.id
+    from public.bookings b
+   where b.visit_id = v_visit.id
+     and b.visit_membership_state = 'included'
+   order by b.id
+   for update;
+
+  -- Recheck the target after taking locks in aggregate-first order. A staff
+  -- move that won the race may have attached it to a different visit.
+  perform 1
+    from public.bookings b
+    join public.dogs d on d.id = b.dog_id
+    join public.humans h on h.id = d.human_id
+   where b.id = p_booking_id
+     and b.visit_id = v_visit.id
+     and b.status in ('Booked', 'Reconfirmed')
+     and b.visit_membership_state = 'included'
+     and h.customer_user_id = v_uid;
+
+  if not found then
+    raise exception 'booking_not_cancellable' using errcode = 'SDC03';
+  end if;
+
+  if not exists (
+    select 1
+      from public.bookings b
+     where b.visit_id = v_visit.id
+       and b.visit_membership_state = 'included'
+       and b.status in ('Booked', 'Reconfirmed')
+       and b.staff_capacity_override
+  ) then
+    raise exception 'booking_does_not_require_staff_override_approval'
+      using errcode = 'SDR04';
+  end if;
+
+  if exists (
+    select 1
+      from public.bookings b
+      join public.dogs d on d.id = b.dog_id
+      join public.humans h on h.id = d.human_id
+     where b.visit_id = v_visit.id
+       and b.visit_membership_state = 'included'
+       and (
+         b.status not in ('Booked', 'Reconfirmed')
+         or h.customer_user_id is distinct from v_uid
+       )
+  ) then
+    raise exception 'booking_not_cancellable' using errcode = 'SDC03';
+  end if;
+
+  select array_agg(b.dog_id order by b.dog_id)
+    into v_source_dog_ids
+    from public.bookings b
+   where b.visit_id = v_visit.id
+     and b.visit_membership_state = 'included'
+     and b.status in ('Booked', 'Reconfirmed');
+
+  select array_agg((e->>'dog_id')::uuid order by (e->>'dog_id')::uuid)
+    into v_requested_dog_ids
+    from jsonb_array_elements(p_bookings) e;
+
+  if v_source_dog_ids is distinct from v_requested_dog_ids then
+    raise exception 'replacement_visit_mismatch'
+      using errcode = 'SDC04';
+  end if;
+
+  v_destination_hash :=
+    smarter_dog_private.destination_hash(p_booking_date, p_bookings);
+
+  select *
+    into v_existing
+    from public.booking_change_requests
+   where source_visit_id = v_visit.id
+     and status in ('pending_staff', 'waiting_customer')
+   order by received_at desc, id
+   limit 1
+   for update;
+
+  if found then
+    if v_existing.reason_code = 'staff_capacity_override'
+       and v_existing.target_booking_id = p_booking_id
+       and v_existing.requested_booking_date = p_booking_date
+       and v_existing.requested_slot_assignments = p_bookings
+       and v_existing.requested_destination_hash = v_destination_hash
+       and v_existing.customer_message = v_reason then
+      return jsonb_build_object(
+        'request_id', v_existing.id,
+        'status', v_existing.status,
+        'replayed', true
+      );
+    end if;
+
+    raise exception 'reschedule_request_already_pending'
+      using errcode = 'SDR02';
+  end if;
+
+  insert into public.booking_change_requests (
+    source_visit_id,
+    human_id,
+    target_booking_id,
+    kind,
+    channel,
+    reason_code,
+    status,
+    requested_at,
+    customer_message,
+    requested_booking_date,
+    requested_slot_assignments,
+    requested_destination_hash,
+    source_revision
+  ) values (
+    v_visit.id,
+    v_visit.human_id,
+    p_booking_id,
+    'reschedule',
+    'website',
+    'staff_capacity_override',
+    'pending_staff',
+    statement_timestamp(),
+    v_reason,
+    p_booking_date,
+    p_bookings,
+    v_destination_hash,
+    v_visit.row_revision
+  )
+  returning id into v_request_id;
+
+  select trim(concat_ws(' ', h.name, h.surname))
+    into v_human_name
+    from public.humans h
+   where h.id = v_visit.human_id;
+
+  select
+    string_agg(d.name, ', ' order by d.name),
+    string_agg(distinct b.slot, ', ' order by b.slot)
+    into v_source_dog_names, v_source_slots
+    from public.bookings b
+    join public.dogs d on d.id = b.dog_id
+   where b.visit_id = v_visit.id
+     and b.visit_membership_state = 'included'
+     and b.status in ('Booked', 'Reconfirmed');
+
+  select string_agg(distinct e->>'slot', ', ' order by e->>'slot')
+    into v_requested_slots
+    from jsonb_array_elements(p_bookings) e;
+
+  select coalesce(max(t.sort_order), -1) + 1
+    into v_sort_order
+    from public.salon_todos t;
+
+  insert into public.salon_todos (
+    text,
+    done,
+    sort_order,
+    human_id,
+    kind,
+    booking_change_request_id
+  ) values (
+    'Review ' || coalesce(nullif(v_human_name, ''), 'customer')
+      || '''s reschedule request: '
+      || coalesce(v_source_dog_names, 'booking')
+      || ' from ' || to_char(v_visit.booking_date, 'Dy DD Mon')
+      || ' at ' || coalesce(v_source_slots, 'unknown time')
+      || ' to ' || to_char(p_booking_date, 'Dy DD Mon')
+      || ' at ' || coalesce(v_requested_slots, 'unknown time'),
+    false,
+    v_sort_order,
+    v_visit.human_id,
+    'reschedule_request',
+    v_request_id
+  );
+
+  return jsonb_build_object(
+    'request_id', v_request_id,
+    'status', 'pending_staff',
+    'replayed', false
+  );
+end;
+$$;
+
+comment on function public.request_customer_override_reschedule(
+  uuid, jsonb, date, text
+) is
+  'Customer-owned request command for staff-capacity-override visits in Booked or Reconfirmed. Records the immutable preferred destination and creates one staff to-do without changing any booking row.';
+
+revoke all on function public.request_customer_override_reschedule(
+  uuid, jsonb, date, text
+) from public, anon, service_role;
+grant execute on function public.request_customer_override_reschedule(
+  uuid, jsonb, date, text
+) to authenticated;
 
 commit;

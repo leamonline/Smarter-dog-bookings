@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(35);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -243,6 +243,60 @@ select is(
     where id = '27300000-0000-4000-8000-000000000301'),
   'Reconfirmed',
   'the blocked override visit stays Reconfirmed'
+);
+
+set local role authenticated;
+
+create temp table _override_request as
+select public.request_customer_override_reschedule(
+  '27300000-0000-4000-8000-000000000301',
+  '[{"dog_id":"27300000-0000-4000-8000-000000000011","slot":"11:00","service":"Full Groom","addons":[]}]'::jsonb,
+  pg_temp.open_day(28),
+  'Please move this Reconfirmed visit'
+) as receipt;
+
+select is(
+  (select receipt->>'status' from _override_request),
+  'pending_staff',
+  'a Reconfirmed staff-override visit can ask staff to move it'
+);
+
+select is(
+  (select receipt->>'replayed' from _override_request),
+  'false',
+  'the first Reconfirmed override request is not a replay'
+);
+
+set local role postgres;
+
+select ok(
+  (select status = 'Reconfirmed'
+      and booking_date = pg_temp.open_day(35)
+      and staff_capacity_override
+     from public.bookings
+    where id = '27300000-0000-4000-8000-000000000301'),
+  'the override request leaves the Reconfirmed booking where it is'
+);
+
+select ok(
+  (select count(*) = 1
+          and bool_and(reason_code = 'staff_capacity_override')
+          and bool_and(status = 'pending_staff')
+          and bool_and(target_booking_id = '27300000-0000-4000-8000-000000000301'::uuid)
+     from public.booking_change_requests
+    where id = (select (receipt->>'request_id')::uuid from _override_request)),
+  'the pending request is bound to the Reconfirmed booking'
+);
+
+select ok(
+  (select count(*) = 1
+          and bool_and(kind = 'reschedule_request')
+          and bool_and(not done)
+     from public.salon_todos
+    where booking_change_request_id = (
+      select (receipt->>'request_id')::uuid from _override_request
+    )),
+  'one open staff to-do is linked to the Reconfirmed override request'
 );
 
 set local role authenticated;
