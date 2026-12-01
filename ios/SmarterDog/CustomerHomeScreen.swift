@@ -7,6 +7,8 @@ struct CustomerHomeScreen: View {
     var onRetry: () -> Void
     var onBook: () -> Void
     var onAddDog: () -> Void
+    var canBook = false
+    var onReschedule: (UpcomingGroom) -> Void = { _ in }
 
     var body: some View {
         ScrollView {
@@ -93,8 +95,8 @@ struct CustomerHomeScreen: View {
                 .background(V2Color.paperDeep, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             HStack(spacing: 16) {
-                if CustomerFeature.showsReschedule {
-                    Link("Reschedule", destination: SalonLinks.book)
+                if canBook, groom.rescheduleTarget() != nil {
+                    Button("Reschedule") { onReschedule(groom) }
                         .font(V2Font.link)
                         .foregroundStyle(V2Color.brandBlue)
                         .frame(minHeight: 44)
@@ -175,6 +177,7 @@ struct CustomerHomeScreen: View {
 #Preview("Home") {
     let groom = UpcomingGroom(
         id: "b",
+        dogId: "dog-bramble",
         dogName: "Bramble",
         service: "Full Groom",
         dateText: "Tuesday 24 November",

@@ -19,8 +19,9 @@ struct DogDetailRow: Decodable, Equatable, Sendable {
     var photo_path: String? = nil
     /// `male` or `female`, when the customer has said.
     var sex: String? = nil
-    var groom_notes: String? = nil
-    var alerts: [String]? = nil
+    /// The customer's own words, from `dogs.customer_groom_preferences`. The column
+    /// is not selected until that feature is switched on, because it does not exist yet.
+    var customer_groom_preferences: String? = nil
     /// `yyyy-MM-dd` of the last completed groom, when the database has one.
     var last_groomed_date: String? = nil
 }
@@ -114,37 +115,17 @@ enum DogDraftCheck {
     }
 }
 
-struct CareNoteLine: Identifiable, Equatable, Sendable {
-    var id: String { fullNote }
-    var mascot: String
-    /// The short line on the card. The full note is what VoiceOver reads.
-    var shortLine: String
-    var fullNote: String
-}
+/// The customer's own groom note. One plain-text field, 500 characters.
+/// Staff notes (`groom_notes`, `alerts`) are never read here.
+enum GroomPreferences {
+    static let limit = 500
 
-enum CareNotes {
-    static let shortLimit = 34
-
-    /// Handling alerts first, then the groom note. Empty when the dog has neither.
-    /// Customers can read these. `update_customer_dog` does not let them change them.
-    static func lines(alerts: [String], groomNotes: String) -> [CareNoteLine] {
-        var lines: [CareNoteLine] = []
-        for alert in alerts {
-            let trimmed = alert.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { continue }
-            lines.append(CareNoteLine(mascot: "MascotGentleHandling", shortLine: short(trimmed), fullNote: trimmed))
-        }
-        let notes = groomNotes.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !notes.isEmpty {
-            lines.append(CareNoteLine(mascot: "MascotFullGroom", shortLine: short(notes), fullNote: notes))
-        }
-        return lines
+    static func clipped(_ text: String) -> String {
+        String(text.prefix(limit))
     }
 
-    static func short(_ text: String) -> String {
-        guard text.count > shortLimit else { return text }
-        let end = text.index(text.startIndex, offsetBy: shortLimit - 1)
-        return String(text[..<end]).trimmingCharacters(in: .whitespaces) + "…"
+    static func counter(_ text: String) -> String {
+        "\(min(text.count, limit)) / \(limit)"
     }
 
     /// Caveat caption. Decoration only. Matches the dog when sex is known.
@@ -175,7 +156,8 @@ struct DogListItem: Identifiable, Equatable, Sendable {
     let draft: DogDraft
     let photoPath: String?
     let sex: String?
-    let careNotes: [CareNoteLine]
+    /// Nil unless `CustomerFeature.groomPreferencesEnabled` and the column was read.
+    let groomPreference: String?
     /// "11 November", when `last_groomed_date` is set.
     let lastVisitText: String?
 }
@@ -195,7 +177,7 @@ enum DogsSelector {
                     draft: DogDraft(row: row),
                     photoPath: nonEmpty(row.photo_path),
                     sex: nonEmpty(row.sex),
-                    careNotes: CareNotes.lines(alerts: row.alerts ?? [], groomNotes: row.groom_notes ?? ""),
+                    groomPreference: CustomerFeature.groomPreferencesEnabled ? nonEmpty(row.customer_groom_preferences) : nil,
                     lastVisitText: row.last_groomed_date.flatMap { value in
                         let day = String(value.prefix(10))
                         return day.isEmpty ? nil : HomeSelector.dayMonth(day)
@@ -220,4 +202,17 @@ protocol SalonDogsClient: Sendable {
     func ownHumanId() async throws -> String?
     func addDog(_ draft: DogDraft, humanId: String) async throws
     func updateDog(id: String, _ draft: DogDraft) async throws
+    /// Saves `dogs.customer_groom_preferences` through `set_customer_dog_groom_preferences`.
+    /// Returns the text the database stored.
+    func saveGroomPreferences(dogId: String, text: String) async throws -> String
+}
+
+extension SalonDogsClient {
+    func saveGroomPreferences(dogId: String, text: String) async throws -> String {
+        throw GroomPreferenceSaveError.notAvailable
+    }
+}
+
+enum GroomPreferenceSaveError: Error {
+    case notAvailable
 }

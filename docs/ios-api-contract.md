@@ -77,7 +77,8 @@ through the RPCs below. Do not insert into `bookings` from the app.
 | Pick a day and time | `get_open_days`, `get_slot_occupancy`, `get_occupancy_range`, `get_blocked_seats`, `get_immediate_slots`, `current_customer_booking_rules` | Same-day slots only when staff have flagged them, and only until 30 minutes before |
 | Confirm a booking | `create_customer_booking_group` | The only customer insert. 1–4 dogs. The database takes the dog's size and runs the calendar, capacity and pregnancy gates |
 | Cancel | `cancel_customer_booking` | The customer sends the booking id and a reason. The database decides the group and the policy |
-| Reschedule | `reschedule_customer_booking` | Inside the normal window |
+| Reschedule | `reschedule_customer_booking` | Inside the normal window. `SDC02` is too late (under 24 hours), `SDC03` is a status that cannot move, `SDR01` was booked by staff |
+| Confirm a reminder | `confirm_customer_booking(p_booking_id uuid)` returns text | Agreed, not deployed yet. Idempotent. The result is the status, `Reconfirmed`. See [Reminder confirm](#reminder-confirm) |
 | Ask to move a booking the rules would block | `request_customer_override_reschedule` | Staff decide with `decide_customer_override_reschedule_request` |
 | Why a slot was refused | `log_booking_denial` | Optional telemetry. The gate's `DETAIL` code is the reason |
 | Push registration | `POST /functions/v1/register-device-token` | See [Push](#push) |
@@ -147,6 +148,16 @@ Header: `Authorization: Bearer <the signed-in user's access token>`
 - `notifications_enabled: false` keeps the row but stops reminders using it.
 
 The table is `device_tokens`: user id, role, APNs token, environment, bundle id, `last_seen_at`, `notifications_enabled`, `created_at`, `updated_at`.
+
+### Reminder confirm
+
+The customer app accepts one action on a reminder. The names are fixed. The RPC is not in the database yet, so a Release build does not register the category.
+
+- `aps.category` is `BOOKING_REMINDER`.
+- `booking_id` is a uuid string at the top level of the payload, not inside `aps`. A missing or invalid id is ignored.
+- The action identifier is `CONFIRM_BOOKING`, registered with `.authenticationRequired`, so the signed-in session is available without opening the app.
+- The app calls `confirm_customer_booking` and expects the text status back. Calling it again when the booking is already `Reconfirmed` is a success.
+- `SDK01` means the booking is not `Booked` or `Reconfirmed`. `SDK02` means it is not the caller's booking. Either one, or any other failure, posts a local notification: "Couldn't confirm, open the app". A success stays quiet.
 
 ### When a reminder uses push
 

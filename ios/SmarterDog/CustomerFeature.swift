@@ -7,8 +7,9 @@ enum CustomerFeature {
     /// code for a future add-on. Nothing in the app sets this to true.
     static var nailTrimIsBookable: Bool { false }
 
-    /// The booked-screen reminder control. Customer reminders are not sent while
-    /// `IOS_PUSH_ENABLED` is off, and this app does not register a customer token.
+    /// The booked-screen reminder control. Off in Release until `IOS_PUSH_ENABLED`
+    /// is turned on and testers have checked a registered token. The app does not
+    /// change that secret, and it does not send the WhatsApp or SMS fallback.
     static var showsVisitReminder: Bool {
         #if DEBUG
         true
@@ -17,15 +18,10 @@ enum CustomerFeature {
         #endif
     }
 
-    /// An in-app reschedule control. The website calls `reschedule_customer_booking`.
-    /// This app does not, and booking writes stay off in Release.
-    static var showsReschedule: Bool {
-        #if DEBUG
-        true
-        #else
-        false
-        #endif
-    }
+    /// `dogs.customer_groom_preferences` and `set_customer_dog_groom_preferences` are not
+    /// in the database yet. Off in every build, including previews of the live screen.
+    /// A SwiftUI preview may still pass sample text so the editor can be looked at.
+    static var groomPreferencesEnabled: Bool { false }
 
     /// True for a nail trim under any of the names the salon has used.
     static func isNailTrim(_ raw: String?) -> Bool {

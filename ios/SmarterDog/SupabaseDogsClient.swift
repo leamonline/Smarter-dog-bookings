@@ -34,7 +34,9 @@ final class SupabaseDogsClient: SalonDogsClient, Sendable {
     func loadDogs() async throws -> [DogDetailRow] {
         try await supabase
             .from("dogs")
-            .select("id,name,breed,size,reported_size,dob,human_id,photo_path,sex,groom_notes,alerts,last_groomed_date")
+            .select(CustomerFeature.groomPreferencesEnabled
+                ? "id,name,breed,size,reported_size,dob,human_id,photo_path,sex,last_groomed_date,customer_groom_preferences"
+                : "id,name,breed,size,reported_size,dob,human_id,photo_path,sex,last_groomed_date")
             .execute()
             .value
     }
@@ -72,6 +74,21 @@ final class SupabaseDogsClient: SalonDogsClient, Sendable {
                 p_dob: draft.dob
             ))
             .execute()
+    }
+
+    func saveGroomPreferences(dogId: String, text: String) async throws -> String {
+        struct Params: Encodable {
+            var p_dog_id: String
+            var p_text: String
+        }
+        let saved: String = try await supabase
+            .rpc(
+                "set_customer_dog_groom_preferences",
+                params: Params(p_dog_id: dogId, p_text: GroomPreferences.clipped(text))
+            )
+            .execute()
+            .value
+        return saved
     }
 
     private static func blankToNil(_ text: String) -> String? {

@@ -5,9 +5,23 @@ struct CustomerShell: View {
     var auth: AuthService
     var homeClient: SalonHomeClient? = SupabaseHomeClient.shared
     var showsStripe = true
+    /// False in Release. The same switch as confirming a new booking.
+    var canBook = false
+    var reminders: CustomerPushCoordinator? = nil
 
     @State private var tab = Tab.home
-    @State private var showBook = false
+    @State private var cover: Cover?
+
+    private enum Cover: Identifiable {
+        case book
+        case move(RescheduleTarget)
+        var id: String {
+            switch self {
+            case .book: "book"
+            case .move(let target): "move-\(target.id)"
+            }
+        }
+    }
 
     enum Tab: Hashable { case home, bookings, dogs, messages, account }
 
@@ -50,17 +64,41 @@ struct CustomerShell: View {
             }
         }
         .onAppear { CustomerTabBar.install() }
-        .fullScreenCover(isPresented: $showBook) {
-            BookGroomView(canBook: false)
+        .fullScreenCover(item: $cover) { item in
+            switch item {
+            case .book:
+                BookGroomView(canBook: canBook, reminders: reminders)
+            case .move(let target):
+                BookGroomView(canBook: canBook, reschedule: target, reminders: reminders)
+            }
         }
     }
 
     private var home: some View {
-        CustomerHomeLoader(account: account, client: homeClient, onBook: { showBook = true }, onAddDog: { tab = .dogs })
+        CustomerHomeLoader(
+            account: account,
+            client: homeClient,
+            canBook: canBook,
+            onBook: { cover = .book },
+            onReschedule: { groom in
+                if let target = groom.rescheduleTarget() { cover = .move(target) }
+            },
+            onAddDog: { tab = .dogs }
+        )
     }
 
     private var bookings: some View {
-        CustomerHomeLoader(account: account, client: homeClient, onBook: { showBook = true }, onAddDog: { tab = .dogs }, bookingsOnly: true)
+        CustomerHomeLoader(
+            account: account,
+            client: homeClient,
+            canBook: canBook,
+            onBook: { cover = .book },
+            onReschedule: { groom in
+                if let target = groom.rescheduleTarget() { cover = .move(target) }
+            },
+            onAddDog: { tab = .dogs },
+            bookingsOnly: true
+        )
     }
 }
 
@@ -68,15 +106,27 @@ struct CustomerShell: View {
 private struct CustomerHomeLoader: View {
     let account: AccountCard
     var client: SalonHomeClient?
+    var canBook: Bool
     var onBook: () -> Void
+    var onReschedule: (UpcomingGroom) -> Void
     var onAddDog: () -> Void
     var bookingsOnly = false
     @State private var model: HomeModel
 
-    init(account: AccountCard, client: SalonHomeClient?, onBook: @escaping () -> Void, onAddDog: @escaping () -> Void, bookingsOnly: Bool = false) {
+    init(
+        account: AccountCard,
+        client: SalonHomeClient?,
+        canBook: Bool,
+        onBook: @escaping () -> Void,
+        onReschedule: @escaping (UpcomingGroom) -> Void,
+        onAddDog: @escaping () -> Void,
+        bookingsOnly: Bool = false
+    ) {
         self.account = account
         self.client = client
+        self.canBook = canBook
         self.onBook = onBook
+        self.onReschedule = onReschedule
         self.onAddDog = onAddDog
         self.bookingsOnly = bookingsOnly
         _model = State(initialValue: HomeModel(client: client))
@@ -93,7 +143,9 @@ private struct CustomerHomeLoader: View {
                     pickupOffsetMinutes: model.pickupOffsetMinutes,
                     onRetry: { Task { await model.load() } },
                     onBook: onBook,
-                    onAddDog: onAddDog
+                    onAddDog: onAddDog,
+                    canBook: canBook,
+                    onReschedule: onReschedule
                 )
             }
         }

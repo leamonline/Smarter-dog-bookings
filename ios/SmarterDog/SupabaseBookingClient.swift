@@ -195,5 +195,73 @@ final class SupabaseBookingClient: SalonBookingDataClient, SalonCancelClient, Se
             return nil
         }
     }
+
+    /// Moves one visit. The database checks ownership, the window and capacity.
+    /// Sent through the Supabase client. The booking and cancel writes keep their own path.
+    func reschedule(_ call: RescheduleCall) async -> BookingSendResult {
+        struct Params: Encodable {
+            var p_booking_id: String
+            var p_bookings: [BookingRequest.Row]
+            var p_booking_date: String
+            var p_reason: String
+        }
+        struct IdRow: Decodable { var id: String }
+        do {
+            let rows: [IdRow] = try await supabase.rpc(
+                "reschedule_customer_booking",
+                params: Params(
+                    p_booking_id: call.bookingId,
+                    p_bookings: [call.row],
+                    p_booking_date: call.bookingDate,
+                    p_reason: call.reason
+                )
+            ).execute().value
+            let ids = rows.map(\.id)
+            return ids.isEmpty ? .unknown : .created(ids: ids)
+        } catch {
+            let code = RpcErrorCode.read(from: error)
+            return .refused(
+                message: RescheduleFailure.customerMessage(code: code, serverMessage: error.localizedDescription),
+                details: code
+            )
+        }
+    }
+
+    /// Confirms a reminder. The function is not in the database yet.
+    /// It returns the new status text, usually "Reconfirmed".
+    func confirmBooking(id: String) async -> ConfirmBookingResult {
+        struct Params: Encodable { var p_booking_id: String }
+        do {
+            let status: String = try await supabase
+                .rpc(BookingReminder.rpcName, params: Params(p_booking_id: id))
+                .execute()
+                .value
+            return .confirmed(status)
+        } catch {
+            let code = RpcErrorCode.read(from: error)
+            if BookingReminder.isQuietFailure(code) { return .quietFailure(code ?? "") }
+            return .failed
+        }
+    }
+}
+
+enum ConfirmBookingResult: Equatable, Sendable {
+    case confirmed(String)
+    case quietFailure(String)
+    case failed
+}
+
+enum RpcErrorCode {
+    /// The PostgREST error's `code` or `detail`, without naming that type here.
+    static func read(from error: Error) -> String? {
+        let known = ["SDC02", "SDC03", "SDR01", "SDK01", "SDK02"]
+        let mirror = Mirror(reflecting: error)
+        for child in mirror.children {
+            guard let text = child.value as? String else { continue }
+            if let match = known.first(where: { text.contains($0) }) { return match }
+        }
+        let described = String(describing: error)
+        return known.first { described.contains($0) }
+    }
 }
 

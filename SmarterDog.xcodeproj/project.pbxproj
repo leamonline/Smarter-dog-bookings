@@ -80,6 +80,9 @@
 		E2C100000000000000000032 /* Montserrat-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000022 /* Montserrat-SemiBold.ttf */; };
 		E2C100000000000000000033 /* Montserrat-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000023 /* Montserrat-Bold.ttf */; };
 		E2C100000000000000000034 /* OFL-Montserrat.txt in Resources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000024 /* OFL-Montserrat.txt */; };
+		E2C100000000000000000051 /* CustomerPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000041 /* CustomerPush.swift */; };
+		E2C100000000000000000052 /* RescheduleFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000042 /* RescheduleFlow.swift */; };
+		E2C100000000000000000053 /* BookingReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000043 /* BookingReminder.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -161,6 +164,9 @@
 		E2C100000000000000000022 /* Montserrat-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Montserrat-SemiBold.ttf"; sourceTree = "<group>"; };
 		E2C100000000000000000023 /* Montserrat-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Montserrat-Bold.ttf"; sourceTree = "<group>"; };
 		E2C100000000000000000024 /* OFL-Montserrat.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-Montserrat.txt"; sourceTree = "<group>"; };
+		E2C100000000000000000041 /* CustomerPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomerPush.swift; sourceTree = "<group>"; };
+		E2C100000000000000000042 /* RescheduleFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RescheduleFlow.swift; sourceTree = "<group>"; };
+		E2C100000000000000000043 /* BookingReminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingReminder.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -197,6 +203,10 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000011 /* SmarterDogApp.swift */,
+				E2C100000000000000000041 /* CustomerPush.swift */,
+				E2C100000000000000000042 /* RescheduleFlow.swift */,
+				E2C100000000000000000043 /* BookingReminder.swift */,
+
 				E2C100000000000000000001 /* CustomerFeature.swift */,
 				E2C100000000000000000002 /* CustomerV2.swift */,
 				E2C100000000000000000003 /* CustomerHomeScreen.swift */,
@@ -382,6 +392,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000001 /* SmarterDogApp.swift in Sources */,
+				E2C100000000000000000051 /* CustomerPush.swift in Sources */,
+				E2C100000000000000000052 /* RescheduleFlow.swift in Sources */,
+				E2C100000000000000000053 /* BookingReminder.swift in Sources */,
+
 				E2C100000000000000000011 /* CustomerFeature.swift in Sources */,
 				E2C100000000000000000012 /* CustomerV2.swift in Sources */,
 				E2C100000000000000000013 /* CustomerHomeScreen.swift in Sources */,

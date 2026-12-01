@@ -37,6 +37,8 @@ struct DogSummary: Identifiable, Equatable, Sendable {
 
 struct UpcomingGroom: Identifiable, Equatable, Sendable {
     let id: String
+    /// The dog this visit is for, when the booking names one.
+    let dogId: String?
     let dogName: String
     let service: String
     /// For example "Tuesday 1 December".
@@ -176,6 +178,7 @@ enum HomeSelector {
                 let dog = row.dog_id.flatMap { id in dogs.first { $0.id == id } }
                 return UpcomingGroom(
                     id: row.id,
+                    dogId: row.dog_id,
                     dogName: row.dog_id.flatMap { names[$0] } ?? "Your dog",
                     service: BookingService.displayName(for: row.service),
                     dateText: dateText(row.booking_date),

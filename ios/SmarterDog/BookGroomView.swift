@@ -4,23 +4,30 @@ import SwiftUI
 /// only when booking is switched on. Nail trims are never offered.
 struct BookGroomView: View {
     @State private var model: BookingFlowModel
+    @State private var moveNote: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     var pickupOffsetMinutes: Int?
+    var reschedule: RescheduleTarget?
+    var reminders: CustomerPushCoordinator?
 
     init(
         client: SalonBookingDataClient? = SupabaseBookingClient.shared,
         canBook: Bool = false,
-        pickupOffsetMinutes: Int? = nil
+        pickupOffsetMinutes: Int? = nil,
+        reschedule: RescheduleTarget? = nil,
+        reminders: CustomerPushCoordinator? = nil
     ) {
         _model = State(initialValue: BookingFlowModel(client: client, canBook: canBook))
         self.pickupOffsetMinutes = pickupOffsetMinutes
+        self.reschedule = reschedule
+        self.reminders = reminders
     }
 
     var body: some View {
         Group {
             if let booked = model.bookedSummary {
-                BookedView(booked: booked, pickupOffsetMinutes: pickupOffsetMinutes) {
+                BookedView(booked: booked, pickupOffsetMinutes: pickupOffsetMinutes, reminders: reminders) {
                     model.startAnother()
                     dismiss()
                 }
@@ -39,8 +46,14 @@ struct BookGroomView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: V2Space.section) {
                     header
-                    dogs
-                    services
+                    if reschedule == nil {
+                        dogs
+                        services
+                    } else if let reschedule {
+                        Text("Moving \(reschedule.dogName)'s \(reschedule.service.rawValue).")
+                            .font(V2Font.body)
+                            .foregroundStyle(V2Color.inkSoft)
+                    }
                     dates
                     times
                     if let banner = takenBanner {
@@ -58,6 +71,10 @@ struct BookGroomView: View {
         .background(V2Color.paper.ignoresSafeArea())
         .task {
             await model.loadDogs()
+            if let reschedule, let dog = model.dogs.first(where: { $0.id == reschedule.dogId }) {
+                model.select(dog: dog)
+                model.select(service: reschedule.service)
+            }
             await model.loadDateStep()
         }
         .task(id: model.selectedDate) {
@@ -68,7 +85,7 @@ struct BookGroomView: View {
 
     private var header: some View {
         HStack(alignment: .top) {
-            StepTitle(text: "Book a groom")
+            StepTitle(text: reschedule == nil ? "Book a groom" : "Move this groom")
             Spacer(minLength: 12)
             V2IconButton(systemName: "xmark", label: "Close") { dismiss() }
         }
@@ -208,17 +225,20 @@ struct BookGroomView: View {
                     .foregroundStyle(V2Color.inkSoft)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let moveNote {
+                Text(moveNote)
+                    .font(V2Font.meta)
+                    .foregroundStyle(V2Color.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if model.canBook {
                 V2PrimaryButton(
-                    title: bookTitle,
+                    title: reschedule == nil ? bookTitle : moveTitle,
                     enabled: model.summary != nil && !model.isConfirming
                 ) {
-                    Task {
-                        await model.advanceToSummary()
-                        await model.confirm()
-                    }
+                    Task { await send() }
                 }
-            } else {
+            } else if reschedule == nil {
                 Text("Booking in the app isn't switched on yet.")
                     .font(V2Font.meta)
                     .foregroundStyle(V2Color.inkSoft)
@@ -234,6 +254,21 @@ struct BookGroomView: View {
         .padding(.bottom, 28)
         .frame(maxWidth: .infinity)
         .background(V2Color.paper)
+    }
+
+    private func send() async {
+        await model.advanceToSummary()
+        if let reschedule {
+            moveNote = await model.move(reschedule)
+        } else {
+            await model.confirm()
+        }
+    }
+
+    private var moveTitle: String {
+        guard let summary = model.summary else { return "Move" }
+        let day = summary.dateText.split(separator: " ").first.map(String.init) ?? "the day"
+        return "Move to \(day), \(summary.timeText)"
     }
 
     private var bookTitle: String {

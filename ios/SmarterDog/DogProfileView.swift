@@ -4,6 +4,9 @@ import SwiftUI
 struct DogProfileView: View {
     let item: DogListItem
     var photoClient: DogPhotoClient?
+    var dogsClient: (any SalonDogsClient)?
+    /// Sample text for a SwiftUI preview. The live screen stays hidden until the column exists.
+    var preferenceSample: String? = nil
     var onEdit: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -12,6 +15,9 @@ struct DogProfileView: View {
     @State private var picker: PhotosPickerItem?
     @State private var photoPath: String?
     @State private var photoError: String?
+    @State private var preference = ""
+    @State private var preferenceNote: String?
+    @State private var savingPreference = false
 
     var body: some View {
         ScrollView {
@@ -19,8 +25,8 @@ struct DogProfileView: View {
                 polaroid
                 PageTitle(text: item.name, centered: true)
                 facts
-                if !item.careNotes.isEmpty {
-                    notes
+                if showsPreferences {
+                    preferences
                 }
                 if let photoError {
                     Text(photoError)
@@ -53,6 +59,7 @@ struct DogProfileView: View {
         }
         .onAppear {
             photoPath = item.photoPath
+            preference = GroomPreferences.clipped(preferenceSample ?? item.groomPreference ?? "")
             if reduceMotion { settled = true }
             else { withAnimation(.timingCurve(0.2, 0.9, 0.3, 1.25, duration: 0.52)) { settled = true } }
         }
@@ -64,7 +71,7 @@ struct DogProfileView: View {
                 path: photoPath,
                 initial: String(item.name.prefix(1)),
                 mount: 232,
-                caption: CareNotes.script(sex: item.sex),
+                caption: GroomPreferences.script(sex: item.sex),
                 settled: settled,
                 reduceMotion: reduceMotion
             )
@@ -112,18 +119,58 @@ struct DogProfileView: View {
         return parts.joined(separator: " · ")
     }
 
-    private var notes: some View {
+    private var showsPreferences: Bool {
+        CustomerFeature.groomPreferencesEnabled || preferenceSample != nil
+    }
+
+    private var preferences: some View {
         VStack(alignment: .leading, spacing: 10) {
-            V2Label(text: CareNotes.sectionTitle(sex: item.sex))
-            VStack(spacing: 0) {
-                ForEach(Array(item.careNotes.enumerated()), id: \.element.id) { index, note in
-                    NoteRow(mascot: note.mascot, line: note.shortLine, fullNote: note.fullNote)
-                    if index < item.careNotes.count - 1 {
-                        Rectangle().fill(V2Color.paperLine).frame(height: 1)
+            V2Label(text: GroomPreferences.sectionTitle(sex: item.sex))
+            VStack(alignment: .leading, spacing: 8) {
+                TextField("How they like it", text: $preference, axis: .vertical)
+                    .font(V2Font.body)
+                    .lineLimit(3...8)
+                    .onChange(of: preference) { _, newValue in
+                        let clipped = GroomPreferences.clipped(newValue)
+                        if clipped != newValue { preference = clipped }
                     }
+                HStack {
+                    Text(GroomPreferences.counter(preference))
+                        .font(V2Font.meta)
+                        .foregroundStyle(V2Color.muted)
+                    Spacer()
+                    if CustomerFeature.groomPreferencesEnabled {
+                        Button(savingPreference ? "Saving" : "Save") {
+                            Task { await savePreference() }
+                        }
+                        .font(V2Font.link)
+                        .foregroundStyle(V2Color.brandBlue)
+                        .disabled(savingPreference)
+                    }
+                }
+                if let preferenceNote {
+                    Text(preferenceNote)
+                        .font(V2Font.meta)
+                        .foregroundStyle(V2Color.inkSoft)
                 }
             }
             .v2Card()
+        }
+    }
+
+    private func savePreference() async {
+        guard CustomerFeature.groomPreferencesEnabled, let dogsClient else { return }
+        savingPreference = true
+        defer { savingPreference = false }
+        do {
+            let saved = try await dogsClient.saveGroomPreferences(
+                dogId: item.id,
+                text: GroomPreferences.clipped(preference)
+            )
+            preference = GroomPreferences.clipped(saved)
+            preferenceNote = nil
+        } catch {
+            preferenceNote = "We couldn't save that. Check your connection and try again."
         }
     }
 
@@ -155,13 +202,10 @@ struct DogProfileView: View {
                 draft: DogDraft(),
                 photoPath: nil,
                 sex: "female",
-                careNotes: [
-                    CareNoteLine(mascot: "MascotGentleHandling", shortLine: "Shy with the dryer", fullNote: "A little shy with the dryer, so please go gently."),
-                    CareNoteLine(mascot: "MascotBathDeshed", shortLine: "Tangles behind ears & legs", fullNote: "Soft fleece coat. Tangles easily behind the ears and on the legs."),
-                    CareNoteLine(mascot: "MascotFullGroom", shortLine: "Shorter body, rounder face, no bow", fullNote: "Slightly shorter on the body, a rounder face. No bow."),
-                ],
+                groomPreference: nil,
                 lastVisitText: "11 November"
             ),
+            preferenceSample: "A little shy with the dryer. Tangles behind the ears and on the legs. Slightly shorter on the body, a rounder face, no bow.",
             onEdit: {}
         )
     }

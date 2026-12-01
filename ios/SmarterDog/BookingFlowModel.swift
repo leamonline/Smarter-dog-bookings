@@ -33,6 +33,9 @@ protocol SalonBookingDataClient: Sendable {
     /// Looks for a booking this dog already has at that date and slot, to learn what happened when the
     /// reply never arrived. Nil if the lookup itself failed.
     func findBookings(dogId: String, date: String) async -> [BookedRow]?
+
+    /// Moves an existing visit with `reschedule_customer_booking`. Nothing is sent when booking is off.
+    func reschedule(_ call: RescheduleCall) async -> BookingSendResult
 }
 
 extension SalonBookingDataClient {
@@ -42,6 +45,7 @@ extension SalonBookingDataClient {
     func createBooking(_ request: BookingRequest) async -> BookingSendResult { .unknown }
     func loadBookings(ids: [String]) async -> [BookedRow]? { nil }
     func findBookings(dogId: String, date: String) async -> [BookedRow]? { nil }
+    func reschedule(_ call: RescheduleCall) async -> BookingSendResult { .notSent }
 }
 
 @MainActor
@@ -473,6 +477,62 @@ final class BookingFlowModel {
             // No usable reply. Do not say it worked or failed, and never send again by ourselves.
             // Look on the server for what is there.
             await lookUpOutcome(summary: summary, dogId: dog.id, date: date, time: time)
+        }
+    }
+
+    /// Moves the visit the screen was opened for. One tap is one request. Nothing is sent
+    /// when booking is switched off, or when the chosen time is the one they already have.
+    func move(_ target: RescheduleTarget) async -> String? {
+        guard canBook else { return nil }
+        guard let client, let date = wizard.date, let time = wizard.time, let size = chosenSize else {
+            return "Choose a new day and time."
+        }
+        confirmState = .checking
+        let day = await client.loadCalendar(from: date, to: date)
+        if day.bookings(on: date) != nil {
+            let stillOffered = TimePlanner.offered(
+                date: date, size: size, calendar: day, lastMinuteRows: lastMinuteRows, isLastMinute: false
+            )
+            if !stillOffered.contains(time) {
+                offeredTimes = stillOffered
+                timesState = .loaded
+                confirmState = .done(.slotTaken)
+                return "Someone booked \(time) while you were choosing. Pick another time."
+            }
+        }
+        let grid = BookingSlots.canonical
+        switch RescheduleFlow.call(target: target, dateISO: date, slot: time, canBook: true, gridSlots: grid) {
+        case .failure(.sameTime):
+            confirmState = .idle
+            return "That's already the time. Pick another."
+        case .failure(.bookingOff):
+            confirmState = .idle
+            return nil
+        case .failure:
+            confirmState = .done(.incomplete)
+            return BookingConfirm.incompleteMessage
+        case .success(let call):
+            confirmState = .sending
+            switch await client.reschedule(call) {
+            case .created(let ids):
+                let rows = await client.loadBookings(ids: ids)
+                if let summary = wizard.summary {
+                    confirmState = .done(.booked(bookedSummary(summary, ids: ids, row: rows?.first { ids.contains($0.id) })))
+                } else {
+                    confirmState = .idle
+                }
+                return nil
+            case .refused(let message, let details):
+                let text = RescheduleFailure.customerMessage(code: details, serverMessage: message)
+                confirmState = .done(.refused(reason: details ?? "reschedule", message: text))
+                return text
+            case .notSent:
+                confirmState = .done(.notSent)
+                return BookingConfirm.notSentMessage
+            case .unknown:
+                confirmState = .done(.unsure)
+                return BookingConfirm.unsureMessage
+            }
         }
     }
 

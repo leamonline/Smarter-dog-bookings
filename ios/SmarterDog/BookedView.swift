@@ -5,13 +5,13 @@ import SwiftUI
 struct BookedView: View {
     let booked: BookedSummary
     var pickupOffsetMinutes: Int? = nil
+    var reminders: CustomerPushCoordinator? = nil
     let onDone: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var swash: CGFloat = 0
     @State private var settled = false
     @State private var bounced = false
-    @State private var reminder = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -27,7 +27,7 @@ struct BookedView: View {
                 VStack(spacing: V2Space.section) {
                     hero
                     facts
-                    if CustomerFeature.showsVisitReminder { reminderCard }
+                    if CustomerFeature.showsVisitReminder, reminders != nil { reminderCard }
                     AddToCalendarLink(
                         title: "Add to Calendar",
                         eventTitle: "\(booked.dogName) · \(booked.service)",
@@ -113,16 +113,35 @@ struct BookedView: View {
     }
 
     private var reminderCard: some View {
-        Toggle(isOn: $reminder) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Visit reminder")
-                    .font(V2Font.cardTitle)
-                Text("A notification the day before, around 3pm.")
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: Binding(
+                get: { reminders?.toggleIsOn ?? false },
+                set: { wanted in
+                    guard let reminders else { return }
+                    Task {
+                        await reminders.setWanted(wanted, requestPermission: {
+                            await AppPushDelegate.requestCustomerPermission()
+                        }, registerWithApple: {
+                            AppPushDelegate.registerWithApple()
+                        })
+                    }
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Visit reminder")
+                        .font(V2Font.cardTitle)
+                    Text("A notification the day before, around 3pm.")
+                        .font(V2Font.meta)
+                        .foregroundStyle(V2Color.inkSoft)
+                }
+            }
+            .tint(V2Color.brandBlue)
+            if let message = reminders?.message {
+                Text(message)
                     .font(V2Font.meta)
                     .foregroundStyle(V2Color.inkSoft)
             }
         }
-        .tint(V2Color.brandBlue)
         .padding(16)
         .background(V2Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .v2Shadow()
