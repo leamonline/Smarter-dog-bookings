@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Shared fail-closed Supabase MCP migration and target guard for Claude Code,
-// Antigravity and (documented-only) Codex CLI/hook setups.
+// Cursor, Antigravity and (documented-only) Codex CLI/hook setups.
 //
 // Keeps canonical project refs and target-classification rules in one place so
 // agent-specific hook configurations stay thin compatibility layers:
@@ -260,7 +260,9 @@ function evaluateClaudePayload(payload) {
   }
 
   const toolName = payload.tool_name;
-  if (toolName === "Bash") {
+  // Cursor names its shell tool "Shell"; Claude Code names it "Bash". Both
+  // go through the same command checks.
+  if (toolName === "Bash" || toolName === "Shell") {
     return evaluateBashCommandForSupabase(payload.tool_input.command);
   }
 
