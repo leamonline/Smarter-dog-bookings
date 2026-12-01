@@ -94,7 +94,7 @@ struct DogProfileView: View {
     private var facts: some View {
         VStack(spacing: 4) {
             HStack(spacing: 8) {
-                SizeChip(letter: item.sizeLetter)
+                V2SizeChip(letter: item.sizeLetter)
                 Text(factLine)
                     .font(V2Font.metaSemi)
                     .foregroundStyle(V2Color.inkSoft)

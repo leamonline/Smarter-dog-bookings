@@ -140,7 +140,7 @@ private struct DogListRow: View {
 
     var body: some View {
         HStack(spacing: AppSpace.s1_5) {
-            SizeChip(letter: item.sizeLetter)
+            V2SizeChip(letter: item.sizeLetter)
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.name)
                     .font(.headline)

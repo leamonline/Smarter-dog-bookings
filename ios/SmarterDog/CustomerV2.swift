@@ -336,7 +336,7 @@ struct BrandLogo: View {
     }
 }
 
-struct SizeChip: View {
+struct V2SizeChip: View {
     let letter: String?
 
     var body: some View {
@@ -795,6 +795,7 @@ struct ChatBubble: View {
     }
 }
 
+@MainActor
 enum CustomerTabBar {
     static func install() {
         let appearance = UITabBarAppearance()

@@ -25,9 +25,12 @@ enum BookingReminder {
     }
 
     private static func category(in userInfo: [AnyHashable: Any]) -> String? {
-        let aps = userInfo["aps"] as? [AnyHashable: Any]
-            ?? userInfo["aps"] as? [String: Any]
-        if let category = aps?["category"] as? String { return category }
+        if let aps = userInfo["aps"] as? [AnyHashable: Any], let category = aps["category"] as? String {
+            return category
+        }
+        if let aps = userInfo["aps"] as? [String: Any], let category = aps["category"] as? String {
+            return category
+        }
         return nil
     }
 
