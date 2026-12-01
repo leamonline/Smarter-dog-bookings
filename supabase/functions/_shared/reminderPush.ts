@@ -53,6 +53,27 @@ export interface ApnsSendToken {
 
 export const REMINDER_PUSH_TITLE = "Smarter Dog Grooming";
 
+/** APNs category for a customer reminder. Staff alerts do not use this. */
+export const BOOKING_REMINDER_CATEGORY = "BOOKING_REMINDER";
+
+const BOOKING_ID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The booking a customer-day reminder names. Earliest slot, then id, so a
+ * grouped reminder still carries one stable booking id.
+ */
+export function reminderPushBookingId(
+  bookings: ReadonlyArray<{ id: string; slot?: string | null }>,
+): string | null {
+  const usable = bookings.filter((row) => BOOKING_ID_RE.test(row.id));
+  usable.sort((a, b) => {
+    const bySlot = (a.slot ?? "").localeCompare(b.slot ?? "");
+    return bySlot !== 0 ? bySlot : a.id.localeCompare(b.id);
+  });
+  return usable[0]?.id ?? null;
+}
+
 /** The words on the lock screen. Explicit text wins, then a ready-made reminder, then the WhatsApp template's three parameters. */
 export function reminderPushBody(input: {
   explicit?: string | null;
@@ -79,6 +100,8 @@ export async function postApnsSend(
     tokens: ApnsSendToken[];
     body: string;
     collapseId: string;
+    /** Booking this reminder is about. A non-uuid is not put on the payload. */
+    bookingId: string;
   },
   fetchImpl: typeof fetch = fetch,
 ): Promise<PushAttempt> {
@@ -95,6 +118,8 @@ export async function postApnsSend(
         title: REMINDER_PUSH_TITLE,
         body: args.body,
         collapse_id: args.collapseId,
+        category: BOOKING_REMINDER_CATEGORY,
+        booking_id: args.bookingId,
       }),
     });
     let parsed: Record<string, unknown> | null = null;

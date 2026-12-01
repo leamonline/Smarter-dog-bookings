@@ -37,11 +37,17 @@ async function world(opts: {
     { id: "dead", apns_token: DEAD },
   ];
   const calls: string[] = [];
+  const payloads: Array<Record<string, unknown>> = [];
   let admins = 0;
   const handle = createApnsSendHandler({
-    fetch: (input) => {
+    fetch: (input, init) => {
       const url = String(input);
       calls.push(url);
+      try {
+        payloads.push(JSON.parse(String(init?.body)));
+      } catch {
+        payloads.push({});
+      }
       if (opts.apple === "forbidden") {
         return Promise.resolve(new Response(JSON.stringify({ reason: "InvalidProviderToken" }), { status: 403 }));
       }
@@ -84,7 +90,7 @@ async function world(opts: {
     },
     internalSecret: () => opts.secret ?? "internal-secret",
   });
-  return { rows, calls, handle, admins: () => admins };
+  return { rows, calls, payloads, handle, admins: () => admins };
 }
 
 function post(secret: string | null, body: unknown) {
@@ -106,6 +112,45 @@ const payload = {
     { id: "dead", apns_token: DEAD, environment: "sandbox", bundle_id: BUNDLE },
   ],
 };
+
+Deno.test("a reminder payload carries the booking category and booking id, and nothing else does", async () => {
+  const bookingId = "27300000-0000-4000-8000-000000000101";
+  const plain = await world();
+  await plain.handle(post("internal-secret", payload));
+  assertEquals(plain.payloads.length, 2);
+  for (const body of plain.payloads) {
+    const aps = body.aps as { category?: string };
+    assertEquals(aps.category, undefined);
+    assertEquals(body.booking_id, undefined);
+    assertEquals(body.kind, "booking_reminder");
+  }
+
+  const named = await world();
+  await named.handle(post("internal-secret", {
+    ...payload,
+    category: "BOOKING_REMINDER",
+    booking_id: bookingId,
+  }));
+  assertEquals(named.payloads.length, 2);
+  for (const body of named.payloads) {
+    const aps = body.aps as { category?: string };
+    assertEquals(aps.category, "BOOKING_REMINDER");
+    assertEquals(body.booking_id, bookingId);
+    assertEquals(body.kind, "booking_reminder");
+  }
+
+  const rejected = await world();
+  await rejected.handle(post("internal-secret", {
+    ...payload,
+    category: "SOMETHING_ELSE",
+    booking_id: "not-a-uuid",
+  }));
+  for (const body of rejected.payloads) {
+    const aps = body.aps as { category?: string };
+    assertEquals(aps.category, undefined);
+    assertEquals(body.booking_id, undefined);
+  }
+});
 
 Deno.test("a missing or wrong internal secret does not call Apple or delete tokens", async () => {
   for (const secret of [null, "nope"]) {

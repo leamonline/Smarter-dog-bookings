@@ -4463,6 +4463,10 @@ export type Database = {
           surname: string
         }[]
       }
+      confirm_customer_booking: {
+        Args: { p_booking_id: string }
+        Returns: string
+      }
       create_customer_booking_group: {
         Args: { p_booking_date: string; p_bookings: Json }
         Returns: {

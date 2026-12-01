@@ -4,7 +4,7 @@
 **Authority:** What the native iPhone app may call. The website and the staff
 dashboard keep their current behaviour. This page describes the live backend
 the app should use, plus the push groundwork added for it.
-**Last verified:** 22 November 2026 against the booking app and
+**Last verified:** 1 December 2026 against the booking app and
 `supabase/functions/`.
 
 The iPhone app in [`ios/`](../ios/README.md) signs customers and staff in.
@@ -75,9 +75,10 @@ through the RPCs below. Do not insert into `bookings` from the app.
 | People who can drop off or collect | `list_customer_trusted_contacts`, `save_customer_trusted_contact`, `remove_customer_trusted_contact`, `list_customer_trusted_humans` | Customer-added people are not customer records and are not messaged |
 | Home / upcoming grooms | read `bookings` (and `dogs`) for this human | RLS. About 180 days back, then older pages, matching the website |
 | Pick a day and time | `get_open_days`, `get_slot_occupancy`, `get_occupancy_range`, `get_blocked_seats`, `get_immediate_slots`, `current_customer_booking_rules` | Same-day slots only when staff have flagged them, and only until 30 minutes before |
-| Confirm a booking | `create_customer_booking_group` | The only customer insert. 1–4 dogs. The database takes the dog's size and runs the calendar, capacity and pregnancy gates |
+| Confirm a booking | `create_customer_booking_group` | The only customer insert. 1–4 dogs. The database takes the dog's size and runs the calendar, capacity and pregnancy gates. Any `payment` in the payload is ignored and stored as `Due at Pick-up` |
+| Confirm a reminder | `confirm_customer_booking` | One booking id. A Booked row becomes Reconfirmed and `reminder_confirmed_at` is set. Already Reconfirmed returns `Reconfirmed` with no change. Another status is `SDK01` (`booking_not_confirmable`). A booking that is missing or not this customer's is `SDK02` (`booking_not_found_or_not_yours`) |
 | Cancel | `cancel_customer_booking` | The customer sends the booking id and a reason. The database decides the group and the policy |
-| Reschedule | `reschedule_customer_booking` | Inside the normal window |
+| Reschedule | `reschedule_customer_booking` | Booked and Reconfirmed, inside the normal window. A staff-override visit, including a Reconfirmed one, returns `SDR01` |
 | Ask to move a booking the rules would block | `request_customer_override_reschedule` | Staff decide with `decide_customer_override_reschedule_request` |
 | Why a slot was refused | `log_booking_denial` | Optional telemetry. The gate's `DETAIL` code is the reason |
 | Push registration | `POST /functions/v1/register-device-token` | See [Push](#push) |
@@ -176,6 +177,11 @@ also send WhatsApp or a text.
 
 The log row uses `channel = 'apns'`. A staff Web Push (`webpush`) is a different
 thing and is unchanged.
+
+A reminder push (the nightly job and a staff send through `reminder-send`)
+sets `aps.category` to `BOOKING_REMINDER` and a top-level `booking_id`. A
+customer-day reminder names the earliest booking that day. Staff alerts do
+not use that category.
 
 `reminder-send` accepts `channel: "apns"` for a later staff or app caller. While
 the switch is off, that request is refused and nothing is sent. A staff WhatsApp
