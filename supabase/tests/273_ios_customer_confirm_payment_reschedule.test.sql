@@ -6,7 +6,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(35);
+select plan(37);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -338,6 +338,45 @@ select is(
   'the in-window refusal writes no cancellation receipt'
 );
 
+select set_config('request.jwt.claim.sub', '27300000-0000-4000-8000-000000000003', true);
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"27300000-0000-4000-8000-000000000003","role":"authenticated"}',
+  true
+);
+set local role authenticated;
+
+create temp table _override_decision as
+select public.decide_customer_override_reschedule_request(
+  (select (receipt->>'request_id')::uuid from _override_request),
+  'approve',
+  'Moved with the customer'
+) as receipt;
+
+select is(
+  (select receipt->>'status' from _override_decision),
+  'accepted',
+  'staff can approve a request filed for a Reconfirmed override visit'
+);
+
+set local role postgres;
+
+select ok(
+  (select status = 'Booked'
+      and booking_date = pg_temp.open_day(28)
+      and slot = '11:00'
+      and staff_capacity_override
+     from public.bookings
+    where id = '27300000-0000-4000-8000-000000000301'),
+  'approval moves the Reconfirmed row in place and the date change returns it to Booked'
+);
+
+select set_config('request.jwt.claim.sub', '27300000-0000-4000-8000-000000000001', true);
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"27300000-0000-4000-8000-000000000001","role":"authenticated"}',
+  true
+);
 set local role authenticated;
 
 select is(

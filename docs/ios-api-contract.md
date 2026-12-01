@@ -79,7 +79,7 @@ through the RPCs below. Do not insert into `bookings` from the app.
 | Confirm a reminder | `confirm_customer_booking` | One booking id. A Booked row becomes Reconfirmed and `reminder_confirmed_at` is set. Already Reconfirmed returns `Reconfirmed` with no change. Another status is `SDK01` (`booking_not_confirmable`). A booking that is missing or not this customer's is `SDK02` (`booking_not_found_or_not_yours`) |
 | Cancel | `cancel_customer_booking` | The customer sends the booking id and a reason. The database decides the group and the policy |
 | Reschedule | `reschedule_customer_booking` | Booked and Reconfirmed, inside the normal window. A staff-override visit, including a Reconfirmed one, returns `SDR01` |
-| Ask to move a booking the rules would block | `request_customer_override_reschedule` | Booked and Reconfirmed staff-override visits. Staff decide with `decide_customer_override_reschedule_request`. The request does not move the booking |
+| Ask to move a booking the rules would block | `request_customer_override_reschedule` | Booked and Reconfirmed staff-override visits. Staff approve or deny with `decide_customer_override_reschedule_request`, which accepts the same two statuses. The request itself does not move the booking |
 | Why a slot was refused | `log_booking_denial` | Optional telemetry. The gate's `DETAIL` code is the reason |
 | Push registration | `POST /functions/v1/register-device-token` | See [Push](#push) |
 

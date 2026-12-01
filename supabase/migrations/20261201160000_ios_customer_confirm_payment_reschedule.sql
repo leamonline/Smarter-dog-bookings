@@ -13,6 +13,8 @@
 --    'reschedule'. request_customer_override_reschedule accepts the same two
 --    statuses, copied from 20260728133020, so a Reconfirmed override visit
 --    can ask staff to move it. No booking row is updated by that request.
+--    decide_customer_override_reschedule_request uses the same status filter
+--    when it locks the source rows, so staff can approve that request.
 -- 3. confirm_customer_booking lets the signed-in customer confirm one of
 --    their own Booked rows. The WhatsApp Confirm button calls
 --    mark_reminder_confirmed(human_id), which stamps every eligible booking
@@ -996,6 +998,215 @@ revoke all on function public.request_customer_override_reschedule(
 ) from public, anon, service_role;
 grant execute on function public.request_customer_override_reschedule(
   uuid, jsonb, date, text
+) to authenticated;
+
+
+-- Staff approval must see the same Booked or Reconfirmed source rows the
+-- request command accepts. Only that status filter changes. Denial still
+-- leaves the diary untouched.
+
+create or replace function public.decide_customer_override_reschedule_request(
+  p_request_id uuid,
+  p_decision text,
+  p_reason text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_reason text := nullif(trim(coalesce(p_reason, '')), '');
+  v_source_visit_id uuid;
+  v_visit public.booking_visits%rowtype;
+  v_request public.booking_change_requests%rowtype;
+  v_booking_ids uuid[];
+  v_source_dog_ids uuid[];
+  v_requested_dog_ids uuid[];
+  v_element jsonb;
+  v_booking_id uuid;
+  v_updated_count integer := 0;
+  v_new_visit_id uuid;
+begin
+  perform smarter_dog_private.require_staff();
+
+  if p_request_id is null or p_decision not in ('approve', 'deny') then
+    raise exception 'decision_must_be_approve_or_deny'
+      using errcode = '22023';
+  end if;
+
+  if v_reason is null or char_length(v_reason) > 500 then
+    raise exception 'decision_reason_must_be_1_to_500_characters'
+      using errcode = '22023';
+  end if;
+
+  select source_visit_id
+    into v_source_visit_id
+    from public.booking_change_requests
+   where id = p_request_id;
+
+  if not found then
+    raise exception 'unknown_reschedule_request' using errcode = 'SDR03';
+  end if;
+
+  select *
+    into v_visit
+    from public.booking_visits
+   where id = v_source_visit_id
+   for update;
+
+  select *
+    into v_request
+    from public.booking_change_requests
+   where id = p_request_id
+   for update;
+
+  if v_request.status in ('accepted', 'declined') then
+    if (p_decision = 'approve' and v_request.status = 'accepted')
+       or (p_decision = 'deny' and v_request.status = 'declined') then
+      return jsonb_build_object(
+        'request_id', v_request.id,
+        'decision', p_decision,
+        'status', v_request.status,
+        'replayed', true
+      );
+    end if;
+    raise exception 'reschedule_request_already_decided'
+      using errcode = 'SDR03';
+  end if;
+
+  if v_request.status <> 'pending_staff'
+     or v_request.kind <> 'reschedule'
+     or v_request.reason_code <> 'staff_capacity_override'
+     or v_request.target_booking_id is null then
+    raise exception 'unknown_reschedule_request' using errcode = 'SDR03';
+  end if;
+
+  -- Denial never touches the diary, so staff may safely close a request even
+  -- when the source changed after the customer sent it.
+  if p_decision = 'deny' then
+    update public.booking_change_requests
+       set status = 'declined',
+           decided_at = statement_timestamp(),
+           decided_by = auth.uid(),
+           decision_reason = v_reason,
+           revision = revision + 1
+     where id = p_request_id;
+
+    update public.salon_todos
+       set done = true,
+           updated_at = statement_timestamp()
+     where booking_change_request_id = p_request_id;
+
+    return jsonb_build_object(
+      'request_id', p_request_id,
+      'decision', p_decision,
+      'status', 'declined',
+      'replayed', false
+    );
+  end if;
+
+  select
+    array_agg(source.id order by source.id),
+    array_agg(source.dog_id order by source.dog_id)
+    into v_booking_ids, v_source_dog_ids
+    from (
+      select b.id, b.dog_id
+        from public.bookings b
+       where b.visit_id = v_request.source_visit_id
+         and b.visit_membership_state = 'included'
+         and b.status in ('Booked', 'Reconfirmed')
+       order by b.id
+       for update
+    ) source;
+
+  select array_agg((e->>'dog_id')::uuid order by (e->>'dog_id')::uuid)
+    into v_requested_dog_ids
+    from jsonb_array_elements(v_request.requested_slot_assignments) e;
+
+  if v_visit.id is null
+     or v_visit.lifecycle_state <> 'active'
+     or v_visit.row_revision <> v_request.source_revision
+     or v_booking_ids is null
+     or not (v_request.target_booking_id = any(v_booking_ids))
+     or v_source_dog_ids is distinct from v_requested_dog_ids
+     or not exists (
+       select 1
+         from public.bookings b
+        where b.id = any(v_booking_ids)
+          and b.staff_capacity_override
+     ) then
+    raise exception 'reschedule_request_source_changed'
+      using errcode = 'SDR03';
+  end if;
+
+  for v_element in
+    select value from jsonb_array_elements(v_request.requested_slot_assignments)
+  loop
+    select b.id
+      into v_booking_id
+      from public.bookings b
+     where b.id = any(v_booking_ids)
+       and b.dog_id = (v_element->>'dog_id')::uuid;
+
+    if not found then
+      raise exception 'reschedule_request_source_changed'
+        using errcode = 'SDR03';
+    end if;
+
+    update public.bookings
+       set booking_date = v_request.requested_booking_date,
+           slot = v_element->>'slot',
+           service = trim(v_element->>'service'),
+           staff_capacity_override = true
+     where id = v_booking_id;
+
+    v_updated_count := v_updated_count + 1;
+  end loop;
+
+  if v_updated_count <> cardinality(v_booking_ids) then
+    raise exception 'reschedule_request_source_changed'
+      using errcode = 'SDR03';
+  end if;
+
+  select b.visit_id
+    into v_new_visit_id
+    from public.bookings b
+   where b.id = v_request.target_booking_id;
+
+  update public.booking_change_requests
+     set status = 'accepted',
+         proposed_visit_id = v_new_visit_id,
+         decided_at = statement_timestamp(),
+         decided_by = auth.uid(),
+         decision_reason = v_reason,
+         revision = revision + 1
+   where id = p_request_id;
+
+  update public.salon_todos
+     set done = true,
+         updated_at = statement_timestamp()
+   where booking_change_request_id = p_request_id;
+
+  return jsonb_build_object(
+    'request_id', p_request_id,
+    'decision', p_decision,
+    'status', 'accepted',
+    'replayed', false
+  );
+end;
+$$;
+
+comment on function public.decide_customer_override_reschedule_request(
+  uuid, text, text
+) is
+  'Staff-only atomic decision for an override reschedule request. Denial leaves the diary untouched; approval moves every original booking row in place and reapplies staff_capacity_override.';
+
+revoke all on function public.decide_customer_override_reschedule_request(
+  uuid, text, text
+) from public, anon, service_role;
+grant execute on function public.decide_customer_override_reschedule_request(
+  uuid, text, text
 ) to authenticated;
 
 commit;
