@@ -230,6 +230,9 @@ describe("iPhone fonts", () => {
       "Poppins-SemiBold.ttf",
       "Poppins-Black.ttf",
       "Caveat-Bold.ttf",
+      "Montserrat-Medium.ttf",
+      "Montserrat-SemiBold.ttf",
+      "Montserrat-Bold.ttf",
     ]);
     expect(project).not.toContain("INFOPLIST_KEY_UIAppFonts");
     expect(read("ios/SmarterDog/AppFont.swift")).toContain("CTFontManagerRegisterFontsForURL");
@@ -305,15 +308,15 @@ describe("sign-in screens use the catalogue", () => {
     expect(error).toContain("AppColor.destructiveSoft");
     expect(error).not.toContain("actionYellow");
     expect(signIn).toContain('Text("Come scruffy.")');
-    expect(signIn).toContain('HighlightedWord(text: "gorgeous.")');
+    expect(signIn).toContain('Text("Leave gorgeous.")');
+    expect(signIn).toContain('Text("Ey up, pup!")');
     expect(signIn).toContain("DogWordmark()");
     expect(signIn).toContain("WordmarkAccent()");
-    // Flyer style board (22 November 2026): the stripe replaces the dash ribbon, the
-    // checkerboard is out (decision 4), heroes are Poppins Black, one Caveat line.
+    // Customer v2: thick flyer stripe, round logo, MascotHello, one Caveat line.
+    // Staff sign-in still uses the dog wordmark. BrandStripe stays on PaperScreen.
     expect(signIn).toContain("BrandStripe(");
-    expect(signIn).toContain(".appHero()");
-    expect(signIn).toContain('HandwrittenLine(text: "Book your groom online")');
-    expect(signIn).toContain('MascotCircle(assetName: "MascotBathBrush"');
+    expect(signIn).toContain("FlyerStripe(thick: true)");
+    expect(signIn).toContain('MascotBadge(name: "MascotHello"');
     for (const file of walk("ios/SmarterDog").filter((name) => name.endsWith(".swift"))) {
       const source = read(file);
       expect(source, file).not.toContain("CheckerboardEdge");
@@ -361,9 +364,13 @@ describe("sign-in screens use the catalogue", () => {
       expect(json.images.map((image) => image.filename)).toEqual([`${name}.png`]);
       const png = readFileSync(join(root, `${dir}/${name}.png`));
       expect(png.subarray(1, 4).toString()).toBe("PNG");
-      // The 250px website artwork: sharp up to about 80pt on screen.
-      expect(png.readUInt32BE(16)).toBe(250);
-      expect(png.readUInt32BE(20)).toBe(250);
+      // Leam's mascots, cut to 600px so they stay sharp up to about 200pt.
+      expect(png.readUInt32BE(16)).toBe(600);
+      expect(png.readUInt32BE(20)).toBe(600);
+    }
+    for (const name of ["MascotNailTrim", "MascotGentleHandling", "MascotHello"]) {
+      const png = readFileSync(join(root, `ios/SmarterDog/Assets.xcassets/${name}.imageset/${name}.png`));
+      expect(png.readUInt32BE(16)).toBe(600);
     }
   });
 

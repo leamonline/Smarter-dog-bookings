@@ -66,6 +66,23 @@
 		C1A000000000000000000012 /* CancelFlowModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000000000000000000002 /* CancelFlowModel.swift */; };
 		C1A000000000000000000013 /* CancelSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000000000000000000003 /* CancelSheet.swift */; };
 		C1A000000000000000000014 /* SampleCancellationClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000000000000000000004 /* SampleCancellationClient.swift */; };
+		E2C100000000000000000011 /* CustomerFeature.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000001 /* CustomerFeature.swift */; };
+		E2C100000000000000000012 /* CustomerV2.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000002 /* CustomerV2.swift */; };
+		E2C100000000000000000013 /* CustomerHomeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000003 /* CustomerHomeScreen.swift */; };
+		E2C100000000000000000014 /* CustomerShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000004 /* CustomerShell.swift */; };
+		E2C100000000000000000015 /* BookGroomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000005 /* BookGroomView.swift */; };
+		E2C100000000000000000016 /* DogProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000006 /* DogProfileView.swift */; };
+		E2C100000000000000000017 /* DogPhotoClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000007 /* DogPhotoClient.swift */; };
+		E2C100000000000000000018 /* MessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000008 /* MessagesView.swift */; };
+		E2C100000000000000000019 /* MessengerClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000009 /* MessengerClient.swift */; };
+		E2C10000000000000000001A /* CalendarEventSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C10000000000000000000A /* CalendarEventSheet.swift */; };
+		E2C100000000000000000031 /* Montserrat-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000021 /* Montserrat-Medium.ttf */; };
+		E2C100000000000000000032 /* Montserrat-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000022 /* Montserrat-SemiBold.ttf */; };
+		E2C100000000000000000033 /* Montserrat-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000023 /* Montserrat-Bold.ttf */; };
+		E2C100000000000000000034 /* OFL-Montserrat.txt in Resources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000024 /* OFL-Montserrat.txt */; };
+		E2C100000000000000000051 /* CustomerPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000041 /* CustomerPush.swift */; };
+		E2C100000000000000000052 /* RescheduleFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000042 /* RescheduleFlow.swift */; };
+		E2C100000000000000000053 /* BookingReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000043 /* BookingReminder.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -133,6 +150,23 @@
 		C1A000000000000000000002 /* CancelFlowModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CancelFlowModel.swift; sourceTree = "<group>"; };
 		C1A000000000000000000003 /* CancelSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CancelSheet.swift; sourceTree = "<group>"; };
 		C1A000000000000000000004 /* SampleCancellationClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleCancellationClient.swift; sourceTree = "<group>"; };
+		E2C100000000000000000001 /* CustomerFeature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomerFeature.swift; sourceTree = "<group>"; };
+		E2C100000000000000000002 /* CustomerV2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomerV2.swift; sourceTree = "<group>"; };
+		E2C100000000000000000003 /* CustomerHomeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomerHomeScreen.swift; sourceTree = "<group>"; };
+		E2C100000000000000000004 /* CustomerShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomerShell.swift; sourceTree = "<group>"; };
+		E2C100000000000000000005 /* BookGroomView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookGroomView.swift; sourceTree = "<group>"; };
+		E2C100000000000000000006 /* DogProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DogProfileView.swift; sourceTree = "<group>"; };
+		E2C100000000000000000007 /* DogPhotoClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DogPhotoClient.swift; sourceTree = "<group>"; };
+		E2C100000000000000000008 /* MessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesView.swift; sourceTree = "<group>"; };
+		E2C100000000000000000009 /* MessengerClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessengerClient.swift; sourceTree = "<group>"; };
+		E2C10000000000000000000A /* CalendarEventSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarEventSheet.swift; sourceTree = "<group>"; };
+		E2C100000000000000000021 /* Montserrat-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Montserrat-Medium.ttf"; sourceTree = "<group>"; };
+		E2C100000000000000000022 /* Montserrat-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Montserrat-SemiBold.ttf"; sourceTree = "<group>"; };
+		E2C100000000000000000023 /* Montserrat-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Montserrat-Bold.ttf"; sourceTree = "<group>"; };
+		E2C100000000000000000024 /* OFL-Montserrat.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-Montserrat.txt"; sourceTree = "<group>"; };
+		E2C100000000000000000041 /* CustomerPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomerPush.swift; sourceTree = "<group>"; };
+		E2C100000000000000000042 /* RescheduleFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RescheduleFlow.swift; sourceTree = "<group>"; };
+		E2C100000000000000000043 /* BookingReminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingReminder.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -169,6 +203,21 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000011 /* SmarterDogApp.swift */,
+				E2C100000000000000000041 /* CustomerPush.swift */,
+				E2C100000000000000000042 /* RescheduleFlow.swift */,
+				E2C100000000000000000043 /* BookingReminder.swift */,
+
+				E2C100000000000000000001 /* CustomerFeature.swift */,
+				E2C100000000000000000002 /* CustomerV2.swift */,
+				E2C100000000000000000003 /* CustomerHomeScreen.swift */,
+				E2C100000000000000000004 /* CustomerShell.swift */,
+				E2C100000000000000000005 /* BookGroomView.swift */,
+				E2C100000000000000000006 /* DogProfileView.swift */,
+				E2C100000000000000000007 /* DogPhotoClient.swift */,
+				E2C100000000000000000008 /* MessagesView.swift */,
+				E2C100000000000000000009 /* MessengerClient.swift */,
+				E2C10000000000000000000A /* CalendarEventSheet.swift */,
+
 				A10000000000000000000012 /* SignInView.swift */,
 				A10000000000000000000060 /* AppColor.swift */,
 				A10000000000000000000061 /* AppFont.swift */,
@@ -240,6 +289,11 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000064 /* Poppins-Bold.ttf */,
+				E2C100000000000000000021 /* Montserrat-Medium.ttf */,
+				E2C100000000000000000022 /* Montserrat-SemiBold.ttf */,
+				E2C100000000000000000023 /* Montserrat-Bold.ttf */,
+				E2C100000000000000000024 /* OFL-Montserrat.txt */,
+
 				A10000000000000000000065 /* Poppins-SemiBold.ttf */,
 				A10000000000000000000083 /* Poppins-Black.ttf */,
 				A10000000000000000000084 /* Caveat-Bold.ttf */,
@@ -317,6 +371,11 @@
 			files = (
 				A10000000000000000000006 /* Assets.xcassets in Resources */,
 				A10000000000000000000054 /* Poppins-Bold.ttf in Resources */,
+				E2C100000000000000000031 /* Montserrat-Medium.ttf in Resources */,
+				E2C100000000000000000032 /* Montserrat-SemiBold.ttf in Resources */,
+				E2C100000000000000000033 /* Montserrat-Bold.ttf in Resources */,
+				E2C100000000000000000034 /* OFL-Montserrat.txt in Resources */,
+
 				A10000000000000000000055 /* Poppins-SemiBold.ttf in Resources */,
 				A10000000000000000000093 /* Poppins-Black.ttf in Resources */,
 				A10000000000000000000094 /* Caveat-Bold.ttf in Resources */,
@@ -333,6 +392,21 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000001 /* SmarterDogApp.swift in Sources */,
+				E2C100000000000000000051 /* CustomerPush.swift in Sources */,
+				E2C100000000000000000052 /* RescheduleFlow.swift in Sources */,
+				E2C100000000000000000053 /* BookingReminder.swift in Sources */,
+
+				E2C100000000000000000011 /* CustomerFeature.swift in Sources */,
+				E2C100000000000000000012 /* CustomerV2.swift in Sources */,
+				E2C100000000000000000013 /* CustomerHomeScreen.swift in Sources */,
+				E2C100000000000000000014 /* CustomerShell.swift in Sources */,
+				E2C100000000000000000015 /* BookGroomView.swift in Sources */,
+				E2C100000000000000000016 /* DogProfileView.swift in Sources */,
+				E2C100000000000000000017 /* DogPhotoClient.swift in Sources */,
+				E2C100000000000000000018 /* MessagesView.swift in Sources */,
+				E2C100000000000000000019 /* MessengerClient.swift in Sources */,
+				E2C10000000000000000001A /* CalendarEventSheet.swift in Sources */,
+
 				A10000000000000000000002 /* SignInView.swift in Sources */,
 				A10000000000000000000050 /* AppColor.swift in Sources */,
 				A10000000000000000000051 /* AppFont.swift in Sources */,

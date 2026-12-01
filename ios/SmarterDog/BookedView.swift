@@ -1,127 +1,164 @@
 import SwiftUI
 
-/// The flyer's hero moment, shown once a booking exists: "You're booked." with the yellow swash drawn
-/// under "booked.", a taped polaroid, "See you soon!" in Caveat and the mascot. The details are plain
-/// text, never in the handwriting, and a deposit, if one is due, is said in plain words.
-///
-/// Motion: the swash draws in (0.42s), the polaroid settles (0.52s), and the mascot bounces once
-/// (0.6s, starting at 0.26s). All three are off under Reduce Motion: it simply appears.
-/// The picture in the polaroid is a paw until dogs' photos are brought into this flow.
+/// "You're booked." Shown after a booking is saved. Motion plays once, and is
+/// skipped when Reduce Motion is on.
 struct BookedView: View {
     let booked: BookedSummary
+    var pickupOffsetMinutes: Int? = nil
+    var reminders: CustomerPushCoordinator? = nil
     let onDone: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var swashDrawn = false
-    @State private var polaroidSettled = false
-    @State private var mascotBounced = false
-
-    private var mascotAsset: String? { ServiceMascot.assetName(forService: booked.service) }
+    @State private var swash: CGFloat = 0
+    @State private var settled = false
+    @State private var bounced = false
 
     var body: some View {
         VStack(spacing: 0) {
-            BrandStripe(height: 12)
-                .padding(.horizontal, AppSpace.s2)
-                .padding(.top, AppSpace.s1)
+            FlyerStripe(thick: true)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+            HStack {
+                Spacer()
+                V2IconButton(systemName: "xmark", label: "Close", action: onDone)
+            }
+            .padding(.horizontal, V2Space.side)
             ScrollView {
-                VStack(alignment: .leading, spacing: AppSpace.s3) {
+                VStack(spacing: V2Space.section) {
                     hero
-                    polaroid
-                    details
+                    facts
+                    if CustomerFeature.showsVisitReminder, reminders != nil { reminderCard }
+                    AddToCalendarLink(
+                        title: "Add to Calendar",
+                        eventTitle: "\(booked.dogName) · \(booked.service)",
+                        dateISO: booked.bookingDateISO ?? "",
+                        slot: booked.dropOffSlot ?? "",
+                        offsetMinutes: pickupOffsetMinutes,
+                        notes: SalonPlace.address
+                    )
                     if let note = booked.deposit.text {
                         Text(note)
-                            .font(.body)
-                            .foregroundStyle(AppColor.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .cardSurface()
+                            .font(V2Font.body)
+                            .foregroundStyle(V2Color.ink)
+                            .v2Card()
                     }
                 }
-                .padding(.horizontal, AppSpace.s2)
-                .padding(.vertical, AppSpace.s3)
-                .frame(maxWidth: 480)
-                .frame(maxWidth: .infinity)
+                .padding(.horizontal, V2Space.side)
+                .padding(.bottom, 24)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            PrimaryButton(title: "Done", action: onDone)
-                .padding(.horizontal, AppSpace.s2)
-                .padding(.vertical, AppSpace.s1_5)
-                .frame(maxWidth: 480)
+            V2PrimaryButton(title: "Done", action: onDone)
+                .padding(.horizontal, V2Space.side)
+                .padding(.bottom, 28)
         }
-        .background(AppColor.surface.ignoresSafeArea())
+        .background(V2Color.paper.ignoresSafeArea())
         .task { await play() }
     }
 
-    // MARK: pieces
-
     private var hero: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("You're")
-                .appHero()
-                .foregroundStyle(AppColor.textPrimary)
-            HighlightedWord(text: "booked.", drawn: swashDrawn ? 1 : 0)
-                .appHero()
-                .foregroundStyle(AppColor.textPrimary)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("You're booked.")
-        .accessibilityAddTraits(.isHeader)
-    }
-
-    private var polaroid: some View {
-        ZStack(alignment: .bottomTrailing) {
-            VStack(spacing: AppSpace.s1) {
-                ZStack {
-                    AppColor.surface
-                    Image(systemName: "pawprint.fill")
-                        .font(.system(size: 64))
-                        .foregroundStyle(AppColor.accentBlue)
+        VStack(spacing: 8) {
+            ZStack(alignment: .bottomTrailing) {
+                TapedPolaroid(
+                    path: booked.photoPath,
+                    initial: String(booked.dogName.prefix(1)),
+                    mount: 190,
+                    caption: "",
+                    settled: settled,
+                    reduceMotion: reduceMotion
+                )
+                MascotBadge(name: "MascotHello", size: 84)
+                    .rotationEffect(.degrees(6))
+                    .offset(x: 24, y: bounced || reduceMotion ? 16 : 32)
+            }
+            Text("You're booked.")
+                .font(V2Font.heroTitle)
+                .tracking(-1.54)
+                .foregroundStyle(V2Color.ink)
+                .background(alignment: .center) {
+                    Highlighter(progress: swash)
+                        .frame(height: 28)
+                        .padding(.horizontal, -6)
                 }
-                .frame(width: 200, height: 200)
-                HandwrittenLine(text: "See you soon!")
-                    .frame(maxWidth: .infinity, alignment: .center)
-            }
-            .padding(12)
-            .padding(.bottom, 8)
-            .frame(width: 224)
-            .background(AppColor.polaroidMount, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-            .appCardShadow()
-            .rotationEffect(.degrees(polaroidSettled ? -3 : -8))
-            .offset(y: polaroidSettled ? 0 : -16)
-            .opacity(polaroidSettled ? 1 : 0)
-
-            if let asset = mascotAsset {
-                MascotCircle(assetName: asset, size: 72)
-                    .scaleEffect(mascotBounced ? 1 : 0.6)
-                    .opacity(mascotBounced ? 1 : 0)
-                    .offset(x: 28, y: 12)
-            }
+                .accessibilityAddTraits(.isHeader)
+            Text("See you soon!")
+                .font(V2Font.script)
+                .foregroundStyle(V2Color.brandBlue)
+                .rotationEffect(.degrees(-3))
+                .accessibilityHidden(true)
         }
-        .frame(maxWidth: .infinity, alignment: .center)
-        .accessibilityHidden(true)
     }
 
-    private var details: some View {
-        VStack(alignment: .leading, spacing: AppSpace.s1_5) {
-            SummaryRow(label: booked.dogName, value: booked.service)
-            SummaryRow(label: "When", value: booked.whenText)
+    private var facts: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(booked.dogName) · \(booked.service)")
+                .font(V2Font.cardTitle)
+                .foregroundStyle(V2Color.ink)
+            Text(booked.whenText)
+                .font(V2Font.meta)
+                .foregroundStyle(V2Color.inkSoft)
+            Text(SalonPlace.address)
+                .font(V2Font.meta)
+                .foregroundStyle(V2Color.inkSoft)
+            if let slot = booked.dropOffSlot, let ready = VisitTiming.readyClock(slot: slot, offsetMinutes: pickupOffsetMinutes) {
+                HStack(spacing: 8) {
+                    Image(systemName: "clock")
+                        .foregroundStyle(V2Color.brandBlue)
+                        .accessibilityHidden(true)
+                    Text("Ready around \(ready). We'll message when they're ready.")
+                        .font(V2Font.meta)
+                        .foregroundStyle(V2Color.ink)
+                }
+            }
         }
-        .cardSurface()
+        .v2Card()
     }
 
-    // MARK: motion
+    private var reminderCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: Binding(
+                get: { reminders?.toggleIsOn ?? false },
+                set: { wanted in
+                    guard let reminders else { return }
+                    Task {
+                        await reminders.setWanted(wanted, requestPermission: {
+                            await AppPushDelegate.requestCustomerPermission()
+                        }, registerWithApple: {
+                            AppPushDelegate.registerWithApple()
+                        })
+                    }
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Visit reminder")
+                        .font(V2Font.cardTitle)
+                    Text("A notification the day before, around 3pm.")
+                        .font(V2Font.meta)
+                        .foregroundStyle(V2Color.inkSoft)
+                }
+            }
+            .tint(V2Color.brandBlue)
+            if let message = reminders?.message {
+                Text(message)
+                    .font(V2Font.meta)
+                    .foregroundStyle(V2Color.inkSoft)
+            }
+        }
+        .padding(16)
+        .background(V2Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .v2Shadow()
+    }
 
     private func play() async {
         AccessibilityNotification.Announcement("You're booked.").post()
         if reduceMotion {
-            swashDrawn = true
-            polaroidSettled = true
-            mascotBounced = true
+            swash = 1
+            settled = true
+            bounced = true
             return
         }
-        withAnimation(.easeOut(duration: 0.42)) { swashDrawn = true }
-        withAnimation(.easeOut(duration: 0.52)) { polaroidSettled = true }
-        withAnimation(.spring(response: 0.6, dampingFraction: 0.5).delay(0.26)) { mascotBounced = true }
+        withAnimation(.timingCurve(0.2, 0.9, 0.3, 1.25, duration: 0.52)) { settled = true }
+        withAnimation(.timingCurve(0.3, 0.7, 0.4, 1, duration: 0.42)) { swash = 1 }
+        try? await Task.sleep(for: .milliseconds(260))
+        withAnimation(.timingCurve(0.3, 0.6, 0.3, 1, duration: 0.6)) { bounced = true }
     }
 }
 
@@ -130,8 +167,10 @@ struct BookedView: View {
         booked: BookedSummary(
             dogName: "Biscuit", service: "Full Groom",
             whenText: "Tuesday 1 December 2026 at 9:30am",
-            deposit: .due(amountPence: 1000), bookingIds: ["preview"]
+            deposit: .due(amountPence: 1000), bookingIds: ["preview"],
+            bookingDateISO: "2026-12-01", dropOffSlot: "09:30"
         ),
+        pickupOffsetMinutes: 150,
         onDone: {}
     )
 }

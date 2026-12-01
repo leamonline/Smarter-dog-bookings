@@ -14,10 +14,10 @@ struct SmarterDogApp: App {
             if CommandLine.arguments.contains("-sampleHome") {
                 // Debug only: the customer Home with made-up data, no sign-in and no network.
                 let account = AccountCard(name: "Sam Taylor", roleLabel: "Customer")
-                CustomerHomeView(
+                CustomerShell(
                     account: account,
                     auth: AuthService(previewPhase: .customer(account)),
-                    client: SampleHomeClient()
+                    homeClient: SampleHomeClient()
                 )
             } else if CommandLine.arguments.contains("-sampleBooking") {
                 // Debug only: the booking screens with made-up dogs, no sign-in and no network.

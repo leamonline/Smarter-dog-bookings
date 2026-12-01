@@ -42,7 +42,7 @@ struct LiveBookingDebugView: View {
                     .padding(.vertical, 6)
                     .background(Color.red)
                 NavigationStack {
-                    BookingFlowView(client: client, canBook: true)
+                    BookGroomView(client: client, canBook: true)
                         .toolbar {
                             ToolbarItem(placement: .topBarTrailing) {
                                 NavigationLink("My bookings") {
