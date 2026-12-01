@@ -219,6 +219,18 @@ enum BookingWire {
     }
 }
 
+/// The customer write URL (`rest/v1/rpc/<name>`).
+///
+/// `URL.appendingPathComponent` percent-encodes `/`, so handing it the whole path produces
+/// `rest%2Fv1%2Frpc%2F…` and PostgREST answers 404. Components are appended one at a time.
+enum SupabaseRPCURL {
+    static func endpoint(base: URL, path: String) -> URL {
+        path.split(separator: "/").reduce(base) { url, component in
+            url.appendingPathComponent(String(component))
+        }
+    }
+}
+
 /// The Debug-only live booking switch may only ever run against the staging project. A mistake in
 /// the app's configuration must not be able to point it at production.
 enum LiveBookingGuard {

@@ -7,7 +7,10 @@
 -- owner's dogs missing the same date count once. It does not turn the tag off when a
 -- no-show is undone, and a cancellation never sets it.
 --
--- Dates are future Mondays so the real booking gates accept the rows.
+-- Dates are past Mondays inside the counting window. A future date does not
+-- count (ADR 015: the preceding 12 months, through London today). Staff bypass
+-- the past-date gate. The policy start is moved back so these Mondays are on
+-- or after go-live.
 
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -68,14 +71,25 @@ select set_config(
   true
 );
 
+-- Later than 12 months ago, and earlier than the Mondays below, so the
+-- go-live lower bound still applies and the 12-month bound does not hide them.
+update smarter_dog_private.policy_milestones
+   set effective_at = (now() at time zone 'Europe/London') - interval '200 days'
+ where key = 'same_day_no_show_v1';
+
 create or replace function pg_temp.monday(p_offset integer)
 returns date
 language sql
 stable
 as $$
   select d::date
-    from generate_series(current_date + 70, current_date + 400, interval '1 day') as d
+    from generate_series(
+           ((now() at time zone 'Europe/London')::date - 190),
+           (now() at time zone 'Europe/London')::date,
+           interval '1 day'
+         ) as d
    where extract(isodow from d) = 1
+   order by d
    offset p_offset
    limit 1;
 $$;
@@ -154,7 +168,7 @@ select public.create_staff_booking_group(
 set local session_replication_role = replica;
 insert into public.bookings (id, dog_id, booking_date, slot, status, service, size) values
   ('26600000-0000-4000-8000-000000000802', '26600000-0000-4000-8000-000000000081',
-   (now() at time zone 'Europe/London')::date - 7, '09:00', 'Booked', 'full-groom', 'small');
+   (now() at time zone 'Europe/London')::date - 250, '09:00', 'Booked', 'full-groom', 'small');
 set local session_replication_role = origin;
 
 -- ── The trigger itself cannot be called over the API ────────────────

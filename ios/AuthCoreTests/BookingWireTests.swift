@@ -12,6 +12,20 @@ final class BookingWireTests: XCTestCase {
     private let recordedLargeMid = Data(#"{"code":"P0001","details":"large_dog_ineligible","hint":null,"message":"Large dogs need approval for this slot (10:30)"}"#.utf8)
     private let recordedProfile = Data(#"{"code":"P0001","details":"profile_incomplete","hint":null,"message":"Please complete your profile (name, address and policy agreement) before booking"}"#.utf8)
 
+    func testCustomerWriteURLKeepsTheSlashes() {
+        let base = URL(string: "https://example.supabase.co")!
+        let created = SupabaseRPCURL.endpoint(base: base, path: "rest/v1/rpc/create_customer_booking_group")
+        XCTAssertEqual(created.path, "/rest/v1/rpc/create_customer_booking_group")
+        XCTAssertEqual(
+            created.absoluteString,
+            "https://example.supabase.co/rest/v1/rpc/create_customer_booking_group"
+        )
+        let cancelled = SupabaseRPCURL.endpoint(base: base, path: "rest/v1/rpc/cancel_customer_booking")
+        XCTAssertEqual(cancelled.path, "/rest/v1/rpc/cancel_customer_booking")
+        XCTAssertFalse(created.absoluteString.contains("%2F"))
+        XCTAssertFalse(cancelled.absoluteString.contains("%2F"))
+    }
+
     func testARealCreatedAnswerGivesTheNewIds() {
         XCTAssertEqual(BookingWire.sendResult(status: 200, body: recordedCreated), .created(ids: ["ddb11404-3195-4feb-bc77-98c35d872667"]))
         XCTAssertEqual(BookingWire.sendResult(status: 201, body: recordedCreated), .created(ids: ["ddb11404-3195-4feb-bc77-98c35d872667"]))
