@@ -11,7 +11,7 @@ import { recipientIdsForBooking, fetchHumansByIds, pickChannel } from "../_share
 import { failedSendMayHaveGone, unknownOutcomeLogMessage } from "../_shared/sendOutcome.ts";
 import { iosPushEnabled } from "../_shared/apnsChannel.ts";
 import { loadDeviceTokensForHuman, sendableDeviceTokens } from "../_shared/deviceTokens.ts";
-import { postApnsSend, reminderPushBody } from "../_shared/reminderPush.ts";
+import { postApnsSend, reminderPushBody, reminderPushBookingId } from "../_shared/reminderPush.ts";
 
 // ── Environment variables ──────────────────────────────────────────────────
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -439,7 +439,8 @@ serve(async (req) => {
         let providerMessageId: string | null = null;
         if (channel === "apns") {
           const pushBody = reminderPushBody({ message });
-          const push = pushBody
+          const bookingId = reminderPushBookingId(rows);
+          const push = pushBody && bookingId
             ? await postApnsSend({
               supabaseUrl: SUPABASE_URL,
               serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY,
@@ -452,6 +453,7 @@ serve(async (req) => {
               })),
               body: pushBody,
               collapseId: `reminder-${human.id}-${bookingDate}`,
+              bookingId,
             })
             : { sent: false, providerId: null, outcomeUnknown: false, fallback: true };
           if (push.sent) {

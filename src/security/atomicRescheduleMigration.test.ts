@@ -23,7 +23,17 @@ function atomicRescheduleMigration(): string {
   // Inspect that exact function, its existing public wrapper and receipt DDL;
   // an earlier public cancellation definition is not a reschedule call.
   if (latest.includes("smarter_dog_private.cancel_booking_impl(p_booking_id, v_reason, true)")) {
-    const implementation = latest.slice(latest.indexOf("create or replace function public.reschedule_customer_booking_direct_unchecked"), latest.indexOf("-- No foreign keys:"));
+    const start = latest.indexOf(
+      "create or replace function public.reschedule_customer_booking_direct_unchecked",
+    );
+    const marker = latest.indexOf("-- No foreign keys:");
+    const nextFunction = latest.indexOf("create or replace function", start + 1);
+    const end = marker > start
+      ? marker
+      : nextFunction > start
+        ? nextFunction
+        : latest.length;
+    const implementation = latest.slice(start, end);
     const original = files.find((name) => readFileSync(join(migrationsDir, name), "utf8").includes("create table if not exists smarter_dog_private.customer_reschedule_receipts"));
     const wrapper = files.find((name) => readFileSync(join(migrationsDir, name), "utf8").includes("alter function public.reschedule_customer_booking"));
     expect(original).toBeTruthy(); expect(wrapper).toBeTruthy();
