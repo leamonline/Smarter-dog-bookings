@@ -8,6 +8,7 @@ struct MessagesView: View {
     @State private var messages: [AppThreadMessage] = []
     @State private var draft = ""
     @State private var failed = false
+    @State private var sendFailed = false
     @State private var sending = false
 
     var body: some View {
@@ -24,7 +25,7 @@ struct MessagesView: View {
                 VStack(spacing: 14) {
                     header
                     if let nextVisit { context(nextVisit) }
-                    if failed {
+                    if failed && messages.isEmpty {
                         Text("We couldn't load your messages. Pull to try again.")
                             .font(V2Font.meta)
                             .foregroundStyle(V2Color.inkSoft)
@@ -123,6 +124,7 @@ struct MessagesView: View {
     }
 
     private var composer: some View {
+        VStack(alignment: .leading, spacing: 6) {
         HStack(spacing: 8) {
             TextField("Message Sam & the team", text: $draft)
                 .font(V2Font.bodyLarge)
@@ -141,6 +143,12 @@ struct MessagesView: View {
             }
             .disabled(sending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .accessibilityLabel("Send")
+        }
+        if sendFailed {
+            Text("That message didn't send. Try again.")
+                .font(V2Font.meta)
+                .foregroundStyle(V2Color.inkSoft)
+        }
         }
         .padding(.horizontal, V2Space.side)
         .padding(.vertical, 8)
@@ -169,9 +177,10 @@ struct MessagesView: View {
         do {
             try await client.send(text)
             draft = ""
+            sendFailed = false
             await load()
         } catch {
-            failed = true
+            sendFailed = true
         }
     }
 }

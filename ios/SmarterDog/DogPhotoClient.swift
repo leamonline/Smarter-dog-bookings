@@ -2,7 +2,13 @@ import SwiftUI
 import Supabase
 
 /// The customer's own dog photo. Upload goes to the private `dog-photos` bucket,
-/// then `set_customer_dog_photo` points the dog at it. Display uses a signed URL.
+/// then `set_customer_dog_photo` points the dog at it. Display downloads the object.
+
+/// A photo that did not save. `Result` needs an `Error` here; a plain string does not compile.
+struct DogPhotoFailure: Error, Equatable, Sendable {
+    var message: String
+}
+
 final class DogPhotoClient {
     static let shared: DogPhotoClient? = SalonClient.shared.map(DogPhotoClient.init)
 
@@ -24,9 +30,9 @@ final class DogPhotoClient {
     }
 
     /// Replaces the dog's photo. Returns the new path, or a message when it did not save.
-    func replace(dogId: String, imageData: Data, previousPath: String?) async -> Result<String, String> {
+    func replace(dogId: String, imageData: Data, previousPath: String?) async -> Result<String, DogPhotoFailure> {
         guard let jpeg = Self.jpeg(imageData) else {
-            return .failure("That photo couldn't be used. Try another one.")
+            return .failure(DogPhotoFailure(message: "That photo couldn't be used. Try another one."))
         }
         let path = "\(dogId)/\(UUID().uuidString.lowercased()).jpg"
         do {
@@ -36,7 +42,7 @@ final class DogPhotoClient {
                 options: FileOptions(contentType: "image/jpeg", upsert: false)
             )
         } catch {
-            return .failure("We couldn't upload that photo. Check your connection and try again.")
+            return .failure(DogPhotoFailure(message: "We couldn't upload that photo. Check your connection and try again."))
         }
         do {
             try await supabase.rpc(
@@ -45,7 +51,7 @@ final class DogPhotoClient {
             ).execute()
         } catch {
             _ = try? await supabase.storage.from(bucket).remove(paths: [path])
-            return .failure("We couldn't save that photo. Try again.")
+            return .failure(DogPhotoFailure(message: "We couldn't save that photo. Try again."))
         }
         if let previousPath, previousPath != path {
             _ = try? await supabase.storage.from(bucket).remove(paths: [previousPath])

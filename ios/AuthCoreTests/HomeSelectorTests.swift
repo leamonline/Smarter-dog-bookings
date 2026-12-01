@@ -137,6 +137,12 @@ final class HomeSelectorTests: XCTestCase {
         ])
     }
 
+    func testAGroomFinishedTodayStaysOnThePastList() {
+        let doneToday = booking("today", "2026-11-22", "09:30", "Completed")
+        XCTAssertTrue(HomeSelector.upcoming(from: [doneToday], dogs: dogs, now: now).isEmpty)
+        XCTAssertEqual(HomeSelector.pastVisits(from: [doneToday], dogs: dogs, now: now).map(\.id), ["today"])
+    }
+
     func testReadyClockUsesTheSalonOffset() {
         XCTAssertEqual(VisitTiming.readyClock(slot: "10:00", offsetMinutes: 150), "12:30")
         XCTAssertNil(VisitTiming.readyClock(slot: "10:00", offsetMinutes: nil))

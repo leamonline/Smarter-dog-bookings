@@ -194,12 +194,14 @@ enum HomeSelector {
             }
     }
 
-    /// Completed visits before today, newest first. Nail trims are walk-in only and are left out.
+    /// Completed visits up to and including today, newest first. A groom finished
+    /// today is no longer upcoming, so it stays on the past list the same day.
+    /// Nail trims are walk-in only and are left out.
     static func pastVisits(from bookings: [BookingRow], dogs: [DogRow], now: Date) -> [PastVisit] {
         let today = londonDate(now)
         let names = Dictionary(uniqueKeysWithValues: dogs.map { ($0.id, nonEmpty($0.name) ?? "Your dog") })
         return bookings
-            .filter { $0.booking_date < today && effectiveStatus($0.status) == BookingStatusName.completed }
+            .filter { $0.booking_date <= today && effectiveStatus($0.status) == BookingStatusName.completed }
             .filter { !CustomerFeature.isNailTrim($0.service) }
             .sorted { ($0.booking_date, $0.slot) > ($1.booking_date, $1.slot) }
             .map { row in

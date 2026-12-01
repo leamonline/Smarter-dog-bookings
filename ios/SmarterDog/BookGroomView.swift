@@ -77,7 +77,7 @@ struct BookGroomView: View {
             }
             await model.loadDateStep()
         }
-        .task(id: model.selectedDate) {
+        .task(id: "\(model.selectedDogId ?? "")|\(model.selectedDate ?? "")") {
             guard model.selectedDate != nil else { return }
             await model.loadTimes()
         }

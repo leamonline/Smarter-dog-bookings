@@ -184,8 +184,8 @@ struct DogProfileView: View {
         case .success(let path):
             photoPath = path
             photoError = nil
-        case .failure(let message):
-            photoError = message
+        case .failure(let error):
+            photoError = error.message
         }
     }
 }

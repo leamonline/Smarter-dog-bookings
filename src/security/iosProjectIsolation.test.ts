@@ -204,6 +204,9 @@ describe("the Xcode project is the committed skeleton", () => {
     expect(bookingClient).toContain("rest/v1/rpc/cancel_customer_booking");
     const rpcPaths = [...bookingClient.matchAll(/"rest\/v1\/rpc\/([a-z_]+)"/g)].map((match) => match[1]);
     expect(rpcPaths.sort()).toEqual(["cancel_customer_booking", "create_customer_booking_group"]);
+    const photoClient = read("ios/SmarterDog/DogPhotoClient.swift");
+    expect(photoClient).not.toContain("Result<String, String>");
+    expect(photoClient).toContain("struct DogPhotoFailure: Error");
     expect(swift).toContain('Text("Smarter Dog")');
     expect(swift).toContain("Continue");
     expect(swift).toContain("Staff sign-in");

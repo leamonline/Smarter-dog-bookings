@@ -52,8 +52,14 @@ struct CustomerHomeScreen: View {
                 nextCard(next)
                 V2PrimaryButton(title: "Book a groom", action: onBook)
                 if !snapshot.past.isEmpty { pastCard(snapshot.past) }
-            } else {
+            } else if snapshot.dogs.isEmpty && snapshot.past.isEmpty {
                 empty
+            } else {
+                Text("Nothing booked yet.")
+                    .font(V2Font.cardTitle)
+                    .foregroundStyle(V2Color.ink)
+                V2PrimaryButton(title: "Book a groom", action: onBook)
+                if !snapshot.past.isEmpty { pastCard(snapshot.past) }
             }
         }
     }

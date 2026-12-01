@@ -179,11 +179,18 @@ final class BookingFlowModel {
     /// A dog that cannot be booked is ignored: the screen shows it disabled, and the
     /// wizard would refuse it anyway.
     func select(dog: BookingDog) {
+        let previous = wizard.dog?.id
         try? wizard.choose(dog: dog)
         // A day that was open for the last dog may be full for this one (a large dog needs more room).
         if let date = wizard.date, !isSelectable(date: date) {
             wizard.clearDate()
             lastMinuteDate = nil
+        }
+        // Times were priced for the previous dog. Drop them so the grid cannot offer a slot
+        // this dog's size cannot take. The screen loads the day again for the new dog.
+        if previous != wizard.dog?.id {
+            offeredTimes = []
+            timesState = .idle
         }
     }
 
