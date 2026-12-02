@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
 import { buildLine } from "./log.ts";
-import { buildEnvelope, captureFault, parseDsn, shouldReport } from "./captureFault.ts";
+import { buildEnvelope, buildHeartbeatEnvelope, captureFault, HEARTBEAT_MONITORS, parseDsn, sendHeartbeat, shouldReport } from "./captureFault.ts";
 
 const ID = "123e4567-e89b-42d3-a456-426614174000";
 const DSN = "https://abc123@o1.ingest.sentry.io/4500";
@@ -60,4 +60,32 @@ Deno.test("with a valid DSN a fault is posted to that project's envelope endpoin
 Deno.test("a failing or throwing Sentry never throws to the caller", async () => {
   assertEquals(await captureFault(fault(), env({ SENTRY_DSN_EDGE: DSN }), (() => Promise.reject(new Error("net"))) as typeof fetch), "failed");
   assertEquals(await captureFault(fault(), env({ SENTRY_DSN_EDGE: DSN }), (() => Promise.resolve(new Response("", { status: 500 }))) as typeof fetch), "failed");
+});
+
+Deno.test("heartbeat envelope is a check-in with a fixed monitor slug and no customer data", () => {
+  const raw = buildHeartbeatEnvelope(HEARTBEAT_MONITORS.dailyBookingReminder, "ok", { release: "abc1234" }, "c".repeat(32));
+  const [, itemHeader, payload] = raw.split("\n");
+  assertEquals(JSON.parse(itemHeader), { type: "check_in" });
+  assertEquals(JSON.parse(payload), {
+    check_in_id: "c".repeat(32),
+    monitor_slug: "edge-notify-booking-reminder-daily",
+    status: "ok",
+    release: "abc1234",
+  });
+});
+
+Deno.test("heartbeat is a no-op without a DSN and posts to the envelope endpoint with one", async () => {
+  let calls = 0;
+  const fake = (() => { calls++; return Promise.resolve(new Response("{}", { status: 200 })); }) as unknown as typeof fetch;
+  assertEquals(await sendHeartbeat(HEARTBEAT_MONITORS.dailyBookingReminder, "ok", env({}), fake), "skipped");
+  assertEquals(calls, 0);
+  assertEquals(await sendHeartbeat(HEARTBEAT_MONITORS.dailyBookingReminder, "ok", env({ SENTRY_DSN_EDGE: DSN }), fake), "sent");
+  assertEquals(calls, 1);
+});
+
+Deno.test("a failing or throwing Sentry never makes the heartbeat throw", async () => {
+  const boom = (() => Promise.reject(new Error("network down"))) as unknown as typeof fetch;
+  assertEquals(await sendHeartbeat(HEARTBEAT_MONITORS.dailyBookingReminder, "ok", env({ SENTRY_DSN_EDGE: DSN }), boom), "failed");
+  const bad = (() => Promise.resolve(new Response("no", { status: 500 }))) as unknown as typeof fetch;
+  assertEquals(await sendHeartbeat(HEARTBEAT_MONITORS.dailyBookingReminder, "ok", env({ SENTRY_DSN_EDGE: DSN }), bad), "failed");
 });
