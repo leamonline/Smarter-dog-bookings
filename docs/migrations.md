@@ -156,7 +156,7 @@ The owner explicitly approved production application and confirmed every staff
 device refreshed before dispatch. The #1060-or-later rollback minimum now applies:
 see the [rollback runbook](rollback.md#minimum-compatible-frontend-after-the-1000-column-drop).
 Dropped values cannot be recovered by recreating the column. The
-[contract rollout plan](plans/active/2026-10-24-drop-large-dog-slots.md) records
+[contract rollout plan](plans/completed/2026-10-24-drop-large-dog-slots.md) records
 validation and remaining PR completion separately from the database release.
 
 ## Daily pipeline health line (#1007) — applied 20 October 2026
