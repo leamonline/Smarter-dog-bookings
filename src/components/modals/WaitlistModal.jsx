@@ -5,6 +5,7 @@ import { ConfirmDialog } from "../shared/ConfirmDialog.jsx";
 import { HeaderIconButton } from "./shell/index.js";
 import { InlineError } from "../ui/InlineError.jsx";
 import { logger } from "../../lib/logger";
+import { toDateStr } from "../../supabase/transforms";
 import { ModalShell } from "../ui";
 
 export function WaitlistModal({
@@ -53,7 +54,10 @@ export function WaitlistModal({
     if (!humanId) return;
     setAddingId(humanId);
     try {
-      await joinWaitlist(humanId, currentDateObj.toISOString().split("T")[0]);
+      // Local calendar day. toISOString() is UTC, so a Europe/London midnight
+      // during BST is the previous date. toDateStr matches the day on screen
+      // and the date useWaitlist queries by.
+      await joinWaitlist(humanId, toDateStr(currentDateObj));
       setShowAdd(false);
     } catch (err) {
       logger.error("WaitlistModal action failed", err);
@@ -189,7 +193,7 @@ export function WaitlistModal({
           variant="danger"
           onConfirm={async () => {
             const { name, humanId } = confirmRemove;
-            const dateStr = currentDateObj.toISOString().split("T")[0];
+            const dateStr = toDateStr(currentDateObj);
             await leaveWaitlist(confirmRemove.id);
             setConfirmRemove(null);
             toast.show(`${name} removed from waitlist`, "success", () =>
