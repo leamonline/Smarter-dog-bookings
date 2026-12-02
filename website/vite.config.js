@@ -43,8 +43,11 @@ export default defineConfig({
     }),
   ],
   build: {
-    // Hidden sourcemaps: generated for error tracking but not exposed to end users
-    sourcemap: 'hidden',
+    // No source maps in the published output. `hidden` still writes `.map`
+    // files into dist, and this site has no Sentry upload that would delete
+    // them before deploy (the booking app only emits maps when that upload is
+    // configured, then removes them). The build refuses any `.map` left behind.
+    sourcemap: false,
     // Set chunk size warnings
     chunkSizeWarningLimit: 500, // 500KB
     rollupOptions: {
