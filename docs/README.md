@@ -22,6 +22,7 @@ It does not duplicate those sources.
 | Where do cloud development and verification run? | [Cloud development runbook](runbooks/cloud-development.md) |
 | How should a substantial change be planned? | [`../.agent/PLANS.md`](../.agent/PLANS.md) |
 | What does the product currently do? | [`product/`](product/) and [`architecture/overview.md`](architecture/overview.md) |
+| How is the booking app's `src/` laid out, and which areas may import which? | [`architecture/module-map.md`](architecture/module-map.md) and proposed [ADR 018](architecture/decisions/018-module-import-boundaries.md) |
 | How should server-side failures be observed? | [`architecture/server-observability.md`](architecture/server-observability.md) (proposal) |
 | Which decisions are settled? | [`architecture/decisions/`](architecture/decisions/) |
 | Which plan is active? | [`plans/active/`](plans/active/) |
