@@ -3,6 +3,7 @@ import {
   parseMessageContent,
   presentTemplate,
   previewMessageText,
+  textForSmsRetry,
 } from "./messageContent";
 
 describe("parseMessageContent", () => {
@@ -192,5 +193,24 @@ describe("presentTemplate", () => {
 
   it("never leaks the raw placeholder syntax", () => {
     expect(presentTemplate("unknown", [], "").body).not.toContain("[template:");
+  });
+});
+
+describe("textForSmsRetry", () => {
+  it("trims a plain SMS", () => {
+    expect(textForSmsRetry("  See you at 9  ")).toBe("See you at 9");
+  });
+
+  it("returns the rendered template body without the marker", () => {
+    expect(textForSmsRetry(
+      "[template:booking_confirmed_v1] Hi Cooper, your Full Groom is confirmed.",
+    )).toBe("Hi Cooper, your Full Groom is confirmed.");
+  });
+
+  it("returns null when there is no text to repeat", () => {
+    expect(textForSmsRetry("[template:booking_confirmed_v1]")).toBeNull();
+    expect(textForSmsRetry("   ")).toBeNull();
+    expect(textForSmsRetry("[image message — no text content]")).toBeNull();
+    expect(textForSmsRetry(null)).toBeNull();
   });
 });

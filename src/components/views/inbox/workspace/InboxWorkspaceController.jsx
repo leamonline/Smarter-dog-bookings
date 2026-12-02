@@ -209,6 +209,15 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
     toast,
     clearDraft: workspaceActions.clearDraft,
     refetchCustomerContext: customerContext.refetch,
+    // The open conversation's number. conversation id is included only when
+    // that row is the SMS thread, so a retry is never recorded on the
+    // WhatsApp conversation.
+    sendSms: ({ text }) => sendOutboundSMS({
+      phoneE164: selectedConversation?.phone_e164,
+      humanId: selectedConversation?.human_id ?? null,
+      text,
+      conversationId: selectedConversation?.channel === "sms" ? selectedId : null,
+    }),
   });
 
   const { replyChannel, replyNote, sendAppReply } = appInbox;

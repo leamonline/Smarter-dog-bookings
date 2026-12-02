@@ -6,11 +6,12 @@
  * success / failure toast so screen-reader users hear confirmation (errors
  * that need surrounding context stay inline in the panels). Toasts go
  * through the aria-live region inside ToastProvider, so they are announced
- * without stealing focus. Nothing here changes what is sent or when — the
- * WhatsApp 24-hour window and template rules stay with the composer and the
- * hook.
+ * without stealing focus. WhatsApp replies keep the composer's window and
+ * template rules. Retry is the exception: a failed SMS is sent again with
+ * sms-send, and is never handed to the WhatsApp reply.
  */
 import { useCallback } from "react";
+import { textForSmsRetry } from "../thread/messageContent";
 
 /** The result shape the inbox actions share: `{ ok }` plus, per action, a
  *  human-readable `reason`, the generated `replyText`, an update `summary`
@@ -53,6 +54,11 @@ export interface UseInboxActionHandlersOptions {
   clearDraft: (conversationId: string) => void;
   /** Refreshes the customer-context panel after "Update notes". */
   refetchCustomerContext?: () => void;
+  /**
+   * Sends an SMS retry. The caller supplies the open conversation's number.
+   * Absent, an SMS retry is refused rather than sent on WhatsApp.
+   */
+  sendSms?: (args: { text: string }) => Promise<Result>;
 }
 
 export function useInboxActionHandlers({
@@ -61,6 +67,7 @@ export function useInboxActionHandlers({
   toast,
   clearDraft,
   refetchCustomerContext,
+  sendSms,
 }: UseInboxActionHandlersOptions) {
   const {
     approveDraft,
@@ -103,9 +110,24 @@ export function useInboxActionHandlers({
   }, [handleSendManualReply, selectedId, clearDraft]);
 
   const handleRetryMessage = useCallback(
-    (message: { content?: string | null }) =>
-      handleSendManualReply({ text: message.content }),
-    [handleSendManualReply],
+    async (message: { content?: string | null; channel?: string | null }) => {
+      if (message.channel !== "sms") {
+        return handleSendManualReply({ text: message.content });
+      }
+      const text = textForSmsRetry(message.content);
+      if (!text || !sendSms) {
+        const reason = text
+          ? "SMS retry is unavailable."
+          : "This SMS can't be sent again from here. Write a new text.";
+        toast.show(reason, "error");
+        return { ok: false, reason };
+      }
+      const res = await sendSms({ text });
+      if (res?.ok) toast.show("SMS sent", "success");
+      else if (res?.reason) toast.show(res.reason, "error");
+      return res;
+    },
+    [handleSendManualReply, sendSms, toast],
   );
 
   const handleApplyBookingAction = useCallback(async (actionId: string, editedPayload?: unknown) => {
