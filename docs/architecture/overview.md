@@ -147,6 +147,8 @@ documents the mirrored constants. PostgreSQL rejects the final stale or
 invalid write, including a browser/Edge preflight that was valid moments
 earlier. Browser and Deno results are advisory until the transaction commits.
 This established decision is recorded in [ADR 001](decisions/001-postgresql-capacity-authority.md).
+Which other booking rules share that authority, and which are still only in a
+client, is the [booking rules inventory](booking-rules-inventory.md).
 
 ## Persistence and data flow
 
