@@ -75,6 +75,21 @@ describe("src module boundaries", () => {
     expect(engine.messages.filter((message) => message.ruleId === "smarter-dog/import-boundaries")).toEqual([]);
     expect(engine.errorCount).toBe(0);
 
+    const [typeQuery] = await eslint.lintText(
+      [
+        'type Row = import("../supabase/transforms").Row;',
+        "export type Probe = Row;",
+        'export type Rpc = typeof import("../supabase/rpc");',
+        'type Allowed = import("../constants/salon").Slot;',
+        "export type Kept = Allowed;",
+        "",
+      ].join("\n"),
+      { filePath: probe("src/engine/boundaryTypeProbe.ts") },
+    );
+    const typeWarnings = typeQuery.messages.filter((message) => message.ruleId === "smarter-dog/import-boundaries");
+    expect(typeWarnings.map((message) => message.severity)).toEqual([1, 1]);
+    expect(typeQuery.errorCount).toBe(0);
+
     const [testFile] = await eslint.lintText(
       [
         'import { supabase } from "../supabase/client";',

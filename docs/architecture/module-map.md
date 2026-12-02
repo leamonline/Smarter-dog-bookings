@@ -139,6 +139,6 @@ The engine and template files say why they import the Edge copy: one implementat
 
 ## Lint
 
-`smarter-dog/import-boundaries` in `eslint.config.js` is **warn**. `npm run lint` runs `eslint .` with no `--max-warnings`, so warnings leave the command successful. Tests are exempt. The rule resolves the relative specifier and applies the same matrix as this page, which keeps it aligned with `src/hooks` versus `src/supabase/hooks`. It does not replace the error-level client ban on components.
+`smarter-dog/import-boundaries` in `eslint.config.js` is **warn**. `npm run lint` runs `eslint .` with no `--max-warnings`, so warnings leave the command successful. Tests are exempt. The rule resolves the relative specifier and applies the same matrix as this page, which keeps it aligned with `src/hooks` versus `src/supabase/hooks`. Import declarations, re-exports, dynamic `import()` and inline `import("…")` types are all checked. It does not replace the error-level client ban on components.
 
 Re-count after a later edit with `node scripts/module-import-graph.mjs`. Update this page when the set of violations changes. Promoting the rule to an error waits on [ADR 018](decisions/018-module-import-boundaries.md) being accepted.

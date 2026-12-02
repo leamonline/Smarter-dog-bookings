@@ -29,6 +29,15 @@ const rule = {
       return {};
     }
 
+    function stringLiteral(node) {
+      if (!node) return null;
+      if (node.type === "Literal" && typeof node.value === "string") {
+        return { node, value: node.value };
+      }
+      if (node.type === "TSLiteralType") return stringLiteral(node.literal);
+      return null;
+    }
+
     function check(node, specifier) {
       const classified = classifySpecifier(filename, specifier);
       if (!classified || classified.unresolved || classified.allowed) return;
@@ -54,15 +63,15 @@ const rule = {
         if (node.source?.value) check(node.source, node.source.value);
       },
       ImportExpression(node) {
-        if (node.source?.type === "Literal" && typeof node.source.value === "string") {
-          check(node.source, node.source.value);
-        }
+        const found = stringLiteral(node.source);
+        if (found) check(found.node, found.value);
       },
+      // typescript-eslint exposes the specifier on `source`. Older trees keep
+      // it on `argument` as a TSLiteralType (or, rarely, a bare Literal).
+      // Reading only `argument` as a Literal misses `import("…").Type`.
       TSImportType(node) {
-        const argument = node.argument;
-        if (argument?.type === "Literal" && typeof argument.value === "string") {
-          check(argument, argument.value);
-        }
+        const found = stringLiteral(node.source) ?? stringLiteral(node.argument);
+        if (found) check(found.node, found.value);
       },
     };
   },
