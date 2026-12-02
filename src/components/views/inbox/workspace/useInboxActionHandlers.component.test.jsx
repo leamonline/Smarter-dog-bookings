@@ -118,6 +118,42 @@ describe("retryMessage channel", () => {
     expect(sms).not.toHaveBeenCalled();
   });
 
+  it("does not send a second SMS while the first retry is still in progress", async () => {
+    let release;
+    const sms = vi.fn(() => new Promise((resolve) => {
+      release = resolve;
+    }));
+    const setActionInFlight = vi.fn();
+    const { result } = renderHook(() => useInboxActionHandlers({
+      inbox: inboxStub(),
+      selectedId: "conv-sms",
+      toast: { show: vi.fn() },
+      clearDraft: vi.fn(),
+      sendSms: sms,
+      setActionInFlight,
+    }));
+
+    let first;
+    act(() => {
+      first = result.current.retryMessage({ channel: "sms", content: "See you at 9" });
+    });
+
+    let second;
+    await act(async () => {
+      second = await result.current.retryMessage({ channel: "sms", content: "See you at 9" });
+    });
+
+    expect(sms).toHaveBeenCalledTimes(1);
+    expect(second).toEqual({ ok: false, reason: "no conversation selected or action in flight" });
+    expect(setActionInFlight).toHaveBeenCalledWith(true);
+
+    await act(async () => {
+      release({ ok: true });
+      await first;
+    });
+    expect(setActionInFlight).toHaveBeenCalledWith(false);
+  });
+
   it("keeps a message with no stored channel on the existing WhatsApp reply", async () => {
     const { result, manual, sms } = setup();
 

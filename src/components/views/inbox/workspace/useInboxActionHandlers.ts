@@ -10,7 +10,7 @@
  * template rules. Retry is the exception: a failed SMS is sent again with
  * sms-send, and is never handed to the WhatsApp reply.
  */
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { textForSmsRetry } from "../thread/messageContent";
 
 /** The result shape the inbox actions share: `{ ok }` plus, per action, a
@@ -59,6 +59,9 @@ export interface UseInboxActionHandlersOptions {
    * Absent, an SMS retry is refused rather than sent on WhatsApp.
    */
   sendSms?: (args: { text: string }) => Promise<Result>;
+  /** Shared inbox lock. A retry refuses while another action holds it. */
+  actionInFlight?: boolean;
+  setActionInFlight?: (inFlight: boolean) => void;
 }
 
 export function useInboxActionHandlers({
@@ -68,7 +71,12 @@ export function useInboxActionHandlers({
   clearDraft,
   refetchCustomerContext,
   sendSms,
+  actionInFlight = false,
+  setActionInFlight,
 }: UseInboxActionHandlersOptions) {
+  // actionInFlight updates on the next render. This ref blocks a second
+  // SMS retry in the same turn, before that render.
+  const smsRetryLock = useRef(false);
   const {
     approveDraft,
     rejectDraft,
@@ -114,6 +122,9 @@ export function useInboxActionHandlers({
       if (message.channel !== "sms") {
         return handleSendManualReply({ text: message.content });
       }
+      if (smsRetryLock.current || actionInFlight) {
+        return { ok: false, reason: "no conversation selected or action in flight" };
+      }
       const text = textForSmsRetry(message.content);
       if (!text || !sendSms) {
         const reason = text
@@ -122,12 +133,19 @@ export function useInboxActionHandlers({
         toast.show(reason, "error");
         return { ok: false, reason };
       }
-      const res = await sendSms({ text });
-      if (res?.ok) toast.show("SMS sent", "success");
-      else if (res?.reason) toast.show(res.reason, "error");
-      return res;
+      smsRetryLock.current = true;
+      setActionInFlight?.(true);
+      try {
+        const res = await sendSms({ text });
+        if (res?.ok) toast.show("SMS sent", "success");
+        else if (res?.reason) toast.show(res.reason, "error");
+        return res;
+      } finally {
+        smsRetryLock.current = false;
+        setActionInFlight?.(false);
+      }
     },
-    [handleSendManualReply, sendSms, toast],
+    [handleSendManualReply, sendSms, toast, actionInFlight, setActionInFlight],
   );
 
   const handleApplyBookingAction = useCallback(async (actionId: string, editedPayload?: unknown) => {

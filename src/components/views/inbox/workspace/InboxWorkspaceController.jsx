@@ -53,6 +53,7 @@ import { ThreadPane } from "./ThreadPane.jsx";
 import { buildDiaryDates } from "./inboxWorkspaceModel.js";
 import { isRailDocked } from "./dockedRail";
 import { useInboxActionHandlers } from "./useInboxActionHandlers";
+import { dispatchSmsRetry } from "./smsRetryDispatch";
 import { useInboxDeepLinks } from "./useInboxDeepLinks";
 import { useInboxListState } from "./useInboxListState";
 import { useInboxWorkspaceState } from "./useInboxWorkspaceState.js";
@@ -90,6 +91,7 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
     dogNames,
     dogNamesById,
     actionInFlight,
+    setActionInFlight,
     refreshList,
   } = inbox;
   // Off unless VITE_APP_INBOX_ENABLED=1. Then the same list also holds in-app
@@ -209,15 +211,14 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
     toast,
     clearDraft: workspaceActions.clearDraft,
     refetchCustomerContext: customerContext.refetch,
-    // The open conversation's number. conversation id is included only when
-    // that row is the SMS thread, so a retry is never recorded on the
-    // WhatsApp conversation.
-    sendSms: ({ text }) => sendOutboundSMS({
-      phoneE164: selectedConversation?.phone_e164,
-      humanId: selectedConversation?.human_id ?? null,
+    actionInFlight,
+    setActionInFlight,
+    sendSms: ({ text }) => dispatchSmsRetry(
+      selectedConversation,
+      selectedId,
       text,
-      conversationId: selectedConversation?.channel === "sms" ? selectedId : null,
-    }),
+      sendOutboundSMS,
+    ),
   });
 
   const { replyChannel, replyNote, sendAppReply } = appInbox;

@@ -19,7 +19,7 @@
 // for the same customer.
 // ============================================================
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { formatWhen, formatDayToken, formatTime } from "../helpers.js";
 import { parseMessageContent, presentTemplate, isReminderConfirm } from "./messageContent";
 import { ReactionLine } from "./ReactionLine.jsx";
@@ -33,6 +33,9 @@ const CHANNEL_LABEL = {
 
 export function MessageBubble({ message, onRetry }) {
   const [retryState, setRetryState] = useState("idle");
+  // Set before the "sending" render, so a second click in the same turn
+  // cannot start another text. The disabled button covers later clicks.
+  const retryLock = useRef(false);
   const parsed = parseMessageContent(message.content);
 
   // Reactions aren't real messages — render a lightweight line, not a bubble.
@@ -105,12 +108,16 @@ export function MessageBubble({ message, onRetry }) {
         : "bg-green-100 text-slate-800 rounded-br-sm";
 
   async function handleConfirmedRetry() {
+    if (retryLock.current) return;
+    retryLock.current = true;
     setRetryState("sending");
     try {
       const result = await onRetry(message);
       setRetryState(result?.ok ? "succeeded" : "failed");
     } catch {
       setRetryState("failed");
+    } finally {
+      retryLock.current = false;
     }
   }
 
@@ -211,21 +218,23 @@ export function MessageBubble({ message, onRetry }) {
               <span className="font-bold">Message failed</span>
               {message.error_message ? `: ${message.error_message}` : ". Check provider logs before relying on this reply."}
             </div>
-            {onRetry && retryState === "confirm" ? (
+            {onRetry && (retryState === "confirm" || retryState === "sending") ? (
               <div className="mt-2">
                 <p>This message may already have arrived. Send it again?</p>
                 <div className="mt-1.5 flex flex-wrap gap-2">
                   <button
                     type="button"
+                    disabled={retryState === "sending"}
                     onClick={handleConfirmedRetry}
                     className="min-h-9 rounded-full bg-rose-700 px-3 font-bold text-white disabled:opacity-50"
                   >
-                    Send again
+                    {retryState === "sending" ? "Sending…" : "Send again"}
                   </button>
                   <button
                     type="button"
+                    disabled={retryState === "sending"}
                     onClick={() => setRetryState("idle")}
-                    className="min-h-9 rounded-full border border-rose-300 bg-white px-3 font-bold text-rose-800"
+                    className="min-h-9 rounded-full border border-rose-300 bg-white px-3 font-bold text-rose-800 disabled:opacity-50"
                   >
                     Cancel
                   </button>
