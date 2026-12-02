@@ -233,4 +233,30 @@ describe("ThreadPane — a number that said STOP", () => {
     expect(screen.getByText("24-hour reply window closed.")).toBeInTheDocument();
     expect(screen.queryByText(/said STOP/)).toBeNull();
   });
+
+  it("lets staff type on an SMS thread and does not offer a WhatsApp template", () => {
+    const onSendTemplate = vi.fn();
+    render(
+      <ThreadPane
+        {...defaultProps({
+          selectedId: "conv-sms",
+          conversation: {
+            id: "conv-sms",
+            channel: "sms",
+            human_id: "human-1",
+            phone_e164: "+447700900111",
+            last_inbound_at: null,
+            humans: { name: "Ada", surname: "Lovelace" },
+          },
+          onSendTemplate,
+        })}
+      />,
+    );
+
+    expect(screen.getByLabelText("Write a reply")).toBeInTheDocument();
+    expect(screen.getByText("This reply goes by text message.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Template")).not.toBeInTheDocument();
+    expect(screen.queryByText(/24-hour reply window closed/)).not.toBeInTheDocument();
+    expect(onSendTemplate).not.toHaveBeenCalled();
+  });
 });

@@ -94,8 +94,10 @@ export const SAMPLE_BOOKINGS_BY_DAY = {
 // first three conversations cover each row status the list can show — pending
 // draft, failed send and needs-review — plus a failed outbound bubble and a
 // pending AI draft in the thread. The fourth is a number with no customer
-// record that said STOP (twice), for the thread's "WhatsApp is off" banner; it
-// is the oldest, so it always sorts last and the first thread stays the same.
+// record that said STOP (twice), for the thread's "WhatsApp is off" banner.
+// An open SMS thread with no inbound timestamp is older still, so the first
+// thread stays the same. SMS has no 24-hour window, so its reply box stays
+// free text.
 
 const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 
@@ -249,6 +251,26 @@ export const SAMPLE_WHATSAPP_CONVERSATIONS = [
     closed_at: minutesAgo(60 * 24 * 5),
     whatsapp_drafts: [],
   },
+  {
+    id: "sample-sms-sam",
+    phone_e164: "+447700900130",
+    channel: "sms",
+    human_id: "h-sms",
+    humans: {
+      name: "Sam",
+      surname: "Text",
+      dogs: [],
+    },
+    last_customer_text: null,
+    last_message_text: "Booked for Monday at 9, by text.",
+    last_message_direction: "outbound",
+    last_inbound_at: null,
+    last_outbound_at: minutesAgo(60 * 24 * 8),
+    last_message_at: minutesAgo(60 * 24 * 8),
+    unread_count: 0,
+    closed_at: null,
+    whatsapp_drafts: [],
+  },
 ];
 
 const sampleMessage = (id, direction, content, minutes, overrides = {}) => ({
@@ -294,6 +316,11 @@ export const SAMPLE_WHATSAPP_MESSAGES = {
   ],
   "sample-closed-long-name": [
     sampleMessage("long-1", "inbound", "Thanks, see you next time", 60 * 24 * 6),
+  ],
+  "sample-sms-sam": [
+    sampleMessage("sms-1", "outbound", "Booked for Monday at 9, by text.", 60 * 24 * 8, {
+      channel: "sms",
+    }),
   ],
 };
 

@@ -250,8 +250,10 @@ export function ThreadPane({
         onReenabled={onWhatsappReenabled}
         onOpenHuman={onOpenHuman}
       />
-      {/* A refused number needs permission, not a template: no 24-hour banner. */}
-      {!replyInApp && !isThreadWhatsappStopped(conversation) && <WindowClosedBanner conversation={conversation} />}
+      {/* A refused number needs permission, not a template: no 24-hour banner.
+          SMS has no Meta window either, so the banner would point staff at a
+          WhatsApp template they must not send. */}
+      {!replyInApp && conversation?.channel !== "sms" && !isThreadWhatsappStopped(conversation) && <WindowClosedBanner conversation={conversation} />}
 
       <div
         ref={threadScrollRef}
@@ -315,8 +317,11 @@ export function ThreadPane({
         hideTemplateBanner
         autoFocusSignal={autoFocusSignal}
         textareaRef={textareaRef}
-        forceFreeText={replyInApp}
-        replyNote={replyNote}
+        forceFreeText={replyInApp || conversation?.channel === "sms"}
+        replyNote={
+          replyNote
+          ?? (conversation?.channel === "sms" ? "This reply goes by text message." : null)
+        }
         allowGenerate={!replyInApp}
       />
     </div>

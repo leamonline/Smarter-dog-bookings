@@ -35,6 +35,7 @@ function ControlledComposePanel(props) {
 describe("ComposePanel", () => {
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it("re-checks the WhatsApp free-form window while the thread stays open", async () => {
@@ -221,5 +222,100 @@ describe("ComposePanel", () => {
     expect(screen.getByLabelText("Write a reply")).toBeInTheDocument();
     expect(screen.getByText("This reply goes to their app, not WhatsApp.")).toBeInTheDocument();
     expect(screen.queryByText(/template/i)).not.toBeInTheDocument();
+  });
+
+  it("keeps free text on an SMS thread with no inbound timestamp and hides WhatsApp templates", () => {
+    const onSend = vi.fn().mockResolvedValue({ ok: true });
+    const onSendTemplate = vi.fn();
+    render(
+      <ComposePanel
+        conversation={{
+          id: "conv-sms",
+          channel: "sms",
+          last_inbound_at: null,
+          humans: { name: "Ada" },
+        }}
+        value="See you at 9"
+        onChange={vi.fn()}
+        onSend={onSend}
+        onSendTemplate={onSendTemplate}
+        dogNames={[]}
+        inFlight={false}
+      />,
+    );
+
+    expect(screen.getByLabelText("Write a reply")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Template")).not.toBeInTheDocument();
+    expect(screen.queryByText(/24-hour reply window/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Free-form replies available/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(onSend).toHaveBeenCalledWith({ text: "See you at 9" });
+    expect(onSendTemplate).not.toHaveBeenCalled();
+  });
+
+  it("keeps free text on an SMS thread even when an inbound timestamp is recent", () => {
+    render(
+      <ComposePanel
+        conversation={{
+          id: "conv-sms",
+          channel: "sms",
+          last_inbound_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+          humans: { name: "Ada" },
+        }}
+        value=""
+        onChange={vi.fn()}
+        onSend={vi.fn()}
+        onSendTemplate={vi.fn()}
+        dogNames={[]}
+        inFlight={false}
+      />,
+    );
+
+    expect(screen.getByLabelText("Write a reply")).toBeInTheDocument();
+    expect(screen.queryByText(/Free-form replies available/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Template")).not.toBeInTheDocument();
+  });
+
+  it("still offers a WhatsApp template when a WhatsApp thread has no inbound timestamp", () => {
+    render(
+      <ComposePanel
+        conversation={{
+          id: "conv-wa",
+          channel: "whatsapp",
+          last_inbound_at: null,
+          humans: { name: "Sam" },
+        }}
+        value=""
+        onChange={vi.fn()}
+        onSend={vi.fn()}
+        onSendTemplate={vi.fn()}
+        dogNames={[]}
+        inFlight={false}
+      />,
+    );
+
+    expect(screen.getByLabelText("Template")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Write a reply")).not.toBeInTheDocument();
+  });
+
+  it("disables Send while a reply is in flight", () => {
+    const onSend = vi.fn();
+    render(
+      <ComposePanel
+        conversation={openWindowConversation()}
+        value="Hello"
+        onChange={vi.fn()}
+        onSend={onSend}
+        onSendTemplate={vi.fn()}
+        dogNames={[]}
+        inFlight
+      />,
+    );
+
+    const send = screen.getByText("Send");
+    expect(send).toBeDisabled();
+    fireEvent.keyDown(screen.getByLabelText("Write a reply"), { key: "Enter" });
+    expect(onSend).not.toHaveBeenCalled();
   });
 });
