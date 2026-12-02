@@ -1,6 +1,6 @@
 # Retire the large-dog settings column
 
-Status: Active
+Status: Completed. [#1077](https://github.com/leamonline/Smarter-dog-bookings/pull/1077) merged 24 October 2026 (`e138ae69`). The paragraphs below are unchanged.
 Issue: [#1000](https://github.com/leamonline/Smarter-dog-bookings/issues/1000)
 Base: origin/main at 072600e6e6df0f3395038da446e35534c4dba704
 Last verified: 2026-10-24
@@ -208,3 +208,7 @@ The #1060-or-later rollback requirement is now active. Production schema release
 is complete; PR merge remains a separate action. Keep the plan active until that
 merge and its final checks have been verified. This evidence update changes only
 documentation and leaves the applied migration byte-for-byte unchanged.
+
+## Completion note (2 December 2026)
+
+[#1077](https://github.com/leamonline/Smarter-dog-bookings/pull/1077) merged on 24 October 2026 (`e138ae69`). That is the merge the paragraph above was waiting on. The production apply remains [run 40100364743](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/40100364743). Moved from `docs/plans/active/` under AE-08.2. The decisions above are unchanged.

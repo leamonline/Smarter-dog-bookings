@@ -72,6 +72,10 @@ The [30 November Advisor Drift Audit](https://github.com/leamonline/Smarter-dog-
 The two `function_search_path_mutable` findings that used to sit alongside
 these were fixed rather than accepted (the changelog's "111 rather than 113").
 
+## Index recommendation (2 December 2026)
+
+[#1353](https://github.com/leamonline/Smarter-dog-bookings/issues/1353) AE-08.1 classified every `unused_index` and `unindexed_foreign_keys` row in this baseline against the migrations and the queries in `src/`, `ios/` and `supabase/functions/`. The recommendation is [the AE-08.1 review](research/2026-12-02-ae-08-index-review.md): 102 keep, 17 candidates to drop, 0 candidates to add. It does not change this file or the baseline, and it does not add or drop an index.
+
 ## When a new finding appears
 
 1. Read the linter's explanation and the object it names.
