@@ -165,3 +165,109 @@ describe("retryMessage channel", () => {
     expect(sms).not.toHaveBeenCalled();
   });
 });
+
+describe("typed SMS reply", () => {
+  it("sends the trimmed text through the SMS sender and clears that draft", async () => {
+    const clearDraft = vi.fn();
+    const manual = vi.fn(async () => ({ ok: true }));
+    const sms = vi.fn(async () => ({ ok: true }));
+    const toast = { show: vi.fn() };
+    const { result } = renderHook(() => useInboxActionHandlers({
+      inbox: inboxStub(manual),
+      selectedId: "conv-sms",
+      toast,
+      clearDraft,
+      sendSms: sms,
+    }));
+
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.sendSmsDraft({ text: "  See you at 9  " });
+    });
+
+    expect(outcome).toEqual({ ok: true });
+    expect(sms).toHaveBeenCalledTimes(1);
+    expect(sms).toHaveBeenCalledWith({ text: "See you at 9" });
+    expect(manual).not.toHaveBeenCalled();
+    expect(clearDraft).toHaveBeenCalledWith("conv-sms");
+    expect(toast.show).toHaveBeenCalledWith("SMS sent", "success");
+  });
+
+  it("does not send a second SMS reply while the first is still in progress", async () => {
+    let release;
+    const sms = vi.fn(() => new Promise((resolve) => {
+      release = resolve;
+    }));
+    const setActionInFlight = vi.fn();
+    const toast = { show: vi.fn() };
+    const { result } = renderHook(() => useInboxActionHandlers({
+      inbox: inboxStub(),
+      selectedId: "conv-sms",
+      toast,
+      clearDraft: vi.fn(),
+      sendSms: sms,
+      setActionInFlight,
+    }));
+
+    let first;
+    act(() => {
+      first = result.current.sendSmsDraft({ text: "See you at 9" });
+    });
+
+    let second;
+    await act(async () => {
+      second = await result.current.sendSmsDraft({ text: "See you at 9" });
+    });
+
+    expect(sms).toHaveBeenCalledTimes(1);
+    expect(second).toEqual({ ok: true });
+    expect(setActionInFlight).toHaveBeenCalledWith(true);
+    expect(toast.show).not.toHaveBeenCalled();
+
+    let retry;
+    await act(async () => {
+      retry = await result.current.retryMessage({ channel: "sms", content: "See you at 9" });
+    });
+    expect(sms).toHaveBeenCalledTimes(1);
+    expect(retry).toEqual({ ok: false, reason: "no conversation selected or action in flight" });
+
+    await act(async () => {
+      release({ ok: true });
+      await first;
+    });
+    expect(setActionInFlight).toHaveBeenCalledWith(false);
+    expect(toast.show).toHaveBeenCalledTimes(1);
+    expect(toast.show).toHaveBeenCalledWith("SMS sent", "success");
+  });
+
+  it("refuses a typed SMS reply while another inbox action is in flight", async () => {
+    const sms = vi.fn(async () => ({ ok: true }));
+    const { result } = renderHook(() => useInboxActionHandlers({
+      inbox: inboxStub(),
+      selectedId: "conv-sms",
+      toast: { show: vi.fn() },
+      clearDraft: vi.fn(),
+      sendSms: sms,
+      actionInFlight: true,
+    }));
+
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.sendSmsDraft({ text: "See you at 9" });
+    });
+
+    expect(outcome).toEqual({ ok: false, reason: "no conversation selected or action in flight" });
+    expect(sms).not.toHaveBeenCalled();
+  });
+
+  it("keeps a WhatsApp compose send on the WhatsApp reply", async () => {
+    const { result, manual, sms } = setup();
+
+    await act(async () => {
+      await result.current.sendDraft({ text: "See you at 9" });
+    });
+
+    expect(manual).toHaveBeenCalledWith({ text: "See you at 9" });
+    expect(sms).not.toHaveBeenCalled();
+  });
+});

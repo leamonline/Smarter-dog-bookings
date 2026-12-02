@@ -234,11 +234,18 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
       }
       return res;
     }
+    // Only an SMS thread leaves whatsapp-send. WhatsApp, app (above), a
+    // missing channel and email keep the existing reply. Email is unchanged
+    // on purpose: which sender an email thread should use is still open.
+    if (selectedConversation?.channel === "sms") {
+      return actions.sendSmsDraft(opts);
+    }
     return actions.sendDraft(opts);
   }, [
     actions,
     replyChannel,
     replyNote,
+    selectedConversation,
     sendAppReply,
     selectedId,
     toast,
@@ -350,6 +357,14 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
     />
   );
 
+  // WhatsApp templates are Meta payloads, not SMS copy. Hiding the picker is
+  // safer than texting a template body: staff write the SMS themselves, and
+  // a leftover picker callback cannot call whatsapp-send.
+  const sendThreadTemplate = useCallback((template, paramValues) => {
+    if (selectedConversation?.channel === "sms") return undefined;
+    return sendTemplate(template, paramValues);
+  }, [selectedConversation, sendTemplate]);
+
   const threadPane = (
     <ThreadPane
       selectedId={selectedId}
@@ -369,7 +384,7 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
       onDraftChange={(value) => workspaceActions.setDraft(selectedId, value)}
       onSend={sendReply}
       onRetryMessage={actions.retryMessage}
-      onSendTemplate={sendTemplate}
+      onSendTemplate={sendThreadTemplate}
       onGenerateReply={actions.generateReply}
       onRetryLoad={() => {
         appInbox.refresh();
