@@ -259,4 +259,43 @@ describe("ThreadPane — a number that said STOP", () => {
     expect(screen.queryByText(/24-hour reply window closed/)).not.toBeInTheDocument();
     expect(onSendTemplate).not.toHaveBeenCalled();
   });
+
+  it("shows the SMS note on a mixed app and SMS thread unless the reply is going in the app", () => {
+    const smsConversation = {
+      id: "conv-sms",
+      channel: "sms",
+      channels: ["sms", "app"],
+      human_id: "human-1",
+      phone_e164: "+447700900111",
+      last_inbound_at: null,
+      humans: { name: "Ada", surname: "Lovelace" },
+    };
+    const { rerender } = render(
+      <ThreadPane
+        {...defaultProps({
+          selectedId: "conv-sms",
+          conversation: smsConversation,
+          replyInApp: false,
+          replyNote: "This reply goes on WhatsApp.",
+        })}
+      />,
+    );
+
+    expect(screen.getByText("This reply goes by text message.")).toBeInTheDocument();
+    expect(screen.queryByText("This reply goes on WhatsApp.")).not.toBeInTheDocument();
+
+    rerender(
+      <ThreadPane
+        {...defaultProps({
+          selectedId: "conv-sms",
+          conversation: smsConversation,
+          replyInApp: true,
+          replyNote: "This reply goes to their app, not WhatsApp.",
+        })}
+      />,
+    );
+
+    expect(screen.getByText("This reply goes to their app, not WhatsApp.")).toBeInTheDocument();
+    expect(screen.queryByText("This reply goes by text message.")).not.toBeInTheDocument();
+  });
 });

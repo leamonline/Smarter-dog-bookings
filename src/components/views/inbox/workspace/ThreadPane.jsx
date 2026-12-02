@@ -319,8 +319,12 @@ export function ThreadPane({
         textareaRef={textareaRef}
         forceFreeText={replyInApp || conversation?.channel === "sms"}
         replyNote={
-          replyNote
-          ?? (conversation?.channel === "sms" ? "This reply goes by text message." : null)
+          // A mixed app+SMS thread can hand down "This reply goes on
+          // WhatsApp." for a reply that is not going in the app. The open
+          // row is still SMS, and that is where the text is sent.
+          !replyInApp && conversation?.channel === "sms"
+            ? "This reply goes by text message."
+            : replyNote
         }
         allowGenerate={!replyInApp}
       />
