@@ -90,6 +90,10 @@ export function MessageBubble({ message, onRetry }) {
   // genuine inbound message that happens to start with "[flow]".
   const system = !isInbound && parsed.kind === "system" ? parsed : null;
 
+  // A Flow submission renders as the same lightweight chip as other
+  // media placeholders — "📋 Booking form submitted" — never "Attachment".
+  const isChip = parsed.kind === "media" || parsed.kind === "flow";
+
   const channelLabel = CHANNEL_LABEL[channel] ?? channel.toUpperCase();
   const dayToken = formatDayToken(message.sent_at);
   const clock = formatTime(message.sent_at);
@@ -174,7 +178,7 @@ export function MessageBubble({ message, onRetry }) {
             <InboundMediaImage path={storedImage.path} mediaType={storedImage.mediaType} />
             {parsed.kind === "text" && parsed.text ? parsed.text : null}
           </>
-        ) : parsed.kind === "media" ? (
+        ) : isChip ? (
           <span className="inline-flex items-center gap-1.5 text-slate-600 italic">
             <span aria-hidden="true" className="not-italic text-[15px]">{parsed.icon}</span>
             {parsed.label}

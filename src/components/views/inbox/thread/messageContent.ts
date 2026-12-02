@@ -1,7 +1,7 @@
 // ============================================================
 // src/components/views/inbox/thread/messageContent.ts
 //
-// Pure parsing + presentation for the two "special" message shapes
+// Pure parsing + presentation for the three "special" message shapes
 // that would otherwise leak internal placeholder syntax into the
 // staff thread:
 //
@@ -14,6 +14,11 @@
 //        Written by the external ingestion flow; no emoji or
 //        parent-message id reaches the renderer today, so the emoji
 //        is best-effort and usually null.
+//   • Flow submissions — "[flow submitted]"
+//        A completed WhatsApp Flow (nfm_reply), stored by
+//        inboundMessage.ts; older rows carry the generic
+//        "[interactive message — no text content]" placeholder.
+//        Both render as a booking-form submission, never an attachment.
 //
 // No React, no Supabase — kept as a leaf helper so it's trivially
 // unit-tested (see messageContent.test.ts) and reusable.
@@ -26,7 +31,8 @@ export type ParsedMessageContent =
   | { kind: "template"; templateId: string; values: string[]; rawArgs: string }
   | { kind: "system"; tag: string; label: string; body: string }
   | { kind: "reaction"; emoji: string | null }
-  | { kind: "media"; mediaType: string; icon: string; label: string };
+  | { kind: "media"; mediaType: string; icon: string; label: string }
+  | { kind: "flow"; icon: string; label: string };
 
 // Outbound template sends are flattened to "[template:<id>] <args>"
 // before they're stored. Capture the id and whatever trails it.
@@ -77,6 +83,15 @@ export function mediaPresentation(mediaType: string): { icon: string; label: str
   return MEDIA_PRESENTATION[mediaType.toLowerCase()] ?? { icon: "📎", label: "Attachment" };
 }
 
+// A completed WhatsApp Flow (nfm_reply) is the customer's "Sent"
+// receipt for the booking form. New rows are stored as "[flow
+// submitted]" by inboundMessage.ts; older rows carry the generic
+// "[interactive message — no text content]" placeholder. Both render
+// as a booking-form submission, never an attachment.
+const FLOW_RE = /^\[flow submitted\]$/;
+const FLOW_ICON = "📋";
+const FLOW_LABEL = "Booking form submitted";
+
 // WhatsApp joins template params with this exact separator
 // (params.join(" · ")), so splitting on it recovers the ordered values.
 const PARAM_SEPARATOR = " · ";
@@ -120,11 +135,21 @@ export function parseMessageContent(
     return { kind: "reaction", emoji: extractEmoji(trimmed) };
   }
 
+  if (FLOW_RE.test(trimmed)) {
+    return { kind: "flow", icon: FLOW_ICON, label: FLOW_LABEL };
+  }
+
   // Reactions share the "[<word> message …]" shape, so they're matched
   // above first. Everything else of that shape is a media placeholder.
   const media = trimmed.match(MEDIA_RE);
   if (media) {
     const mediaType = media[1].toLowerCase();
+    // Legacy rows store a Flow reply under the generic interactive
+    // placeholder — render those as a flow submission too, never as
+    // an attachment.
+    if (mediaType === "interactive") {
+      return { kind: "flow", icon: FLOW_ICON, label: FLOW_LABEL };
+    }
     const { icon, label } = mediaPresentation(mediaType);
     return { kind: "media", mediaType, icon, label };
   }
@@ -154,6 +179,8 @@ export function previewMessageText(content: string | null | undefined): string {
   const parsed = parseMessageContent(content);
   switch (parsed.kind) {
     case "media":
+      return `${parsed.icon} ${parsed.label}`;
+    case "flow":
       return `${parsed.icon} ${parsed.label}`;
     case "reaction":
       return parsed.emoji ? `Reacted ${parsed.emoji}` : "Reaction";

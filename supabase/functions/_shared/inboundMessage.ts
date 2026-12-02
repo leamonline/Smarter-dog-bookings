@@ -38,6 +38,9 @@ export interface MetaInboundMessage {
   interactive?: {
     button_reply?: { id?: string; title?: string };
     list_reply?: { id?: string; title?: string };
+    // type=nfm_reply: the customer's "Sent" receipt for a completed
+    // WhatsApp Flow (e.g. the booking form). No title, no text.
+    nfm_reply?: { body?: string; name?: string; response_json?: string };
   };
   // type=reaction carries the emoji + the wamid being reacted to.
   reaction?: { message_id?: string; emoji?: string };
@@ -68,6 +71,12 @@ export function extractMessageText(msg: MetaInboundMessage): string | null {
     const emoji = msg.reaction?.emoji?.trim();
     return emoji ? `Reacted ${emoji}` : "Reacted";
   }
+  // A Flow reply (nfm_reply) is the customer's "Sent" receipt for a
+  // completed WhatsApp form — e.g. the booking form. It carries no text,
+  // so give it its own placeholder instead of the generic
+  // "[interactive message — no text content]" one, which the thread
+  // misreads as an attachment.
+  if (msg.interactive?.nfm_reply) return "[flow submitted]";
   // A captioned photo/video/document reads as its caption — the photo
   // itself is surfaced separately (media_path → inline image in the
   // thread), so the caption is the message's real text.

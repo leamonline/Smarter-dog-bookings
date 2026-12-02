@@ -91,6 +91,19 @@ describe("parseMessageContent", () => {
     expect(parseMessageContent("[reaction message — no text content]").kind).toBe("reaction");
   });
 
+  it("classifies a Flow submission as a flow kind, never an attachment", () => {
+    expect(parseMessageContent("[flow submitted]")).toEqual({
+      kind: "flow",
+      icon: "📋",
+      label: "Booking form submitted",
+    });
+    expect(parseMessageContent("[interactive message — no text content]")).toEqual({
+      kind: "flow",
+      icon: "📋",
+      label: "Booking form submitted",
+    });
+  });
+
   it("parses interactive/system sends (flow, book_entry, manage_list) into a clean body", () => {
     expect(parseMessageContent("[flow:1771222127176573] Lovely 🐾 here's the link")).toEqual({
       kind: "system",
@@ -116,6 +129,13 @@ describe("parseMessageContent", () => {
 describe("previewMessageText", () => {
   it("turns a media placeholder into an icon + label preview", () => {
     expect(previewMessageText("[image message — no text content]")).toBe("📷 Photo");
+  });
+
+  it("previews a Flow submission as '📋 Booking form submitted'", () => {
+    expect(previewMessageText("[flow submitted]")).toBe("📋 Booking form submitted");
+    expect(previewMessageText("[interactive message — no text content]")).toBe(
+      "📋 Booking form submitted",
+    );
   });
 
   it("leaves plain text and friendly reactions untouched", () => {

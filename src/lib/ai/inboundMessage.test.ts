@@ -55,6 +55,21 @@ describe("extractMessageText", () => {
       }),
     ).toBe("Yes please");
   });
+
+  it("stores a Flow reply as its own placeholder, not the generic interactive one", () => {
+    expect(
+      extractMessageText({
+        type: "interactive",
+        interactive: {
+          nfm_reply: {
+            body: "Sent",
+            name: "flow",
+            response_json: '{"flow_token":"730ebd87-a312-4660-b534-8f4c3b1933b7"}',
+          },
+        },
+      }),
+    ).toBe("[flow submitted]");
+  });
 });
 
 describe("reactionFields", () => {
@@ -120,6 +135,15 @@ describe("extractInboundMedia", () => {
   it("returns null for text messages and for an image payload missing its id", () => {
     expect(extractInboundMedia({ type: "text", text: { body: "hi" } })).toBeNull();
     expect(extractInboundMedia({ type: "image", image: {} })).toBeNull();
+  });
+
+  it("returns null for a Flow reply (no downloadable media)", () => {
+    expect(
+      extractInboundMedia({
+        type: "interactive",
+        interactive: { nfm_reply: { body: "Sent", name: "flow" } },
+      }),
+    ).toBeNull();
   });
 });
 

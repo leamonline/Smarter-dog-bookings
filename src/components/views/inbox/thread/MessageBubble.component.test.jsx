@@ -226,6 +226,19 @@ describe("MessageBubble — special message rendering", () => {
     expect(container.textContent).not.toContain("[image");
   });
 
+  it("renders a Flow submission as 'Booking form submitted', never 'Attachment'", () => {
+    for (const content of ["[flow submitted]", "[interactive message — no text content]"]) {
+      const { container, unmount } = render(
+        <MessageBubble message={{ ...base, direction: "inbound", content }} />,
+      );
+      expect(screen.getByText("Booking form submitted")).toBeInTheDocument();
+      expect(container.textContent).toContain("📋");
+      expect(container.textContent).not.toContain("Attachment");
+      expect(container.textContent).not.toContain("no text content");
+      unmount();
+    }
+  });
+
   it("renders the actual photo inline when the media has been stored", async () => {
     render(
       <MessageBubble
