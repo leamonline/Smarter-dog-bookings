@@ -144,6 +144,26 @@ export function isReminderConfirm(content: string | null | undefined): boolean {
 }
 
 /**
+ * Text to send when staff retry a failed SMS. Plain messages are trimmed.
+ * A template row is stored as `[template:<id>] <rendered text>` (sms-send
+ * records the marker for the thread, and Twilio was given only the rendered
+ * text), so the retry sends that rendered text. A marker with no text, a
+ * reaction or a media placeholder is not a text that can be repeated.
+ */
+export function textForSmsRetry(content: string | null | undefined): string | null {
+  const parsed = parseMessageContent(content);
+  if (parsed.kind === "text") {
+    const text = parsed.text.trim();
+    return text || null;
+  }
+  if (parsed.kind === "template") {
+    const text = parsed.rawArgs.trim();
+    return text || null;
+  }
+  return null;
+}
+
+/**
  * One-line preview text for the conversation list. Turns a media
  * placeholder into "📷 Photo" etc. and leaves plain text / friendly
  * reactions ("Reacted 👍") untouched. Used for last_customer_text so

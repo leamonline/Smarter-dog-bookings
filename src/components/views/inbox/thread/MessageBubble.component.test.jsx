@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { MessageBubble } from "./MessageBubble.jsx";
 
@@ -336,6 +336,34 @@ describe("MessageBubble — special message rendering", () => {
     await screen.findByText("Original send failed · Sent again successfully");
     expect(onRetry).toHaveBeenCalledWith(failedMessage);
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+  });
+
+  it("does not send a second time while the first retry is still in progress", async () => {
+    let release;
+    const onRetry = vi.fn(() => new Promise((resolve) => {
+      release = resolve;
+    }));
+    const failedMessage = {
+      ...base,
+      direction: "outbound",
+      content: "See you Tuesday",
+      status: "failed",
+    };
+
+    render(<MessageBubble message={failedMessage} onRetry={onRetry} />);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    const sendAgain = screen.getByRole("button", { name: "Send again" });
+    fireEvent.click(sendAgain);
+    fireEvent.click(sendAgain);
+    const sending = screen.getByRole("button", { name: "Sending…" });
+    expect(sending).toBeDisabled();
+    fireEvent.click(sending);
+
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      release({ ok: false });
+    });
   });
 
   it("can cancel retry confirmation without sending", () => {

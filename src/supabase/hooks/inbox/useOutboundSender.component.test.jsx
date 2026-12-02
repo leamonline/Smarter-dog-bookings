@@ -72,6 +72,31 @@ describe("useOutboundSender", () => {
     expect(refreshList).toHaveBeenCalledTimes(1);
   });
 
+  it("sendOutboundSMS includes the SMS conversation when a retry names one", async () => {
+    const stub = makeStub();
+    setSupabase(stub);
+    const { result } = renderHook(() => useOutboundSender({ refreshList: vi.fn() }));
+
+    await act(async () => {
+      await result.current.sendOutboundSMS({
+        humanId: "h1",
+        phoneE164: "+447700900111",
+        text: "See you at 9",
+        conversationId: "conv-sms",
+      });
+    });
+
+    expect(stub.functions.invoke).toHaveBeenCalledWith("sms-send", {
+      body: {
+        mode: "manual",
+        to: "+447700900111",
+        text: "See you at 9",
+        human_id: "h1",
+        conversation_id: "conv-sms",
+      },
+    });
+  });
+
   it("sendOutboundSMS surfaces the function error's structured detail", async () => {
     const error = {
       message: "Edge Function returned a non-2xx status code",

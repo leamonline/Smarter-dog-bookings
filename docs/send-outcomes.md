@@ -143,9 +143,13 @@ offers "Retry" only on rows carrying it; every older row goes to review.
 - The `notify-*`, `broadcast-message` and `reminder-send` entrypoints call
   `serve()` at import and have no harness; their outcome wiring shares the tested
   `failedSendMayHaveGone` but is itself checked only by `deno check` and review.
-- SMS-thread replies still go out over WhatsApp until PR B routes them by the
-  thread's channel. In PR A that mismatch is visible as a
-  `conversation_channel_mismatch` warning.
+- A new reply typed into an SMS thread still goes out over WhatsApp until PR B
+  routes every staff reply by the thread's channel. Inbox Retry is already
+  channel-specific: a failed message stored as SMS is sent again with
+  `sms-send` (the rendered text, without a `[template:…]` marker) and is not
+  passed to `whatsapp-send`. A WhatsApp send that is still aimed at an SMS
+  conversation stays observe-only and is flagged
+  `conversation_channel_mismatch`.
 
 ## Rollout order
 

@@ -1,0 +1,167 @@
+import { act, renderHook } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { useInboxActionHandlers } from "./useInboxActionHandlers";
+
+function inboxStub(sendManualReply = vi.fn(async () => ({ ok: true }))) {
+  return {
+    approveDraft: vi.fn(),
+    rejectDraft: vi.fn(),
+    sendManualReply,
+    applyBookingAction: vi.fn(),
+    rejectBookingAction: vi.fn(),
+    resolveConversation: vi.fn(),
+    reopenConversation: vi.fn(),
+    bulkResolveConversations: vi.fn(),
+    bulkReopenConversations: vi.fn(),
+    generateReplyForConversation: vi.fn(),
+    updateNotesFromConversation: vi.fn(),
+  };
+}
+
+function setup({ sendManualReply, sendSms } = {}) {
+  const manual = sendManualReply ?? vi.fn(async () => ({ ok: true }));
+  const sms = sendSms ?? vi.fn(async () => ({ ok: true }));
+  const toast = { show: vi.fn() };
+  const hook = renderHook(() => useInboxActionHandlers({
+    inbox: inboxStub(manual),
+    selectedId: "conv-sms",
+    toast,
+    clearDraft: vi.fn(),
+    sendSms: sms,
+  }));
+  return { ...hook, manual, sms, toast };
+}
+
+describe("retryMessage channel", () => {
+  it("sends a failed SMS again by SMS, not through the WhatsApp reply", async () => {
+    const { result, manual, sms, toast } = setup();
+
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.retryMessage({
+        channel: "sms",
+        content: "  See you at 9  ",
+      });
+    });
+
+    expect(outcome).toEqual({ ok: true });
+    expect(sms).toHaveBeenCalledTimes(1);
+    expect(sms).toHaveBeenCalledWith({ text: "See you at 9" });
+    expect(manual).not.toHaveBeenCalled();
+    expect(toast.show).toHaveBeenCalledWith("SMS sent", "success");
+  });
+
+  it("texts the rendered SMS template body and leaves the marker out", async () => {
+    const { result, manual, sms } = setup();
+
+    await act(async () => {
+      await result.current.retryMessage({
+        channel: "sms",
+        content: "[template:booking_confirmed_v1] Hi Cooper, your Full Groom is confirmed.",
+      });
+    });
+
+    expect(sms).toHaveBeenCalledWith({
+      text: "Hi Cooper, your Full Groom is confirmed.",
+    });
+    expect(manual).not.toHaveBeenCalled();
+  });
+
+  it("does not send when a failed SMS has no text to repeat", async () => {
+    const { result, manual, sms, toast } = setup();
+
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.retryMessage({
+        channel: "sms",
+        content: "[template:booking_confirmed_v1]",
+      });
+    });
+
+    expect(outcome?.ok).toBe(false);
+    expect(sms).not.toHaveBeenCalled();
+    expect(manual).not.toHaveBeenCalled();
+    expect(toast.show).toHaveBeenCalledWith(expect.any(String), "error");
+  });
+
+  it("refuses an SMS retry when no SMS sender is wired, and does not use WhatsApp", async () => {
+    const manual = vi.fn(async () => ({ ok: true }));
+    const toast = { show: vi.fn() };
+    const { result } = renderHook(() => useInboxActionHandlers({
+      inbox: inboxStub(manual),
+      selectedId: "conv-sms",
+      toast,
+      clearDraft: vi.fn(),
+    }));
+
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.retryMessage({ channel: "sms", content: "See you at 9" });
+    });
+
+    expect(outcome).toEqual({ ok: false, reason: "SMS retry is unavailable." });
+    expect(manual).not.toHaveBeenCalled();
+    expect(toast.show).toHaveBeenCalledWith("SMS retry is unavailable.", "error");
+  });
+
+  it("keeps a WhatsApp retry on the WhatsApp reply, including when SMS send is available", async () => {
+    const { result, manual, sms } = setup();
+
+    await act(async () => {
+      await result.current.retryMessage({
+        channel: "whatsapp",
+        content: "See you at 9",
+      });
+    });
+
+    expect(manual).toHaveBeenCalledWith({ text: "See you at 9" });
+    expect(sms).not.toHaveBeenCalled();
+  });
+
+  it("does not send a second SMS while the first retry is still in progress", async () => {
+    let release;
+    const sms = vi.fn(() => new Promise((resolve) => {
+      release = resolve;
+    }));
+    const setActionInFlight = vi.fn();
+    const { result } = renderHook(() => useInboxActionHandlers({
+      inbox: inboxStub(),
+      selectedId: "conv-sms",
+      toast: { show: vi.fn() },
+      clearDraft: vi.fn(),
+      sendSms: sms,
+      setActionInFlight,
+    }));
+
+    let first;
+    act(() => {
+      first = result.current.retryMessage({ channel: "sms", content: "See you at 9" });
+    });
+
+    let second;
+    await act(async () => {
+      second = await result.current.retryMessage({ channel: "sms", content: "See you at 9" });
+    });
+
+    expect(sms).toHaveBeenCalledTimes(1);
+    expect(second).toEqual({ ok: false, reason: "no conversation selected or action in flight" });
+    expect(setActionInFlight).toHaveBeenCalledWith(true);
+
+    await act(async () => {
+      release({ ok: true });
+      await first;
+    });
+    expect(setActionInFlight).toHaveBeenCalledWith(false);
+  });
+
+  it("keeps a message with no stored channel on the existing WhatsApp reply", async () => {
+    const { result, manual, sms } = setup();
+
+    await act(async () => {
+      await result.current.retryMessage({ content: "See you at 9" });
+    });
+
+    expect(manual).toHaveBeenCalledWith({ text: "See you at 9" });
+    expect(sms).not.toHaveBeenCalled();
+  });
+});
