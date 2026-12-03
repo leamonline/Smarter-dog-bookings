@@ -38,6 +38,10 @@ export function CustomerContextPanel({
   const customerAddedContacts = context.customerAddedContacts ?? [];
   const pastBookings = context.pastBookings ?? [];
   const upcomingBookings = context.upcomingBookings ?? [];
+  // Archived dogs (passed away, moved on) get no card. The groom list still
+  // receives every dog, because it needs to know which ones are archived.
+  const allDogs = dogs ?? [];
+  const activeDogs = allDogs.filter((dog) => !dog.archivedAt);
   const displayHuman = loading ? null : human;
   const [updatingNotes, setUpdatingNotes] = useState(false);
 
@@ -108,9 +112,9 @@ export function CustomerContextPanel({
             </div>
           )}
 
-          {!loading && !error && displayHuman && dogs.length > 0 && (
+          {!loading && !error && displayHuman && activeDogs.length > 0 && (
             <div className="flex flex-col gap-2">
-              {dogs.map((dog) => (
+              {activeDogs.map((dog) => (
                 <DogSummaryCard
                   key={dog.id}
                   dog={dog}
@@ -122,12 +126,12 @@ export function CustomerContextPanel({
 
           {/* The grooms, oldest first: each dog's last groom, then what is
               booked. Straight under the dogs, because visit history is what
-              staff check before they reply. */}
-          {!loading && !error && displayHuman &&
-            (dogs.length > 0 || pastBookings.length > 0 || upcomingBookings.length > 0) && (
+              staff check before they reply. It hides itself when there is
+              nothing to say (no active dogs and no grooms to show). */}
+          {!loading && !error && displayHuman && (
             <GroomTimeline
               key={displayHuman.id}
-              dogs={dogs}
+              dogs={allDogs}
               pastBookings={pastBookings}
               upcomingBookings={upcomingBookings}
               onOpenBooking={onOpenBooking}

@@ -469,6 +469,17 @@ export const SAMPLE_CUSTOMER_CONTEXT = {
         alerts: ["Nervous with clippers"],
         groomNotes: "Leave ears slightly longer.",
       },
+      // Archived (passed away): no card, no groom row, never "nothing booked".
+      {
+        id: "sample-rolo",
+        name: "Rolo",
+        breed: "Border Terrier",
+        age: "14",
+        size: "small",
+        alerts: [],
+        groomNotes: "",
+        archivedAt: "2026-08-14T10:00:00Z",
+      },
     ],
     // A no-show since Milo's last groom, and nothing booked.
     pastBookings: [
@@ -489,6 +500,15 @@ export const SAMPLE_CUSTOMER_CONTEXT = {
         status: "Completed",
         dogName: "Milo",
         dogId: "sample-milo",
+      },
+      {
+        id: "sample-past-rolo",
+        date: isoDaysAhead(-150),
+        slot: "09:00",
+        service: "bath-and-brush",
+        status: "Completed",
+        dogName: "Rolo",
+        dogId: "sample-rolo",
       },
     ],
     upcomingBookings: [],

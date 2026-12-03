@@ -41,6 +41,12 @@ export function GroomTimeline({ dogs, pastBookings, upcomingBookings, onOpenBook
   );
   const [showAll, setShowAll] = useState(false);
 
+  // Nothing to show and no active dog to say "nothing booked" about: a
+  // customer with no dogs yet, or one whose only dogs are archived.
+  if (past.length === 0 && upcoming.length === 0 && unbookedDogNames.length === 0) {
+    return null;
+  }
+
   const shownUpcoming = showAll ? upcoming : upcoming.slice(0, UPCOMING_SHOWN);
   const hiddenCount = upcoming.length - shownUpcoming.length;
   const unbookedNote =

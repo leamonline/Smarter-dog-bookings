@@ -64,6 +64,26 @@ describe("buildCustomerSummary", () => {
   });
 });
 
+describe("buildCustomerSummary — archived dogs", () => {
+  const human = { id: "h1" };
+  const max = { id: "d9", name: "Max", archivedAt: "2026-06-01T10:00:00Z" };
+
+  it("counts only active dogs", () => {
+    expect(
+      buildCustomerSummary({ human, dogs: [{ id: "d1", name: "Rex" }, max], hasPastGroom: true }),
+    ).toBe("Returning client — Rex.");
+  });
+
+  it("never says 'no dogs yet' when every dog is archived", () => {
+    expect(buildCustomerSummary({ human, dogs: [max], hasPastGroom: true })).toBe(
+      "Returning client — no active dogs.",
+    );
+    expect(buildCustomerSummary({ human, dogs: [max], hasPastGroom: false })).toBe(
+      "No active dogs on file.",
+    );
+  });
+});
+
 describe("formatBookingDate", () => {
   it("returns empty string for falsy input", () => {
     expect(formatBookingDate(null)).toBe("");

@@ -333,6 +333,34 @@ describe("CustomerContextPanel — groom list", () => {
     expect(grooms).toHaveTextContent("Mon 12 Apr");
   });
 
+  it("gives an archived dog no card and leaves it out of the groom list", () => {
+    renderPanel({
+      dogs: [DOGS[0], { id: "max", name: "Max", breed: "Labrador", archivedAt: "2026-06-01T10:00:00Z" }],
+      pastBookings: [
+        groom({ id: "b-nov" }),
+        groom({ id: "max-last", date: "2026-03-02", dogId: "max", dogName: "Max" }),
+      ],
+    });
+
+    expect(screen.getByText("Dachshund")).toBeInTheDocument(); // Bentley's card
+    expect(screen.queryByText("Max")).not.toBeInTheDocument();
+    expect(screen.queryByText("Labrador")).not.toBeInTheDocument();
+    const grooms = screen.getByRole("region", { name: "Grooms" });
+    expect(grooms).not.toHaveTextContent("Max");
+    // Bentley has nothing booked; Max is never nudged.
+    expect(within(grooms).getByText("Nothing booked")).toBeInTheDocument();
+  });
+
+  it("shows no cards and no groom list when every dog is archived", () => {
+    renderPanel({
+      dogs: [{ id: "max", name: "Max", breed: "Labrador", archivedAt: "2026-06-01T10:00:00Z" }],
+      pastBookings: [groom({ id: "max-last", date: "2026-03-02", dogId: "max", dogName: "Max" })],
+    });
+
+    expect(screen.queryByText("Max")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Grooms" })).not.toBeInTheDocument();
+  });
+
   it("is left out for a customer with no dogs and no bookings", () => {
     renderPanel({ dogs: [] });
 
