@@ -38,6 +38,7 @@ export function CustomerContextPanel({
   const customerAddedContacts = context.customerAddedContacts ?? [];
   const pastBookings = context.pastBookings ?? [];
   const upcomingBookings = context.upcomingBookings ?? [];
+  const upcomingComplete = context.upcomingComplete !== false;
   // Archived dogs (passed away, moved on) get no card. The groom list still
   // receives every dog, because it needs to know which ones are archived.
   const allDogs = dogs ?? [];
@@ -134,6 +135,7 @@ export function CustomerContextPanel({
               dogs={allDogs}
               pastBookings={pastBookings}
               upcomingBookings={upcomingBookings}
+              upcomingComplete={upcomingComplete}
               onOpenBooking={onOpenBooking}
             />
           )}

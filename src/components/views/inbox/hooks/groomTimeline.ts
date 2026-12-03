@@ -18,6 +18,9 @@
  * - Archived dogs (passed away, moved on) are left out of the past list and
  *   the "nothing booked" line, so staff are not nudged to rebook them. A real
  *   upcoming booking always shows, archived or not.
+ * - "Nothing booked" is only said when the upcoming read is known to be
+ *   complete. The read is capped, so a full page may hide a later booking for
+ *   a dog that is missing from it; then no dog is named rather than a wrong one.
  */
 import { BOOKING_STATUS } from "../../../../constants/salon";
 import { selectUpcomingBookings } from "../../booking-workspace/upcomingBookings";
@@ -61,7 +64,11 @@ export interface GroomVisit {
 export interface GroomTimeline {
   past: GroomVisit[];
   upcoming: GroomVisit[];
-  /** Active dogs with nothing booked, in the order the dogs were given. */
+  /**
+   * Active dogs with nothing booked, in the order the dogs were given. Empty
+   * when the upcoming bookings may be incomplete, because absence then proves
+   * nothing.
+   */
   unbookedDogNames: string[];
 }
 
@@ -144,11 +151,14 @@ export function buildGroomTimeline({
   dogs,
   pastBookings,
   upcomingBookings,
+  upcomingComplete = true,
   today,
 }: {
   dogs: ContextDog[] | null | undefined;
   pastBookings: ContextBooking[] | null | undefined;
   upcomingBookings: ContextBooking[] | null | undefined;
+  /** False when the upcoming read hit its cap and may have left rows out. */
+  upcomingComplete?: boolean;
   today: string;
 }): GroomTimeline {
   const dogList = dogs || [];
@@ -196,9 +206,11 @@ export function buildGroomTimeline({
     .map(toLine);
 
   const bookedDogIds = new Set(upcomingLines.map((line) => line.dogId).filter(Boolean));
-  const unbookedDogNames = dogList
-    .filter((dog) => !dog.archivedAt && !bookedDogIds.has(dog.id))
-    .map((dog) => dog.name || "");
+  const unbookedDogNames = upcomingComplete
+    ? dogList
+        .filter((dog) => !dog.archivedAt && !bookedDogIds.has(dog.id))
+        .map((dog) => dog.name || "")
+    : [];
 
   return {
     past: groupIntoVisits(pastLines, today),

@@ -205,6 +205,20 @@ describe("buildGroomTimeline — upcoming", () => {
     expect(unbookedDogNames).toEqual(["Jakey"]);
   });
 
+  it("names no dog when the upcoming read may be cut short", () => {
+    // Bentley fills a capped page; Jakey may be booked beyond it.
+    const { upcoming, unbookedDogNames } = buildGroomTimeline({
+      dogs: DOGS,
+      pastBookings: [],
+      upcomingBookings: [booking({ id: "b", date: "2027-01-04", status: BOOKING_STATUS.BOOKED })],
+      upcomingComplete: false,
+      today: TODAY,
+    });
+
+    expect(ids(upcoming)).toEqual([["b"]]);
+    expect(unbookedDogNames).toEqual([]);
+  });
+
   it("names every active dog when nothing is booked at all", () => {
     const { upcoming, unbookedDogNames } = buildGroomTimeline({
       dogs: DOGS,

@@ -20,7 +20,7 @@
 // ============================================================
 
 import { useCallback, useEffect, useState } from "react";
-import { useStaffInboxReads } from "../../../../supabase/hooks/useStaffInboxReads";
+import { UPCOMING_FOR_OWNER_LIMIT, useStaffInboxReads } from "../../../../supabase/hooks/useStaffInboxReads";
 import { registerResume } from "../../../../supabase/refreshOnResume.js";
 import { SAMPLE_CUSTOMER_CONTEXT } from "../../../../data/sample.js";
 import { logger } from "../../../../lib/logger";
@@ -37,6 +37,7 @@ const EMPTY_RESULT = Object.freeze({
   trustedContacts: [],
   customerAddedContacts: [],
   upcomingBookings: [],
+  upcomingComplete: true,
   summary: "",
 });
 
@@ -211,13 +212,16 @@ export function useCustomerContext(humanId) {
           dogId: row.dog_id,
         }));
 
+        // A full page may have left later bookings out.
+        const upcomingComplete = (upcomingRes.data || []).length < UPCOMING_FOR_OWNER_LIMIT;
+
         const summary = buildCustomerSummary({
           human,
           dogs,
           hasPastGroom: hasPastGroom(pastBookings, today),
         });
 
-        setData({ human, dogs, pastBookings, lastServiceByDogId, trustedContacts, customerAddedContacts, upcomingBookings, summary });
+        setData({ human, dogs, pastBookings, lastServiceByDogId, trustedContacts, customerAddedContacts, upcomingBookings, upcomingComplete, summary });
       } catch (err) {
         if (cancelled) return;
         logger.error("useCustomerContext:", err);

@@ -309,6 +309,17 @@ describe("CustomerContextPanel — groom list", () => {
     expect(screen.getByText("Jakey: nothing booked")).toBeInTheDocument();
   });
 
+  it("does not call a dog unbooked when the upcoming list may be cut short", () => {
+    renderPanel({
+      pastBookings: [groom({ id: "b-nov" })],
+      upcomingBookings: [groom({ id: "b-jan", date: "2027-01-04", status: "Booked" })],
+      upcomingComplete: false,
+    });
+
+    expect(screen.getByRole("region", { name: "Grooms" })).toHaveTextContent("Mon 4 Jan");
+    expect(screen.queryByText(/nothing booked/i)).not.toBeInTheDocument();
+  });
+
   it("says nothing is booked, and that there are no grooms yet, for a new customer", () => {
     renderPanel();
 

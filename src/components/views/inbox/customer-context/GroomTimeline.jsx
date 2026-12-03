@@ -33,11 +33,18 @@ function joinNames(names) {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-export function GroomTimeline({ dogs, pastBookings, upcomingBookings, onOpenBooking, today }) {
+export function GroomTimeline({
+  dogs,
+  pastBookings,
+  upcomingBookings,
+  upcomingComplete = true,
+  onOpenBooking,
+  today,
+}) {
   const day = today || toLocalDateStr(new Date());
   const { past, upcoming, unbookedDogNames } = useMemo(
-    () => buildGroomTimeline({ dogs, pastBookings, upcomingBookings, today: day }),
-    [dogs, pastBookings, upcomingBookings, day],
+    () => buildGroomTimeline({ dogs, pastBookings, upcomingBookings, upcomingComplete, today: day }),
+    [dogs, pastBookings, upcomingBookings, upcomingComplete, day],
   );
   const [showAll, setShowAll] = useState(false);
 
