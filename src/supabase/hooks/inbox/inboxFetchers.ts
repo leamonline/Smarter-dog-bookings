@@ -21,7 +21,7 @@ export async function fetchConversationsList(
   // The linked customer's phone and WhatsApp opt-out feed the thread's
   // "WhatsApp is off" banner (conversationWhatsappStop).
   const humanSelection = includeBookingWorkspaceData
-    ? "humans:human_id ( name, surname, phone, whatsapp_opted_out, whatsapp_opted_out_at, whatsapp_opted_out_reason, dogs ( id, name, breed, size ) )"
+    ? "humans:human_id ( name, surname, phone, whatsapp_opted_out, whatsapp_opted_out_at, whatsapp_opted_out_reason, dogs ( id, name, breed, size, archived_at ) )"
     : "humans:human_id ( name, surname, phone, whatsapp_opted_out, whatsapp_opted_out_at, whatsapp_opted_out_reason )";
   const draftSelection = includeBookingWorkspaceData
     ? "whatsapp_drafts ( id, state, intent, risk_level, handoff_required, created_at )"
