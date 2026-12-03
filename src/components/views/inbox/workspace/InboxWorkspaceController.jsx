@@ -198,10 +198,15 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
   // breed, size), so the booking pane can render immediately rather than
   // waiting on the customer-context fetch. The fuller record wins once it
   // lands — it also carries alerts and groom notes.
+  //
+  // Archived dogs (passed away, moved on) are never offered, from either
+  // source. The choice of source is made on the full list, so a customer
+  // whose dogs are all archived gets an empty picker rather than falling
+  // back to the row's copy of the same dogs.
   const bookingPaneDogs = useMemo(
     () => (customerContext?.dogs?.length
-      ? customerContext.dogs
-      : selectedConversation?.humans?.dogs || []),
+      ? customerContext.dogs.filter((dog) => !dog.archivedAt)
+      : (selectedConversation?.humans?.dogs || []).filter((dog) => !dog.archived_at)),
     [customerContext?.dogs, selectedConversation],
   );
 
@@ -455,6 +460,7 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
           conversation={selectedConversation}
           onOpenHuman={onOpenHuman}
           onOpenDog={onOpenDog}
+          onOpenBooking={(booking) => openRecordedBooking(booking, false)}
           onUpdateNotes={actions.updateNotes}
         />
       }

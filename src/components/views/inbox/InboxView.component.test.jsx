@@ -16,6 +16,10 @@ function setMessageSearch(value) {
   globalThis.__useInboxMessageSearchMock = value;
 }
 
+function setCustomerContext(value) {
+  globalThis.__useCustomerContextMock = value;
+}
+
 // The diary defaults to today, so pin the day settings to whatever "today"
 // resolves to in this run rather than a fixed calendar date.
 function todayStr() {
@@ -43,11 +47,12 @@ vi.mock("../../../supabase/hooks/useSalonConfig", () => ({
 }));
 
 vi.mock("./hooks/useCustomerContext.js", () => ({
-  useCustomerContext: () => ({
-    customer: null,
-    loading: false,
-    error: null,
-  }),
+  useCustomerContext: () =>
+    globalThis.__useCustomerContextMock ?? {
+      customer: null,
+      loading: false,
+      error: null,
+    },
 }));
 
 vi.mock("./hooks/useInboxMessageSearch.js", () => ({
@@ -131,6 +136,7 @@ describe("InboxView", () => {
   beforeEach(() => {
     setInboxState(baseState());
     setMessageSearch({ messageMatchIds: new Set(), searching: false });
+    setCustomerContext(undefined);
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -900,6 +906,68 @@ describe("InboxView", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Dismiss suggestion" }));
       expect(screen.queryByText("Booking suggested")).not.toBeInTheDocument();
+    });
+
+    // An archived dog (passed away, moved on) must never be offered for a
+    // booking, whichever list the picker is reading.
+    describe("archived dogs", () => {
+      const rolo = { id: "dog-rolo", name: "Rolo", size: "small", breed: "Border Terrier" };
+      const household = {
+        ...first,
+        humans: {
+          ...first.humans,
+          dogs: [
+            { id: "dog-1", name: "Bella", size: "small", breed: "Cockapoo" },
+            { ...rolo, archived_at: "2026-08-14T10:00:00Z" },
+          ],
+        },
+      };
+
+      function showHousehold(conversation = household) {
+        renderInbox(baseState({
+          conversations: [conversation, second],
+          selectedId: conversation.id,
+          selectedConversation: conversation,
+        }));
+        openBookingSection();
+        startOfferFlow();
+      }
+
+      it("leaves them out of the row's list and pre-selects the one active dog", () => {
+        showHousehold();
+
+        expect(within(contextRegion()).queryByRole("checkbox", { name: /Rolo/ })).not.toBeInTheDocument();
+        expect(within(contextRegion()).getByRole("checkbox", { name: /Bella/ })).toBeChecked();
+      });
+
+      it("leaves them out of the customer record's list", () => {
+        setCustomerContext({
+          human: null,
+          dogs: [
+            { id: "dog-1", name: "Bella", size: "small", breed: "Cockapoo" },
+            { ...rolo, archivedAt: "2026-08-14T10:00:00Z" },
+          ],
+          loading: false,
+          error: null,
+        });
+        showHousehold();
+
+        expect(within(contextRegion()).queryByRole("checkbox", { name: /Rolo/ })).not.toBeInTheDocument();
+        expect(within(contextRegion()).getByRole("checkbox", { name: /Bella/ })).toBeChecked();
+      });
+
+      it("offers nothing when every dog is archived, rather than falling back to the row", () => {
+        setCustomerContext({
+          human: null,
+          dogs: [{ ...rolo, archivedAt: "2026-08-14T10:00:00Z" }],
+          loading: false,
+          error: null,
+        });
+        // The row's copy lacks the flag, as a stale row would.
+        showHousehold({ ...first, humans: { ...first.humans, dogs: [rolo] } });
+
+        expect(within(contextRegion()).queryByRole("checkbox", { name: /Rolo/ })).not.toBeInTheDocument();
+      });
     });
 
     it("still lets staff change the auto-selected dog", () => {
