@@ -28,8 +28,13 @@ export function BookingCreatedCard({ action, dogNamesById }) {
   const dateLabel = formatBookingDate(payload.booking_date);
   const slot = payload.slot || "";
   const autoApplied = action?.state === "auto_applied";
+  // useBookingDeepLink opens the booking's detail modal from
+  // `/today?booking=<id>&date=<YYYY-MM-DD>`; the date moves the calendar
+  // there first so a booking outside the loaded week still opens.
   const href = action?.applied_booking_id
-    ? `/?bookingId=${action.applied_booking_id}`
+    ? `/today?booking=${encodeURIComponent(action.applied_booking_id)}${
+        payload.booking_date ? `&date=${encodeURIComponent(payload.booking_date)}` : ""
+      }`
     : dogId
       ? `/dogs/${dogId}`
       : "/";

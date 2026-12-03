@@ -16,6 +16,10 @@ function setMessageSearch(value) {
   globalThis.__useInboxMessageSearchMock = value;
 }
 
+function setCustomerContext(value) {
+  globalThis.__useCustomerContextMock = value;
+}
+
 // The diary defaults to today, so pin the day settings to whatever "today"
 // resolves to in this run rather than a fixed calendar date.
 function todayStr() {
@@ -43,11 +47,12 @@ vi.mock("../../../supabase/hooks/useSalonConfig", () => ({
 }));
 
 vi.mock("./hooks/useCustomerContext.js", () => ({
-  useCustomerContext: () => ({
-    customer: null,
-    loading: false,
-    error: null,
-  }),
+  useCustomerContext: () =>
+    globalThis.__useCustomerContextMock ?? {
+      customer: null,
+      loading: false,
+      error: null,
+    },
 }));
 
 vi.mock("./hooks/useInboxMessageSearch.js", () => ({
@@ -131,6 +136,7 @@ describe("InboxView", () => {
   beforeEach(() => {
     setInboxState(baseState());
     setMessageSearch({ messageMatchIds: new Set(), searching: false });
+    setCustomerContext(undefined);
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -902,6 +908,68 @@ describe("InboxView", () => {
       expect(screen.queryByText("Booking suggested")).not.toBeInTheDocument();
     });
 
+    // An archived dog (passed away, moved on) must never be offered for a
+    // booking, whichever list the picker is reading.
+    describe("archived dogs", () => {
+      const rolo = { id: "dog-rolo", name: "Rolo", size: "small", breed: "Border Terrier" };
+      const household = {
+        ...first,
+        humans: {
+          ...first.humans,
+          dogs: [
+            { id: "dog-1", name: "Bella", size: "small", breed: "Cockapoo" },
+            { ...rolo, archived_at: "2026-08-14T10:00:00Z" },
+          ],
+        },
+      };
+
+      function showHousehold(conversation = household) {
+        renderInbox(baseState({
+          conversations: [conversation, second],
+          selectedId: conversation.id,
+          selectedConversation: conversation,
+        }));
+        openBookingSection();
+        startOfferFlow();
+      }
+
+      it("leaves them out of the row's list and pre-selects the one active dog", () => {
+        showHousehold();
+
+        expect(within(contextRegion()).queryByRole("checkbox", { name: /Rolo/ })).not.toBeInTheDocument();
+        expect(within(contextRegion()).getByRole("checkbox", { name: /Bella/ })).toBeChecked();
+      });
+
+      it("leaves them out of the customer record's list", () => {
+        setCustomerContext({
+          human: null,
+          dogs: [
+            { id: "dog-1", name: "Bella", size: "small", breed: "Cockapoo" },
+            { ...rolo, archivedAt: "2026-08-14T10:00:00Z" },
+          ],
+          loading: false,
+          error: null,
+        });
+        showHousehold();
+
+        expect(within(contextRegion()).queryByRole("checkbox", { name: /Rolo/ })).not.toBeInTheDocument();
+        expect(within(contextRegion()).getByRole("checkbox", { name: /Bella/ })).toBeChecked();
+      });
+
+      it("offers nothing when every dog is archived, rather than falling back to the row", () => {
+        setCustomerContext({
+          human: null,
+          dogs: [{ ...rolo, archivedAt: "2026-08-14T10:00:00Z" }],
+          loading: false,
+          error: null,
+        });
+        // The row's copy lacks the flag, as a stale row would.
+        showHousehold({ ...first, humans: { ...first.humans, dogs: [rolo] } });
+
+        expect(within(contextRegion()).queryByRole("checkbox", { name: /Rolo/ })).not.toBeInTheDocument();
+      });
+    });
+
     it("still lets staff change the auto-selected dog", () => {
       renderInbox(baseState({
         conversations: [first, second],
@@ -956,6 +1024,147 @@ describe("InboxView", () => {
       expect(onWhatsappReenabled).toHaveBeenCalledWith(["h1", "h2"]);
       // A clear that only touched customer records emits no conversation change.
       expect(refreshList).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("typed reply follows the open thread's channel", () => {
+    function thread(overrides) {
+      return {
+        id: "conv-1",
+        channel: "whatsapp",
+        human_id: "human-1",
+        phone_e164: "+447700900111",
+        last_inbound_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+        humans: { name: "Ada", surname: "Lovelace" },
+        ...overrides,
+      };
+    }
+
+    function openThread(conversation, overrides = {}) {
+      return baseState({
+        conversations: [conversation],
+        selectedId: conversation.id,
+        selectedConversation: conversation,
+        messages: [],
+        ...overrides,
+      });
+    }
+
+    it("sends an SMS-thread reply to sms-send with the manual body fields", async () => {
+      const sendOutboundSMS = vi.fn().mockResolvedValue({ ok: true });
+      const sendManualReply = vi.fn().mockResolvedValue({ ok: true });
+      const sendTemplate = vi.fn();
+      const conversation = thread({
+        id: "conv-sms",
+        channel: "sms",
+        last_inbound_at: null,
+      });
+      renderInbox(openThread(conversation, { sendOutboundSMS, sendManualReply, sendTemplate }));
+
+      expect(screen.getByLabelText("Write a reply")).toBeInTheDocument();
+      expect(screen.queryByLabelText("Template")).not.toBeInTheDocument();
+      expect(screen.queryByText(/24-hour reply window closed/i)).not.toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText("Write a reply"), {
+        target: { value: "See you at 9" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+      await waitFor(() => expect(sendOutboundSMS).toHaveBeenCalledTimes(1));
+      expect(sendOutboundSMS).toHaveBeenCalledWith({
+        phoneE164: "+447700900111",
+        humanId: "human-1",
+        text: "See you at 9",
+        conversationId: "conv-sms",
+      });
+      expect(sendManualReply).not.toHaveBeenCalled();
+      expect(sendTemplate).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.getByLabelText("Write a reply")).toHaveValue(""));
+    });
+
+    it("does not send a second SMS when Enter is pressed twice before the first finishes", async () => {
+      let release;
+      const sendOutboundSMS = vi.fn(() => new Promise((resolve) => {
+        release = () => resolve({ ok: true });
+      }));
+      const setActionInFlight = vi.fn();
+      const conversation = thread({
+        id: "conv-sms",
+        channel: "sms",
+        last_inbound_at: null,
+      });
+      const view = renderInbox(openThread(conversation, {
+        sendOutboundSMS,
+        setActionInFlight,
+      }));
+      setActionInFlight.mockImplementation((inFlight) => {
+        const next = openThread(conversation, {
+          sendOutboundSMS,
+          setActionInFlight,
+          actionInFlight: inFlight,
+        });
+        setInboxState(next);
+        view.rerender(
+          <MemoryRouter>
+            <ToastProvider>
+              <InboxView />
+            </ToastProvider>
+          </MemoryRouter>,
+        );
+      });
+
+      fireEvent.change(screen.getByLabelText("Write a reply"), {
+        target: { value: "See you at 9" },
+      });
+      const box = screen.getByLabelText("Write a reply");
+      fireEvent.keyDown(box, { key: "Enter" });
+      fireEvent.keyDown(box, { key: "Enter" });
+
+      expect(sendOutboundSMS).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeDisabled());
+      expect(screen.getByLabelText("Write a reply")).toHaveValue("See you at 9");
+
+      await act(async () => {
+        release();
+      });
+      await waitFor(() => expect(screen.getByLabelText("Write a reply")).toHaveValue(""));
+      expect(sendOutboundSMS).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses a WhatsApp template send while an SMS thread is open", async () => {
+      const sendTemplate = vi.fn();
+      const conversation = thread({
+        id: "conv-sms",
+        channel: "sms",
+        last_inbound_at: null,
+      });
+      threadPaneSpy.props = [];
+      renderInbox(openThread(conversation, { sendTemplate }));
+
+      const onSendTemplate = threadPaneSpy.props.at(-1).onSendTemplate;
+      await act(async () => {
+        await onSendTemplate({ name: "booking_confirmed_v1", language: "en" }, {});
+      });
+      expect(sendTemplate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["WhatsApp", { channel: "whatsapp" }],
+      ["email", { channel: "email" }],
+      ["unset channel", { channel: null }],
+    ])("keeps a typed %s reply on the existing sender", async (_label, overrides) => {
+      const sendOutboundSMS = vi.fn().mockResolvedValue({ ok: true });
+      const sendManualReply = vi.fn().mockResolvedValue({ ok: true });
+      const conversation = thread({ id: `conv-${overrides.channel ?? "none"}`, ...overrides });
+      renderInbox(openThread(conversation, { sendOutboundSMS, sendManualReply }));
+
+      fireEvent.change(screen.getByLabelText("Write a reply"), {
+        target: { value: "Hello" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+      await waitFor(() => expect(sendManualReply).toHaveBeenCalledWith({ text: "Hello" }));
+      expect(sendOutboundSMS).not.toHaveBeenCalled();
     });
   });
 });

@@ -98,6 +98,12 @@ authentication documented in the [Edge auth contract](../edge-function-auth.md).
 
 ## Components and responsibilities
 
+The booking app's source folders, and which of them may import which, are
+recorded in the [module map](module-map.md). The boundary rule is
+[ADR 018](decisions/018-module-import-boundaries.md). That ADR is proposed:
+the owner has not accepted it, and the lint that follows the map warns
+rather than fails.
+
 | Component | Current responsibility | Authority or limitation |
 |---|---|---|
 | React/Vite application | Staff dashboard at `/staff/*` and customer portal at `/book/*`; presentation, local preflight, optimistic UI and realtime reconciliation | It is not the final authority for capacity, identity, policy or permissions. The deterministic sample-data mode is not durable offline operation. |
@@ -147,6 +153,8 @@ documents the mirrored constants. PostgreSQL rejects the final stale or
 invalid write, including a browser/Edge preflight that was valid moments
 earlier. Browser and Deno results are advisory until the transaction commits.
 This established decision is recorded in [ADR 001](decisions/001-postgresql-capacity-authority.md).
+Which other booking rules share that authority, and which are still only in a
+client, is the [booking rules inventory](booking-rules-inventory.md).
 
 ## Persistence and data flow
 

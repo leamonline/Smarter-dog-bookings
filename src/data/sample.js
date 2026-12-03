@@ -94,8 +94,10 @@ export const SAMPLE_BOOKINGS_BY_DAY = {
 // first three conversations cover each row status the list can show — pending
 // draft, failed send and needs-review — plus a failed outbound bubble and a
 // pending AI draft in the thread. The fourth is a number with no customer
-// record that said STOP (twice), for the thread's "WhatsApp is off" banner; it
-// is the oldest, so it always sorts last and the first thread stays the same.
+// record that said STOP (twice), for the thread's "WhatsApp is off" banner.
+// An open SMS thread with no inbound timestamp is older still, so the first
+// thread stays the same. SMS has no 24-hour window, so its reply box stays
+// free text.
 
 const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 
@@ -249,6 +251,26 @@ export const SAMPLE_WHATSAPP_CONVERSATIONS = [
     closed_at: minutesAgo(60 * 24 * 5),
     whatsapp_drafts: [],
   },
+  {
+    id: "sample-sms-sam",
+    phone_e164: "+447700900130",
+    channel: "sms",
+    human_id: "h-sms",
+    humans: {
+      name: "Sam",
+      surname: "Text",
+      dogs: [],
+    },
+    last_customer_text: null,
+    last_message_text: "Booked for Monday at 9, by text.",
+    last_message_direction: "outbound",
+    last_inbound_at: null,
+    last_outbound_at: minutesAgo(60 * 24 * 8),
+    last_message_at: minutesAgo(60 * 24 * 8),
+    unread_count: 0,
+    closed_at: null,
+    whatsapp_drafts: [],
+  },
 ];
 
 const sampleMessage = (id, direction, content, minutes, overrides = {}) => ({
@@ -294,6 +316,11 @@ export const SAMPLE_WHATSAPP_MESSAGES = {
   ],
   "sample-closed-long-name": [
     sampleMessage("long-1", "inbound", "Thanks, see you next time", 60 * 24 * 6),
+  ],
+  "sample-sms-sam": [
+    sampleMessage("sms-1", "outbound", "Booked for Monday at 9, by text.", 60 * 24 * 8, {
+      channel: "sms",
+    }),
   ],
 };
 
@@ -359,7 +386,46 @@ export const SAMPLE_CUSTOMER_CONTEXT = {
         groomNotes: "",
       },
     ],
-    lastBooking: null,
+    // Luna and Biscuit came in together; a later cancellation must not count
+    // as a groom. Drives the groom list on the inbox Customer panel.
+    pastBookings: [
+      {
+        id: "sample-cancelled-luna",
+        date: isoDaysAhead(-5),
+        slot: "09:00",
+        service: "full-groom",
+        status: "Cancelled",
+        dogName: "Luna",
+        dogId: "sample-luna",
+      },
+      {
+        id: "sample-past-luna",
+        date: isoDaysAhead(-24),
+        slot: "09:30",
+        service: "full-groom",
+        status: "Completed",
+        dogName: "Luna",
+        dogId: "sample-luna",
+      },
+      {
+        id: "sample-past-biscuit",
+        date: isoDaysAhead(-24),
+        slot: "09:30",
+        service: "bath-and-brush",
+        status: "Completed",
+        dogName: "Biscuit",
+        dogId: "sample-biscuit",
+      },
+      {
+        id: "sample-older-luna",
+        date: isoDaysAhead(-66),
+        slot: "10:00",
+        service: "full-groom",
+        status: "Completed",
+        dogName: "Luna",
+        dogId: "sample-luna",
+      },
+    ],
     upcomingBookings: [
       {
         id: "sample-upcoming-luna",
@@ -403,8 +469,49 @@ export const SAMPLE_CUSTOMER_CONTEXT = {
         alerts: ["Nervous with clippers"],
         groomNotes: "Leave ears slightly longer.",
       },
+      // Archived (passed away): no card, no groom row, never "nothing booked".
+      {
+        id: "sample-rolo",
+        name: "Rolo",
+        breed: "Border Terrier",
+        age: "14",
+        size: "small",
+        alerts: [],
+        groomNotes: "",
+        archivedAt: "2026-08-14T10:00:00Z",
+      },
     ],
-    lastBooking: null,
+    // A no-show since Milo's last groom, and nothing booked.
+    pastBookings: [
+      {
+        id: "sample-noshow-milo",
+        date: isoDaysAhead(-12),
+        slot: "11:00",
+        service: "bath-and-brush",
+        status: "No-show",
+        dogName: "Milo",
+        dogId: "sample-milo",
+      },
+      {
+        id: "sample-past-milo",
+        date: isoDaysAhead(-45),
+        slot: "08:30",
+        service: "full-groom",
+        status: "Completed",
+        dogName: "Milo",
+        dogId: "sample-milo",
+      },
+      {
+        id: "sample-past-rolo",
+        date: isoDaysAhead(-150),
+        slot: "09:00",
+        service: "bath-and-brush",
+        status: "Completed",
+        dogName: "Rolo",
+        dogId: "sample-rolo",
+      },
+    ],
+    upcomingBookings: [],
     trustedContacts: [],
     summary: "David Miller · Milo (Maltese, small).",
   },

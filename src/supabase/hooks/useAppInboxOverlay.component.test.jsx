@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { useAppInboxOverlay } from "./useAppInboxOverlay";
+import { staffReplyNote, useAppInboxOverlay } from "./useAppInboxOverlay";
 
 function lazyClient(executed) {
   return {
@@ -155,5 +155,22 @@ describe("useAppInboxOverlay thread loads", () => {
     expect(byId["failed-own"].retry_elsewhere).toBeUndefined();
     expect(byId["failed-sibling"].retry_elsewhere).toBe(true);
     expect(byId["app-latest"].retry_elsewhere).toBeUndefined();
+  });
+
+});
+
+describe("staffReplyNote", () => {
+  const ready = { active: true, threadReady: true, channels: ["sms", "app"] };
+
+  it("names a text message on an SMS thread that also has the app, and the app when the reply is in-app", () => {
+    expect(staffReplyNote({ ...ready, replyChannel: null, channel: "sms" })).toBe(
+      "This reply goes by text message.",
+    );
+    expect(staffReplyNote({ ...ready, replyChannel: "app", channel: "sms" })).toBe(
+      "This reply goes to their app, not WhatsApp.",
+    );
+    expect(staffReplyNote({ ...ready, replyChannel: null, channel: "whatsapp", channels: ["whatsapp", "app"] })).toBe(
+      "This reply goes on WhatsApp.",
+    );
   });
 });

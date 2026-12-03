@@ -12,6 +12,7 @@ vi.mock("../../client", () => ({
 }));
 
 const { useOutboundSender } = await import("./useOutboundSender");
+const { dispatchSmsRetry } = await import("../../../components/views/inbox/workspace/smsRetryDispatch");
 
 function makeStub({ invokeResult = { error: null } } = {}) {
   return {
@@ -70,6 +71,57 @@ describe("useOutboundSender", () => {
       },
     });
     expect(refreshList).toHaveBeenCalledTimes(1);
+  });
+
+  it("sendOutboundSMS includes the SMS conversation when a retry names one", async () => {
+    const stub = makeStub();
+    setSupabase(stub);
+    const { result } = renderHook(() => useOutboundSender({ refreshList: vi.fn() }));
+
+    await act(async () => {
+      await result.current.sendOutboundSMS({
+        humanId: "h1",
+        phoneE164: "+447700900111",
+        text: "See you at 9",
+        conversationId: "conv-sms",
+      });
+    });
+
+    expect(stub.functions.invoke).toHaveBeenCalledWith("sms-send", {
+      body: {
+        mode: "manual",
+        to: "+447700900111",
+        text: "See you at 9",
+        human_id: "h1",
+        conversation_id: "conv-sms",
+      },
+    });
+  });
+
+  it("posts a typed SMS-thread reply as sms-send manual mode on that conversation", async () => {
+    const stub = makeStub();
+    setSupabase(stub);
+    const { result } = renderHook(() => useOutboundSender({ refreshList: vi.fn() }));
+
+    await act(async () => {
+      await dispatchSmsRetry(
+        { phone_e164: "+447700900111", channel: "sms", human_id: "human-1" },
+        "conv-sms",
+        "See you at 9",
+        result.current.sendOutboundSMS,
+      );
+    });
+
+    expect(stub.functions.invoke).toHaveBeenCalledTimes(1);
+    expect(stub.functions.invoke).toHaveBeenCalledWith("sms-send", {
+      body: {
+        mode: "manual",
+        to: "+447700900111",
+        text: "See you at 9",
+        human_id: "human-1",
+        conversation_id: "conv-sms",
+      },
+    });
   });
 
   it("sendOutboundSMS surfaces the function error's structured detail", async () => {

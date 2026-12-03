@@ -76,3 +76,23 @@ Deno.test("isRequestId accepts only a UUID", () => {
   assertEquals(isRequestId(ID), true);
   for (const bad of ["", "abc", `${ID}\n`.slice(0, 35), undefined, 5, null]) assertEquals(isRequestId(bad), false);
 });
+
+Deno.test("an unhandled error reaches the reporter; a refusal and a warning do not", async () => {
+  const reported: string[] = [];
+  const log = createLogger("f", ID, () => {}, (line) => {
+    reported.push(line.event);
+    return Promise.resolve();
+  });
+  log.error("boom");
+  log.error("refused", {}, { expected: true });
+  log.warn("careful");
+  log.info("fine");
+  await Promise.resolve();
+  assertEquals(reported, ["boom"]);
+});
+
+Deno.test("a reporter that rejects cannot break the caller", async () => {
+  const log = createLogger("f", ID, () => {}, () => Promise.reject(new Error("sentry down")));
+  log.error("boom");
+  await Promise.resolve();
+});

@@ -6,11 +6,13 @@
  * success / failure toast so screen-reader users hear confirmation (errors
  * that need surrounding context stay inline in the panels). Toasts go
  * through the aria-live region inside ToastProvider, so they are announced
- * without stealing focus. Nothing here changes what is sent or when — the
- * WhatsApp 24-hour window and template rules stay with the composer and the
- * hook.
+ * without stealing focus. WhatsApp replies keep the composer's window and
+ * template rules. SMS is the exception: a typed reply on an SMS thread, and
+ * a retry of a failed SMS, both go through sms-send and are never handed to
+ * the WhatsApp reply.
  */
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
+import { textForSmsRetry } from "../thread/messageContent";
 
 /** The result shape the inbox actions share: `{ ok }` plus, per action, a
  *  human-readable `reason`, the generated `replyText`, an update `summary`
@@ -53,6 +55,14 @@ export interface UseInboxActionHandlersOptions {
   clearDraft: (conversationId: string) => void;
   /** Refreshes the customer-context panel after "Update notes". */
   refetchCustomerContext?: () => void;
+  /**
+   * Sends an SMS retry. The caller supplies the open conversation's number.
+   * Absent, an SMS retry is refused rather than sent on WhatsApp.
+   */
+  sendSms?: (args: { text: string }) => Promise<Result>;
+  /** Shared inbox lock. A retry refuses while another action holds it. */
+  actionInFlight?: boolean;
+  setActionInFlight?: (inFlight: boolean) => void;
 }
 
 export function useInboxActionHandlers({
@@ -61,7 +71,13 @@ export function useInboxActionHandlers({
   toast,
   clearDraft,
   refetchCustomerContext,
+  sendSms,
+  actionInFlight = false,
+  setActionInFlight,
 }: UseInboxActionHandlersOptions) {
+  // actionInFlight updates on the next render. This ref blocks a second
+  // SMS send — a typed reply or a retry — in the same turn, before that render.
+  const smsSendLock = useRef(false);
   const {
     approveDraft,
     rejectDraft,
@@ -102,10 +118,63 @@ export function useInboxActionHandlers({
     return res;
   }, [handleSendManualReply, selectedId, clearDraft]);
 
+  // A reply typed into the open SMS thread. The caller has already chosen
+  // sms-send; this only keeps a double click or Enter from sending twice.
+  // The lock is checked before actionInFlight so the duplicate, which lands
+  // after setActionInFlight has re-rendered, stays quiet instead of looking
+  // like a failed send.
+  const handleSendSmsDraft = useCallback(async (opts?: { text?: string | null }) => {
+    const text = typeof opts?.text === "string" ? opts.text.trim() : "";
+    if (!text) return { ok: false, reason: "empty message" };
+    if (smsSendLock.current) return { ok: true };
+    if (actionInFlight) {
+      return { ok: false, reason: "no conversation selected or action in flight" };
+    }
+    if (!sendSms) return { ok: false, reason: "SMS reply is unavailable." };
+    smsSendLock.current = true;
+    setActionInFlight?.(true);
+    try {
+      const res = await sendSms({ text });
+      if (res?.ok) {
+        toast.show("SMS sent", "success");
+        if (selectedId) clearDraft(selectedId);
+      }
+      return res;
+    } finally {
+      smsSendLock.current = false;
+      setActionInFlight?.(false);
+    }
+  }, [actionInFlight, sendSms, setActionInFlight, toast, selectedId, clearDraft]);
+
   const handleRetryMessage = useCallback(
-    (message: { content?: string | null }) =>
-      handleSendManualReply({ text: message.content }),
-    [handleSendManualReply],
+    async (message: { content?: string | null; channel?: string | null }) => {
+      if (message.channel !== "sms") {
+        return handleSendManualReply({ text: message.content });
+      }
+      if (smsSendLock.current || actionInFlight) {
+        return { ok: false, reason: "no conversation selected or action in flight" };
+      }
+      const text = textForSmsRetry(message.content);
+      if (!text || !sendSms) {
+        const reason = text
+          ? "SMS retry is unavailable."
+          : "This SMS can't be sent again from here. Write a new text.";
+        toast.show(reason, "error");
+        return { ok: false, reason };
+      }
+      smsSendLock.current = true;
+      setActionInFlight?.(true);
+      try {
+        const res = await sendSms({ text });
+        if (res?.ok) toast.show("SMS sent", "success");
+        else if (res?.reason) toast.show(res.reason, "error");
+        return res;
+      } finally {
+        smsSendLock.current = false;
+        setActionInFlight?.(false);
+      }
+    },
+    [handleSendManualReply, sendSms, toast, actionInFlight, setActionInFlight],
   );
 
   const handleApplyBookingAction = useCallback(async (actionId: string, editedPayload?: unknown) => {
@@ -205,6 +274,7 @@ export function useInboxActionHandlers({
     rejectDraft: handleRejectDraft,
     sendManualReply: handleSendManualReply,
     sendDraft: handleSendDraft,
+    sendSmsDraft: handleSendSmsDraft,
     retryMessage: handleRetryMessage,
     applyBookingAction: handleApplyBookingAction,
     rejectBookingAction: handleRejectBookingAction,

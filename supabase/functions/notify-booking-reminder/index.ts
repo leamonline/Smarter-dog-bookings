@@ -12,6 +12,8 @@ import { failedSendMayHaveGone, unknownOutcomeLogMessage } from "../_shared/send
 import { iosPushEnabled } from "../_shared/apnsChannel.ts";
 import { loadDeviceTokensForHuman, sendableDeviceTokens } from "../_shared/deviceTokens.ts";
 import { postApnsSend, reminderPushBody } from "../_shared/reminderPush.ts";
+import { HEARTBEAT_MONITORS, sendHeartbeat } from "../_shared/captureFault.ts";
+import { createLogger, resolveRequestId } from "../_shared/log.ts";
 
 // ── Environment variables ──────────────────────────────────────────────────
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -180,6 +182,9 @@ function buildReminder(
 // ── Main handler ───────────────────────────────────────────────────────────
 
 serve(async (req) => {
+  // AE-06: structured, allowlisted logging; the request id is passed on to
+  // whatsapp-send / sms-send so one reminder can be followed across functions.
+  const log = createLogger("notify-booking-reminder", resolveRequestId(req.headers.get("x-request-id")));
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsFor(req) });
   }
@@ -246,6 +251,14 @@ serve(async (req) => {
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
+    // Daily heartbeat (AE-06 step 4): a scheduled run that reached its work
+    // tells Sentry it is alive, so a silent outage is noticed. Cron runs only;
+    // dormant unless SENTRY_DSN_EDGE is set; never throws.
+    const beat = () =>
+      cronAuthed && !singleBookingId
+        ? sendHeartbeat(HEARTBEAT_MONITORS.dailyBookingReminder)
+        : Promise.resolve("skipped" as const);
+
     // 1. Build the list of bookings to remind, each enriched with its dog
     //    name + owner (human_id) via the bookings → dogs FK. We group on
     //    (human_id, booking_date) so a customer with several dogs that day
@@ -300,7 +313,7 @@ serve(async (req) => {
         .eq("dogs.human_id", anchorHumanId)
         .or(occupyingStatusOr());
       if (gatherErr) {
-        console.error("Customer-day gather failed:", gatherErr.message);
+        log.error("day_gather_failed", { code: gatherErr.code }, { err: gatherErr });
         return new Response("Bookings query failed", { status: 500, headers: corsFor(req) });
       }
       enriched = toEnriched((rows ?? []) as RawBookingRow[]);
@@ -313,6 +326,7 @@ serve(async (req) => {
       // the whole pass rather than remind customers to come in.
       if (await isDayClosed(supabase, tomorrow)) {
         console.log(`Skipped: salon is closed on ${tomorrow}, no reminders sent`);
+        await beat();
         return new Response(
           `Skipped: salon is closed on ${tomorrow}`,
           { status: 200, headers: corsFor(req) },
@@ -324,7 +338,7 @@ serve(async (req) => {
         .eq("booking_date", tomorrow)
         .or(bookedOrNullStatusOr());
       if (cronErr) {
-        console.error("Bookings query failed:", cronErr.message);
+        log.error("bookings_query_failed", { code: cronErr.code }, { err: cronErr });
         return new Response("Bookings query failed", { status: 500, headers: corsFor(req) });
       }
       enriched = toEnriched((rows ?? []) as RawBookingRow[]);
@@ -334,6 +348,7 @@ serve(async (req) => {
       const message = singleBookingId
         ? "Booking not eligible for reminder"
         : "No bookings to remind for tomorrow";
+      await beat();
       return new Response(message, { status: 200, headers: corsFor(req) });
     }
 
@@ -357,7 +372,7 @@ serve(async (req) => {
       for (const humanId of recipientIds) {
         const human = humansById.get(humanId);
         if (!human) {
-          console.error(`Human lookup failed for ${humanId}`);
+          log.error("human_lookup_failed", { human_id: humanId });
           results.push({ groupKey, human_id: humanId, success: false });
           continue;
         }
@@ -420,7 +435,7 @@ serve(async (req) => {
             results.push({ groupKey, human_id: humanId, success: true, channel: "skipped (duplicate)" });
             continue;
           }
-          console.error(`Pending log insert failed for ${groupKey}/${humanId}:`, pendingError.message);
+          log.error("pending_log_insert_failed", { code: pendingError.code, human_id: humanId }, { err: pendingError });
           results.push({ groupKey, human_id: humanId, success: false });
           continue;
         }
@@ -475,14 +490,14 @@ serve(async (req) => {
             language: "en_GB",
             params: [firstName, dogNames, appointmentWhen],
             human_id: human.id,
-          });
+          }, { requestId: log.requestId });
           providerMessageId = (result.body.meta_message_id as string | null) ?? null;
           // A null meta_message_id means whatsapp-send returned ok but Meta
           // produced no message — treat as a failure, not a silent 'sent'.
           sent = result.ok && result.body.ok === true && providerMessageId != null;
           outcomeUnknown = !sent && failedSendMayHaveGone(result);
           if (!sent) {
-            console.error(`reminder whatsapp-send failed for ${groupKey}/${humanId}:`, result.status, JSON.stringify(result.body));
+            log.error(outcomeUnknown ? "send_outcome_unknown" : "send_failed", { channel: "whatsapp", status: result.status, human_id: humanId });
           }
         } else if (!sent && channel === "sms") {
           const result = await invokeInternal("sms-send", {
@@ -491,12 +506,12 @@ serve(async (req) => {
             text: message,
             template_name: "appointment_reminder",
             human_id: human.id,
-          });
+          }, { requestId: log.requestId });
           sent = result.ok && result.body.ok === true;
           outcomeUnknown = !sent && failedSendMayHaveGone(result);
           providerMessageId = (result.body.twilio_sid as string | null) ?? null;
           if (!sent) {
-            console.error(`reminder sms-send failed for ${groupKey}/${humanId}:`, result.status, JSON.stringify(result.body));
+            log.error(outcomeUnknown ? "send_outcome_unknown" : "send_failed", { channel: "sms", status: result.status, human_id: humanId });
           }
         } else if (!sent && channel === "email") {
           const subject = `Reminder — ${dogNames} ${isPlural ? "are" : "is"} booked in tomorrow at Smarter Dog Grooming`;
@@ -525,6 +540,7 @@ serve(async (req) => {
       }
     }
 
+    await beat();
     return new Response(
       JSON.stringify({
         mode: singleBookingId ? "single" : "cron",
@@ -539,7 +555,7 @@ serve(async (req) => {
       },
     );
   } catch (err) {
-    console.error("notify-booking-reminder error:", err);
+    log.error("unhandled_error", {}, { err });
     return new Response(
       JSON.stringify({ error: "internal error" }),
       { status: 500, headers: { ...corsFor(req), "Content-Type": "application/json" } },

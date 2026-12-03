@@ -39,9 +39,11 @@ const TEMPLATE_RE = /^\[template:([^\]]+)\]\s*([\s\S]*)$/;
 // messages as system sends — so an inbound message that literally starts
 // with "[flow] …" still renders verbatim.
 const SYSTEM_LABELS: Record<string, string> = {
-  book_entry: "Booking",
-  flow: "Booking link",
-  manage_list: "Manage booking",
+  // Worded as what was sent, so staff can tell these apart from the
+  // customer's replies and from each other at a glance.
+  book_entry: "Sent: booking options",
+  flow: "Sent: booking form",
+  manage_list: "Sent: manage booking",
 };
 const SYSTEM_RE = /^\[(flow|book_entry|manage_list)(?::[^\]]+)?\]\s*([\s\S]*)$/;
 
@@ -69,6 +71,10 @@ const MEDIA_PRESENTATION: Record<string, { icon: string; label: string }> = {
   sticker: { icon: "🎨", label: "Sticker" },
   location: { icon: "📍", label: "Location" },
   contacts: { icon: "👤", label: "Contact card" },
+  // The customer pressed "Done" on the WhatsApp booking form (Meta's
+  // nfm_reply). What they chose is shown on the booking-form card beside
+  // it (FlowBookingCard), so this chip only marks the moment.
+  interactive: { icon: "📝", label: "Booking form completed" },
 };
 
 // "reaction" also matches MEDIA_RE's shape, so reactions are checked
@@ -141,6 +147,26 @@ export function parseMessageContent(
  */
 export function isReminderConfirm(content: string | null | undefined): boolean {
   return (content ?? "").trim().toLowerCase() === "confirm";
+}
+
+/**
+ * Text to send when staff retry a failed SMS. Plain messages are trimmed.
+ * A template row is stored as `[template:<id>] <rendered text>` (sms-send
+ * records the marker for the thread, and Twilio was given only the rendered
+ * text), so the retry sends that rendered text. A marker with no text, a
+ * reaction or a media placeholder is not a text that can be repeated.
+ */
+export function textForSmsRetry(content: string | null | undefined): string | null {
+  const parsed = parseMessageContent(content);
+  if (parsed.kind === "text") {
+    const text = parsed.text.trim();
+    return text || null;
+  }
+  if (parsed.kind === "template") {
+    const text = parsed.rawArgs.trim();
+    return text || null;
+  }
+  return null;
 }
 
 /**

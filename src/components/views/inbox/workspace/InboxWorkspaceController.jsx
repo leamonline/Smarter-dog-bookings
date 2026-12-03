@@ -53,6 +53,7 @@ import { ThreadPane } from "./ThreadPane.jsx";
 import { buildDiaryDates } from "./inboxWorkspaceModel.js";
 import { isRailDocked } from "./dockedRail";
 import { useInboxActionHandlers } from "./useInboxActionHandlers";
+import { dispatchSmsRetry } from "./smsRetryDispatch";
 import { useInboxDeepLinks } from "./useInboxDeepLinks";
 import { useInboxListState } from "./useInboxListState";
 import { useInboxWorkspaceState } from "./useInboxWorkspaceState.js";
@@ -90,6 +91,7 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
     dogNames,
     dogNamesById,
     actionInFlight,
+    setActionInFlight,
     refreshList,
   } = inbox;
   // Off unless VITE_APP_INBOX_ENABLED=1. Then the same list also holds in-app
@@ -196,10 +198,15 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
   // breed, size), so the booking pane can render immediately rather than
   // waiting on the customer-context fetch. The fuller record wins once it
   // lands — it also carries alerts and groom notes.
+  //
+  // Archived dogs (passed away, moved on) are never offered, from either
+  // source. The choice of source is made on the full list, so a customer
+  // whose dogs are all archived gets an empty picker rather than falling
+  // back to the row's copy of the same dogs.
   const bookingPaneDogs = useMemo(
     () => (customerContext?.dogs?.length
-      ? customerContext.dogs
-      : selectedConversation?.humans?.dogs || []),
+      ? customerContext.dogs.filter((dog) => !dog.archivedAt)
+      : (selectedConversation?.humans?.dogs || []).filter((dog) => !dog.archived_at)),
     [customerContext?.dogs, selectedConversation],
   );
 
@@ -209,6 +216,14 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
     toast,
     clearDraft: workspaceActions.clearDraft,
     refetchCustomerContext: customerContext.refetch,
+    actionInFlight,
+    setActionInFlight,
+    sendSms: ({ text }) => dispatchSmsRetry(
+      selectedConversation,
+      selectedId,
+      text,
+      sendOutboundSMS,
+    ),
   });
 
   const { replyChannel, replyNote, sendAppReply } = appInbox;
@@ -224,11 +239,18 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
       }
       return res;
     }
+    // Only an SMS thread leaves whatsapp-send. WhatsApp, app (above), a
+    // missing channel and email keep the existing reply. Email is unchanged
+    // on purpose: which sender an email thread should use is still open.
+    if (selectedConversation?.channel === "sms") {
+      return actions.sendSmsDraft(opts);
+    }
     return actions.sendDraft(opts);
   }, [
     actions,
     replyChannel,
     replyNote,
+    selectedConversation,
     sendAppReply,
     selectedId,
     toast,
@@ -340,6 +362,14 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
     />
   );
 
+  // WhatsApp templates are Meta payloads, not SMS copy. Hiding the picker is
+  // safer than texting a template body: staff write the SMS themselves, and
+  // a leftover picker callback cannot call whatsapp-send.
+  const sendThreadTemplate = useCallback((template, paramValues) => {
+    if (selectedConversation?.channel === "sms") return undefined;
+    return sendTemplate(template, paramValues);
+  }, [selectedConversation, sendTemplate]);
+
   const threadPane = (
     <ThreadPane
       selectedId={selectedId}
@@ -359,7 +389,7 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
       onDraftChange={(value) => workspaceActions.setDraft(selectedId, value)}
       onSend={sendReply}
       onRetryMessage={actions.retryMessage}
-      onSendTemplate={sendTemplate}
+      onSendTemplate={sendThreadTemplate}
       onGenerateReply={actions.generateReply}
       onRetryLoad={() => {
         appInbox.refresh();
@@ -430,6 +460,7 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
           conversation={selectedConversation}
           onOpenHuman={onOpenHuman}
           onOpenDog={onOpenDog}
+          onOpenBooking={(booking) => openRecordedBooking(booking, false)}
           onUpdateNotes={actions.updateNotes}
         />
       }

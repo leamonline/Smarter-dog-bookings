@@ -8,9 +8,12 @@ import { BookingActionPanel } from "../thread/BookingActionPanel.jsx";
 import { BookingCreatedCard } from "../thread/BookingCreatedCard.jsx";
 import { ComposePanel } from "../thread/ComposePanel.jsx";
 import { DraftPanel } from "../thread/DraftPanel.jsx";
+import { FlowBookingCard } from "../thread/FlowBookingCard.jsx";
+import { flowSummariesForThread } from "../../../../engine/flowSessionSummary";
 import { MessageBubble } from "../thread/MessageBubble.jsx";
 import { NumberStoppedBanner, isThreadWhatsappStopped } from "../thread/NumberStoppedBanner.jsx";
 import { WindowClosedBanner } from "../thread/WindowClosedBanner.jsx";
+import { useWhatsAppFlowSessions } from "../../../../supabase/hooks/useWhatsAppFlowSessions";
 
 const BOTTOM_ANCHOR_PX = 80;
 
@@ -58,6 +61,12 @@ export function ThreadPane({
   replyNote = null,
 }) {
   const threadScrollRef = useRef(null);
+  // Booking-form sessions for this number, re-read as the thread grows (the
+  // form's completion reply arrives as a message just after the booking).
+  const flowSessions = useWhatsAppFlowSessions(
+    selectedId ? conversation?.phone_e164 : null,
+    `${selectedId}:${messages.length}`,
+  );
   const isNearBottomRef = useRef(true);
   const lastConversationIdRef = useRef(null);
 
@@ -140,6 +149,12 @@ export function ThreadPane({
         key: `a-${action.id}`,
         data: action,
       })),
+    ...flowSummariesForThread(flowSessions).map((summary) => ({
+      kind: "flow_booking",
+      at: summary.at,
+      key: `f-${summary.key}`,
+      data: summary,
+    })),
   ].sort((left, right) => String(left.at || "").localeCompare(String(right.at || "")));
 
   const chronology = [];
@@ -163,6 +178,8 @@ export function ThreadPane({
           message={item.data}
           onRetry={item.data?.retry_elsewhere ? undefined : onRetryMessage}
         />
+      ) : item.kind === "flow_booking" ? (
+        <FlowBookingCard key={item.key} summary={item.data} />
       ) : (
         <BookingCreatedCard
           key={item.key}
@@ -250,8 +267,10 @@ export function ThreadPane({
         onReenabled={onWhatsappReenabled}
         onOpenHuman={onOpenHuman}
       />
-      {/* A refused number needs permission, not a template: no 24-hour banner. */}
-      {!replyInApp && !isThreadWhatsappStopped(conversation) && <WindowClosedBanner conversation={conversation} />}
+      {/* A refused number needs permission, not a template: no 24-hour banner.
+          SMS has no Meta window either, so the banner would point staff at a
+          WhatsApp template they must not send. */}
+      {!replyInApp && conversation?.channel !== "sms" && !isThreadWhatsappStopped(conversation) && <WindowClosedBanner conversation={conversation} />}
 
       <div
         ref={threadScrollRef}
@@ -315,8 +334,15 @@ export function ThreadPane({
         hideTemplateBanner
         autoFocusSignal={autoFocusSignal}
         textareaRef={textareaRef}
-        forceFreeText={replyInApp}
-        replyNote={replyNote}
+        forceFreeText={replyInApp || conversation?.channel === "sms"}
+        replyNote={
+          // A mixed app+SMS thread can hand down "This reply goes on
+          // WhatsApp." for a reply that is not going in the app. The open
+          // row is still SMS, and that is where the text is sent.
+          !replyInApp && conversation?.channel === "sms"
+            ? "This reply goes by text message."
+            : replyNote
+        }
         allowGenerate={!replyInApp}
       />
     </div>

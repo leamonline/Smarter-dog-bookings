@@ -44,6 +44,12 @@ describe('website build output', () => {
     expect(BUNDLE_REPORT_FILE).not.toMatch(/(^|\/)dist(\/|$)/);
   });
 
+  it('does not emit source maps into the published build', async () => {
+    const { default: config } = await loadConfig();
+
+    expect(config.build?.sourcemap).toBe(false);
+  });
+
   it('treats only an explicit ANALYZE=true as an analysis build', async () => {
     const { isAnalyzeBuild } = await loadConfig();
 

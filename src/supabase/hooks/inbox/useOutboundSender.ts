@@ -31,6 +31,8 @@ export interface OutboundSmsArgs {
   humanId?: string | null;
   phoneE164: string | null | undefined;
   text: string | null | undefined;
+  /** Existing SMS conversation. Omitted, sms-send finds or creates one by number. */
+  conversationId?: string | null;
 }
 
 export interface OutboundTemplateArgs {
@@ -54,7 +56,7 @@ export function useOutboundSender<C>({
   refreshList: () => C | Promise<C>;
 }): UseOutboundSenderResult<C> {
   const sendOutboundSMS = useCallback(
-    async ({ humanId, phoneE164, text }: OutboundSmsArgs): Promise<OutboundSendResult<C>> => {
+    async ({ humanId, phoneE164, text, conversationId }: OutboundSmsArgs): Promise<OutboundSendResult<C>> => {
       if (!phoneE164 || !text) {
         return { ok: false, reason: "missing recipient or text" };
       }
@@ -65,6 +67,7 @@ export function useOutboundSender<C>({
           to: phoneE164,
           text,
           human_id: humanId ?? null,
+          ...(conversationId ? { conversation_id: conversationId } : {}),
         },
       });
       if (error) {

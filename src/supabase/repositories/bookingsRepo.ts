@@ -742,20 +742,23 @@ export function listServicesForBookings(client: SupabaseClient, bookingIds: stri
 }
 
 /**
- * A customer's recent PAST bookings across all their dogs, newest first.
- * `dogs!inner` filters to bookings whose dog belongs to the owner. Bounded:
- * recent history, not a lifetime. Raw PostgREST result.
+ * A customer's recent bookings across all their dogs, up to and including
+ * `through` (today), newest first, every status. Today is included so a groom
+ * finished this morning can count as the last groom; the caller decides which
+ * of today's rows are history. `dogs!inner` filters to bookings whose dog
+ * belongs to the owner. Bounded: recent history, not a lifetime. Raw
+ * PostgREST result.
  */
 export function listRecentPastForOwner(
   client: SupabaseClient,
-  { humanId, before, limit = 40 }: { humanId: string; before: string; limit?: number },
+  { humanId, through, limit = 40 }: { humanId: string; through: string; limit?: number },
   signal?: AbortSignal,
 ) {
   const q = client
     .from("bookings")
     .select("id, booking_date, slot, service, status, size, dog_id, dogs!inner(name, human_id)")
     .eq("dogs.human_id", humanId)
-    .lt("booking_date", before)
+    .lte("booking_date", through)
     .order("booking_date", { ascending: false })
     .order("slot", { ascending: false })
     .limit(limit);
