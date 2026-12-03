@@ -1,8 +1,34 @@
 # Booking Pane Actions — Design Spec
 
-**Status:** approved, not yet implemented
+**Status:** Phase 1 (offer) shipped. Phase 2 replaced by the hand-off below (3 December 2026).
 **Date:** 2026-08-04
 **Scope:** the Booking section of the inbox context pane (`/inbox` → third column / drawer)
+
+## December 2026 update: Book from Inbox hands off to New booking
+
+The owner chose a simpler Phase 2 on 3 December 2026. The pane does not write
+bookings itself:
+
+1. **Book from Inbox** uses the same dog and service picker and diary as the
+   offer flow, but takes exactly **one** drop-off time.
+2. **Continue to booking** opens the shared New booking drawer already filled
+   in: the conversation's customer, the chosen dogs with their services, the
+   date and the time (`requestNewBooking` with `initialHumanId`,
+   `initialDogs`, `dateStr`, `slot`).
+3. **WhatsApp** is preselected as the confirmation, because the request came
+   in on WhatsApp. Staff can change it; the server still applies the contact,
+   channel and STOP rules when sending. Everywhere else the drawer keeps its
+   `auto` default.
+4. Staff check and press Book in the drawer, which owns the write: the
+   `BEFORE INSERT` gates, deposits and visits, capacity overrides and the
+   confirmation. On success the inbox refreshes the customer's upcoming
+   bookings and clears the pane; staff stay on the same chat, and the chat's
+   status is not changed.
+
+Prerequisites D and G below are therefore not needed for this flow. A
+staff-only note in the thread ("Booked Mon 8 Dec 09:00 by Sam") is agreed as a
+follow-up; it needs the staff booking RPC to record the conversation, which is a
+migration and ships separately.
 
 ## Why
 

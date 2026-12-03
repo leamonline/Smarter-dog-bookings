@@ -24,6 +24,9 @@ export interface NewBookingData {
   initialDogId?: string;
   initialService?: string;
   initialAddons?: string[];
+  // "Book from Inbox" prefill — one or more of the owner's dogs, each with
+  // the service staff chose in the inbox. Resolved from the dogs map.
+  initialDogs?: { dogId: string; service?: string; addons?: string[] }[];
   // Resume prefill — dog entries (existing + any newly created) restored when
   // the wizard re-opens after staff stepped out to add a dog/human mid-booking.
   initialEntries?: BookingEntryDraft[];
@@ -35,6 +38,9 @@ export interface NewBookingData {
   sourceConversationId?: string;
   sourceMessageText?: string;
   ownerName?: string;
+  // Called once with the saved bookings when this drawer session books
+  // successfully (the inbox uses it to refresh and to add its thread note).
+  onBooked?: (bookings: unknown[]) => void;
   // Remount key so a fresh session re-runs the wizard's one-shot prefills
   // (assigned by useBookingSession, never by callers).
   sessionKey?: number;

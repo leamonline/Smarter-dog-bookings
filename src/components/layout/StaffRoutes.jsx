@@ -262,6 +262,7 @@ export function StaffRoutes({ data, nav, ui }) {
         <InboxView
           onOpenHuman={onOpenHuman}
           onOpenDog={onOpenDog}
+          onNewBooking={requestNewBooking}
           onWhatsappReenabled={humansApi.markWhatsappReenabled}
         />
       } />

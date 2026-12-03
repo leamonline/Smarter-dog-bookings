@@ -80,6 +80,7 @@ export function useBookingSession({
         !!req?.dateStr &&
         !req.initialHumanId &&
         !req.initialDogId &&
+        !req.initialDogs &&
         !req.initialEntries &&
         !req.sourceMessageText;
       if (showNewBooking && isCalendarPick) {
