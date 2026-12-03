@@ -100,6 +100,7 @@ import { detectReplyConfirmation } from "../_shared/reminderConfirmation.ts";
 import {
   extractInboundMedia,
   extractMessageText,
+  isFlowCompletion,
   reactionFields,
   type MetaInboundMessage,
 } from "../_shared/inboundMessage.ts";
@@ -3316,6 +3317,18 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
               });
             }
             continue; // handled — no Claude draft for a booking-entry tap
+          }
+
+          // Booking-form completion (Meta's nfm_reply). The booking, or the
+          // refusal and its staff to-do, already happened at the form's
+          // CONFIRM step in whatsapp-flow-endpoint, and the customer saw the
+          // result on the form itself. There is nothing to answer, so no AI
+          // draft: before this, the bare placeholder text reached Claude and
+          // could queue a pointless reply. The message is stored above, and
+          // an open request for a person stays visible.
+          if (isFlowCompletion(msg)) {
+            await keepHandoff();
+            continue;
           }
 
           // Reminder confirm: customer tapped the "Confirm" Quick Reply on

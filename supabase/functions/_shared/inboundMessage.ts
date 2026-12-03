@@ -38,6 +38,11 @@ export interface MetaInboundMessage {
   interactive?: {
     button_reply?: { id?: string; title?: string };
     list_reply?: { id?: string; title?: string };
+    // A WhatsApp Flow's completion ("nfm_reply"): sent when the customer
+    // presses the form's final button. response_json is a JSON string of
+    // that button's payload plus flow_token, e.g.
+    // '{"booking_ref":"SD-1A2B3C","flow_token":"…"}'.
+    nfm_reply?: { name?: string; body?: string; response_json?: string };
   };
   // type=reaction carries the emoji + the wamid being reacted to.
   reaction?: { message_id?: string; emoji?: string };
@@ -61,6 +66,8 @@ export interface MetaInboundMessage {
  */
 export function extractMessageText(msg: MetaInboundMessage): string | null {
   if (msg.text?.body) return msg.text.body;
+  const flowReply = flowCompletionText(msg);
+  if (flowReply) return flowReply;
   if (msg.button?.text) return msg.button.text;
   if (msg.interactive?.button_reply?.title) return msg.interactive.button_reply.title;
   if (msg.interactive?.list_reply?.title) return msg.interactive.list_reply.title;
@@ -76,6 +83,43 @@ export function extractMessageText(msg: MetaInboundMessage): string | null {
   if (caption) return caption;
   if (msg.type) return `[${msg.type} message — no text content]`;
   return null;
+}
+
+/**
+ * The booking reference a Flow completion carries, if any. The appointment
+ * Flow's success screen sends {"booking_ref": "SD-…"}; its dead-end screens
+ * (no dogs on file, booking refused) send an empty payload.
+ */
+export function flowCompletionRef(msg: MetaInboundMessage): string | null {
+  const raw = msg.interactive?.nfm_reply?.response_json;
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as { booking_ref?: unknown };
+    const ref = typeof parsed?.booking_ref === "string" ? parsed.booking_ref.trim() : "";
+    // Only a real reference: the endpoint's "SD-PENDING" placeholder or any
+    // other shape is not something staff can look up.
+    return /^SD-[0-9A-F]{6}$/.test(ref) ? ref : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when the message is a WhatsApp Flow completion (Meta's nfm_reply). */
+export function isFlowCompletion(msg: MetaInboundMessage): boolean {
+  return msg.type === "interactive" && msg.interactive?.nfm_reply != null;
+}
+
+/**
+ * Thread text for a Flow completion. Before December 2026 this fell through
+ * to "[interactive message — no text content]", which the inbox showed as a
+ * bare "Attachment". The booking itself is made earlier, at the form's
+ * CONFIRM step (whatsapp-flow-endpoint), so this only reports what the
+ * customer saw when they closed it.
+ */
+function flowCompletionText(msg: MetaInboundMessage): string | null {
+  if (!isFlowCompletion(msg)) return null;
+  const ref = flowCompletionRef(msg);
+  return ref ? `Booking form completed (ref ${ref})` : "Booking form closed without booking";
 }
 
 /** Structured pointer to an inbound media attachment we download and store. */

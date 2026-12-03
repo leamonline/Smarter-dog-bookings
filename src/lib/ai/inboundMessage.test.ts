@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   extractInboundMedia,
   extractMessageText,
+  flowCompletionRef,
+  isFlowCompletion,
   mediaFileExtension,
   reactionFields,
 } from "../../../supabase/functions/_shared/inboundMessage";
@@ -54,6 +56,41 @@ describe("extractMessageText", () => {
         interactive: { button_reply: { id: "x", title: "Yes please" } },
       }),
     ).toBe("Yes please");
+  });
+});
+
+describe("WhatsApp Flow completion (nfm_reply)", () => {
+  const flowReply = (response_json: string) => ({
+    type: "interactive",
+    interactive: { nfm_reply: { name: "flow", body: "Sent", response_json } },
+  });
+
+  it("reads a completed booking form with its reference", () => {
+    const msg = flowReply('{"booking_ref":"SD-1A2B3C","flow_token":"tok"}');
+    expect(isFlowCompletion(msg)).toBe(true);
+    expect(flowCompletionRef(msg)).toBe("SD-1A2B3C");
+    expect(extractMessageText(msg)).toBe("Booking form completed (ref SD-1A2B3C)");
+  });
+
+  it("reads a form closed from a dead-end screen as closed without booking", () => {
+    expect(extractMessageText(flowReply('{"flow_token":"tok"}'))).toBe(
+      "Booking form closed without booking",
+    );
+  });
+
+  it("does not trust a placeholder, malformed or missing reference", () => {
+    expect(flowCompletionRef(flowReply('{"booking_ref":"SD-PENDING"}'))).toBeNull();
+    expect(flowCompletionRef(flowReply("not json"))).toBeNull();
+    expect(extractMessageText(flowReply("not json"))).toBe("Booking form closed without booking");
+    expect(
+      extractMessageText({ type: "interactive", interactive: { nfm_reply: {} } }),
+    ).toBe("Booking form closed without booking");
+  });
+
+  it("is not confused with a button or list reply", () => {
+    const button = { type: "interactive", interactive: { button_reply: { id: "x", title: "Yes" } } };
+    expect(isFlowCompletion(button)).toBe(false);
+    expect(isFlowCompletion({ type: "text", text: { body: "hi" } })).toBe(false);
   });
 });
 
