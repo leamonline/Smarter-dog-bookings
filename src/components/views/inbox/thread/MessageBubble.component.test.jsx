@@ -62,7 +62,7 @@ describe("MessageBubble — special message rendering", () => {
       />,
     );
     expect(container.textContent).toContain("Lovely");
-    expect(screen.getByText("Booking link")).toBeInTheDocument();
+    expect(screen.getByText("Sent: booking form")).toBeInTheDocument();
     expect(container.textContent).not.toContain("[flow:");
   });
 

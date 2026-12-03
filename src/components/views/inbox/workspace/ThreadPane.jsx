@@ -8,9 +8,12 @@ import { BookingActionPanel } from "../thread/BookingActionPanel.jsx";
 import { BookingCreatedCard } from "../thread/BookingCreatedCard.jsx";
 import { ComposePanel } from "../thread/ComposePanel.jsx";
 import { DraftPanel } from "../thread/DraftPanel.jsx";
+import { FlowBookingCard } from "../thread/FlowBookingCard.jsx";
+import { flowSummariesForThread } from "../../../../engine/flowSessionSummary";
 import { MessageBubble } from "../thread/MessageBubble.jsx";
 import { NumberStoppedBanner, isThreadWhatsappStopped } from "../thread/NumberStoppedBanner.jsx";
 import { WindowClosedBanner } from "../thread/WindowClosedBanner.jsx";
+import { useWhatsAppFlowSessions } from "../../../../supabase/hooks/useWhatsAppFlowSessions";
 
 const BOTTOM_ANCHOR_PX = 80;
 
@@ -58,6 +61,12 @@ export function ThreadPane({
   replyNote = null,
 }) {
   const threadScrollRef = useRef(null);
+  // Booking-form sessions for this number, re-read as the thread grows (the
+  // form's completion reply arrives as a message just after the booking).
+  const flowSessions = useWhatsAppFlowSessions(
+    selectedId ? conversation?.phone_e164 : null,
+    `${selectedId}:${messages.length}`,
+  );
   const isNearBottomRef = useRef(true);
   const lastConversationIdRef = useRef(null);
 
@@ -140,6 +149,12 @@ export function ThreadPane({
         key: `a-${action.id}`,
         data: action,
       })),
+    ...flowSummariesForThread(flowSessions).map((summary) => ({
+      kind: "flow_booking",
+      at: summary.at,
+      key: `f-${summary.key}`,
+      data: summary,
+    })),
   ].sort((left, right) => String(left.at || "").localeCompare(String(right.at || "")));
 
   const chronology = [];
@@ -163,6 +178,8 @@ export function ThreadPane({
           message={item.data}
           onRetry={item.data?.retry_elsewhere ? undefined : onRetryMessage}
         />
+      ) : item.kind === "flow_booking" ? (
+        <FlowBookingCard key={item.key} summary={item.data} />
       ) : (
         <BookingCreatedCard
           key={item.key}
