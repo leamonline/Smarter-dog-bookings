@@ -88,6 +88,19 @@ describe("parseMessageContent", () => {
     });
   });
 
+  it("labels a completed WhatsApp booking form instead of a bare attachment", () => {
+    // Meta's nfm_reply is stored as an "interactive" placeholder by ingestion.
+    expect(parseMessageContent("[interactive message — no text content]")).toEqual({
+      kind: "media",
+      mediaType: "interactive",
+      icon: "📝",
+      label: "Booking form completed",
+    });
+    expect(previewMessageText("[interactive message — no text content]")).toBe(
+      "📝 Booking form completed",
+    );
+  });
+
   it("still treats reactions as reactions, not media", () => {
     expect(parseMessageContent("[reaction message — no text content]").kind).toBe("reaction");
   });
@@ -96,19 +109,19 @@ describe("parseMessageContent", () => {
     expect(parseMessageContent("[flow:1771222127176573] Lovely 🐾 here's the link")).toEqual({
       kind: "system",
       tag: "flow",
-      label: "Booking link",
+      label: "Sent: booking form",
       body: "Lovely 🐾 here's the link",
     });
     expect(parseMessageContent("[book_entry] Hi Holly — shall we get you booked in?")).toEqual({
       kind: "system",
       tag: "book_entry",
-      label: "Booking",
+      label: "Sent: booking options",
       body: "Hi Holly — shall we get you booked in?",
     });
     expect(parseMessageContent("[manage_list] Pick a visit to manage")).toEqual({
       kind: "system",
       tag: "manage_list",
-      label: "Manage booking",
+      label: "Sent: manage booking",
       body: "Pick a visit to manage",
     });
   });
