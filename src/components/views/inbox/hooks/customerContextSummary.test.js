@@ -15,62 +15,52 @@ import {
 
 describe("buildCustomerSummary", () => {
   it("returns empty string when human is null", () => {
-    expect(buildCustomerSummary({ human: null, dogs: [], lastBooking: null })).toBe("");
+    expect(buildCustomerSummary({ human: null, dogs: [], hasPastGroom: false })).toBe("");
   });
 
   it("returns 'on file with no dogs' when human exists but has no dogs", () => {
     const human = { id: "h1", fullName: "Sam Smith" };
     expect(
-      buildCustomerSummary({ human, dogs: [], lastBooking: null }),
+      buildCustomerSummary({ human, dogs: [], hasPastGroom: false }),
     ).toBe("On file with no dogs yet.");
   });
 
-  it("returns first-time-visitor copy when dogs exist but no past booking", () => {
+  it("returns first-time-visitor copy when dogs exist but no past groom", () => {
     const human = { id: "h1" };
     const dogs = [{ id: "d1", name: "Rex" }];
     expect(
-      buildCustomerSummary({ human, dogs, lastBooking: null }),
+      buildCustomerSummary({ human, dogs, hasPastGroom: false }),
     ).toBe("First-time visitor — Rex on file, no past grooms yet.");
   });
 
-  it("pluralises dogs when there's more than one and no last booking", () => {
+  it("pluralises dogs when there's more than one and no past groom", () => {
     const human = { id: "h1" };
     const dogs = [
       { id: "d1", name: "Rex" },
       { id: "d2", name: "Bella" },
     ];
     expect(
-      buildCustomerSummary({ human, dogs, lastBooking: null }),
+      buildCustomerSummary({ human, dogs, hasPastGroom: false }),
     ).toBe("First-time visitor — 2 dogs on file, no past grooms yet.");
   });
 
-  it("uses 'returning client' phrasing when there's a past booking", () => {
+  it("says 'returning client' without repeating the groom list's dates", () => {
     const human = { id: "h1" };
-    const dogs = [{ id: "d1", name: "Rex" }];
-    const lastBooking = {
-      date: "2026-05-06",
-      service: "full-groom",
-    };
-    const summary = buildCustomerSummary({ human, dogs, lastBooking });
-    expect(summary).toContain("Returning client");
-    expect(summary).toContain("Rex");
-    expect(summary).toContain("full groom");
-    // Date format depends on the test environment's locale, but
-    // it should at least mention "May" in en-GB.
-    expect(summary.toLowerCase()).toContain("may");
+    expect(
+      buildCustomerSummary({ human, dogs: [{ id: "d1", name: "Rex" }], hasPastGroom: true }),
+    ).toBe("Returning client — Rex.");
   });
 
-  it("falls back to short dog count when 2+ dogs and a past booking", () => {
+  it("uses the dog count for a returning client with 2+ dogs", () => {
     const human = { id: "h1" };
     const dogs = [
       { id: "d1", name: "Rex" },
       { id: "d2", name: "Bella" },
       { id: "d3", name: "Spike" },
     ];
-    const lastBooking = { date: "2026-05-06", service: "bath-and-brush" };
-    const summary = buildCustomerSummary({ human, dogs, lastBooking });
-    expect(summary).toContain("3 dogs");
-    expect(summary).toContain("bath & brush");
+    expect(buildCustomerSummary({ human, dogs, hasPastGroom: true })).toBe(
+      "Returning client — 3 dogs.",
+    );
   });
 });
 

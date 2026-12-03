@@ -21,7 +21,7 @@ import { titleCase } from "../../../../utils/text";
 import { formatPhoneForDisplay } from "../../../../utils/phone.js";
 import { waMeLink, telLink } from "../hooks/customerContextSummary.js";
 import { DogSummaryCard } from "./DogSummaryCard.jsx";
-import { LastBookingChip } from "./LastBookingChip.jsx";
+import { GroomTimeline } from "./GroomTimeline.jsx";
 import { TrustedHumansChips } from "./TrustedHumansChips.jsx";
 
 export function CustomerContextPanel({
@@ -29,12 +29,15 @@ export function CustomerContextPanel({
   conversation,
   onOpenHuman,
   onOpenDog,
+  onOpenBooking,
   onUpdateNotes,
   onClose,
   titleId,
 }) {
-  const { human, dogs, lastBooking, trustedContacts, summary, loading, error } = context;
+  const { human, dogs, trustedContacts, summary, loading, error } = context;
   const customerAddedContacts = context.customerAddedContacts ?? [];
+  const pastBookings = context.pastBookings ?? [];
+  const upcomingBookings = context.upcomingBookings ?? [];
   const displayHuman = loading ? null : human;
   const [updatingNotes, setUpdatingNotes] = useState(false);
 
@@ -115,6 +118,20 @@ export function CustomerContextPanel({
                 />
               ))}
             </div>
+          )}
+
+          {/* The grooms, oldest first: each dog's last groom, then what is
+              booked. Straight under the dogs, because visit history is what
+              staff check before they reply. */}
+          {!loading && !error && displayHuman &&
+            (dogs.length > 0 || pastBookings.length > 0 || upcomingBookings.length > 0) && (
+            <GroomTimeline
+              key={displayHuman.id}
+              dogs={dogs}
+              pastBookings={pastBookings}
+              upcomingBookings={upcomingBookings}
+              onOpenBooking={onOpenBooking}
+            />
           )}
 
           {loading ? (
@@ -226,8 +243,6 @@ export function CustomerContextPanel({
                   )}
                 </div>
               )}
-
-              <LastBookingChip lastBooking={lastBooking} />
 
               {(trustedContacts.length > 0 || customerAddedContacts.length > 0) && (
                 <Section title="Trusted contacts">

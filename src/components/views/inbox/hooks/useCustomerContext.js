@@ -4,8 +4,9 @@
 // Fetches the "tell me about this customer" data for the inbox
 // context panel:
 //   - the matched humans row (name, phone, email, address, notes)
-//   - all their dogs (size, breed, age, alerts, groom notes)
-//   - the single most-recent past booking across all their dogs
+//   - all their dogs (size, breed, age, alerts, groom notes, archived)
+//   - their recent bookings up to today and their upcoming ones, which the
+//     panel turns into the groom list (see ./groomTimeline)
 //   - their trusted contacts (people allowed to pick up the dog): the
 //     staff-linked customers and the people the customer added in the portal
 //
@@ -24,13 +25,14 @@ import { registerResume } from "../../../../supabase/refreshOnResume.js";
 import { SAMPLE_CUSTOMER_CONTEXT } from "../../../../data/sample.js";
 import { logger } from "../../../../lib/logger";
 import { buildCustomerSummary } from "./customerContextSummary.js";
+import { hasPastGroom } from "./groomTimeline";
 
 const CUSTOMER_CONTEXT_TIMEOUT_MS = 10_000;
 
 const EMPTY_RESULT = Object.freeze({
   human: null,
   dogs: [],
-  lastBooking: null,
+  pastBookings: [],
   lastServiceByDogId: {},
   trustedContacts: [],
   customerAddedContacts: [],
@@ -100,14 +102,14 @@ export function useCustomerContext(humanId) {
     (async () => {
       try {
         const today = todayDateStr();
-        // Four reads in parallel through the repository layer; the shaping
-        // below is unchanged. Recent PAST bookings across all of this
-        // customer's dogs, newest-first: row 0 is the "last booking" on the
-        // customer card, and the same rows give each dog its most recent
-        // service, which prefills the booking pane's service selectors.
-        const [humanRes, dogsRes, lastBookingRes, trustedRes, upcomingRes, customerAddedRes] =
+        // The reads run in parallel through the repository layer. Recent
+        // bookings across all of this customer's dogs, up to and including
+        // today, newest first and every status: the groom list picks the
+        // ones that happened, and the same rows give each dog its most
+        // recent service, which prefills the booking pane's service selectors.
+        const [humanRes, dogsRes, pastRes, trustedRes, upcomingRes, customerAddedRes] =
           await inboxReads.loadCustomerContext(humanId, {
-            before: today,
+            today,
             signal: controller.signal,
           });
 
@@ -118,8 +120,8 @@ export function useCustomerContext(humanId) {
         // we only treat real errors as errors.
         if (humanRes.error) throw humanRes.error;
         if (dogsRes.error) throw dogsRes.error;
-        if (lastBookingRes.error && lastBookingRes.error.code !== "PGRST116") {
-          throw lastBookingRes.error;
+        if (pastRes.error && pastRes.error.code !== "PGRST116") {
+          throw pastRes.error;
         }
         if (trustedRes.error) throw trustedRes.error;
         if (upcomingRes.error) throw upcomingRes.error;
@@ -151,22 +153,19 @@ export function useCustomerContext(humanId) {
           size: d.size || null,
           alerts: Array.isArray(d.alerts) ? d.alerts : [],
           groomNotes: d.groom_notes || "",
+          archivedAt: d.archived_at || null,
         }));
 
-        const recentBookings = lastBookingRes.data || [];
-        const mostRecent = recentBookings[0] || null;
-
-        const lastBooking = mostRecent
-          ? {
-              id: mostRecent.id,
-              date: mostRecent.booking_date,
-              slot: mostRecent.slot,
-              service: mostRecent.service,
-              status: mostRecent.status,
-              size: mostRecent.size,
-              dogName: mostRecent.dogs?.name || "",
-            }
-          : null;
+        const recentBookings = pastRes.data || [];
+        const pastBookings = recentBookings.map((row) => ({
+          id: row.id,
+          date: row.booking_date,
+          slot: row.slot,
+          service: row.service,
+          status: row.status,
+          dogName: row.dogs?.name || "",
+          dogId: row.dog_id,
+        }));
 
         // Rows are newest-first, so the first service seen for a dog is its
         // most recent one. Prefills the booking pane's per-dog service.
@@ -212,9 +211,13 @@ export function useCustomerContext(humanId) {
           dogId: row.dog_id,
         }));
 
-        const summary = buildCustomerSummary({ human, dogs, lastBooking });
+        const summary = buildCustomerSummary({
+          human,
+          dogs,
+          hasPastGroom: hasPastGroom(pastBookings, today),
+        });
 
-        setData({ human, dogs, lastBooking, lastServiceByDogId, trustedContacts, customerAddedContacts, upcomingBookings, summary });
+        setData({ human, dogs, pastBookings, lastServiceByDogId, trustedContacts, customerAddedContacts, upcomingBookings, summary });
       } catch (err) {
         if (cancelled) return;
         logger.error("useCustomerContext:", err);

@@ -455,6 +455,7 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
           conversation={selectedConversation}
           onOpenHuman={onOpenHuman}
           onOpenDog={onOpenDog}
+          onOpenBooking={(booking) => openRecordedBooking(booking, false)}
           onUpdateNotes={actions.updateNotes}
         />
       }

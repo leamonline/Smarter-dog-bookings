@@ -21,7 +21,7 @@ type Call = { method: string; args: unknown[] };
 function fakeQuery(result: unknown) {
   const calls: Call[] = [];
   const builder: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "lt", "gte", "or", "not", "neq", "order", "limit", "ilike", "abortSignal", "maybeSingle"]) {
+  for (const method of ["select", "eq", "lt", "lte", "gte", "or", "not", "neq", "order", "limit", "ilike", "abortSignal", "maybeSingle"]) {
     builder[method] = vi.fn((...args: unknown[]) => {
       calls.push({ method, args });
       return builder;
@@ -70,22 +70,25 @@ describe("listCustomerContextDogs", () => {
 
     expect(from).toHaveBeenCalledWith("dogs");
     expect(argsOf(calls, "select")[0][0]).toContain("groom_notes");
+    // Archived dogs (passed away, moved on) must not be nudged to rebook.
+    expect(argsOf(calls, "select")[0][0]).toContain("archived_at");
     expect(argsOf(calls, "eq")).toEqual([["human_id", HUMAN]]);
     expect(argsOf(calls, "order")).toEqual([["name"]]);
   });
 });
 
 describe("listRecentPastForOwner", () => {
-  it("filters through the dogs join, before the given date, newest first, bounded", async () => {
+  it("filters through the dogs join, up to and including the given date, newest first, bounded", async () => {
     const { client, from, calls } = fakeQuery({ data: [], error: null });
     const signal = new AbortController().signal;
 
-    await listRecentPastForOwner(client, { humanId: HUMAN, before: "2026-09-02" }, signal);
+    await listRecentPastForOwner(client, { humanId: HUMAN, through: "2026-09-02" }, signal);
 
     expect(from).toHaveBeenCalledWith("bookings");
     expect(argsOf(calls, "select")[0][0]).toContain("dogs!inner(name, human_id)");
     expect(argsOf(calls, "eq")).toEqual([["dogs.human_id", HUMAN]]);
-    expect(argsOf(calls, "lt")).toEqual([["booking_date", "2026-09-02"]]);
+    expect(argsOf(calls, "lte")).toEqual([["booking_date", "2026-09-02"]]);
+    expect(argsOf(calls, "lt")).toHaveLength(0);
     expect(argsOf(calls, "order")).toEqual([
       ["booking_date", { ascending: false }],
       ["slot", { ascending: false }],
@@ -97,7 +100,7 @@ describe("listRecentPastForOwner", () => {
   it("honours a caller-supplied limit", async () => {
     const { client, calls } = fakeQuery({ data: [], error: null });
 
-    await listRecentPastForOwner(client, { humanId: HUMAN, before: "2026-09-02", limit: 5 });
+    await listRecentPastForOwner(client, { humanId: HUMAN, through: "2026-09-02", limit: 5 });
 
     expect(argsOf(calls, "limit")).toEqual([[5]]);
   });
