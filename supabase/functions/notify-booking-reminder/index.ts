@@ -12,6 +12,7 @@ import { failedSendMayHaveGone, unknownOutcomeLogMessage } from "../_shared/send
 import { iosPushEnabled } from "../_shared/apnsChannel.ts";
 import { loadDeviceTokensForHuman, sendableDeviceTokens } from "../_shared/deviceTokens.ts";
 import { postApnsSend, reminderPushBody } from "../_shared/reminderPush.ts";
+import { HEARTBEAT_MONITORS, sendHeartbeat } from "../_shared/captureFault.ts";
 
 // ── Environment variables ──────────────────────────────────────────────────
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -246,6 +247,14 @@ serve(async (req) => {
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
+    // Daily heartbeat (AE-06 step 4): a scheduled run that reached its work
+    // tells Sentry it is alive, so a silent outage is noticed. Cron runs only;
+    // dormant unless SENTRY_DSN_EDGE is set; never throws.
+    const beat = () =>
+      cronAuthed && !singleBookingId
+        ? sendHeartbeat(HEARTBEAT_MONITORS.dailyBookingReminder)
+        : Promise.resolve("skipped" as const);
+
     // 1. Build the list of bookings to remind, each enriched with its dog
     //    name + owner (human_id) via the bookings → dogs FK. We group on
     //    (human_id, booking_date) so a customer with several dogs that day
@@ -313,6 +322,7 @@ serve(async (req) => {
       // the whole pass rather than remind customers to come in.
       if (await isDayClosed(supabase, tomorrow)) {
         console.log(`Skipped: salon is closed on ${tomorrow}, no reminders sent`);
+        await beat();
         return new Response(
           `Skipped: salon is closed on ${tomorrow}`,
           { status: 200, headers: corsFor(req) },
@@ -334,6 +344,7 @@ serve(async (req) => {
       const message = singleBookingId
         ? "Booking not eligible for reminder"
         : "No bookings to remind for tomorrow";
+      await beat();
       return new Response(message, { status: 200, headers: corsFor(req) });
     }
 
@@ -525,6 +536,7 @@ serve(async (req) => {
       }
     }
 
+    await beat();
     return new Response(
       JSON.stringify({
         mode: singleBookingId ? "single" : "cron",
