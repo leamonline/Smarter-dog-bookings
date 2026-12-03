@@ -98,6 +98,24 @@ describe("BookingActionsPane", () => {
     ]);
   });
 
+  it("only offers drop-offs where every chosen dog fits in that one slot", async () => {
+    const user = userEvent.setup();
+    // One seat already taken at 08:30: Alfie and Bella could only start there
+    // by splitting across 08:30 and 09:00, which New booking cannot write.
+    const occupied = { id: "x1", slot: "08:30", size: "small", status: "Not Arrived", dogName: "Other" };
+    renderPane({ onBookFromInbox: vi.fn(), bookingsByDate: { "2026-08-17": [occupied] } });
+    await user.click(screen.getByRole("button", { name: /Book from Inbox/i }));
+    await user.click(screen.getByRole("checkbox", { name: /Alfie/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Bella/ }));
+
+    const slotButton = (time) => screen.getAllByRole("button").find(
+      (button) => button.textContent.startsWith(time),
+    );
+    expect(slotButton("08:30")).toBeDisabled();
+    expect(slotButton("08:30")).toHaveTextContent(/Dogs would need different times/);
+    expect(slotButton("09:00")).toBeEnabled();
+  });
+
   it("clears the booking selection once the booking is saved", async () => {
     const user = userEvent.setup();
     const onBookFromInbox = vi.fn();

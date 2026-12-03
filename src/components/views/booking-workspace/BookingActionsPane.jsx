@@ -225,7 +225,12 @@ export function BookingActionsPane({
             emptyStateBody="Bookings checks capacity against each dog's recorded size."
             offerActionLabel={booking ? "Book this time" : "Offer this time"}
             {...(booking
-              ? { diaryTitle: "Choose a drop-off time", diaryHint: "Choose one time to book." }
+              ? {
+                diaryTitle: "Choose a drop-off time",
+                diaryHint: "Choose one time to book.",
+                // New booking puts every dog in the one slot handed over.
+                sameSlotOnly: true,
+              }
               : {})}
             requestedDates={requestedDates}
             dates={dates}

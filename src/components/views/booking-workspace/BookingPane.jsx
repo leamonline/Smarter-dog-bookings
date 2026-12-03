@@ -173,6 +173,7 @@ export function BookingPane({
   requestedDates = [],
   diaryTitle = "Suggest appointment times",
   diaryHint = "Choose up to 3 options to include in your reply.",
+  sameSlotOnly = false,
 }) {
   void offerActionLabel;
   const currentDate = parseDate(currentDateStr);
@@ -215,8 +216,9 @@ export function BookingPane({
       activeSlots,
       dailyDogCap,
       overrides: settings.overrides || {},
+      sameSlotOnly,
     }),
-    [activeSlots, capacityDogs, dailyDogCap, dayBookings, settings.overrides],
+    [activeSlots, capacityDogs, dailyDogCap, dayBookings, sameSlotOnly, settings.overrides],
   );
 
   const nextAvailable = useMemo(
@@ -226,8 +228,9 @@ export function BookingPane({
       bookingsByDate,
       dogs: capacityDogs,
       dailyDogCap,
+      sameSlotOnly,
     }),
-    [bookingsByDate, capacityDogs, currentDateStr, dailyDogCap, daySettings],
+    [bookingsByDate, capacityDogs, currentDateStr, dailyDogCap, daySettings, sameSlotOnly],
   );
 
   const bookableSlots = useMemo(() => {

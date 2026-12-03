@@ -14,7 +14,11 @@ bookings itself:
 2. **Continue to booking** opens the shared New booking drawer already filled
    in: the conversation's customer, the chosen dogs with their services, the
    date and the time (`requestNewBooking` with `initialHumanId`,
-   `initialDogs`, `dateStr`, `slot`).
+   `initialDogs`, `dateStr`, `slot`). New booking puts every dog in that one
+   slot, so in this mode the diary only offers a time when all the chosen dogs
+   fit in it (`sameSlotOnly`). A drop-off that would need the dogs split
+   across consecutive slots reads "Dogs would need different times"; the offer
+   flow still shows those split times.
 3. **WhatsApp** is preselected as the confirmation, because the request came
    in on WhatsApp. Staff can change it; the server still applies the contact,
    channel and STOP rules when sending. Everywhere else the drawer keeps its
