@@ -263,6 +263,7 @@ export function StaffRoutes({ data, nav, ui }) {
           onOpenHuman={onOpenHuman}
           onOpenDog={onOpenDog}
           onNewBooking={requestNewBooking}
+          onShowCalendarDate={handleDatePick}
           onWhatsappReenabled={humansApi.markWhatsappReenabled}
         />
       } />

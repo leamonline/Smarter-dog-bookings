@@ -54,6 +54,9 @@ export interface PendingBooking {
   entries: BookingEntryDraft[];
   owner: { id: string; label: string; phone: string } | null;
   confirmationChannel?: string;
+  // Carried from the session that was parked (e.g. Book from Inbox) so the
+  // resumed booking still reports back when it saves.
+  onBooked?: (bookings: unknown[]) => void;
 }
 
 export interface CollectionNoticeRequest {

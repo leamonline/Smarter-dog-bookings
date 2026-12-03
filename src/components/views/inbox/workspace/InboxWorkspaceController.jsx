@@ -70,7 +70,13 @@ function toLocalDateStr(date) {
   ].join("-");
 }
 
-export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled, onNewBooking } = {}) {
+export function InboxView({
+  onOpenHuman,
+  onOpenDog,
+  onWhatsappReenabled,
+  onNewBooking,
+  onShowCalendarDate,
+} = {}) {
   const inbox = useWhatsAppInbox({ includeBookingWorkspaceData: true });
   const {
     conversations: whatsappConversations,
@@ -227,6 +233,12 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled, onNewBo
       // focus trap; step it aside so New booking gets focus, and staff land
       // back on the chat when it closes. Selections are kept.
       if (!isRailDocked()) workspaceActions.closeContext();
+      // New booking reads the staff calendar's week-scoped day settings and
+      // bookings. The inbox diary loads its own dates, so move the calendar
+      // to the chosen week first — otherwise a date outside the loaded week
+      // (an opened Thursday, say) looks closed and its capacity looks empty.
+      const [year, month, day] = String(handoff.dateStr).split("-").map(Number);
+      onShowCalendarDate?.(new Date(year, month - 1, day));
       onNewBooking({
         dateStr: handoff.dateStr,
         slot: handoff.slot,
@@ -240,7 +252,7 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled, onNewBo
         },
       });
     };
-  }, [onNewBooking, humanId, selectedId, customerContext.refetch, workspaceActions]);
+  }, [onNewBooking, onShowCalendarDate, humanId, selectedId, customerContext.refetch, workspaceActions]);
 
   const actions = useInboxActionHandlers({
     inbox,
