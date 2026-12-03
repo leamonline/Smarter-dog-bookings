@@ -3,6 +3,8 @@ import { agentCalendar, addCalendarDays } from "../../_shared/agentContext.ts";
 
 interface Scenario {
   button?: string;
+  /** A booking-form completion (nfm_reply); its response_json. */
+  flowReply?: string;
   unknownCustomer?: boolean;
   enabled?: boolean;
   preferenceCorrection?: boolean;
@@ -63,7 +65,7 @@ async function run(s: Scenario = {}) {
   const later = addCalendarDays(today, 42);
   const oldFetch = globalThis.fetch;
   const conversation = { id: "conv-review", state: s.state ?? "ai_handling", human_id: s.unknownCustomer ? null : "human-review", phone_e164: "+447700900111", auto_send_enabled: true, autonomous_booking_enabled: !s.selfService, agent_state_rev: 0, agent_state: { breed: "Cockapoo", dogName: "Synthetic dog", preferredTime: "09:00", ...(s.singleDogUpdate ? {dogAge:"12 weeks",coatCondition:"good"} : {}), ...(s.perDog ? {dogs:[{dogId, dogAge:"12 weeks"},{dogId:"00000000-0000-4000-8000-000000000002",coatCondition:"matted"}]} : {}) }, lead_status: "records_created", lead_payload: null };
-  const payload = { entry: [{ changes: [{ value: { messages: [{ id: "synthetic-inbound", from: "447700900111", type: s.button ? "interactive" : "text", ...(s.button ? { interactive: { type: "button_reply", button_reply: { id: s.button, title: "Synthetic button" } } } : { text: { body: s.text ?? "Can I book my dog?" } }), timestamp: String(Math.floor(Date.now() / 1000)) }] } }] }] };
+  const payload = { entry: [{ changes: [{ value: { messages: [{ id: "synthetic-inbound", from: "447700900111", type: s.button || s.flowReply !== undefined ? "interactive" : "text", ...(s.flowReply !== undefined ? { interactive: { type: "nfm_reply", nfm_reply: { name: "flow", body: "Sent", response_json: s.flowReply } } } : s.button ? { interactive: { type: "button_reply", button_reply: { id: s.button, title: "Synthetic button" } } } : { text: { body: s.text ?? "Can I book my dog?" } }), timestamp: String(Math.floor(Date.now() / 1000)) }] } }] }] };
   globalThis.fetch = async (input, init) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     const method = init?.method ?? "GET";
@@ -450,6 +452,18 @@ Deno.test("booking entry start opens the existing multi-dog Flow with in-chat gu
   assertEquals(result.rows.length, 0);
   assertEquals(result.calls.filter((c) => c.path === "/v1/messages").length, 0);
 });
+for (const [label, responseJson, text] of [
+  ["completed", '{"booking_ref":"SD-1A2B3C","flow_token":"synthetic"}', "Booking form completed (ref SD-1A2B3C)"],
+  ["closed", '{"flow_token":"synthetic"}', "Booking form closed without booking"],
+] as const) {
+  Deno.test(`booking form ${label} reply is stored readably and gets no AI draft`, async () => {
+    const result = await run({ flowReply: responseJson, bookEntry: true });
+    const stored = result.calls.find((c) => c.method === "POST" && c.path === "/rest/v1/whatsapp_messages");
+    assertEquals(stored?.body.content, text);
+    assertEquals(result.rows.length, 0);
+    assertEquals(result.calls.filter((c) => c.path === "/v1/messages" || c.path.endsWith("/functions/v1/whatsapp-send")).length, 0);
+  });
+}
 Deno.test("duplicate help tap does not create a second handoff", async () => {
   const result = await run({ button: "bookentry:help", duplicate: true });
   assertEquals(result.rows.length, 0);
