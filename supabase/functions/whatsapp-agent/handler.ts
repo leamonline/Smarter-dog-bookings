@@ -3208,9 +3208,9 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
               msg,
               sentAt,
             );
-            // Photo/sticker/video attachments: pull the bytes from Meta into
-            // Storage so the inbox can show the actual picture or play the
-            // video. Strictly best-effort — a download hiccup (or a file over
+            // Photo/sticker/video/voice-note attachments: pull the bytes from
+            // Meta into Storage so the inbox can show the actual picture or
+            // play the video or voice note. Strictly best-effort — a download hiccup (or a file over
             // the 25 MB storage cap) must never fail ingestion or block the
             // draft; the whatsapp-media function can retry later (a webhook's
             // media id stays valid on Meta for 7 days).

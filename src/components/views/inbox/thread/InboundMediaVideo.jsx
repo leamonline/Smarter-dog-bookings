@@ -16,7 +16,7 @@
 
 import { useState } from "react";
 import { useSignedMediaUrl } from "../../../../supabase/hooks/useSignedMediaUrl";
-import { mediaPresentation } from "./messageContent";
+import { MediaChip } from "./MediaChip.jsx";
 
 export function InboundMediaVideo({ path }) {
   const signedUrl = useSignedMediaUrl(path);
@@ -25,16 +25,8 @@ export function InboundMediaVideo({ path }) {
   // that URL is ruled out, so a new one gets a fresh try.
   const [brokenUrl, setBrokenUrl] = useState(null);
   const url = signedUrl && signedUrl !== brokenUrl ? signedUrl : null;
-  const { icon, label } = mediaPresentation("video");
 
-  if (!url) {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-slate-600 italic">
-        <span aria-hidden="true" className="not-italic text-[15px]">{icon}</span>
-        {label}
-      </span>
-    );
-  }
+  if (!url) return <MediaChip mediaType="video" />;
 
   return (
     <video

@@ -3,6 +3,7 @@ import {
   extractInboundMedia,
   extractMessageText,
   flowCompletionRef,
+  InboundMediaError,
   isFlowCompletion,
   MAX_STORED_MEDIA_BYTES,
   mediaFileExtension,
@@ -164,8 +165,22 @@ describe("extractInboundMedia", () => {
     });
   });
 
-  it("returns null for media types we don't fetch yet (audio/document)", () => {
-    expect(extractInboundMedia({ type: "audio", audio: { id: "9" } })).toBeNull();
+  // WhatsApp voice notes arrive as type "audio" (Ogg/Opus), with no caption.
+  it("extracts a voice note", () => {
+    expect(
+      extractInboundMedia({
+        type: "audio",
+        audio: { id: "31", mime_type: "audio/ogg; codecs=opus" },
+      }),
+    ).toEqual({
+      mediaType: "audio",
+      mediaId: "31",
+      mimeType: "audio/ogg; codecs=opus",
+      caption: null,
+    });
+  });
+
+  it("returns null for media types we don't fetch yet (documents)", () => {
     expect(extractInboundMedia({ type: "document", document: { id: "9" } })).toBeNull();
   });
 
@@ -197,6 +212,14 @@ describe("mediaFileExtension", () => {
   it("maps WhatsApp video mimes to their extensions", () => {
     expect(mediaFileExtension("video/mp4")).toBe("mp4");
     expect(mediaFileExtension("video/3gpp")).toBe("3gp");
+  });
+
+  it("maps WhatsApp audio mimes to their extensions, voice notes included", () => {
+    expect(mediaFileExtension("audio/ogg; codecs=opus")).toBe("ogg");
+    expect(mediaFileExtension("audio/aac")).toBe("aac");
+    expect(mediaFileExtension("audio/amr")).toBe("amr");
+    expect(mediaFileExtension("audio/mpeg")).toBe("mp3");
+    expect(mediaFileExtension("audio/mp4")).toBe("m4a");
   });
 
   it("ignores mime parameters and case", () => {
@@ -233,5 +256,17 @@ describe("mediaTooLargeToStore", () => {
     expect(mediaTooLargeToStore(null)).toBe(false);
     expect(mediaTooLargeToStore("")).toBe(false);
     expect(mediaTooLargeToStore("not a number")).toBe(false);
+  });
+});
+
+describe("InboundMediaError", () => {
+  // whatsapp-media returns the code as `reason`, and the staff inbox picks
+  // its wording from it, so the code must survive alongside the message.
+  it("carries a stable failure code next to its message", () => {
+    const err = new InboundMediaError("too_large", "Media 9 is 60.0 MB");
+    expect(err).toBeInstanceOf(Error);
+    expect(err.code).toBe("too_large");
+    expect(err.message).toBe("Media 9 is 60.0 MB");
+    expect(err.name).toBe("InboundMediaError");
   });
 });

@@ -11,7 +11,7 @@
 //   1. GET /{media_id}            → { url, mime_type, file_size }   (URL lives ~5 min)
 //   2. GET <url>                  → the binary
 //
-// Photos, stickers and videos are fetched. Anything over
+// Photos, stickers, videos and voice notes are fetched. Anything over
 // MAX_STORED_MEDIA_BYTES is refused before its bytes are read, because
 // the whole file is held in memory while it is copied.
 //
@@ -28,6 +28,7 @@
 import { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   extractInboundMedia,
+  InboundMediaError,
   MAX_STORED_MEDIA_BYTES,
   mediaFileExtension,
   mediaTooLargeToStore,
@@ -44,8 +45,9 @@ export interface StoredMedia {
 
 /**
  * Fetch the attachment carried by `raw` (if any) and persist it.
- * Returns null when the message carries no fetchable media; throws on
- * download/storage failures so each caller can choose its own severity.
+ * Returns null when the message carries no fetchable media; throws an
+ * InboundMediaError (with a stable `code`) on download/storage failures
+ * so each caller can choose its own severity.
  * Idempotent: re-running overwrites the same storage path and re-stamps
  * the row.
  */
@@ -65,7 +67,8 @@ export async function fetchAndStoreInboundMedia(
     { headers: { Authorization: `Bearer ${accessToken}` } },
   );
   if (!metaRes.ok) {
-    throw new Error(
+    throw new InboundMediaError(
+      "unavailable",
       `Graph media lookup failed (${metaRes.status}) for media ${info.mediaId}`,
     );
   }
@@ -75,10 +78,13 @@ export async function fetchAndStoreInboundMedia(
     file_size?: number | string;
   };
   if (!meta.url) {
-    throw new Error(`Graph media lookup returned no URL for media ${info.mediaId}`);
+    throw new InboundMediaError(
+      "unavailable",
+      `Graph media lookup returned no URL for media ${info.mediaId}`,
+    );
   }
   if (mediaTooLargeToStore(meta.file_size)) {
-    throw new Error(tooLargeMessage(info.mediaId, meta.file_size));
+    throw new InboundMediaError("too_large", tooLargeMessage(info.mediaId, meta.file_size));
   }
 
   // Hop 2: the binary. Meta requires the same bearer token here too.
@@ -86,7 +92,8 @@ export async function fetchAndStoreInboundMedia(
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!binRes.ok) {
-    throw new Error(
+    throw new InboundMediaError(
+      "unavailable",
       `Media download failed (${binRes.status}) for media ${info.mediaId}`,
     );
   }
@@ -95,7 +102,7 @@ export async function fetchAndStoreInboundMedia(
   const contentLength = binRes.headers.get("content-length");
   if (mediaTooLargeToStore(contentLength)) {
     await binRes.body?.cancel();
-    throw new Error(tooLargeMessage(info.mediaId, contentLength));
+    throw new InboundMediaError("too_large", tooLargeMessage(info.mediaId, contentLength));
   }
   const bytes = new Uint8Array(await binRes.arrayBuffer());
 
@@ -109,7 +116,10 @@ export async function fetchAndStoreInboundMedia(
       upsert: true,
     });
   if (uploadError) {
-    throw new Error(`Storage upload failed for ${mediaPath}: ${uploadError.message}`);
+    throw new InboundMediaError(
+      "storage_failed",
+      `Storage upload failed for ${mediaPath}: ${uploadError.message}`,
+    );
   }
 
   const { error: updateError } = await supabase
@@ -117,7 +127,8 @@ export async function fetchAndStoreInboundMedia(
     .update({ media_path: mediaPath, media_mime: mimeType })
     .eq("id", messageId);
   if (updateError) {
-    throw new Error(
+    throw new InboundMediaError(
+      "storage_failed",
       `media_path update failed for message ${messageId}: ${updateError.message}`,
     );
   }

@@ -54,7 +54,8 @@ export interface MetaInboundMessage {
   image?: { id?: string; mime_type?: string; caption?: string };
   sticker?: { id?: string; mime_type?: string };
   video?: { id?: string; mime_type?: string; caption?: string };
-  audio?: { id?: string; mime_type?: string };
+  // Voice notes are type "audio" with voice: true (Ogg/Opus).
+  audio?: { id?: string; mime_type?: string; voice?: boolean };
   document?: { id?: string; mime_type?: string; caption?: string; filename?: string };
 }
 
@@ -124,7 +125,7 @@ function flowCompletionText(msg: MetaInboundMessage): string | null {
 
 /** Structured pointer to an inbound media attachment we download and store. */
 export interface InboundMediaInfo {
-  /** Meta message type — "image", "sticker" or "video" (the types we fetch today). */
+  /** Meta message type — "image", "sticker", "video" or "audio" (the types we fetch today). */
   mediaType: string;
   /** Graph media id, exchangeable for a short-lived download URL. */
   mediaId: string;
@@ -132,7 +133,8 @@ export interface InboundMediaInfo {
   caption: string | null;
 }
 
-// The mimes Meta delivers for inbound photos, stickers and videos.
+// The mimes Meta delivers for inbound photos, stickers, videos and audio
+// (voice notes are audio/ogg with the Opus codec).
 // Anything else is stored as .bin — the mime column, not the extension,
 // is what the UI trusts.
 const MIME_EXTENSIONS: Record<string, string> = {
@@ -141,12 +143,38 @@ const MIME_EXTENSIONS: Record<string, string> = {
   "image/webp": "webp",
   "video/mp4": "mp4",
   "video/3gpp": "3gp",
+  "audio/ogg": "ogg",
+  "audio/aac": "aac",
+  "audio/amr": "amr",
+  "audio/mpeg": "mp3",
+  "audio/mp4": "m4a",
 };
 
 /** File extension for a stored media object, from its mime type. */
 export function mediaFileExtension(mimeType: string | null | undefined): string {
   const bare = (mimeType ?? "").split(";")[0].trim().toLowerCase();
   return MIME_EXTENSIONS[bare] ?? "bin";
+}
+
+/**
+ * Why an attachment could not be stored, as a stable code the
+ * whatsapp-media function returns (as `reason`) and the staff inbox
+ * turns into plain words:
+ *   - too_large       over MAX_STORED_MEDIA_BYTES; never downloaded
+ *   - unavailable     Meta would not hand it over (most often the media
+ *                     id has expired: a webhook's id lasts 7 days)
+ *   - storage_failed  downloaded, but Storage or the row update failed
+ */
+export type InboundMediaFailure = "too_large" | "unavailable" | "storage_failed";
+
+export class InboundMediaError extends Error {
+  readonly code: InboundMediaFailure;
+
+  constructor(code: InboundMediaFailure, message: string) {
+    super(message);
+    this.name = "InboundMediaError";
+    this.code = code;
+  }
 }
 
 /**
@@ -172,9 +200,9 @@ export function mediaTooLargeToStore(size: number | string | null | undefined): 
 
 /**
  * Pull the downloadable-attachment pointer from an inbound message.
- * Images, stickers (webp images) and videos are fetched today; audio
- * and documents keep their placeholder-chip treatment, so this returns
- * null for them — and for anything with no media id at all.
+ * Images, stickers (webp images), videos and audio (voice notes) are
+ * fetched today; documents keep their placeholder-chip treatment, so
+ * this returns null for them — and for anything with no media id at all.
  */
 export function extractInboundMedia(msg: MetaInboundMessage): InboundMediaInfo | null {
   const media =
@@ -184,7 +212,9 @@ export function extractInboundMedia(msg: MetaInboundMessage): InboundMediaInfo |
         ? msg.sticker
         : msg.type === "video"
           ? msg.video
-          : null;
+          : msg.type === "audio"
+            ? msg.audio
+            : null;
   if (!media?.id) return null;
   // Stickers carry no caption; a caption field from another type's payload
   // is not this message's.
