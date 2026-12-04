@@ -32,7 +32,6 @@ import { useNavigate } from "react-router-dom";
 import { DAILY_DOG_CAP } from "../../../../constants/salon";
 import { useWhatsAppInbox } from "../../../../supabase/hooks/useWhatsAppInbox";
 import { useInboxDiaryData } from "../../../../supabase/hooks/useInboxDiaryData";
-import { useSalonConfig } from "../../../../supabase/hooks/useSalonConfig";
 import { useToast } from "../../../../contexts/ToastContext.jsx";
 import { ComposeNewModal } from "../compose-new/ComposeNewModal.jsx";
 import { CustomerContextPanel } from "../customer-context/CustomerContextPanel.jsx";
@@ -76,6 +75,7 @@ export function InboxView({
   onWhatsappReenabled,
   onNewBooking,
   onShowCalendarDate,
+  dailyDogCap: dailyDogCapProp,
 } = {}) {
   const inbox = useWhatsAppInbox({ includeBookingWorkspaceData: true });
   const {
@@ -115,10 +115,11 @@ export function InboxView({
   const navigate = useNavigate();
   const [failedFocus, setFailedFocus] = useState(null);
   const clearFailedFocus = useCallback(() => setFailedFocus(null), []);
-  // The authoritative cap lives in salon_config; fall back to the shared
-  // constant only while that loads so the diary never over-offers.
-  const { config: salonConfig } = useSalonConfig();
-  const dailyDogCap = salonConfig?.dailyDogCap ?? DAILY_DOG_CAP;
+  // The authoritative cap lives in salon_config, which the staff shell has
+  // already loaded; fall back to the shared constant only while that loads
+  // so the diary never over-offers. Never mount useSalonConfig here: each
+  // mount starts its own booking-policy poller.
+  const dailyDogCap = dailyDogCapProp ?? DAILY_DOG_CAP;
   const initialDateStr = useMemo(() => toLocalDateStr(new Date()), []);
   const { state: workspaceState, actions: workspaceActions } = useInboxWorkspaceState({
     initialConversationId: selectedId,
