@@ -121,6 +121,7 @@ import {
 
 import { agentCalendar, addCalendarDays, contextHorizon, bookEntryOutcome, type BookEntryOutcome } from "../_shared/agentContext.ts";
 import { isCreditExhausted, reportAiCreditExhausted } from "../_shared/aiCreditAlert.ts";
+import { createLogger, resolveRequestId } from "../_shared/log.ts";
 
 // ── Environment ─────────────────────────────────────────────
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -3006,6 +3007,9 @@ async function applyPostCreationCorrections(
 // contract can be tested under `deno test` without starting a server —
 // index.ts is the entrypoint shim that binds this to serve().
 export async function handleAgentRequest(req: Request): Promise<Response> {
+  // AE-06: structured, allowlisted logging for the request-level faults only.
+  // The many "non-fatal" warnings below are left as they are for now.
+  const log = createLogger("whatsapp-agent", resolveRequestId(req.headers.get("x-request-id")));
   if (req.method !== "POST") {
     return new Response("method not allowed", { status: 405 });
   }
@@ -3057,7 +3061,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     .single();
 
   if (eventError || !event) {
-    console.error("event not found:", eventError);
+    log.error("event_not_found", { code: eventError?.code }, eventError ? { err: eventError } : {});
     return new Response("event not found", { status: 404 });
   }
 
@@ -3866,7 +3870,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     return new Response("ok", { status: 200 });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error("whatsapp-agent failed:", message);
+    log.error("agent_failed", {}, { err });
     // Suggest-only (the staff "Generate reply" button): answer JSON with the
     // real reason so whatsapp-generate-reply can show it, rather than the
     // plain-text body below that it can only report as "unexpected
