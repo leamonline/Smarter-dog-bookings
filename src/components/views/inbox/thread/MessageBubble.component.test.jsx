@@ -2,8 +2,12 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { MessageBubble } from "./MessageBubble.jsx";
 
+const invoke = vi.hoisted(() => vi.fn());
+
 vi.mock("../../../../supabase/client", () => ({
   supabase: {
+    functions: { invoke },
+    auth: { refreshSession: () => Promise.resolve({ data: { session: null }, error: null }) },
     storage: {
       from: () => ({
         createSignedUrl: (path) =>
@@ -296,6 +300,253 @@ describe("MessageBubble — special message rendering", () => {
     expect(container.textContent).toContain("📷");
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.queryByTitle("Open full size")).not.toBeInTheDocument();
+  });
+
+  it("plays a stored customer video inline instead of the chip", async () => {
+    render(
+      <MessageBubble
+        message={{
+          ...base,
+          direction: "inbound",
+          content: "[video message — no text content]",
+          media_path: "conv-1/msg-3.mp4",
+          media_mime: "video/mp4",
+        }}
+      />,
+    );
+    const video = await screen.findByLabelText(/video from customer/i);
+    expect(video.tagName).toBe("VIDEO");
+    expect(video).toHaveAttribute("controls");
+    // The source is the signed link; the fragment only asks Safari to paint
+    // the first frame, and is never sent to Storage.
+    expect(video.getAttribute("src")).toMatch(/^https:\/\/signed\.example\/conv-1\/msg-3\.mp4#t=/);
+    // Only the header is fetched up front, not the whole file per bubble.
+    expect(video).toHaveAttribute("preload", "metadata");
+    expect(screen.queryByText("Video")).not.toBeInTheDocument();
+  });
+
+  it("shows the caption under the video when the customer typed one", async () => {
+    render(
+      <MessageBubble
+        message={{
+          ...base,
+          direction: "inbound",
+          content: "Zoomies after the groom",
+          media_path: "conv-1/msg-4.mp4",
+          media_mime: "video/mp4",
+        }}
+      />,
+    );
+    await screen.findByLabelText(/video from customer/i);
+    expect(screen.getByText("Zoomies after the groom")).toBeInTheDocument();
+  });
+
+  it("falls back to the video chip when the stored video can't be signed", async () => {
+    const { container } = render(
+      <MessageBubble
+        message={{
+          ...base,
+          direction: "inbound",
+          content: "[video message — no text content]",
+          media_path: "conv-1/broken.mp4",
+          media_mime: "video/mp4",
+        }}
+      />,
+    );
+    expect(await screen.findByText("Video")).toBeInTheDocument();
+    expect(container.textContent).toContain("🎬");
+    expect(container.querySelector("video")).toBeNull();
+  });
+
+  // An expired link, a deleted file or a format the browser can't play all
+  // surface as an error on the element.
+  it("falls back to the video chip when the video won't play", async () => {
+    const { container } = render(
+      <MessageBubble
+        message={{
+          ...base,
+          direction: "inbound",
+          content: "[video message — no text content]",
+          media_path: "conv-1/expired.mp4",
+          media_mime: "video/mp4",
+        }}
+      />,
+    );
+    fireEvent.error(await screen.findByLabelText(/video from customer/i));
+    expect(screen.getByText("Video")).toBeInTheDocument();
+    expect(container.textContent).toContain("🎬");
+    expect(container.querySelector("video")).toBeNull();
+  });
+
+  it("keeps the plain video chip when nothing has been stored yet", () => {
+    const { container } = render(
+      <MessageBubble
+        message={{
+          ...base,
+          direction: "inbound",
+          content: "[video message — no text content]",
+          media_path: null,
+          media_mime: null,
+        }}
+      />,
+    );
+    expect(screen.getByText("Video")).toBeInTheDocument();
+    expect(container.querySelector("video")).toBeNull();
+  });
+
+  it("plays a stored voice note inline instead of the chip", async () => {
+    render(
+      <MessageBubble
+        message={{
+          ...base,
+          direction: "inbound",
+          content: "[audio message — no text content]",
+          media_path: "conv-1/msg-5.ogg",
+          media_mime: "audio/ogg; codecs=opus",
+        }}
+      />,
+    );
+    const audio = await screen.findByLabelText(/voice message from customer/i);
+    expect(audio.tagName).toBe("AUDIO");
+    expect(audio).toHaveAttribute("controls");
+    expect(audio).toHaveAttribute("src", "https://signed.example/conv-1/msg-5.ogg");
+    expect(audio).toHaveAttribute("preload", "metadata");
+    expect(screen.queryByText("Voice message")).not.toBeInTheDocument();
+  });
+
+  // Older Safari can't decode Ogg/Opus; an expired link fails the same way.
+  it("falls back to the voice-message chip when the voice note won't play", async () => {
+    const { container } = render(
+      <MessageBubble
+        message={{
+          ...base,
+          direction: "inbound",
+          content: "[audio message — no text content]",
+          media_path: "conv-1/expired.ogg",
+          media_mime: "audio/ogg",
+        }}
+      />,
+    );
+    fireEvent.error(await screen.findByLabelText(/voice message from customer/i));
+    expect(screen.getByText("Voice message")).toBeInTheDocument();
+    expect(container.textContent).toContain("🎙️");
+    expect(container.querySelector("audio")).toBeNull();
+  });
+
+  describe("loading media that wasn't stored at ingest", () => {
+    const unstoredVideo = {
+      ...base,
+      id: "msg-video",
+      direction: "inbound",
+      content: "[video message — no text content]",
+      sent_at: "2026-12-02T13:25:00Z",
+      media_path: null,
+      media_mime: null,
+    };
+
+    afterEach(() => {
+      invoke.mockReset();
+    });
+
+    // Real timers keep findBy* polling; only Date is faked.
+    function at(iso) {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(iso));
+    }
+
+    it("offers a Load button within WhatsApp's 7 days and plays the video once fetched", async () => {
+      at("2026-12-04T11:00:00Z");
+      invoke.mockResolvedValueOnce({
+        data: { ok: true, media_path: "conv-1/msg-video.mp4", media_mime: "video/mp4" },
+        error: null,
+      });
+      render(<MessageBubble message={unstoredVideo} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Load video" }));
+
+      const video = await screen.findByLabelText(/video from customer/i);
+      expect(video.getAttribute("src")).toMatch(/^https:\/\/signed\.example\/conv-1\/msg-video\.mp4/);
+      expect(invoke).toHaveBeenCalledWith("whatsapp-media", { body: { message_id: "msg-video" } });
+      expect(screen.queryByRole("button", { name: "Load video" })).not.toBeInTheDocument();
+    });
+
+    it("explains a refusal in plain words and drops the button when retrying can't help", async () => {
+      at("2026-12-04T11:00:00Z");
+      invoke.mockResolvedValueOnce({
+        data: null,
+        error: {
+          message: "Edge Function returned a non-2xx status code",
+          context: {
+            status: 413,
+            json: () => Promise.resolve({ error: "Media 9 is 60.0 MB, over the cap", reason: "too_large" }),
+          },
+        },
+      });
+      render(<MessageBubble message={unstoredVideo} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Load video" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/too big to show here/i);
+      // Never the raw server text, which carries Meta's media id.
+      expect(screen.queryByText(/Media 9/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Load video" })).not.toBeInTheDocument();
+      expect(screen.getByText("Video")).toBeInTheDocument();
+    });
+
+    it("keeps the button for another try after a temporary failure", async () => {
+      at("2026-12-04T11:00:00Z");
+      invoke.mockResolvedValueOnce({
+        data: null,
+        error: {
+          message: "Edge Function returned a non-2xx status code",
+          context: { status: 502, json: () => Promise.resolve({ reason: "storage_failed" }) },
+        },
+      });
+      render(<MessageBubble message={unstoredVideo} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Load video" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/try again/i);
+      expect(screen.getByRole("button", { name: "Load video" })).toBeEnabled();
+    });
+
+    // The webhook's own save takes seconds; a button in that window would
+    // flash up and vanish as the player replaces it.
+    it("waits 2 minutes before offering Load, then offers it without a re-render", () => {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      vi.setSystemTime(new Date("2026-12-04T11:00:30Z"));
+      render(<MessageBubble message={{ ...unstoredVideo, sent_at: "2026-12-04T11:00:00Z" }} />);
+
+      expect(screen.getByText("Video")).toBeInTheDocument();
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(89_000);
+      });
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(1_000);
+      });
+      expect(screen.getByRole("button", { name: "Load video" })).toBeInTheDocument();
+    });
+
+    it("offers no button once the media has expired on WhatsApp", () => {
+      at("2026-12-10T11:00:00Z");
+      render(<MessageBubble message={unstoredVideo} />);
+      expect(screen.getByText("Video")).toBeInTheDocument();
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    });
+
+    it("labels the button for the kind of attachment", () => {
+      at("2026-12-04T11:00:00Z");
+      render(
+        <MessageBubble
+          message={{ ...unstoredVideo, content: "[audio message — no text content]" }}
+        />,
+      );
+      expect(screen.getByRole("button", { name: "Load voice message" })).toBeInTheDocument();
+    });
   });
 
   it("makes failed outbound sends prominent and names the failure reason", () => {

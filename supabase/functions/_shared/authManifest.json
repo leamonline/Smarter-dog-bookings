@@ -514,18 +514,18 @@
       "notes": "The staff-facing bridge to whatsapp-agent. It holds AGENT_CALLBACK_SECRET for its onward call only; the browser never sees it."
     },
     "whatsapp-media": {
-      "authFamily": "webhook-bearer-or-internal-secret",
+      "authFamily": "webhook-bearer-or-staff-jwt-or-internal-secret",
       "authSource": "index.ts",
-      "caller": "Postgres trigger via pg_net, or a service-role Edge Function",
-      "role": "service",
+      "caller": "Postgres trigger via pg_net, a service-role Edge Function, or the staff inbox Load button",
+      "role": "service or staff",
       "gatewayVerifyJwt": false,
       "configToml": "declared-false",
       "serviceRole": true,
-      "originPolicy": null,
-      "replayDefence": "none at the transport; a force flag makes re-fetching explicit",
+      "originPolicy": "WHATSAPP_MEDIA_ALLOWED_ORIGINS",
+      "replayDefence": "none at the transport; an already-stored file is returned, not re-fetched, and only service callers may force a re-fetch",
       "unauthorizedResponse": "401 unauthorized",
-      "emptySecretBehaviour": "closed — !!WEBHOOK_SECRET guards the bearer branch; timingSafeEqualHeader guards the internal branch",
-      "notes": "Returns 500 when META_ACCESS_TOKEN is unset rather than attempting an unauthenticated Meta fetch."
+      "emptySecretBehaviour": "closed — !!WEBHOOK_SECRET guards the bearer branch, timingSafeEqualHeader the internal branch, and staff callers require auth.getUser() + is_staff()",
+      "notes": "Returns 500 when META_ACCESS_TOKEN is unset rather than attempting an unauthenticated Meta fetch. Skips getUser() when the credential is the webhook bearer or the service-role key."
     },
     "whatsapp-register": {
       "authFamily": "internal-secret",
