@@ -87,6 +87,7 @@ export function InboxView({
     messages: whatsappMessages,
     draft,
     bookingActions,
+    linkedBookings,
     attachedActions,
     loadingDetail,
     detailError,
@@ -423,6 +424,7 @@ export function InboxView({
       messages={messages}
       draft={draft}
       bookingActions={bookingActions}
+      linkedBookings={linkedBookings}
       attachedActions={attachedActions}
       dogNamesById={dogNamesById}
       dogNames={dogNames}

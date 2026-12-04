@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadPane } from "./ThreadPane.jsx";
 
@@ -88,6 +89,43 @@ describe("ThreadPane", () => {
     expect(log.textContent.indexOf("Oldest message")).toBeLessThan(
       log.textContent.indexOf("Newest message"),
     );
+  });
+
+  it("shows a staff-only note where a booking was saved from this chat", () => {
+    render(
+      <MemoryRouter>
+        <ThreadPane
+          {...defaultProps({
+            messages: [
+              message("m-1", "Can Luna come Monday?", "2026-12-04T10:00:00Z"),
+              message("m-2", "Thanks!", "2026-12-04T10:30:00Z"),
+            ],
+            dogNamesById: { "dog-luna": "Luna" },
+            linkedBookings: [
+              {
+                id: "b-1",
+                booking_date: "2026-12-07",
+                slot: "09:00",
+                dog_id: "dog-luna",
+                status: "Booked",
+                source: null,
+                created_at: "2026-12-04T10:15:00Z",
+                created_by_name: "Sam",
+                created_by_role: "staff",
+              },
+            ],
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    const note = screen.getByRole("link", { name: /Booked Luna for Mon 7 Dec 09:00, by Sam/ });
+    expect(note).toHaveTextContent("Only staff see this");
+    expect(note).toHaveAttribute("href", "/today?booking=b-1&date=2026-12-07");
+    const log = screen.getByRole("log", { name: "Conversation messages" });
+    const text = log.textContent;
+    expect(text.indexOf("Can Luna come Monday?")).toBeLessThan(text.indexOf("Booked Luna"));
+    expect(text.indexOf("Booked Luna")).toBeLessThan(text.indexOf("Thanks!"));
   });
 
   it("only follows new messages when the reader was within 80px of the bottom", async () => {

@@ -122,10 +122,16 @@ export function useBookingSession({
   // restored and the newly-created dog pre-selected.
   const parkBooking = useCallback(
     (draft: PendingBooking | null | undefined) => {
-      // Keep the parked session's completion callback (Book from Inbox) so
-      // the resumed booking still refreshes and clears the inbox pane.
+      // Keep the parked session's completion callback and source chat (Book
+      // from Inbox) so the resumed booking still refreshes and clears the
+      // inbox pane, and is still linked to the chat.
       const parked = draft
-        ? { ...draft, onBooked: draft.onBooked ?? showNewBooking?.onBooked }
+        ? {
+          ...draft,
+          onBooked: draft.onBooked ?? showNewBooking?.onBooked,
+          sourceConversationId:
+            draft.sourceConversationId ?? showNewBooking?.sourceConversationId,
+        }
         : null;
       pendingBookingRef.current = parked;
       setPendingBooking(parked);
@@ -165,6 +171,7 @@ export function useBookingSession({
         initialEntries: hasEntries ? entries : undefined,
         initialConfirmationChannel: draft.confirmationChannel,
         onBooked: draft.onBooked,
+        sourceConversationId: draft.sourceConversationId,
         initialHumanId:
           (newDog && (newDog._humanId || draft.owner?.id)) ||
           draft.owner?.id ||

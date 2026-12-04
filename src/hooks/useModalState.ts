@@ -57,6 +57,8 @@ export interface PendingBooking {
   // Carried from the session that was parked (e.g. Book from Inbox) so the
   // resumed booking still reports back when it saves.
   onBooked?: (bookings: unknown[]) => void;
+  // The WhatsApp chat a Book from Inbox session came from.
+  sourceConversationId?: string;
 }
 
 export interface CollectionNoticeRequest {

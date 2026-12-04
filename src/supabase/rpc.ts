@@ -604,6 +604,8 @@ export interface StaffBookingGroupRow {
   staff_capacity_override?: boolean;
   notify_human_ids?: string[];
   confirmation_channel?: string;
+  /** Book from Inbox: the WhatsApp chat the booking came from. */
+  whatsapp_conversation_id?: string;
 }
 
 // Atomic staff write path for a multi-dog booking (AUDIT-3): all rows insert

@@ -68,6 +68,10 @@ export function NewBookingModal({
   // first attempt. Set by the day-view's time-click flow, which has
   // already shown its own override confirm dialog upstream.
   initialStaffCapacityOverride = false,
+  // Book from Inbox: the WhatsApp conversation this booking came from. Saved
+  // on each booking so the chat can show a staff note and the booking links
+  // back to the chat. Ignored if staff switch to another customer's dogs.
+  sourceConversationId,
   sourceMessageText,
   ownerName,
   onSearchDogs,
@@ -599,6 +603,11 @@ export function NewBookingModal({
       }
 
       if (allFit) {
+        // Only link the chat when every dog still belongs to the customer the
+        // chat was opened for: staff can change the customer in the drawer.
+        const linkConversation = Boolean(sourceConversationId && initialHumanId)
+          // Dogs carry the owner's id in _humanId (humanId is the display label).
+          && dogEntries.every((entry) => (entry.dog._humanId || entry.dog.humanId) === initialHumanId);
         dogEntries.forEach(entry => {
           result.push({
             id: crypto.randomUUID(),
@@ -620,6 +629,7 @@ export function NewBookingModal({
             // any trusted contacts) with the same rule, so someone who isn't on
             // WhatsApp is still texted rather than skipped.
             confirmation_channel: confirmationChannel,
+            ...(linkConversation ? { whatsapp_conversation_id: sourceConversationId } : {}),
           });
         });
       } else if (i === 0) {
