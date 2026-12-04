@@ -109,9 +109,14 @@ this pipeline, its download failed, or `META_ACCESS_TOKEN` was unset) shows a
 message. The button calls `whatsapp-media` as the signed-in staff member, and
 the attachment appears in place once fetched. If it can't be, the bubble says
 why in plain words (too large, expired on WhatsApp, try again) and keeps the
-button only when another try could help. Past 7 days there is no button. A
-captioned attachment that wasn't stored is saved as its caption alone, so it
-can't be offered.
+button only when another try could help. Past 7 days there is no button. Nor
+is there for the first 2 minutes (`INGEST_GRACE_MS` in
+[mediaLoad.ts](../src/components/views/inbox/thread/mediaLoad.ts)): the webhook
+usually stores the file within seconds, and a button in that gap would only
+flash up before the player replaced it. The bubble re-renders itself when the
+2 minutes end. Both windows count from WhatsApp's own timestamp, so a webhook
+Meta delivers late can still show the button briefly. A captioned attachment
+that wasn't stored is saved as its caption alone, so it can't be offered.
 
 `whatsapp-media` accepts three callers: the webhook Bearer secret
 (`get_webhook_secret()` from SQL), `x-internal-secret`, or a staff session JWT

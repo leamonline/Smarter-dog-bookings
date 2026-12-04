@@ -24,9 +24,7 @@ import { formatWhen, formatDayToken, formatTime } from "../helpers.js";
 import { parseMessageContent, presentTemplate, isReminderConfirm } from "./messageContent";
 import { ReactionLine } from "./ReactionLine.jsx";
 import { StoredInboundMedia, isShowableMime } from "./StoredInboundMedia.jsx";
-import { InboundMediaLoader } from "./InboundMediaLoader.jsx";
-import { MediaChip } from "./MediaChip.jsx";
-import { canLoadInboundMedia } from "./mediaLoad";
+import { UnstoredInboundMedia } from "./UnstoredInboundMedia.jsx";
 
 const CHANNEL_LABEL = {
   whatsapp: "WhatsApp",
@@ -195,12 +193,8 @@ export function MessageBubble({ message, onRetry }) {
             {parsed.kind === "text" && parsed.text ? parsed.text : null}
           </>
         ) : parsed.kind === "media" ? (
-          // Not stored yet: offer to fetch it while Meta still has it.
-          canLoadInboundMedia(message, parsed, Date.now()) ? (
-            <InboundMediaLoader messageId={message.id} mediaType={parsed.mediaType} />
-          ) : (
-            <MediaChip mediaType={parsed.mediaType} />
-          )
+          // Not stored yet: the chip, with a Load button while Meta still has it.
+          <UnstoredInboundMedia message={message} parsed={parsed} />
         ) : (
           message.content ?? <span className="italic text-slate-500">(non-text message)</span>
         )}

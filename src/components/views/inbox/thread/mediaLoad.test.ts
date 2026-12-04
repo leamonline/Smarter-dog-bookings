@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { canLoadInboundMedia, MEDIA_ID_LIFETIME_MS } from "./mediaLoad";
+import {
+  canLoadInboundMedia,
+  INGEST_GRACE_MS,
+  MEDIA_ID_LIFETIME_MS,
+  msUntilLoadOffered,
+} from "./mediaLoad";
 import { parseMessageContent } from "./messageContent";
 
 const NOW = Date.parse("2026-12-04T11:00:00Z");
@@ -66,8 +71,47 @@ describe("canLoadInboundMedia", () => {
     expect(check({ sent_at: "not a date" })).toBe(false);
   });
 
-  // A clock running behind Meta's must not hide a message that just arrived.
-  it("still offers a message stamped slightly in the future", () => {
-    expect(check({ sent_at: "2026-12-04T11:02:00Z" })).toBe(true);
+  // The webhook saves media itself within seconds; offering Load in that
+  // window only makes the bubble flash a button before the player.
+  it("waits 2 minutes before offering, so the automatic save can finish first", () => {
+    expect(INGEST_GRACE_MS).toBe(2 * 60 * 1000);
+    const sent = Date.parse("2026-12-04T10:58:00Z");
+    expect(check({ sent_at: "2026-12-04T10:58:00Z" }, sent)).toBe(false);
+    expect(check({ sent_at: "2026-12-04T10:58:00Z" }, sent + INGEST_GRACE_MS - 1)).toBe(false);
+    expect(check({ sent_at: "2026-12-04T10:58:00Z" }, sent + INGEST_GRACE_MS)).toBe(true);
+  });
+
+  // A clock running behind Meta's sees a fresh message as from the future.
+  it("treats a message stamped slightly in the future as just arrived", () => {
+    expect(check({ sent_at: "2026-12-04T11:01:00Z" })).toBe(false);
+  });
+});
+
+describe("msUntilLoadOffered", () => {
+  function wait(overrides: Record<string, unknown> = {}, now = NOW) {
+    const m = message(overrides);
+    return msUntilLoadOffered(m, parseMessageContent(m.content as string), now);
+  }
+
+  it("says how long until the button appears for a message still in the grace period", () => {
+    const sent = Date.parse("2026-12-04T10:59:30Z");
+    expect(wait({ sent_at: "2026-12-04T10:59:30Z" }, sent + 30_000)).toBe(INGEST_GRACE_MS - 30_000);
+  });
+
+  it("counts a future stamp's wait from that stamp", () => {
+    expect(wait({ sent_at: "2026-12-04T11:01:00Z" })).toBe(60_000 + INGEST_GRACE_MS);
+  });
+
+  it("has nothing to wait for once the button is offered", () => {
+    expect(wait()).toBeNull();
+  });
+
+  it("has nothing to wait for when the button will never be offered", () => {
+    const fresh = { sent_at: "2026-12-04T10:59:30Z" };
+    expect(wait({ ...fresh, media_path: "conv-1/msg-1.mp4" })).toBeNull();
+    expect(wait({ ...fresh, direction: "outbound" })).toBeNull();
+    expect(wait({ ...fresh, content: "[document message — no text content]" })).toBeNull();
+    expect(wait({ sent_at: "not a date" })).toBeNull();
+    expect(wait({}, Date.parse("2026-12-02T13:25:00Z") + MEDIA_ID_LIFETIME_MS)).toBeNull();
   });
 });

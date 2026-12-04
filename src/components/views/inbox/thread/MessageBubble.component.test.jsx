@@ -510,6 +510,27 @@ describe("MessageBubble — special message rendering", () => {
       expect(screen.getByRole("button", { name: "Load video" })).toBeEnabled();
     });
 
+    // The webhook's own save takes seconds; a button in that window would
+    // flash up and vanish as the player replaces it.
+    it("waits 2 minutes before offering Load, then offers it without a re-render", () => {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      vi.setSystemTime(new Date("2026-12-04T11:00:30Z"));
+      render(<MessageBubble message={{ ...unstoredVideo, sent_at: "2026-12-04T11:00:00Z" }} />);
+
+      expect(screen.getByText("Video")).toBeInTheDocument();
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(89_000);
+      });
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(1_000);
+      });
+      expect(screen.getByRole("button", { name: "Load video" })).toBeInTheDocument();
+    });
+
     it("offers no button once the media has expired on WhatsApp", () => {
       at("2026-12-10T11:00:00Z");
       render(<MessageBubble message={unstoredVideo} />);
