@@ -99,7 +99,7 @@ These files remain authoritative for their bounded topics:
 - [`rollback.md`](rollback.md) — how to roll back the website and app, an Edge
   Function, or (forward-fix only) the database after a bad release.
 - [`operations.md`](operations.md) — database backup posture (owner-recorded),
-  the weekly encrypted dump workflow, the restore procedure and the drill log.
+  the daily encrypted dump workflow, the restore procedure and the drill log.
 - [`edge-function-auth.md`](edge-function-auth.md) — caller and authentication
   contract for every deployable Edge Function, and what it does not prove.
 - [`node-runtime.md`](node-runtime.md) — the supported Node version, where it is
