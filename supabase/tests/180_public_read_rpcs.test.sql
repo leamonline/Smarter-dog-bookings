@@ -85,17 +85,17 @@ select ok(
 set local request.jwt.claims = '';
 set local role anon;
 
-select is(
-  (select count(*) from public.salon_config), 0::bigint,
-  'anon cannot read salon_config directly (RLS)'
+select throws_ok(
+  $$ select count(*) from public.salon_config $$, '42501', null,
+  'anon cannot read salon_config directly (no table privilege, 20261130120000)'
 );
-select is(
-  (select count(*) from public.day_settings), 0::bigint,
-  'anon cannot read day_settings directly (RLS)'
+select throws_ok(
+  $$ select count(*) from public.day_settings $$, '42501', null,
+  'anon cannot read day_settings directly (no table privilege, 20261130120000)'
 );
-select is(
-  (select count(*) from public.bookings), 0::bigint,
-  'anon cannot read bookings directly (RLS)'
+select throws_ok(
+  $$ select count(*) from public.bookings $$, '42501', null,
+  'anon cannot read bookings directly (no table privilege, 20261130120000)'
 );
 select is(
   (select business_name from public.get_public_salon_facts()),
