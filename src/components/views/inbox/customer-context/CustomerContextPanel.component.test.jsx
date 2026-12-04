@@ -123,7 +123,8 @@ describe("CustomerContextPanel", () => {
     expect(screen.queryByText("Details")).not.toBeInTheDocument();
   });
 
-  it("does not offer direct booking from the Inbox", () => {
+  // Booking from the Inbox lives in the Booking panel, not here.
+  it("keeps booking out of the Customer panel", () => {
     render(
       <CustomerContextPanel
         conversation={{ id: "conv-1", phone_e164: "+447700900123" }}
@@ -133,7 +134,7 @@ describe("CustomerContextPanel", () => {
     );
 
     expect(screen.queryByRole("button", { name: /Book appointment/i })).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(/Booking from Inbox is not available yet/i);
+    expect(screen.queryByText(/Booking from Inbox is not available yet/i)).not.toBeInTheDocument();
   });
 
   // Staff check collection here too, so people the customer added in the

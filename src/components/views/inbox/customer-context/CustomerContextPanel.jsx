@@ -151,8 +151,8 @@ export function CustomerContextPanel({
           ) : (
             <>
               {/* Actions — compact with a clear hierarchy: a quick-contact
-                  icon row, the primary Book-appointment CTA, then the
-                  secondary profile / update-notes pair. */}
+                  icon row, then the secondary profile / update-notes pair.
+                  Booking lives in the Booking panel above. */}
               {(tel || waMe || displayHuman.email) && (
                 <div className="flex gap-2">
                   {tel && (
@@ -199,10 +199,6 @@ export function CustomerContextPanel({
                   )}
                 </div>
               )}
-
-              <p role="status" className="rounded-lg border border-slate-200 bg-sd-cloud-tint px-3 py-2 text-xs text-slate-600">
-                Booking from Inbox is not available yet. Use Bookings to make a booking.
-              </p>
 
               {(onOpenHuman || onUpdateNotes) && displayHuman && (
                 <div className="flex gap-2">

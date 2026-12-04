@@ -7,6 +7,7 @@ import {
   defaultServiceFor,
   isDogSelectable,
   seatOccupancy,
+  toggleBookSlot,
   toggleOfferSlot,
 } from "./bookingComposerModel.js";
 
@@ -208,5 +209,25 @@ describe("buildOfferText", () => {
   it("returns an empty string when there is nothing to offer", () => {
     expect(buildOfferText({ customerName: "Steve", dogs: [SMALL], choices: [] })).toBe("");
     expect(buildOfferText({ customerName: "Steve", dogs: [], choices })).toBe("");
+  });
+});
+
+describe("toggleBookSlot", () => {
+  const nine = { dateStr: "2026-08-17", slot: "09:00" };
+  const ten = { dateStr: "2026-08-17", slot: "10:00" };
+  const nextDay = { dateStr: "2026-08-18", slot: "09:00" };
+
+  it("holds exactly one time, replacing any earlier pick", () => {
+    expect(toggleBookSlot([], nine)).toEqual([nine]);
+    expect(toggleBookSlot([nine], ten)).toEqual([ten]);
+    expect(toggleBookSlot([nine], nextDay)).toEqual([nextDay]);
+  });
+
+  it("clears the time when the chosen one is picked again", () => {
+    expect(toggleBookSlot([nine], { ...nine })).toEqual([]);
+  });
+
+  it("collapses leftover offer picks to the one just chosen", () => {
+    expect(toggleBookSlot([nine, ten], nextDay)).toEqual([nextDay]);
   });
 });

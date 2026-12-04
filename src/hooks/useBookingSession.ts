@@ -80,6 +80,7 @@ export function useBookingSession({
         !!req?.dateStr &&
         !req.initialHumanId &&
         !req.initialDogId &&
+        !req.initialDogs &&
         !req.initialEntries &&
         !req.sourceMessageText;
       if (showNewBooking && isCalendarPick) {
@@ -121,12 +122,17 @@ export function useBookingSession({
   // restored and the newly-created dog pre-selected.
   const parkBooking = useCallback(
     (draft: PendingBooking | null | undefined) => {
-      pendingBookingRef.current = draft || null;
-      setPendingBooking(draft || null);
+      // Keep the parked session's completion callback (Book from Inbox) so
+      // the resumed booking still refreshes and clears the inbox pane.
+      const parked = draft
+        ? { ...draft, onBooked: draft.onBooked ?? showNewBooking?.onBooked }
+        : null;
+      pendingBookingRef.current = parked;
+      setPendingBooking(parked);
       closeNewBooking();
       setShowAddDogModal(true);
     },
-    [setPendingBooking, closeNewBooking, setShowAddDogModal],
+    [setPendingBooking, closeNewBooking, setShowAddDogModal, showNewBooking],
   );
 
   // Re-open the parked booking, restoring its date/slot and dog entries and —
@@ -158,6 +164,7 @@ export function useBookingSession({
         slot: draft.slot || "",
         initialEntries: hasEntries ? entries : undefined,
         initialConfirmationChannel: draft.confirmationChannel,
+        onBooked: draft.onBooked,
         initialHumanId:
           (newDog && (newDog._humanId || draft.owner?.id)) ||
           draft.owner?.id ||
