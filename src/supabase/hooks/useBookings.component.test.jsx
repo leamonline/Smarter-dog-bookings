@@ -488,6 +488,49 @@ describe("useBookings", () => {
     expect(day.find((b) => String(b.id).startsWith("_temp_"))).toBeUndefined();
   });
 
+  // Book from Inbox, one dog: the single insert carries the chat it came from.
+  it("addBooking writes the source chat on a booking made from the inbox", async () => {
+    const insertedRow = {
+      id: "booking-100",
+      booking_date: "2026-05-18",
+      slot: "11:00",
+      size: "small",
+      service: "full-groom",
+      status: "Booked",
+      addons: [],
+      dog_id: "dog-1",
+      payment: "Due at Pick-up",
+      whatsapp_conversation_id: "conv-1",
+    };
+    const stub = makeSupabaseStub({
+      selectResult: { data: [], error: null },
+      insertResult: { data: insertedRow, error: null },
+    });
+    setSupabase(stub);
+
+    const { result } = renderHook(() =>
+      useBookings(weekStart, dogsById, humansById),
+    );
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => {
+      await result.current.addBooking("2026-05-18", {
+        _dogId: "dog-1",
+        slot: "11:00",
+        size: "small",
+        service: "full-groom",
+        confirmation_channel: "whatsapp",
+        whatsapp_conversation_id: "conv-1",
+      });
+    });
+
+    expect(stub.getLastPayload("insert")).toEqual(expect.objectContaining({
+      dog_id: "dog-1",
+      confirmation_channel: "whatsapp",
+      whatsapp_conversation_id: "conv-1",
+    }));
+  });
+
   it("addBooking rolls back the optimistic insert when supabase errors", async () => {
     const onError = vi.fn();
     setSupabase(
@@ -2026,8 +2069,8 @@ describe("useBookings", () => {
     let saved;
     await act(async () => {
       saved = await result.current.addBookingGroup("2026-05-18", [
-        { _dogId: "dog-1", slot: "09:00", size: "small", service: "bath-and-brush", confirmation_channel: "whatsapp" },
-        { _dogId: "dog-2", slot: "09:00", size: "medium", service: "full-groom", confirmation_channel: "whatsapp" },
+        { _dogId: "dog-1", slot: "09:00", size: "small", service: "bath-and-brush", confirmation_channel: "whatsapp", whatsapp_conversation_id: "conv-1" },
+        { _dogId: "dog-2", slot: "09:00", size: "medium", service: "full-groom", confirmation_channel: "whatsapp", whatsapp_conversation_id: "conv-1" },
       ]);
     });
 
@@ -2036,8 +2079,8 @@ describe("useBookings", () => {
     const [, args] = groupCall;
     expect(args.p_booking_date).toBe("2026-05-18");
     expect(args.p_bookings).toEqual([
-      expect.objectContaining({ dog_id: "dog-1", slot: "09:00", service: "bath-and-brush", confirmation_channel: "whatsapp" }),
-      expect.objectContaining({ dog_id: "dog-2", slot: "09:00", service: "full-groom", confirmation_channel: "whatsapp" }),
+      expect.objectContaining({ dog_id: "dog-1", slot: "09:00", service: "bath-and-brush", confirmation_channel: "whatsapp", whatsapp_conversation_id: "conv-1" }),
+      expect.objectContaining({ dog_id: "dog-2", slot: "09:00", service: "full-groom", confirmation_channel: "whatsapp", whatsapp_conversation_id: "conv-1" }),
     ]);
     // And the rows the hook keeps are those written rows.
     expect(saved.map((row) => [row._dogId, row.service])).toEqual([

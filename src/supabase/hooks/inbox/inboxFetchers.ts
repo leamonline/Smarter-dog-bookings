@@ -131,7 +131,7 @@ export async function fetchConversationDetail(
   conversationId: string,
   signal: AbortSignal,
 ): Promise<ConversationDetail> {
-  const [messagesRes, draftRes, bookingActionsRes] = await Promise.all([
+  const [messagesRes, draftRes, bookingActionsRes, linkedBookingsRes] = await Promise.all([
     client
       .from("whatsapp_messages")
       .select("id, direction, content, sent_at, status, error_message, meta_message_id, channel, reaction_emoji, in_reply_to_meta_id, media_path, media_mime")
@@ -162,16 +162,32 @@ export async function fetchConversationDetail(
       .order("created_at", { ascending: false })
       .limit(50)
       .abortSignal(signal),
+    // Bookings saved from this thread (Book from Inbox), for the staff note.
+    client
+      .from("bookings")
+      .select("id, booking_date, slot, dog_id, dog_name_snapshot, status, source, created_at, created_by_name, created_by_role")
+      .eq("whatsapp_conversation_id", conversationId)
+      .order("created_at", { ascending: false })
+      .limit(50)
+      .abortSignal(signal),
   ]);
 
   if (messagesRes.error) throw messagesRes.error;
   // draftRes can return PGRST116 if maybeSingle found nothing — swallow
   if (draftRes.error && draftRes.error.code !== "PGRST116") throw draftRes.error;
   if (bookingActionsRes.error) throw bookingActionsRes.error;
+  // The staff note is a nicety: a failed lookup must not blank the thread.
+  if (linkedBookingsRes.error) {
+    logger.warn("useWhatsAppInbox linked-bookings lookup failed", {
+      tags: { hook: "useWhatsAppInbox", op: "fetchLinkedBookings" },
+      extra: { message: linkedBookingsRes.error.message },
+    });
+  }
 
   return {
     messages: latestMessagesChronological(messagesRes.data),
     draft: draftRes.data ?? null,
     bookingActions: bookingActionsRes.data ?? [],
+    linkedBookings: linkedBookingsRes.error ? [] : linkedBookingsRes.data ?? [],
   };
 }

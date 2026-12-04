@@ -34,11 +34,14 @@ describe("parked booking confirmation choice", () => {
 });
 
 describe("parked Book from Inbox session", () => {
-  it("keeps the inbox's completion callback through adding a dog", () => {
+  it("keeps the inbox's completion callback and chat through adding a dog", () => {
     const setShowNewBooking = vi.fn();
     const onBooked = vi.fn();
     const { result } = renderHook(() => useBookingSession({
-      showNewBooking: { dateStr: "2099-01-05", slot: "09:00", initialHumanId: "emma-id", onBooked, sessionKey: 1 },
+      showNewBooking: {
+        dateStr: "2099-01-05", slot: "09:00", initialHumanId: "emma-id", onBooked,
+        sourceConversationId: "conv-emma", sessionKey: 1,
+      },
       setShowNewBooking,
       pendingBooking: null,
       setPendingBooking: vi.fn(),
@@ -58,6 +61,7 @@ describe("parked Book from Inbox session", () => {
     act(() => { result.current.resumeParkedBooking(); });
     const resumed = setShowNewBooking.mock.calls.map(([value]) => value).find((value) => value?.initialEntries);
     expect(resumed?.onBooked).toBe(onBooked);
+    expect(resumed?.sourceConversationId).toBe("conv-emma");
     expect(resumed?.initialConfirmationChannel).toBe("whatsapp");
   });
 });

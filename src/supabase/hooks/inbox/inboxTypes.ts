@@ -13,6 +13,7 @@ export type ConversationRow = Database["public"]["Tables"]["whatsapp_conversatio
 export type MessageRow = Database["public"]["Tables"]["whatsapp_messages"]["Row"];
 export type DraftRow = Database["public"]["Tables"]["whatsapp_drafts"]["Row"];
 export type BookingActionRow = Database["public"]["Tables"]["whatsapp_booking_actions"]["Row"];
+export type BookingRow = Database["public"]["Tables"]["bookings"]["Row"];
 
 /** A pending draft as the list embeds it (the workspace variant adds intent + created_at). */
 export type InboxDraftSummary = Pick<DraftRow, "id" | "state" | "risk_level" | "handoff_required"> &
@@ -143,10 +144,29 @@ export type InboxBookingAction = Pick<
   | "created_at"
 >;
 
+/**
+ * A booking saved with this thread as its source (bookings.whatsapp_conversation_id).
+ * Book from Inbox writes these; the thread shows a staff-only note for them.
+ */
+export type InboxLinkedBooking = Pick<
+  BookingRow,
+  | "id"
+  | "booking_date"
+  | "slot"
+  | "dog_id"
+  | "dog_name_snapshot"
+  | "status"
+  | "source"
+  | "created_at"
+  | "created_by_name"
+  | "created_by_role"
+>;
+
 export interface ConversationDetail {
   messages: InboxMessage[];
   draft: InboxDraft | null;
   bookingActions: InboxBookingAction[];
+  linkedBookings: InboxLinkedBooking[];
 }
 
 /** whatsapp-generate-reply's JSON body. */
