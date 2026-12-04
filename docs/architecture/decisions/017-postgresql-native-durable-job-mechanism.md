@@ -134,10 +134,8 @@ the first.
 - **Status of the event row** (`pending`, `processed`, `ignored`, `failed`) stays the
   agent's own record. The job row records dispatch; the event row records outcome.
   Neither replaces the other.
-- **Pilot step 0** is a line-by-line audit of `whatsapp-agent/handler.ts` listing
-  every external effect and whether it is naturally idempotent. This ADR does not
-  claim that audit is done. The existing read-then-act check on event status is
-  **not** assumed to be race-safe; the claim replaces it.
+- **Pilot step 0** is done in [the effects audit](../../research/2026-12-04-ae-03-whatsapp-agent-effects-audit.md), with gaps listed there. The existing read-then-act check on event status is **not** race-safe; the job claim replaces it.
+- **The inbound-message unique insert is a duplicate guard, not a progress marker.** It happens early, so a run that dies after it leaves a stored message with no draft, and any later run sees `duplicate: true` and marks the event `ignored`. A retry must therefore use the step ledger and never read `duplicate: true` as "already handled". The booking-entry guard (a 3-minute time window) is likewise not a key and must be replaced by one before retries exist.
 
 ## Rule 4: ambiguous outcomes and reconciliation
 
