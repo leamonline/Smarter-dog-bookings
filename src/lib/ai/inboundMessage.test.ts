@@ -4,7 +4,9 @@ import {
   extractMessageText,
   flowCompletionRef,
   isFlowCompletion,
+  MAX_STORED_MEDIA_BYTES,
   mediaFileExtension,
+  mediaTooLargeToStore,
   reactionFields,
 } from "../../../supabase/functions/_shared/inboundMessage";
 
@@ -148,10 +150,35 @@ describe("extractInboundMedia", () => {
     ).toEqual({ mediaType: "sticker", mediaId: "77", mimeType: "image/webp", caption: null });
   });
 
-  it("returns null for media types we don't fetch yet (video/audio/document)", () => {
-    expect(extractInboundMedia({ type: "video", video: { id: "9" } })).toBeNull();
+  it("extracts the media id, mime and caption for an inbound video", () => {
+    expect(
+      extractInboundMedia({
+        type: "video",
+        video: { id: "9", mime_type: "video/mp4", caption: "Zoomies after the groom" },
+      }),
+    ).toEqual({
+      mediaType: "video",
+      mediaId: "9",
+      mimeType: "video/mp4",
+      caption: "Zoomies after the groom",
+    });
+  });
+
+  it("returns null for media types we don't fetch yet (audio/document)", () => {
     expect(extractInboundMedia({ type: "audio", audio: { id: "9" } })).toBeNull();
     expect(extractInboundMedia({ type: "document", document: { id: "9" } })).toBeNull();
+  });
+
+  // A caption belongs to the payload of the message's own type, so a stray
+  // field from another type must not leak in.
+  it("only reads the caption of the message's own media type", () => {
+    expect(
+      extractInboundMedia({
+        type: "video",
+        video: { id: "9" },
+        image: { caption: "not mine" },
+      })?.caption,
+    ).toBeNull();
   });
 
   it("returns null for text messages and for an image payload missing its id", () => {
@@ -167,6 +194,11 @@ describe("mediaFileExtension", () => {
     expect(mediaFileExtension("image/webp")).toBe("webp");
   });
 
+  it("maps WhatsApp video mimes to their extensions", () => {
+    expect(mediaFileExtension("video/mp4")).toBe("mp4");
+    expect(mediaFileExtension("video/3gpp")).toBe("3gp");
+  });
+
   it("ignores mime parameters and case", () => {
     expect(mediaFileExtension("image/JPEG; charset=binary")).toBe("jpg");
   });
@@ -174,5 +206,32 @@ describe("mediaFileExtension", () => {
   it("falls back to 'bin' for unknown or missing mimes", () => {
     expect(mediaFileExtension("application/x-mystery")).toBe("bin");
     expect(mediaFileExtension(null)).toBe("bin");
+  });
+});
+
+describe("mediaTooLargeToStore", () => {
+  // Meta accepts inbound media up to 100 MB, but the agent holds the whole
+  // file in memory while it copies it into Storage, so it stops well short.
+  it("caps stored media at 25 MB", () => {
+    expect(MAX_STORED_MEDIA_BYTES).toBe(25 * 1024 * 1024);
+  });
+
+  it("refuses a file over the cap, whether Meta reports the size as a number or a string", () => {
+    expect(mediaTooLargeToStore(MAX_STORED_MEDIA_BYTES + 1)).toBe(true);
+    expect(mediaTooLargeToStore(String(60 * 1024 * 1024))).toBe(true);
+  });
+
+  it("accepts a file at or under the cap", () => {
+    expect(mediaTooLargeToStore(MAX_STORED_MEDIA_BYTES)).toBe(false);
+    expect(mediaTooLargeToStore("1048576")).toBe(false);
+  });
+
+  // The size is a guard, not a gate: a missing or unreadable size must not
+  // stop a photo being stored.
+  it("does not refuse a file whose size is missing or unreadable", () => {
+    expect(mediaTooLargeToStore(undefined)).toBe(false);
+    expect(mediaTooLargeToStore(null)).toBe(false);
+    expect(mediaTooLargeToStore("")).toBe(false);
+    expect(mediaTooLargeToStore("not a number")).toBe(false);
   });
 });

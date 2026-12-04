@@ -3208,11 +3208,12 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
               msg,
               sentAt,
             );
-            // Photo/sticker attachments: pull the bytes from Meta into
-            // Storage so the inbox can show the actual picture. Strictly
-            // best-effort — a download hiccup must never fail ingestion or
-            // block the draft; the whatsapp-media function can retry later
-            // (the media id stays valid on Meta for ~30 days).
+            // Photo/sticker/video attachments: pull the bytes from Meta into
+            // Storage so the inbox can show the actual picture or play the
+            // video. Strictly best-effort — a download hiccup (or a file over
+            // the 25 MB storage cap) must never fail ingestion or block the
+            // draft; the whatsapp-media function can retry later (a webhook's
+            // media id stays valid on Meta for 7 days).
             if (!duplicate && insertedId && META_ACCESS_TOKEN && extractInboundMedia(msg)) {
               try {
                 await fetchAndStoreInboundMedia(

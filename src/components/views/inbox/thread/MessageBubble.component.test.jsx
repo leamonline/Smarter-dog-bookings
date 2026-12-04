@@ -298,6 +298,98 @@ describe("MessageBubble — special message rendering", () => {
     expect(screen.queryByTitle("Open full size")).not.toBeInTheDocument();
   });
 
+  it("plays a stored customer video inline instead of the chip", async () => {
+    render(
+      <MessageBubble
+        message={{
+          ...base,
+          direction: "inbound",
+          content: "[video message — no text content]",
+          media_path: "conv-1/msg-3.mp4",
+          media_mime: "video/mp4",
+        }}
+      />,
+    );
+    const video = await screen.findByLabelText(/video from customer/i);
+    expect(video.tagName).toBe("VIDEO");
+    expect(video).toHaveAttribute("controls");
+    // The source is the signed link; the fragment only asks Safari to paint
+    // the first frame, and is never sent to Storage.
+    expect(video.getAttribute("src")).toMatch(/^https:\/\/signed\.example\/conv-1\/msg-3\.mp4#t=/);
+    // Only the header is fetched up front, not the whole file per bubble.
+    expect(video).toHaveAttribute("preload", "metadata");
+    expect(screen.queryByText("Video")).not.toBeInTheDocument();
+  });
+
+  it("shows the caption under the video when the customer typed one", async () => {
+    render(
+      <MessageBubble
+        message={{
+          ...base,
+          direction: "inbound",
+          content: "Zoomies after the groom",
+          media_path: "conv-1/msg-4.mp4",
+          media_mime: "video/mp4",
+        }}
+      />,
+    );
+    await screen.findByLabelText(/video from customer/i);
+    expect(screen.getByText("Zoomies after the groom")).toBeInTheDocument();
+  });
+
+  it("falls back to the video chip when the stored video can't be signed", async () => {
+    const { container } = render(
+      <MessageBubble
+        message={{
+          ...base,
+          direction: "inbound",
+          content: "[video message — no text content]",
+          media_path: "conv-1/broken.mp4",
+          media_mime: "video/mp4",
+        }}
+      />,
+    );
+    expect(await screen.findByText("Video")).toBeInTheDocument();
+    expect(container.textContent).toContain("🎬");
+    expect(container.querySelector("video")).toBeNull();
+  });
+
+  // An expired link, a deleted file or a format the browser can't play all
+  // surface as an error on the element.
+  it("falls back to the video chip when the video won't play", async () => {
+    const { container } = render(
+      <MessageBubble
+        message={{
+          ...base,
+          direction: "inbound",
+          content: "[video message — no text content]",
+          media_path: "conv-1/expired.mp4",
+          media_mime: "video/mp4",
+        }}
+      />,
+    );
+    fireEvent.error(await screen.findByLabelText(/video from customer/i));
+    expect(screen.getByText("Video")).toBeInTheDocument();
+    expect(container.textContent).toContain("🎬");
+    expect(container.querySelector("video")).toBeNull();
+  });
+
+  it("keeps the plain video chip when nothing has been stored yet", () => {
+    const { container } = render(
+      <MessageBubble
+        message={{
+          ...base,
+          direction: "inbound",
+          content: "[video message — no text content]",
+          media_path: null,
+          media_mime: null,
+        }}
+      />,
+    );
+    expect(screen.getByText("Video")).toBeInTheDocument();
+    expect(container.querySelector("video")).toBeNull();
+  });
+
   it("makes failed outbound sends prominent and names the failure reason", () => {
     render(
       <MessageBubble

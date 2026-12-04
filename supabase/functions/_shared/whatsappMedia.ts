@@ -5,11 +5,15 @@
 // the private 'whatsapp-media' Storage bucket, then stamp the message
 // row (media_path / media_mime) so the staff inbox can render it.
 //
-// Meta's webhook only delivers a media id; the bytes live on the Graph
-// API for ~30 days. Fetching is two hops, both requiring the system-
-// user token:
-//   1. GET /{media_id}            → { url, mime_type }   (URL lives ~5 min)
+// Meta's webhook only delivers a media id; a webhook's media id stays
+// downloadable from the Graph API for 7 days. Fetching is two hops,
+// both requiring the system-user token:
+//   1. GET /{media_id}            → { url, mime_type, file_size }   (URL lives ~5 min)
 //   2. GET <url>                  → the binary
+//
+// Photos, stickers and videos are fetched. Anything over
+// MAX_STORED_MEDIA_BYTES is refused before its bytes are read, because
+// the whole file is held in memory while it is copied.
 //
 // Callers:
 //   - whatsapp-agent handler.ts   — inline at ingest, best-effort
@@ -24,7 +28,9 @@
 import { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   extractInboundMedia,
+  MAX_STORED_MEDIA_BYTES,
   mediaFileExtension,
+  mediaTooLargeToStore,
   type MetaInboundMessage,
 } from "./inboundMessage.ts";
 
@@ -63,9 +69,16 @@ export async function fetchAndStoreInboundMedia(
       `Graph media lookup failed (${metaRes.status}) for media ${info.mediaId}`,
     );
   }
-  const meta = (await metaRes.json()) as { url?: string; mime_type?: string };
+  const meta = (await metaRes.json()) as {
+    url?: string;
+    mime_type?: string;
+    file_size?: number | string;
+  };
   if (!meta.url) {
     throw new Error(`Graph media lookup returned no URL for media ${info.mediaId}`);
+  }
+  if (mediaTooLargeToStore(meta.file_size)) {
+    throw new Error(tooLargeMessage(info.mediaId, meta.file_size));
   }
 
   // Hop 2: the binary. Meta requires the same bearer token here too.
@@ -76,6 +89,13 @@ export async function fetchAndStoreInboundMedia(
     throw new Error(
       `Media download failed (${binRes.status}) for media ${info.mediaId}`,
     );
+  }
+  // Second check, for a lookup that reported no size. Cancel the body so
+  // the connection is released without reading it.
+  const contentLength = binRes.headers.get("content-length");
+  if (mediaTooLargeToStore(contentLength)) {
+    await binRes.body?.cancel();
+    throw new Error(tooLargeMessage(info.mediaId, contentLength));
   }
   const bytes = new Uint8Array(await binRes.arrayBuffer());
 
@@ -103,4 +123,9 @@ export async function fetchAndStoreInboundMedia(
   }
 
   return { mediaPath, mimeType };
+}
+
+function tooLargeMessage(mediaId: string, size: number | string | null | undefined): string {
+  const mb = (bytes: number) => (bytes / (1024 * 1024)).toFixed(1);
+  return `Media ${mediaId} is ${mb(Number(size))} MB, over the ${mb(MAX_STORED_MEDIA_BYTES)} MB storage cap; not stored`;
 }

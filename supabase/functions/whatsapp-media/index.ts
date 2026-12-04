@@ -5,8 +5,8 @@
 // whatsapp_messages id. The primary media path is inline at ingest
 // (whatsapp-agent → _shared/whatsappMedia.ts); this function exists
 // for messages that predate that pipeline (the media id in .raw stays
-// downloadable from Meta for ~30 days) and for retrying an ingest-time
-// download that failed.
+// downloadable from Meta for 7 days after the webhook) and for retrying
+// an ingest-time download that failed. Photos, stickers and videos.
 //
 // Internal-only — called via pg_net/SQL or scripts, never the browser:
 //   Authorization: Bearer <WEBHOOK_SECRET>   (get_webhook_secret() in SQL)
@@ -109,7 +109,7 @@ serve(async (req) => {
       (message.raw ?? {}) as MetaInboundMessage,
     );
     if (!stored) {
-      return json({ error: "message carries no fetchable media (image/sticker)" }, 400);
+      return json({ error: "message carries no fetchable media (image/sticker/video)" }, 400);
     }
 
     return json({
