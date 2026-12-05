@@ -78,6 +78,7 @@ interface EnrichedBooking {
   human_id: string;
   group_id: string | null;
   visit_id: string | null;
+  status: string | null;
   notify_human_ids: string[] | null;
 }
 
@@ -91,6 +92,7 @@ interface RawBookingRow {
   dog_id: string;
   group_id: string | null;
   visit_id?: string | null;
+  status?: string | null;
   notify_human_ids: string[] | null;
   dogs: { human_id: string; name: string } | { human_id: string; name: string }[] | null;
 }
@@ -110,6 +112,7 @@ function toEnriched(rows: RawBookingRow[]): EnrichedBooking[] {
       human_id: dog.human_id,
       group_id: r.group_id ?? null,
       visit_id: r.visit_id ?? null,
+      status: r.status ?? null,
       notify_human_ids: r.notify_human_ids ?? null,
     });
   }
@@ -311,7 +314,7 @@ serve(async (req) => {
       // customer's bookings for the day, each row already carrying its dog name.
       const { data: rows, error: gatherErr } = await supabase
         .from("bookings")
-        .select("id, booking_date, slot, service, group_id, visit_id, notify_human_ids, dog_id, dogs!inner(human_id, name)")
+        .select("id, booking_date, slot, service, group_id, visit_id, status, notify_human_ids, dog_id, dogs!inner(human_id, name)")
         .eq("booking_date", anchor.booking_date)
         .eq("dogs.human_id", anchorHumanId)
         .or(occupyingStatusOr());
@@ -337,7 +340,7 @@ serve(async (req) => {
       }
       const { data: rows, error: cronErr } = await supabase
         .from("bookings")
-        .select("id, booking_date, slot, service, group_id, visit_id, notify_human_ids, dog_id, dogs!inner(human_id, name)")
+        .select("id, booking_date, slot, service, group_id, visit_id, status, notify_human_ids, dog_id, dogs!inner(human_id, name)")
         .eq("booking_date", tomorrow)
         .or(bookedOrNullStatusOr());
       if (cronErr) {

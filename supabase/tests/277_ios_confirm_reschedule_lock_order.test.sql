@@ -25,7 +25,7 @@ set pgtap.hosted_dblink_password = 'postgres';
 begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
-select plan(14);
+select plan(15);
 
 create temp table _dblink_config (connstr text not null);
 insert into _dblink_config
@@ -87,6 +87,21 @@ insert into _cleanup values ($cleanup$
      where id in ('27700000-0000-4000-8000-000000000101',
                   '27700000-0000-4000-8000-000000000102');
     delete from public.booking_visits where id = any(v_visits);
+    -- Rows owned by the fixture customer that no visit or booking column
+    -- reaches, such as the lineage find_or_create_legacy_visit creates.
+    for r in
+      select c.table_schema, c.table_name
+        from information_schema.columns c
+        join information_schema.tables t
+          on t.table_schema = c.table_schema and t.table_name = c.table_name
+       where c.table_schema in ('public', 'smarter_dog_private')
+         and t.table_type = 'BASE TABLE'
+         and c.column_name = 'human_id'
+    loop
+      execute format('delete from %I.%I where human_id = $1',
+                     r.table_schema, r.table_name)
+        using '27700000-0000-4000-8000-000000000010'::uuid;
+    end loop;
   end;
   $do$;
   delete from public.dogs
@@ -398,6 +413,38 @@ select is(
                  '27700000-0000-4000-8000-000000000102')),
   0::bigint,
   'committed fixtures are removed'
+);
+
+create or replace function pg_temp.fixture_human_rows()
+returns bigint language plpgsql as $$
+declare
+  r record;
+  v_n bigint;
+  v_total bigint := 0;
+begin
+  for r in
+    select c.table_schema, c.table_name
+      from information_schema.columns c
+      join information_schema.tables t
+        on t.table_schema = c.table_schema and t.table_name = c.table_name
+     where c.table_schema in ('public', 'smarter_dog_private')
+       and t.table_type = 'BASE TABLE'
+       and c.column_name = 'human_id'
+  loop
+    execute format('select count(*) from %I.%I where human_id = $1',
+                   r.table_schema, r.table_name)
+      into v_n using '27700000-0000-4000-8000-000000000010'::uuid;
+    v_total := v_total + v_n;
+  end loop;
+  return v_total + (select count(*) from public.humans
+                     where id = '27700000-0000-4000-8000-000000000010');
+end;
+$$;
+
+select is(
+  pg_temp.fixture_human_rows(),
+  0::bigint,
+  'no row is left for the fixture customer, the booking lineage included'
 );
 
 select extensions.dblink_disconnect('setup');

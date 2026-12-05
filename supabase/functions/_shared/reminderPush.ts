@@ -74,23 +74,31 @@ export function reminderPushBookingId(
   return usable[0]?.id ?? null;
 }
 
+/** Statuses confirm_customer_booking accepts as its target; any other is SDK01. */
+const CONFIRMABLE_STATUSES: ReadonlySet<string> = new Set(["Booked", "Reconfirmed"]);
+
 /**
  * The booking the reminder's Confirm action may confirm, or null when the
  * push must go out without one. confirm_customer_booking confirms ONE visit,
  * so the action is offered only when every booking the reminder covers is in
  * the same visit (or there is a single booking). A customer who booked two
  * visits for the same day separately gets the reminder without a Confirm
- * action and confirms in the app, instead of a quiet half-confirm.
+ * action and confirms in the app, instead of a quiet half-confirm. The
+ * target is the earliest Booked or Reconfirmed booking: confirming any of
+ * them confirms the visit, while an Arrived or Completed one would be
+ * refused. With none, there is no action.
  */
 export function reminderPushConfirmTarget(
-  bookings: ReadonlyArray<{ id: string; slot?: string | null; visit_id?: string | null }>,
+  bookings: ReadonlyArray<{ id: string; slot?: string | null; visit_id?: string | null; status: string | null }>,
 ): string | null {
   if (bookings.length === 0) return null;
   if (bookings.length > 1) {
     const visit = bookings[0].visit_id ?? null;
     if (!visit || bookings.some((row) => (row.visit_id ?? null) !== visit)) return null;
   }
-  return reminderPushBookingId(bookings);
+  return reminderPushBookingId(
+    bookings.filter((row) => row.status !== null && CONFIRMABLE_STATUSES.has(row.status)),
+  );
 }
 
 /** The words on the lock screen. Explicit text wins, then a ready-made reminder, then the WhatsApp template's three parameters. */

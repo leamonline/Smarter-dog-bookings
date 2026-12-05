@@ -107,22 +107,43 @@ Deno.test("reminderPushConfirmTarget offers Confirm only for a single visit", ()
   const v2 = "27300000-0000-4000-8000-0000000000a2";
   // One visit, two dogs: the earliest booking confirms the whole visit.
   assertEquals(reminderPushConfirmTarget([
-    { id: b, slot: "10:00", visit_id: v1 },
-    { id: a, slot: "09:00", visit_id: v1 },
+    { id: b, slot: "10:00", visit_id: v1, status: "Booked" },
+    { id: a, slot: "09:00", visit_id: v1, status: "Booked" },
   ]), a);
   // A single booking is confirmable even without a visit id.
-  assertEquals(reminderPushConfirmTarget([{ id: a, slot: "09:00", visit_id: null }]), a);
+  assertEquals(reminderPushConfirmTarget([{ id: a, slot: "09:00", visit_id: null, status: "Booked" }]), a);
   // Two visits booked separately for the same day: no Confirm action.
   assertEquals(reminderPushConfirmTarget([
-    { id: a, slot: "09:00", visit_id: v1 },
-    { id: b, slot: "10:00", visit_id: v2 },
+    { id: a, slot: "09:00", visit_id: v1, status: "Booked" },
+    { id: b, slot: "10:00", visit_id: v2, status: "Booked" },
   ]), null);
   // Several bookings with an unknown visit cannot be proven to be one visit.
   assertEquals(reminderPushConfirmTarget([
-    { id: a, slot: "09:00", visit_id: null },
-    { id: b, slot: "10:00", visit_id: null },
+    { id: a, slot: "09:00", visit_id: null, status: "Booked" },
+    { id: b, slot: "10:00", visit_id: null, status: "Booked" },
   ]), null);
   assertEquals(reminderPushConfirmTarget([]), null);
+});
+
+Deno.test("reminderPushConfirmTarget skips bookings the confirm would refuse", () => {
+  const a = "27300000-0000-4000-8000-000000000101";
+  const b = "27300000-0000-4000-8000-000000000102";
+  const v1 = "27300000-0000-4000-8000-0000000000a1";
+  // The earliest dog has Arrived: the Booked sibling carries the action.
+  assertEquals(reminderPushConfirmTarget([
+    { id: a, slot: "09:00", visit_id: v1, status: "Arrived" },
+    { id: b, slot: "10:00", visit_id: v1, status: "Booked" },
+  ]), b);
+  // An already Reconfirmed booking is still a valid target.
+  assertEquals(reminderPushConfirmTarget([
+    { id: a, slot: "09:00", visit_id: v1, status: "Reconfirmed" },
+  ]), a);
+  // Nothing left to confirm: no action.
+  assertEquals(reminderPushConfirmTarget([
+    { id: a, slot: "09:00", visit_id: v1, status: "Arrived" },
+    { id: b, slot: "10:00", visit_id: v1, status: "Completed" },
+  ]), null);
+  assertEquals(reminderPushConfirmTarget([{ id: a, slot: "09:00", visit_id: null, status: null }]), null);
 });
 
 Deno.test("postApnsSend without a booking id sends a plain reminder with no Confirm category", async () => {

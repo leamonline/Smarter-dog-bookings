@@ -313,7 +313,7 @@ serve(async (req) => {
     // 2. Gather the customer's active bookings that day (one reminder per customer/day).
     const { data: dayRows, error: gatherErr } = await supabase
       .from("bookings")
-      .select("id, group_id, visit_id, dogs!inner(human_id)")
+      .select("id, group_id, visit_id, status, dogs!inner(human_id)")
       .eq("booking_date", anchor.booking_date)
       .eq("dogs.human_id", humanId)
       .or(occupyingStatusOr());
@@ -327,8 +327,14 @@ serve(async (req) => {
           id: r.id as string,
           group_id: (r.group_id as string | null) ?? null,
           visit_id: (r.visit_id as string | null) ?? null,
+          status: (r.status as string | null) ?? null,
         }))
-        : [{ id: anchor.id as string, group_id: null, visit_id: (anchor.visit_id as string | null) ?? null }];
+        : [{
+          id: anchor.id as string,
+          group_id: null,
+          visit_id: (anchor.visit_id as string | null) ?? null,
+          status: (anchor.status as string | null) ?? null,
+        }];
 
     // 3. Fetch the customer + validate the chosen channel (authoritative, server-side).
     const { data: human, error: humanErr } = await supabase
@@ -424,9 +430,10 @@ serve(async (req) => {
         tokens: apnsTokens,
         body: pushBody,
         collapseId: `reminder-${humanId}-${anchor.booking_date}`,
-        // Confirm confirms the anchor's visit, so it is offered only when the
-        // reminder covers that one visit (reminderPushConfirmTarget).
-        bookingId: reminderPushConfirmTarget(groupBookings) ? (booking_id as string) : null,
+        // Confirm confirms one visit, so it is offered only when the reminder
+        // covers that one visit, and names its earliest Booked or Reconfirmed
+        // booking rather than the anchor, which may have Arrived.
+        bookingId: reminderPushConfirmTarget(groupBookings),
       });
       if (push.sent) {
         sent = true;

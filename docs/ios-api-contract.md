@@ -192,8 +192,10 @@ A reminder push (the nightly job and a staff send through `reminder-send`)
 sets `aps.category` to `BOOKING_REMINDER` and a top-level `booking_id` only
 when it goes to the dog's owner and every booking it covers is in one visit;
 a trusted contact on the booking gets a plain reminder, because the RPC
-authorises the owner alone. It then names the earliest
-booking, and Confirm confirms that whole visit. A customer with two visits
+authorises the owner alone, and only when at least one of those bookings is
+Booked or Reconfirmed. It then names the earliest such booking (never an
+Arrived or Completed one, which the RPC would refuse), and Confirm confirms
+that whole visit. A customer with two visits
 booked separately for the same day gets the same reminder with neither the
 category nor `booking_id`, so it shows no Confirm action and they confirm in
 the app. Staff alerts do not use that category.
