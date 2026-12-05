@@ -19,11 +19,13 @@ run any of them. A step that is not explicitly marked read-only writes to a data
 | Pull request #1384's migration is `20261201160000_ios_customer_confirm_payment_reschedule.sql` | Verified (repository) | pull request head `3008712e` |
 | Production has `20261128120000` and `20261130210000` | **Reported**, not verified here | owner report, 5 December 2026. Both are on `main`, and `main`'s required `migrations-applied` check passes only when production has applied a migration with the committed SQL. That supports the report but is not a ledger read |
 | Production has `20261201230000_restrict_apply_whatsapp_booking_action_callers.sql` | Inferred | merged to `main` through the same required check (#1390) |
-| Staging lacks `20261128120000` and `20261130210000` | **Reported**, not verified | owner report |
-| Staging has `20261201160000` | **Reported**, not verified. The pull request body says the opposite: its staging dispatch was refused with HTTP 403 | owner report against the pull request body |
-| Which head of `20261201160000` staging ran | **Unknown** | see [Which head did staging run?](#which-head-did-staging-run) |
-| Staging has `20261124200000_same_day_cancellation_is_no_show.sql` | **Unknown; probably not.** `docs/migrations.md` records "Staging: not applied" on 24 November 2026 | docs/migrations.md |
-| Staging has `20261128123000`, `20261129120000`, `20261129120500`, `20261129121000`, `20261201230000` | **Unknown** | no evidence in the repository |
+| Staging lacks `20261128120000` and `20261130210000` | **Verified**, 5 December 2026 | read-only staging ledger and catalog read (below): no ledger row, no `staff_collection_notice_claims` table or claim functions, and `no_show_count` is still the `20261124200000` body |
+| Staging has `20261201160000` | **Verified**, 5 December 2026 | staging ledger row; the pull request body's 403 claim is out of date |
+| Which head of `20261201160000` staging ran | **Verified: `3008712e`**, 5 December 2026 | SHA-256 of the recorded SQL is `55599824…` |
+| Staging has `20261124200000_same_day_cancellation_is_no_show.sql` | **Verified: yes**, 5 December 2026, recorded SQL equal to the file (`3184980f…`) | staging ledger; `20261129120000` is recorded after it |
+| Staging has `20261129120000`, `20261129120500`, `20261129121000`, `20261201230000` | **Verified: yes**, 5 December 2026 (`20261201230000` recorded SQL equals the file) | staging ledger |
+| Staging also lacks `20261008120000_dog_size_check_todo`, `20261010210000_dog_size_check_refresh`, `20261113120000_preferred_contact_from_reminder_channels` and `20261121120000_staff_upload_dog_photos` | **Verified**, 5 December 2026 | staging ledger and catalog: none of their functions or the storage policy exist. All four are on `main`; none defines an object the iPhone migrations touch, and no later file redefines theirs |
+| Staging-only ledger names (`prod_baseline`, `canonical_booking_statuses`, `contract_booking_statuses_v2`, `preserve_reconfirmed_booking_event`, `reconfirmed_from_customer_confirmation_v2`) and the skipped `expand_booking_statuses` | Documented | `docs/migrations.md`, staging catch-up of 5 October 2026 |
 | Schema objects exist wherever a ledger row is missing | **Unknown** | the absence of a row is not evidence that an object is absent; step 2 checks |
 
 The divergence may be wider than reported. Step 2 settles it, and the plan
@@ -41,7 +43,7 @@ below has a branch for each case that matters.
 | `20261130210000_no_show_window_through_london_today` | yes, `892f75ed…af26327` | reported absent | reported applied | the no-show count runs only through London today | **`20261124200000`** (replaces three of its functions) | **Promote to staging** after `20261124200000` |
 | `20261201160000_ios_customer_confirm_payment_reschedule` | yes (pull request only), `555998241…09792` at head `3008712e` | reported applied, head unknown | not applied | customer payment cannot be forged; Reconfirmed visits reschedule; Reconfirmed override requests can be filed and approved; new `confirm_customer_booking` | `20261129120000` (Reconfirmed in `cancel_booking_impl`), `20261124200000` (`emit_booking_update_event`), `20260728133020` | **Blocked** from production until `20261205120000` is reviewed with it. Do not edit: reported as recorded on staging |
 | `20261201230000_restrict_apply_whatsapp_booking_action_callers` | yes, `9b1439d3…612918` | unknown | inferred applied | only staff and the service role may call `apply_whatsapp_booking_action` | `20260706120000` | promote to staging if absent |
-| `20261205120000_ios_confirm_visit_and_approval_dates` | yes (this change only), `730f5392…c0574` | not applied | not applied | `confirm_customer_booking` confirms the whole visit, never one dated before London today, and keeps the customer's pending override request approvable; staff approval refuses a requested date that has passed; requests use London's date | **`20261201160000` at head `3008712e`** (its precondition refuses an older body) | **Supersedes** the `confirm_customer_booking`, `request_customer_override_reschedule` and `decide_customer_override_reschedule_request` bodies of `20261201160000`. Rehearse on staging, then release with `20261201160000` |
+| `20261205120000_ios_confirm_visit_and_approval_dates` | yes (this change only), `489d8d01…37e2f3` | not applied | not applied | `confirm_customer_booking` confirms the whole visit, never one dated before London today, and keeps the customer's pending override request approvable; staff approval refuses a requested date that has passed; requests use London's date; `reschedule_customer_booking` locks the visit before its bookings (no deadlock with a confirm) | **`20261201160000` at head `3008712e`** (its precondition refuses an older body) | **Supersedes** the `confirm_customer_booking`, `request_customer_override_reschedule`, `decide_customer_override_reschedule_request` and `reschedule_customer_booking` bodies of `20261201160000`. Rehearse on staging, then release with `20261201160000` |
 
 Nothing here requires recording a migration as applied without running it.
 Every promotion executes the committed file through the staging workflow,
@@ -178,7 +180,7 @@ The database cannot be rolled back ([docs/rollback.md](../rollback.md) §3):
 - **Action (read-only):** export both ledgers and run the schema query above
   on both projects. Then:
   `node scripts/migration-ledger.mjs --staging staging-ledger-….json --production production-ledger-….json`.
-  Hash staging's recorded SQL for `20261201160000` (`jq -r '.[] | select(.name=="ios_customer_confirm_payment_reschedule") | .recorded_sql' staging-ledger-….json | sha256sum`; for a `{result: […]}` export use `.result[]`).
+  Hash staging's recorded SQL for `20261201160000` (`jq -j '.[] | select(.name=="ios_customer_confirm_payment_reschedule") | .recorded_sql' staging-ledger-….json | sha256sum`; `-j`, not `-r`, because `-r` adds a newline and changes the hash; for a `{result: […]}` export use `.result[]`).
 - **Expected:** production shows only `pending` for `20261201160000` and
   `20261205120000`, and no other error (its historical exceptions are in the
   manifest). Staging shows `gap` and `divergence` errors for the
@@ -221,8 +223,9 @@ The database cannot be rolled back ([docs/rollback.md](../rollback.md) §3):
   ledger row. The run ends with every named file in the ledger with the committed SQL.
 - **Verify:** repeat step 2. Staging now differs from production only by
   `20261201160000` (a warning) and the absence of `20261205120000`. Run the
-  pgTAP files for these capabilities against staging with
-  `scripts/run-hosted-pgtap.sh` (268, 272 and, if applied, 267).
+  pgTAP files for these capabilities against staging:
+  `scripts/run-hosted-pgtap.sh btjnxvgkpdbfrrqxvkfj supabase/tests/268_staff_collection_notice_claims.test.sql supabase/tests/272_no_show_window_through_london_today.test.sql`
+  (add `supabase/tests/267_same_day_cancellation_is_no_show.test.sql` if 20261124200000 was applied; named files replace the default suite).
 - **Abort or rollback:** a red run rolls back the failing file's transaction.
   Files before it stay applied, and that is safe because each is a
   production-approved migration. Read the error. Do not retry blindly. For a
@@ -270,8 +273,9 @@ The database cannot be rolled back ([docs/rollback.md](../rollback.md) §3):
 - **Expected:** `20261201160000` is skipped as already applied with matching
   SQL (or re-run under `reapply`). `20261205120000` applies, and its precondition passes.
 - **Verify:** the schema query shows `confirm_has_past_guard = true` and
-  `approval_accepts_reconfirmed = true`. Run `scripts/run-hosted-pgtap.sh` with
-  275 and 276 against staging. Then the release-candidate check:
+  `approval_accepts_reconfirmed = true`. Run
+  `scripts/run-hosted-pgtap.sh btjnxvgkpdbfrrqxvkfj supabase/tests/275_ios_customer_confirm_payment_reschedule.test.sql supabase/tests/276_ios_confirm_visit_and_approval_dates.test.sql supabase/tests/277_ios_confirm_reschedule_lock_order.test.sql`
+  against staging. Then the release-candidate check:
   `node scripts/migration-ledger.mjs --staging <fresh staging export> --production <fresh production export> --candidate 20261201160000_ios_customer_confirm_payment_reschedule.sql,20261205120000_ios_confirm_visit_and_approval_dates.sql`
   must report no `candidate` or `gap` errors.
 - **Abort:** the precondition refuses. Staging has an earlier approval body:

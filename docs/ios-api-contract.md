@@ -153,7 +153,7 @@ The table is `device_tokens`: user id, role, APNs token, environment, bundle id,
 
 The customer app accepts one action on a reminder. The names are fixed. The RPC is not in the database yet, so a Release build does not register the category.
 
-- `aps.category` is `BOOKING_REMINDER`.
+- `aps.category` is `BOOKING_REMINDER`, present only when the reminder covers a single visit.
 - `booking_id` is a uuid string at the top level of the payload, not inside `aps`. A missing or invalid id is ignored.
 - The action identifier is `CONFIRM_BOOKING`, registered with `.authenticationRequired`, so the signed-in session is available without opening the app.
 - The app calls `confirm_customer_booking` and expects the text status back. It confirms every booked dog in that visit, not only the one the push named. Calling it again when the booking is already `Reconfirmed` is a success.
@@ -189,9 +189,12 @@ The log row uses `channel = 'apns'`. A staff Web Push (`webpush`) is a different
 thing and is unchanged.
 
 A reminder push (the nightly job and a staff send through `reminder-send`)
-sets `aps.category` to `BOOKING_REMINDER` and a top-level `booking_id`. A
-customer-day reminder names the earliest booking that day. Staff alerts do
-not use that category.
+sets `aps.category` to `BOOKING_REMINDER` and a top-level `booking_id` only
+when every booking it covers is in one visit; it then names the earliest
+booking, and Confirm confirms that whole visit. A customer with two visits
+booked separately for the same day gets the same reminder with neither the
+category nor `booking_id`, so it shows no Confirm action and they confirm in
+the app. Staff alerts do not use that category.
 
 `reminder-send` accepts `channel: "apns"` for a later staff or app caller. While
 the switch is off, that request is refused and nothing is sent. A staff WhatsApp

@@ -74,6 +74,25 @@ export function reminderPushBookingId(
   return usable[0]?.id ?? null;
 }
 
+/**
+ * The booking the reminder's Confirm action may confirm, or null when the
+ * push must go out without one. confirm_customer_booking confirms ONE visit,
+ * so the action is offered only when every booking the reminder covers is in
+ * the same visit (or there is a single booking). A customer who booked two
+ * visits for the same day separately gets the reminder without a Confirm
+ * action and confirms in the app, instead of a quiet half-confirm.
+ */
+export function reminderPushConfirmTarget(
+  bookings: ReadonlyArray<{ id: string; slot?: string | null; visit_id?: string | null }>,
+): string | null {
+  if (bookings.length === 0) return null;
+  if (bookings.length > 1) {
+    const visit = bookings[0].visit_id ?? null;
+    if (!visit || bookings.some((row) => (row.visit_id ?? null) !== visit)) return null;
+  }
+  return reminderPushBookingId(bookings);
+}
+
 /** The words on the lock screen. Explicit text wins, then a ready-made reminder, then the WhatsApp template's three parameters. */
 export function reminderPushBody(input: {
   explicit?: string | null;
@@ -100,8 +119,11 @@ export async function postApnsSend(
     tokens: ApnsSendToken[];
     body: string;
     collapseId: string;
-    /** Booking this reminder is about. A non-uuid is not put on the payload. */
-    bookingId: string;
+    /**
+     * Booking the Confirm action confirms. null sends a plain reminder: no
+     * category (so no Confirm button) and no booking id.
+     */
+    bookingId: string | null;
   },
   fetchImpl: typeof fetch = fetch,
 ): Promise<PushAttempt> {
@@ -118,8 +140,9 @@ export async function postApnsSend(
         title: REMINDER_PUSH_TITLE,
         body: args.body,
         collapse_id: args.collapseId,
-        category: BOOKING_REMINDER_CATEGORY,
-        booking_id: args.bookingId,
+        ...(args.bookingId
+          ? { category: BOOKING_REMINDER_CATEGORY, booking_id: args.bookingId }
+          : {}),
       }),
     });
     let parsed: Record<string, unknown> | null = null;

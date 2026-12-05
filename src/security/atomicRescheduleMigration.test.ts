@@ -9,11 +9,18 @@ function atomicRescheduleMigration(): string {
     .filter((name) => name.endsWith(".sql"))
     .sort()
     .reverse();
-  const fileIndex = files.findIndex((name) =>
-    readFileSync(join(migrationsDir, name), "utf8").includes(
-      "function public.reschedule_customer_booking",
-    ),
-  );
+  // A later migration may redefine only the thin public wrapper (for example
+  // 20261205120000, which changes its lock order). Skip those: this test
+  // inspects the migration that carries the implementation chain.
+  const fileIndex = files.findIndex((name) => {
+    const sql = readFileSync(join(migrationsDir, name), "utf8");
+    return (
+      sql.includes("function public.reschedule_customer_booking") &&
+      (sql.includes("cancel_booking_impl(") ||
+        sql.includes("public.cancel_customer_booking(") ||
+        sql.includes("public.create_customer_booking_group("))
+    );
+  });
   const file = files[fileIndex];
 
   expect(file, "expected an atomic customer reschedule migration").toBeTruthy();

@@ -5,7 +5,10 @@
 Reported 5 December 2026: production has `20261128120000_staff_collection_notice_claims.sql`
 and `20261130210000_no_show_window_through_london_today.sql`, and staging does not. Staging has
 pull request #1384's `20261201160000_ios_customer_confirm_payment_reschedule.sql`, and
-production does not. Neither was verified from a ledger export in the repository. The
+production does not. A read-only staging ledger and catalog read later that day confirmed
+both, showed staging ran #1384 at head `3008712e`, and found four more production
+migrations staging lacks (`20261008120000`, `20261010210000`, `20261113120000`,
+`20261121120000`). Production was not read. The
 [reconciliation runbook](runbooks/migration-ledger-reconciliation.md) holds the matrix, the
 canonical order and the ordered operator steps.
 
@@ -13,7 +16,10 @@ canonical order and the ordered operator steps.
 `20261201160000` is reported as recorded on staging and must not be edited. Owner decisions,
 5 December 2026: `confirm_customer_booking` confirms the whole visit and never one dated before
 London today; a customer's confirm no longer makes their pending override request unapprovable;
-staff cannot approve a move onto a date that has passed; requests compare dates in London time. It
+staff cannot approve a move onto a date that has passed; requests compare dates in London time.
+After review it also makes `reschedule_customer_booking` lock the visit before its bookings, the
+order every other visit command takes, so a reschedule and a confirm cannot deadlock (pgTAP 277,
+independent backends). It
 refuses to run where the approval function predates #1384's Reconfirmed fix. `20261201160000` is acknowledged as
 out of order in [`supabase/migration-ledger-exceptions.json`](../supabase/migration-ledger-exceptions.json).
 `check:migrations` now refuses any other migration added behind `main`'s newest one, and

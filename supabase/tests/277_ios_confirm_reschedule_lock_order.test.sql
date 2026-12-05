@@ -1,0 +1,349 @@
+-- 20261205120000: the customer confirm and the customer reschedule wrapper
+-- take a visit's row lock BEFORE its bookings, the order the override request,
+-- staff approval and every visit command use. A reschedule that took the
+-- bookings first could deadlock against a confirm holding the visit (the
+-- reschedule's cancellation then locks the visit through the visit sync
+-- trigger).
+--
+-- Deterministic, not a race: a holder backend takes only the visit's row lock;
+-- the customer command is dispatched on a second backend and must block on
+-- that lock; a third backend then proves, with NOWAIT, that the blocked
+-- command has not already locked any of the visit's bookings.
+--
+-- Fixtures are synthetic and committed, because a dblink backend cannot see
+-- the controller's transaction, and are removed again before the test ends.
+
+\if :{?hosted_dblink_password}
+set pgtap.hosted_dblink_password = :'hosted_dblink_password';
+\else
+set pgtap.hosted_dblink_password = 'postgres';
+\endif
+
+begin;
+create extension if not exists pgtap with schema extensions;
+create extension if not exists dblink with schema extensions;
+select plan(8);
+
+create temp table _dblink_config (connstr text not null);
+insert into _dblink_config
+values (
+  format(
+    'hostaddr=%L port=%L dbname=%L user=%L password=%L',
+    host(inet_server_addr())::text,
+    current_setting('port'),
+    current_database(),
+    session_user,
+    current_setting('pgtap.hosted_dblink_password')
+  )
+);
+
+select extensions.dblink_connect('setup', (select connstr from _dblink_config));
+
+-- Removes every committed fixture. Run before (an interrupted earlier run is
+-- harmless) and after the test. Visit-linked rows are found by column name so
+-- no table that references a fixture visit is missed.
+create temp table _cleanup (sql text not null);
+insert into _cleanup values ($cleanup$
+  begin;
+  set local role postgres;
+  set local session_replication_role = replica;
+  do $do$
+  declare
+    v_visits uuid[];
+    r record;
+  begin
+    select coalesce(array_agg(distinct visit_id) filter (where visit_id is not null), '{}')
+      into v_visits
+      from public.bookings
+     where id in ('27700000-0000-4000-8000-000000000101',
+                  '27700000-0000-4000-8000-000000000102');
+    for r in
+      select c.table_schema, c.table_name, c.column_name
+        from information_schema.columns c
+        join information_schema.tables t
+          on t.table_schema = c.table_schema and t.table_name = c.table_name
+       where c.table_schema in ('public', 'smarter_dog_private')
+         and t.table_type = 'BASE TABLE'
+         and c.column_name in ('visit_id', 'source_visit_id')
+         and c.table_name <> 'bookings'
+    loop
+      execute format('delete from %I.%I where %I = any($1)',
+                     r.table_schema, r.table_name, r.column_name)
+        using v_visits;
+    end loop;
+    delete from public.notification_log
+     where booking_id in ('27700000-0000-4000-8000-000000000101',
+                          '27700000-0000-4000-8000-000000000102');
+    delete from public.booking_events
+     where booking_id in ('27700000-0000-4000-8000-000000000101',
+                          '27700000-0000-4000-8000-000000000102');
+    delete from public.booking_capacity_audit
+     where booking_id in ('27700000-0000-4000-8000-000000000101',
+                          '27700000-0000-4000-8000-000000000102');
+    delete from public.bookings
+     where id in ('27700000-0000-4000-8000-000000000101',
+                  '27700000-0000-4000-8000-000000000102');
+    delete from public.booking_visits where id = any(v_visits);
+  end;
+  $do$;
+  delete from public.dogs
+   where id in ('27700000-0000-4000-8000-000000000011',
+                '27700000-0000-4000-8000-000000000012');
+  delete from public.humans where id = '27700000-0000-4000-8000-000000000010';
+  delete from public.staff_profiles where user_id = '27700000-0000-4000-8000-000000000003';
+  delete from auth.users
+   where id in ('27700000-0000-4000-8000-000000000001',
+                '27700000-0000-4000-8000-000000000003');
+  commit;
+$cleanup$);
+
+select extensions.dblink_exec('setup', (select sql from _cleanup));
+
+select extensions.dblink_exec('setup', $setup$
+  begin;
+  set local role postgres;
+  set local session_replication_role = replica;
+
+  insert into auth.users (id) values
+    ('27700000-0000-4000-8000-000000000001'), -- customer
+    ('27700000-0000-4000-8000-000000000003'); -- staff
+
+  insert into public.staff_profiles (user_id, role, display_name) values
+    ('27700000-0000-4000-8000-000000000003', 'owner', 'pgTAP Lock Order');
+
+  insert into public.humans (
+    id, name, surname, address, customer_user_id, approved_at,
+    policies_accepted_at, policies_version
+  ) values (
+    '27700000-0000-4000-8000-000000000010',
+    'Lock', 'Order', '1 Lock Lane',
+    '27700000-0000-4000-8000-000000000001', now(), now(), '2026-12-test'
+  );
+
+  insert into public.dogs (id, name, breed, human_id, size) values
+    ('27700000-0000-4000-8000-000000000011', 'Latch', 'Cockapoo',
+     '27700000-0000-4000-8000-000000000010', 'small'),
+    ('27700000-0000-4000-8000-000000000012', 'Bolt', 'Cockapoo',
+     '27700000-0000-4000-8000-000000000010', 'small');
+
+  set local session_replication_role = default;
+
+  -- A two-dog visit, booked the way staff book one.
+  select set_config('request.jwt.claim.sub', '27700000-0000-4000-8000-000000000003', true);
+  select set_config(
+    'request.jwt.claims',
+    '{"sub":"27700000-0000-4000-8000-000000000003","role":"authenticated"}',
+    true
+  );
+  set local role authenticated;
+
+  select public.create_staff_booking_group(
+    jsonb_build_array(
+      jsonb_build_object('id', '27700000-0000-4000-8000-000000000101',
+        'dog_id', '27700000-0000-4000-8000-000000000011', 'slot', '10:00',
+        'size', 'small', 'service', 'Full Groom', 'status', 'Booked', 'confirmed', true),
+      jsonb_build_object('id', '27700000-0000-4000-8000-000000000102',
+        'dog_id', '27700000-0000-4000-8000-000000000012', 'slot', '10:00',
+        'size', 'small', 'service', 'Full Groom', 'status', 'Booked', 'confirmed', true)
+    ),
+    (
+      select d
+        from generate_series(
+               (now() at time zone 'Europe/London')::date + 35,
+               (now() at time zone 'Europe/London')::date + 41,
+               interval '1 day'
+             ) g(d0)
+        cross join lateral (select g.d0::date as d) x
+       where extract(isodow from x.d) <= 3
+       order by x.d
+       limit 1
+    )
+  );
+  commit;
+$setup$);
+
+create temp table _visit (id uuid not null);
+insert into _visit
+select visit_id from public.bookings where id = '27700000-0000-4000-8000-000000000101';
+
+select is(
+  (select count(*) from public.bookings
+    where visit_id = (select id from _visit) and visit_membership_state = 'included'),
+  2::bigint,
+  'fixture: one committed visit with two included bookings'
+);
+
+-- Three more backends: the lock holder, the customer, and the NOWAIT prober.
+select extensions.dblink_connect('holder', (select connstr from _dblink_config));
+select extensions.dblink_connect('customer', (select connstr from _dblink_config));
+select extensions.dblink_connect('prober', (select connstr from _dblink_config));
+
+-- The customer's commands, wrapped so a refusal comes back as its SQLSTATE
+-- rather than raising in the controller. SECURITY INVOKER: they run as the
+-- authenticated customer set below.
+select extensions.dblink_exec('customer', $fn$
+  create or replace function pg_temp.try_reschedule()
+  returns text language plpgsql as $f$
+  declare
+    v_date date := (now() at time zone 'Europe/London')::date + 70;
+  begin
+    while extract(isodow from v_date) > 3 loop v_date := v_date + 1; end loop;
+    -- A valid two-dog move, so the command reaches the cancellation that
+    -- locks the visit rather than failing on its payload first.
+    perform public.reschedule_customer_booking(
+      '27700000-0000-4000-8000-000000000101',
+      jsonb_build_array(
+        jsonb_build_object('dog_id', '27700000-0000-4000-8000-000000000011',
+          'slot', '11:00', 'size', 'small', 'service', 'Full Groom'),
+        jsonb_build_object('dog_id', '27700000-0000-4000-8000-000000000012',
+          'slot', '11:00', 'size', 'small', 'service', 'Full Groom')),
+      v_date, 'lock order test');
+    return '00000';
+  exception when others then
+    return sqlstate;
+  end;
+  $f$;
+$fn$);
+select extensions.dblink_exec('customer', $fn$
+  create or replace function pg_temp.try_confirm()
+  returns text language plpgsql as $f$
+  begin
+    return public.confirm_customer_booking('27700000-0000-4000-8000-000000000101');
+  exception when others then
+    return sqlstate;
+  end;
+  $f$;
+$fn$);
+select extensions.dblink_exec('prober', $fn$
+  create or replace function pg_temp.bookings_free()
+  returns text language plpgsql as $f$
+  begin
+    perform 1 from public.bookings
+     where id in ('27700000-0000-4000-8000-000000000101',
+                  '27700000-0000-4000-8000-000000000102')
+     for update nowait;
+    return 'free';
+  exception when lock_not_available then
+    return 'locked';
+  end;
+  $f$;
+$fn$);
+
+create temp table _pids (holder int, customer int);
+insert into _pids
+select h.pid, c.pid
+  from extensions.dblink('holder', 'select pg_backend_pid()') h(pid int)
+ cross join extensions.dblink('customer', 'select pg_backend_pid()') c(pid int);
+
+-- Runs one customer command against a held visit lock and returns
+-- (blocked_on_holder, prober_result, command_result).
+create or replace function pg_temp.probe(p_call text)
+returns table (blocked boolean, bookings text, outcome text)
+language plpgsql as $$
+declare
+  v_deadline timestamptz;
+  v_blocked boolean := false;
+  v_bookings text;
+  v_outcome text;
+begin
+  perform extensions.dblink_exec('holder', 'begin');
+  perform h.x from extensions.dblink('holder', format(
+    'select 1 from public.booking_visits where id = %L for update',
+    (select id from _visit))) h(x int);
+
+  perform extensions.dblink_exec('customer', 'begin');
+  perform extensions.dblink_exec('customer',
+    $c$set local request.jwt.claim.sub = '27700000-0000-4000-8000-000000000001'$c$);
+  perform extensions.dblink_exec('customer',
+    $c$set local request.jwt.claims = '{"sub":"27700000-0000-4000-8000-000000000001","role":"authenticated"}'$c$);
+  perform extensions.dblink_exec('customer', 'set local role authenticated');
+  perform extensions.dblink_send_query('customer', format('select pg_temp.%s()', p_call));
+
+  v_deadline := clock_timestamp() + interval '5 seconds';
+  loop
+    select exists (
+      select 1 from pg_stat_activity a
+       where a.pid = (select customer from _pids)
+         and a.wait_event_type = 'Lock'
+         and (select holder from _pids) = any (pg_blocking_pids(a.pid))
+    ) into v_blocked;
+    exit when v_blocked or clock_timestamp() >= v_deadline;
+    perform pg_sleep(0.01);
+  end loop;
+
+  select r.res into v_bookings
+    from extensions.dblink('prober', 'select pg_temp.bookings_free()') r(res text);
+
+  perform extensions.dblink_exec('holder', 'rollback');
+
+  v_deadline := clock_timestamp() + interval '5 seconds';
+  loop
+    exit when extensions.dblink_is_busy('customer') = 0;
+    if clock_timestamp() >= v_deadline then
+      perform extensions.dblink_cancel_query('customer');
+      raise exception '% did not finish after the visit lock was released', p_call;
+    end if;
+    perform pg_sleep(0.01);
+  end loop;
+  select r.res into v_outcome
+    from extensions.dblink_get_result('customer') r(res text);
+  perform r.res from extensions.dblink_get_result('customer') r(res text);
+  perform extensions.dblink_exec('customer', 'rollback');
+
+  return query select v_blocked, v_bookings, v_outcome;
+end;
+$$;
+
+create temp table _reschedule as select * from pg_temp.probe('try_reschedule');
+select diag('reschedule outcome: ' || coalesce((select outcome from _reschedule), 'null'));
+
+select ok(
+  (select blocked from _reschedule),
+  'the customer reschedule blocks on the visit lock'
+);
+select is(
+  (select bookings from _reschedule),
+  'free',
+  'while blocked on the visit, the reschedule holds none of its bookings (visit first, then bookings)'
+);
+select isnt(
+  (select outcome from _reschedule),
+  '40P01',
+  'the reschedule is not ended by a deadlock'
+);
+
+create temp table _confirm as select * from pg_temp.probe('try_confirm');
+
+select ok(
+  (select blocked from _confirm),
+  'the customer confirm blocks on the visit lock'
+);
+select is(
+  (select bookings from _confirm),
+  'free',
+  'while blocked on the visit, the confirm holds none of its bookings (visit first, then bookings)'
+);
+select is(
+  (select outcome from _confirm),
+  'Reconfirmed',
+  'once the visit is released the confirm completes'
+);
+
+select extensions.dblink_disconnect('holder');
+select extensions.dblink_disconnect('customer');
+select extensions.dblink_disconnect('prober');
+
+select extensions.dblink_exec('setup', (select sql from _cleanup));
+
+select is(
+  (select count(*) from public.bookings
+    where id in ('27700000-0000-4000-8000-000000000101',
+                 '27700000-0000-4000-8000-000000000102')),
+  0::bigint,
+  'committed fixtures are removed'
+);
+
+select extensions.dblink_disconnect('setup');
+
+select * from finish();
+rollback;

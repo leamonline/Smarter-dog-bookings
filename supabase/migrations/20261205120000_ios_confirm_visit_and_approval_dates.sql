@@ -2,7 +2,7 @@
 --
 -- 20261201160000_ios_customer_confirm_payment_reschedule.sql is reported as
 -- recorded on staging, so it is not edited. This later migration replaces
--- three of the functions it defines. Owner decisions, 5 December 2026.
+-- four of the functions it defines. Owner decisions, 5 December 2026.
 --
 -- 1. confirm_customer_booking confirms the whole visit, never a visit that
 --    has already happened.
@@ -35,6 +35,13 @@
 --    Otherwise the body is 20261201160000's at head 3008712e.
 -- 3. request_customer_override_reschedule compares the requested date with
 --    London today instead of current_date (UTC). Otherwise unchanged.
+-- 4. reschedule_customer_booking locks the visit row BEFORE its bookings.
+--    20261201160000's wrapper locked the bookings first; its cancellation
+--    then locked the visit through the visit sync trigger, the reverse of the
+--    order the confirm, the override request and staff approval take, so a
+--    reschedule and a confirm on one visit could deadlock. Otherwise the body
+--    is 20261201160000's at head 3008712e. (pgTAP 277 proves the order with
+--    independent backends.)
 --
 -- Precondition check: refuses to run unless the database's
 -- decide_customer_override_reschedule_request already accepts Reconfirmed
@@ -714,5 +721,123 @@ revoke all on function public.decide_customer_override_reschedule_request(
 grant execute on function public.decide_customer_override_reschedule_request(
   uuid, text, text
 ) to authenticated;
+
+create or replace function public.reschedule_customer_booking(
+  p_booking_id uuid,
+  p_bookings jsonb,
+  p_booking_date date,
+  p_reason text
+)
+returns table (id uuid)
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_visit_id uuid;
+  v_group_id uuid;
+  v_booking_date date;
+  v_booking_status text;
+  v_has_staff_override boolean;
+begin
+  if v_uid is null then
+    raise exception 'not_authenticated' using errcode = '28000';
+  end if;
+
+  if p_booking_id is null then
+    raise exception 'booking_not_cancellable' using errcode = 'SDC03';
+  end if;
+
+  perform pg_advisory_xact_lock(
+    hashtextextended(
+      'customer_booking_reschedule|' || v_uid::text || '|' || p_booking_id::text,
+      0
+    )
+  );
+
+  select b.visit_id, b.group_id, b.booking_date, b.status
+    into v_visit_id, v_group_id, v_booking_date, v_booking_status
+    from public.bookings b
+    join public.dogs d on d.id = b.dog_id
+    join public.humans h on h.id = d.human_id
+   where b.id = p_booking_id
+     and h.customer_user_id = v_uid;
+
+  if not found then
+    raise exception 'booking_not_cancellable' using errcode = 'SDC03';
+  end if;
+
+  -- The unchanged direct implementation owns replay semantics. A completed
+  -- source may therefore reach it so an exact retry can return its original
+  -- receipt; only active visits need the new override gate.
+  if v_booking_status in ('Booked', 'Reconfirmed') then
+    -- Visit first, then its bookings: the order confirm_customer_booking,
+    -- request_customer_override_reschedule and staff approval take. The
+    -- nested cancellation re-locks rows this transaction already holds.
+    if v_visit_id is not null then
+      perform 1
+        from public.booking_visits v
+       where v.id = v_visit_id
+       for update of v;
+    end if;
+
+    perform b.id
+      from public.bookings b
+     where (
+         v_visit_id is not null
+         and b.visit_id = v_visit_id
+         and b.visit_membership_state = 'included'
+       )
+        or (
+         v_visit_id is null
+         and v_group_id is not null
+         and b.group_id = v_group_id
+         and b.booking_date = v_booking_date
+       )
+        or (v_visit_id is null and v_group_id is null and b.id = p_booking_id)
+     order by b.id
+     for update;
+
+    select coalesce(bool_or(b.staff_capacity_override), false)
+      into v_has_staff_override
+      from public.bookings b
+     where (
+         v_visit_id is not null
+         and b.visit_id = v_visit_id
+         and b.visit_membership_state = 'included'
+       )
+        or (
+         v_visit_id is null
+         and v_group_id is not null
+         and b.group_id = v_group_id
+         and b.booking_date = v_booking_date
+       )
+        or (v_visit_id is null and v_group_id is null and b.id = p_booking_id);
+
+    if v_has_staff_override then
+      raise exception 'staff_override_requires_approval'
+        using errcode = 'SDR01';
+    end if;
+  end if;
+
+  return query
+    select direct.id
+      from public.reschedule_customer_booking_direct_unchecked(
+        p_booking_id,
+        p_bookings,
+        p_booking_date,
+        p_reason
+      ) direct;
+end;
+$$;
+
+comment on function public.reschedule_customer_booking(uuid, jsonb, date, text) is
+  'Customer reschedule wrapper. Locks the visit before its bookings. Staff-capacity-override visits fail closed with SDR01 for Booked and Reconfirmed rows; ordinary visits retain the existing atomic reschedule behaviour, including the notice window.';
+
+revoke all on function public.reschedule_customer_booking(uuid, jsonb, date, text)
+  from public, anon, service_role;
+grant execute on function public.reschedule_customer_booking(uuid, jsonb, date, text)
+  to authenticated;
 
 commit;
