@@ -26,3 +26,25 @@ it("does not publish a response after unmount", async () => {
   unmount();
   await act(async () => resolve({ from: "2026-06-15", to: "2026-12-31", days: {}, holidays: [] }));
 });
+it("spends no timed refresh while the tab is hidden and catches up when it is visible", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-06-15T09:30:00Z"));
+  let visibility = "visible";
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+  try {
+    mocks.fetch.mockReset();
+    mocks.fetch.mockResolvedValue({ from: "2026-06-15", to: "2026-06-15", days: {}, holidays: [] });
+    const { unmount } = renderHook(() => useInboxWaitingTimes([request]));
+    await act(async () => { await Promise.resolve(); });
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    visibility = "hidden";
+    await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000); });
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    visibility = "visible";
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+    unmount();
+  } finally {
+    delete document.visibilityState;
+  }
+});

@@ -42,10 +42,6 @@ vi.mock("../../../contexts/SalonContext", () => ({
   }),
 }));
 
-vi.mock("../../../supabase/hooks/useSalonConfig", () => ({
-  useSalonConfig: () => ({ config: { dailyDogCap: 14 }, loading: false, error: null }),
-}));
-
 vi.mock("./hooks/useCustomerContext.js", () => ({
   useCustomerContext: () =>
     globalThis.__useCustomerContextMock ?? {

@@ -57,6 +57,17 @@ function detach() {
 }
 
 /**
+ * True while nobody can see the page: a background tab, a minimised window
+ * or a locked screen. Timed pollers skip their request while this holds,
+ * because registerResume() refreshes the moment the page is visible again.
+ * A staff tab left open overnight otherwise queries the database every
+ * interval until morning (the 4 December 2026 outage investigation).
+ */
+export function isAppHidden() {
+  return typeof document !== "undefined" && document.visibilityState === "hidden";
+}
+
+/**
  * Register a callback to run when the app resumes (tab visible / back
  * online). Returns an unregister function; when the last callback is
  * removed the DOM listeners are detached.

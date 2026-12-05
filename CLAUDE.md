@@ -355,7 +355,7 @@ dive: [docs/capacity-engine.md](docs/capacity-engine.md).
   salon's internal tooling. Database migrations have a separately authorised, target-verified release procedure in [docs/migrations.md](docs/migrations.md).
 - **Rolling back:** [docs/rollback.md](docs/rollback.md) covers the three layers: Vercel instant
   rollback, redeploying an Edge Function, and forward-fixing the database (it cannot roll back).
-- **Database backups:** the weekly encrypted `pg_dump` (`database-backup.yml`, `production` environment,
+- **Database backups:** the daily (03:23 UTC) encrypted `pg_dump` (`database-backup.yml`, `production` environment,
   off until `DATABASE_BACKUP_ENABLED=true`), what it does and does not contain, and the restore
   drill live in [docs/operations.md](docs/operations.md). A downloaded backup is customer data.
 - **No standing production authority.** A task that needs a production write, customer-data access,
