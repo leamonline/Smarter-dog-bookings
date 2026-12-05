@@ -325,6 +325,5 @@ These are in the Swift sources and absent from
 [`database.types.ts`](../src/supabase/database.types.ts). The test allowlist
 names each one. Removing an entry there makes the absence fail CI.
 
-- `confirm_customer_booking` — `SupabaseBookingClient.confirmBooking` sends `p_booking_id`. The function is not in the generated Functions. The reminder section above already records it as agreed and not deployed.
 - `set_customer_dog_groom_preferences` — `SupabaseDogsClient.saveGroomPreferences` sends `p_dog_id` and `p_text`. `CustomerFeature.groomPreferencesEnabled` is false in every build, and the Swift source says the RPC is not in the database yet.
 - `dogs.customer_groom_preferences` — `SupabaseDogsClient.loadDogs` selects this column only when that same switch is on. `dogs.Row` has no such column.

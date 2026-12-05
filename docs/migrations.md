@@ -1,5 +1,22 @@
 # Migration history
 
+## Staging and production ledgers diverged (#1384) — open, nothing applied, 5 December 2026
+
+Reported 5 December 2026: production has `20261128120000_staff_collection_notice_claims.sql`
+and `20261130210000_no_show_window_through_london_today.sql`, and staging does not. Staging has
+pull request #1384's `20261201160000_ios_customer_confirm_payment_reschedule.sql`, and
+production does not. Neither was verified from a ledger export in the repository. The
+[reconciliation runbook](runbooks/migration-ledger-reconciliation.md) holds the matrix, the
+canonical order and the ordered operator steps.
+
+`20261205120000_confirm_customer_booking_not_in_past.sql` corrects #1384 forward, because
+`20261201160000` is reported as recorded on staging and must not be edited. It
+stops `confirm_customer_booking` advancing a visit dated before London today, and it refuses to run where the
+approval function predates #1384's Reconfirmed fix. `20261201160000` is acknowledged as
+out of order in [`supabase/migration-ledger-exceptions.json`](../supabase/migration-ledger-exceptions.json).
+`check:migrations` now refuses any other migration added behind `main`'s newest one, and
+`scripts/migration-ledger.mjs` compares exported ledgers across both environments.
+
 ## Same-day customer cancellation is a no-show (#1300) — production applied 24 November 2026
 
 `20261124200000_same_day_cancellation_is_no_show.sql` ([ADR 015](architecture/decisions/015-same-day-cancellation-is-a-no-show.md)):
