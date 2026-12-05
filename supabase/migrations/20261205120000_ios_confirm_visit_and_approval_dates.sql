@@ -27,11 +27,17 @@
 --    made against the revision just before the confirm is carried forward to
 --    the new one, so the customer's own confirm does not make staff approval
 --    fail with SDR03. A request already stale for another reason stays stale.
---    Locks follow the order every ordinary booking write takes (customer
---    cancellation, reschedule, the WhatsApp Confirm, a staff edit): the
---    visit's included bookings by id, then the visit row, which is the order
---    the visit sync trigger reaches it. pgTAP 277 proves the order matches
---    cancellation and reschedule with independent backends.
+--    The database has two lock orders on a visit. Ordinary booking writes
+--    (customer cancellation, reschedule, the WhatsApp Confirm, a staff edit)
+--    lock bookings, then reach the visit through the sync trigger; visit
+--    commands (override request and approval, visit cancel and withdraw)
+--    lock the visit, then its bookings. A confirm needs both, so it takes the
+--    bookings by id, then tries the visit without waiting. If a visit
+--    command holds the visit, the confirm gives the bookings back, waits for
+--    the visit while holding nothing, and starts again. It therefore never
+--    waits on the visit while holding a booking, nor on a booking while
+--    holding the visit, and cannot close a deadlock with either order.
+--    pgTAP 277 proves both races with independent backends.
 -- 2. decide_customer_override_reschedule_request refuses to approve a
 --    request whose requested date has passed in London (22023,
 --    requested_booking_date_must_not_be_in_the_past). Denial is unchanged.
@@ -101,23 +107,42 @@ begin
     raise exception 'booking_not_found_or_not_yours' using errcode = 'SDK02';
   end if;
 
-  -- The visit's included bookings in id order, then the visit row: the order
-  -- customer cancellation, reschedule, the WhatsApp Confirm and staff edits
-  -- take (their booking update reaches the visit through the sync trigger).
-  -- Taking the visit first here would invert that and could deadlock.
+  -- The visit's included bookings in id order, then the visit row without
+  -- waiting: ordinary booking writes take bookings then the visit, visit
+  -- commands take the visit then bookings (see the header). When a visit
+  -- command holds the visit, rolling back the inner block releases the
+  -- booking locks; the confirm then waits for the visit holding nothing and
+  -- retries. The wait takes a share lock inside a block that is rolled back
+  -- on purpose (SDW00), so it holds nothing when it loops.
   if v_visit_id is not null then
-    perform b.id
-      from public.bookings b
-     where b.visit_id = v_visit_id
-       and b.visit_membership_state = 'included'
-     order by b.id
-     for update;
+    loop
+      begin
+        perform b.id
+          from public.bookings b
+         where b.visit_id = v_visit_id
+           and b.visit_membership_state = 'included'
+         order by b.id
+         for update;
 
-    select row_revision
-      into v_revision_before
-      from public.booking_visits
-     where id = v_visit_id
-     for update;
+        select row_revision
+          into v_revision_before
+          from public.booking_visits
+         where id = v_visit_id
+         for update nowait;
+
+        exit;
+      exception when lock_not_available then
+        begin
+          perform 1
+            from public.booking_visits
+           where id = v_visit_id
+           for key share;
+          raise sqlstate 'SDW00';
+        exception when sqlstate 'SDW00' then
+          null;
+        end;
+      end;
+    end loop;
   end if;
 
   select b.status, b.booking_date, b.visit_id
