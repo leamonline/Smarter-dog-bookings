@@ -457,8 +457,10 @@ serve(async (req) => {
         let providerMessageId: string | null = null;
         if (channel === "apns") {
           const pushBody = reminderPushBody({ message });
-          // Confirm is offered only when the reminder covers one visit.
-          const bookingId = reminderPushConfirmTarget(rows);
+          // Confirm is offered only to the dog's owner (confirm_customer_booking
+          // authorises the owner alone, so a trusted contact's tap could only
+          // fail) and only when the reminder covers one visit.
+          const bookingId = humanId === ownerId ? reminderPushConfirmTarget(rows) : null;
           const push = pushBody
             ? await postApnsSend({
               supabaseUrl: SUPABASE_URL,

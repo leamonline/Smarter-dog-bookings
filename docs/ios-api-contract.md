@@ -190,7 +190,9 @@ thing and is unchanged.
 
 A reminder push (the nightly job and a staff send through `reminder-send`)
 sets `aps.category` to `BOOKING_REMINDER` and a top-level `booking_id` only
-when every booking it covers is in one visit; it then names the earliest
+when it goes to the dog's owner and every booking it covers is in one visit;
+a trusted contact on the booking gets a plain reminder, because the RPC
+authorises the owner alone. It then names the earliest
 booking, and Confirm confirms that whole visit. A customer with two visits
 booked separately for the same day gets the same reminder with neither the
 category nor `booking_id`, so it shows no Confirm action and they confirm in

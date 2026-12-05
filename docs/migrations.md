@@ -17,9 +17,11 @@ canonical order and the ordered operator steps.
 5 December 2026: `confirm_customer_booking` confirms the whole visit and never one dated before
 London today; a customer's confirm no longer makes their pending override request unapprovable;
 staff cannot approve a move onto a date that has passed; requests compare dates in London time.
-After review it also makes `reschedule_customer_booking` lock the visit before its bookings, the
-order every other visit command takes, so a reschedule and a confirm cannot deadlock (pgTAP 277,
-independent backends). It
+After review the confirm takes the visit's bookings before the visit row, the order customer
+cancellation, the reschedule, the WhatsApp Confirm and staff edits take, so it cannot deadlock
+with them (pgTAP 277, independent backends). The older visit commands (override request and
+approval, the visit cancel and withdraw commands) take the visit first; that pre-existing
+inversion against ordinary booking writes is not changed here. It
 refuses to run where the approval function predates #1384's Reconfirmed fix. `20261201160000` is acknowledged as
 out of order in [`supabase/migration-ledger-exceptions.json`](../supabase/migration-ledger-exceptions.json).
 `check:migrations` now refuses any other migration added behind `main`'s newest one, and

@@ -1,14 +1,13 @@
--- 20261205120000: the customer confirm and the customer reschedule wrapper
--- take a visit's row lock BEFORE its bookings, the order the override request,
--- staff approval and every visit command use. A reschedule that took the
--- bookings first could deadlock against a confirm holding the visit (the
--- reschedule's cancellation then locks the visit through the visit sync
--- trigger).
+-- 20261205120000: the customer confirm takes a visit's locks in the same order
+-- as customer cancellation and the customer reschedule (and every ordinary
+-- booking write, whose update reaches the visit through the visit sync
+-- trigger): the visit's bookings first, then the visit row. Commands that take
+-- the same locks in the same order cannot deadlock with each other.
 --
 -- Deterministic, not a race: a holder backend takes only the visit's row lock;
--- the customer command is dispatched on a second backend and must block on
+-- each customer command is dispatched on a second backend and must block on
 -- that lock; a third backend then proves, with NOWAIT, that the blocked
--- command has not already locked any of the visit's bookings.
+-- command already holds the visit's bookings. All three must agree.
 --
 -- Fixtures are synthetic and committed, because a dblink backend cannot see
 -- the controller's transaction, and are removed again before the test ends.
@@ -22,7 +21,7 @@ set pgtap.hosted_dblink_password = 'postgres';
 begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
-select plan(8);
+select plan(11);
 
 create temp table _dblink_config (connstr text not null);
 insert into _dblink_config
@@ -205,6 +204,18 @@ select extensions.dblink_exec('customer', $fn$
   $f$;
 $fn$);
 select extensions.dblink_exec('customer', $fn$
+  create or replace function pg_temp.try_cancel()
+  returns text language plpgsql as $f$
+  begin
+    perform public.cancel_customer_booking(
+      '27700000-0000-4000-8000-000000000101', 'lock order test');
+    return '00000';
+  exception when others then
+    return sqlstate;
+  end;
+  $f$;
+$fn$);
+select extensions.dblink_exec('customer', $fn$
   create or replace function pg_temp.try_confirm()
   returns text language plpgsql as $f$
   begin
@@ -294,40 +305,29 @@ begin
 end;
 $$;
 
-create temp table _reschedule as select * from pg_temp.probe('try_reschedule');
-select diag('reschedule outcome: ' || coalesce((select outcome from _reschedule), 'null'));
-
-select ok(
-  (select blocked from _reschedule),
-  'the customer reschedule blocks on the visit lock'
-);
-select is(
-  (select bookings from _reschedule),
-  'free',
-  'while blocked on the visit, the reschedule holds none of its bookings (visit first, then bookings)'
-);
-select isnt(
-  (select outcome from _reschedule),
-  '40P01',
-  'the reschedule is not ended by a deadlock'
-);
-
 create temp table _confirm as select * from pg_temp.probe('try_confirm');
+create temp table _cancel as select * from pg_temp.probe('try_cancel');
+create temp table _reschedule as select * from pg_temp.probe('try_reschedule');
+select diag('cancel outcome: ' || coalesce((select outcome from _cancel), 'null')
+            || ', reschedule outcome: ' || coalesce((select outcome from _reschedule), 'null'));
 
-select ok(
-  (select blocked from _confirm),
-  'the customer confirm blocks on the visit lock'
-);
-select is(
-  (select bookings from _confirm),
-  'free',
-  'while blocked on the visit, the confirm holds none of its bookings (visit first, then bookings)'
-);
-select is(
-  (select outcome from _confirm),
-  'Reconfirmed',
-  'once the visit is released the confirm completes'
-);
+select ok((select blocked from _confirm), 'the confirm blocks on the visit lock');
+select is((select bookings from _confirm), 'locked',
+  'the blocked confirm already holds the visit''s bookings (bookings, then visit)');
+select is((select outcome from _confirm), 'Reconfirmed',
+  'once the visit is released the confirm completes');
+
+select ok((select blocked from _cancel), 'customer cancellation blocks on the visit lock');
+select is((select bookings from _cancel), 'locked',
+  'the blocked cancellation already holds the bookings: the same order as the confirm');
+select is((select outcome from _cancel), '00000',
+  'once the visit is released the cancellation completes');
+
+select ok((select blocked from _reschedule), 'the customer reschedule blocks on the visit lock');
+select is((select bookings from _reschedule), 'locked',
+  'the blocked reschedule already holds the bookings: the same order as the confirm');
+select isnt((select outcome from _reschedule), '40P01',
+  'the reschedule is not ended by a deadlock');
 
 select extensions.dblink_disconnect('holder');
 select extensions.dblink_disconnect('customer');
