@@ -415,6 +415,7 @@ serve(async (req) => {
         tokens: apnsTokens,
         body: pushBody,
         collapseId: `reminder-${humanId}-${anchor.booking_date}`,
+        bookingId: booking_id,
       });
       if (push.sent) {
         sent = true;
