@@ -78,8 +78,8 @@ through the RPCs below. Do not insert into `bookings` from the app.
 | Confirm a booking | `create_customer_booking_group` | The only customer insert. 1–4 dogs. The database takes the dog's size and runs the calendar, capacity and pregnancy gates. Any `payment` in the payload is ignored and stored as `Due at Pick-up` |
 | Cancel | `cancel_customer_booking` | The customer sends the booking id and a reason. The database decides the group and the policy |
 | Reschedule | `reschedule_customer_booking` | Booked and Reconfirmed, inside the normal window. `SDC02` is too late (under 24 hours), `SDC03` is a status that cannot move, and a staff-override visit, including a Reconfirmed one, returns `SDR01` |
-| Confirm a reminder | `confirm_customer_booking(p_booking_id uuid)` returns text | Agreed, not deployed yet. One booking id. A Booked row dated London today or later becomes Reconfirmed and `reminder_confirmed_at` is set. Already Reconfirmed returns `Reconfirmed` with no change. A past Booked row, or any other status, is `SDK01` (`booking_not_confirmable`). Missing or not this customer's is `SDK02` (`booking_not_found_or_not_yours`). See [Reminder confirm](#reminder-confirm) |
-| Ask to move a booking the rules would block | `request_customer_override_reschedule` | Booked and Reconfirmed staff-override visits. Staff approve or deny with `decide_customer_override_reschedule_request`, which accepts the same two statuses. The request itself does not move the booking |
+| Confirm a reminder | `confirm_customer_booking(p_booking_id uuid)` returns text | Agreed, not deployed yet. One booking id confirms its whole visit: every Booked dog in that visit, dated London today or later, becomes Reconfirmed and `reminder_confirmed_at` is set. Already Reconfirmed returns `Reconfirmed` and changes nothing except bringing along any Booked dog of the same visit. A past Booked row, or any other status, is `SDK01` (`booking_not_confirmable`). Missing or not this customer's is `SDK02` (`booking_not_found_or_not_yours`). See [Reminder confirm](#reminder-confirm) |
+| Ask to move a booking the rules would block | `request_customer_override_reschedule` | Booked and Reconfirmed staff-override visits, to a date from London today. Staff approve or deny with `decide_customer_override_reschedule_request`, which accepts the same two statuses and refuses to approve a date that has passed (`22023`). Confirming the visit after asking does not stop approval. The request itself does not move the booking |
 | Why a slot was refused | `log_booking_denial` | Optional telemetry. The gate's `DETAIL` code is the reason |
 | Push registration | `POST /functions/v1/register-device-token` | See [Push](#push) |
 
@@ -156,7 +156,7 @@ The customer app accepts one action on a reminder. The names are fixed. The RPC 
 - `aps.category` is `BOOKING_REMINDER`.
 - `booking_id` is a uuid string at the top level of the payload, not inside `aps`. A missing or invalid id is ignored.
 - The action identifier is `CONFIRM_BOOKING`, registered with `.authenticationRequired`, so the signed-in session is available without opening the app.
-- The app calls `confirm_customer_booking` and expects the text status back. Calling it again when the booking is already `Reconfirmed` is a success.
+- The app calls `confirm_customer_booking` and expects the text status back. It confirms every booked dog in that visit, not only the one the push named. Calling it again when the booking is already `Reconfirmed` is a success.
 - `SDK01` means the booking is not `Booked` or `Reconfirmed`, or is a `Booked` booking dated before today in London (a visit that has already happened is never advanced, matching the WhatsApp Confirm path). `SDK02` means it is not the caller's booking. Either one, or any other failure, posts a local notification: "Couldn't confirm, open the app". A success stays quiet.
 
 ### When a reminder uses push

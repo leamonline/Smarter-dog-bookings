@@ -1,11 +1,11 @@
--- confirm_customer_booking after 20261205120000: a visit that has already
--- happened is never advanced, an already Reconfirmed visit is a write-free
--- success, repeat calls are idempotent, and confirming cannot get a
--- staff-override visit past the approval gate.
+-- 20261205120000: confirm_customer_booking confirms the whole visit and never
+-- one that has already happened; an already Reconfirmed visit is a write-free
+-- success; repeat calls are idempotent; confirming cannot get a staff-override
+-- visit past the approval gate; staff cannot approve a move onto a past date.
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(31);
+select plan(54);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -52,6 +52,16 @@ insert into public.dogs (id, name, breed, human_id, size) values
   (
     '27600000-0000-4000-8000-000000000011',
     'Pebble', 'Cockapoo',
+    '27600000-0000-4000-8000-000000000010', 'small'
+  ),
+  (
+    '27600000-0000-4000-8000-000000000012',
+    'Shingle', 'Cockapoo',
+    '27600000-0000-4000-8000-000000000010', 'small'
+  ),
+  (
+    '27600000-0000-4000-8000-000000000013',
+    'Gravel', 'Poodle',
     '27600000-0000-4000-8000-000000000010', 'small'
   );
 
@@ -486,6 +496,419 @@ select is(
       and event_type = 'reconfirmed'),
   2::bigint,
   'one reconfirmed event per confirmed date'
+);
+
+-- ── Whole-visit confirm ──────────────────────────────────────────────────
+select set_config('request.jwt.claim.sub', '27600000-0000-4000-8000-000000000003', true);
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"27600000-0000-4000-8000-000000000003","role":"authenticated"}',
+  true
+);
+
+do $$
+begin
+  -- Two dogs, one visit.
+  perform public.create_staff_booking_group(
+    jsonb_build_array(
+      jsonb_build_object('id', '27600000-0000-4000-8000-000000000401',
+        'dog_id', '27600000-0000-4000-8000-000000000011', 'slot', '10:00',
+        'size', 'small', 'service', 'Full Groom', 'status', 'Booked', 'confirmed', true),
+      jsonb_build_object('id', '27600000-0000-4000-8000-000000000402',
+        'dog_id', '27600000-0000-4000-8000-000000000012', 'slot', '10:00',
+        'size', 'small', 'service', 'Full Groom', 'status', 'Booked', 'confirmed', true)
+    ),
+    pg_temp.open_day(49)
+  );
+  -- Same customer, another date: another visit.
+  perform public.create_staff_booking_group(
+    jsonb_build_array(
+      jsonb_build_object('id', '27600000-0000-4000-8000-000000000403',
+        'dog_id', '27600000-0000-4000-8000-000000000013', 'slot', '11:00',
+        'size', 'small', 'service', 'Full Groom', 'status', 'Booked', 'confirmed', true)
+    ),
+    pg_temp.open_day(56)
+  );
+  -- Two dogs, one visit; one will already be Reconfirmed.
+  perform public.create_staff_booking_group(
+    jsonb_build_array(
+      jsonb_build_object('id', '27600000-0000-4000-8000-000000000411',
+        'dog_id', '27600000-0000-4000-8000-000000000011', 'slot', '10:00',
+        'size', 'small', 'service', 'Full Groom', 'status', 'Booked', 'confirmed', true),
+      jsonb_build_object('id', '27600000-0000-4000-8000-000000000412',
+        'dog_id', '27600000-0000-4000-8000-000000000012', 'slot', '10:00',
+        'size', 'small', 'service', 'Full Groom', 'status', 'Booked', 'confirmed', true)
+    ),
+    pg_temp.open_day(63)
+  );
+  -- Two dogs, one visit; one will have arrived.
+  perform public.create_staff_booking_group(
+    jsonb_build_array(
+      jsonb_build_object('id', '27600000-0000-4000-8000-000000000421',
+        'dog_id', '27600000-0000-4000-8000-000000000011', 'slot', '10:00',
+        'size', 'small', 'service', 'Full Groom', 'status', 'Booked', 'confirmed', true),
+      jsonb_build_object('id', '27600000-0000-4000-8000-000000000422',
+        'dog_id', '27600000-0000-4000-8000-000000000012', 'slot', '10:00',
+        'size', 'small', 'service', 'Full Groom', 'status', 'Booked', 'confirmed', true)
+    ),
+    pg_temp.open_day(70)
+  );
+end;
+$$;
+
+set local role postgres;
+
+select ok(
+  (select count(distinct visit_id) = 1 and bool_and(visit_id is not null)
+     from public.bookings
+    where id in ('27600000-0000-4000-8000-000000000401',
+                 '27600000-0000-4000-8000-000000000402')),
+  'fixture: the two-dog group shares one visit'
+);
+
+update public.bookings set status = 'Reconfirmed'
+ where id = '27600000-0000-4000-8000-000000000411';
+
+set local session_replication_role = replica;
+update public.bookings set status = 'Arrived'
+ where id = '27600000-0000-4000-8000-000000000422';
+set local session_replication_role = default;
+
+select set_config('request.jwt.claim.sub', '27600000-0000-4000-8000-000000000001', true);
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"27600000-0000-4000-8000-000000000001","role":"authenticated"}',
+  true
+);
+set local role authenticated;
+
+select is(
+  public.confirm_customer_booking('27600000-0000-4000-8000-000000000401'),
+  'Reconfirmed',
+  'confirming one dog of a two-dog visit succeeds'
+);
+
+set local role postgres;
+
+select ok(
+  (select count(*) = 2
+          and bool_and(status = 'Reconfirmed'
+                       and reminder_confirmed_source = 'customer'
+                       and reminder_confirmed_at is not null)
+     from public.bookings
+    where id in ('27600000-0000-4000-8000-000000000401',
+                 '27600000-0000-4000-8000-000000000402')),
+  'both dogs of the visit are Reconfirmed with the customer stamp'
+);
+
+select is(
+  (select status from public.bookings
+    where id = '27600000-0000-4000-8000-000000000403'),
+  'Booked',
+  'the customer''s booking on another visit is untouched'
+);
+
+select is(
+  (select count(*) from public.booking_events
+    where booking_id in ('27600000-0000-4000-8000-000000000401',
+                         '27600000-0000-4000-8000-000000000402')
+      and event_type = 'reconfirmed'),
+  2::bigint,
+  'one reconfirmed event per dog'
+);
+
+set local role authenticated;
+
+select is(
+  public.confirm_customer_booking('27600000-0000-4000-8000-000000000402'),
+  'Reconfirmed',
+  'confirming the visit again through the other dog succeeds'
+);
+
+set local role postgres;
+
+select is(
+  (select count(*) from public.booking_events
+    where booking_id in ('27600000-0000-4000-8000-000000000401',
+                         '27600000-0000-4000-8000-000000000402')
+      and event_type = 'reconfirmed'),
+  2::bigint,
+  'the repeat visit confirm writes no event'
+);
+
+set local role authenticated;
+
+select is(
+  public.confirm_customer_booking('27600000-0000-4000-8000-000000000411'),
+  'Reconfirmed',
+  'confirming through an already Reconfirmed dog succeeds'
+);
+
+set local role postgres;
+
+select ok(
+  (select status = 'Reconfirmed' and reminder_confirmed_source = 'customer'
+     from public.bookings
+    where id = '27600000-0000-4000-8000-000000000412'),
+  'an already Reconfirmed dog brings its Booked sibling along'
+);
+
+select ok(
+  (select status = 'Reconfirmed' and reminder_confirmed_at is null
+     from public.bookings
+    where id = '27600000-0000-4000-8000-000000000411'),
+  'the already Reconfirmed dog itself is not rewritten'
+);
+
+set local role authenticated;
+
+select is(
+  public.confirm_customer_booking('27600000-0000-4000-8000-000000000421'),
+  'Reconfirmed',
+  'confirming a visit with an arrived dog succeeds for the booked one'
+);
+
+select throws_ok(
+  $$ select public.confirm_customer_booking('27600000-0000-4000-8000-000000000422') $$,
+  'SDK01',
+  'booking_not_confirmable',
+  'an arrived dog cannot be the confirm target'
+);
+
+set local role postgres;
+
+select ok(
+  (select bool_and(case id
+                     when '27600000-0000-4000-8000-000000000421' then status = 'Reconfirmed'
+                     else status = 'Arrived' end)
+     from public.bookings
+    where id in ('27600000-0000-4000-8000-000000000421',
+                 '27600000-0000-4000-8000-000000000422')),
+  'the arrived dog stays Arrived'
+);
+
+-- ── Approval refuses a requested date that has passed ───────────────────
+select set_config('request.jwt.claim.sub', '27600000-0000-4000-8000-000000000003', true);
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"27600000-0000-4000-8000-000000000003","role":"authenticated"}',
+  true
+);
+
+do $$
+begin
+  perform public.create_staff_booking_group(
+    jsonb_build_array(jsonb_build_object(
+      'id', '27600000-0000-4000-8000-000000000501',
+      'dog_id', '27600000-0000-4000-8000-000000000013',
+      'slot', '09:00', 'size', 'small', 'service', 'Full Groom',
+      'status', 'Booked', 'confirmed', true, 'staff_capacity_override', true
+    )),
+    pg_temp.open_day(77)
+  );
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', '27600000-0000-4000-8000-000000000001', true);
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"27600000-0000-4000-8000-000000000001","role":"authenticated"}',
+  true
+);
+set local role authenticated;
+
+select throws_ok(
+  $$ select public.request_customer_override_reschedule(
+       '27600000-0000-4000-8000-000000000501',
+       '[{"dog_id":"27600000-0000-4000-8000-000000000013","slot":"11:00","service":"Full Groom","addons":[]}]'::jsonb,
+       (select pg_temp.london_today() - 1),
+       'Yesterday please'
+     ) $$,
+  '22023',
+  'requested_booking_date_must_not_be_in_the_past',
+  'a customer cannot request a London date that has passed'
+);
+
+create temp table _stale as
+select public.request_customer_override_reschedule(
+  '27600000-0000-4000-8000-000000000501',
+  '[{"dog_id":"27600000-0000-4000-8000-000000000013","slot":"11:00","service":"Full Groom","addons":[]}]'::jsonb,
+  pg_temp.open_day(84),
+  'Please move this one'
+) as receipt;
+
+set local role postgres;
+
+-- Age the request: its requested date has now passed (staff took too long).
+set local session_replication_role = replica;
+update public.booking_change_requests
+   set requested_booking_date = pg_temp.london_today() - 1
+ where id = (select (receipt->>'request_id')::uuid from _stale);
+set local session_replication_role = default;
+
+select set_config('request.jwt.claim.sub', '27600000-0000-4000-8000-000000000003', true);
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"27600000-0000-4000-8000-000000000003","role":"authenticated"}',
+  true
+);
+set local role authenticated;
+
+select throws_ok(
+  format(
+    $f$ select public.decide_customer_override_reschedule_request(%L::uuid, 'approve', 'Too late') $f$,
+    (select receipt->>'request_id' from _stale)
+  ),
+  '22023',
+  'requested_booking_date_must_not_be_in_the_past',
+  'staff cannot approve a move onto a date that has passed'
+);
+
+set local role postgres;
+
+select ok(
+  (select status = 'Booked' and booking_date = pg_temp.open_day(77)
+     from public.bookings
+    where id = '27600000-0000-4000-8000-000000000501')
+  and (select status = 'pending_staff'
+         from public.booking_change_requests
+        where id = (select (receipt->>'request_id')::uuid from _stale)),
+  'the refused approval moves nothing and leaves the request pending'
+);
+
+set local role authenticated;
+
+select is(
+  public.decide_customer_override_reschedule_request(
+    (select (receipt->>'request_id')::uuid from _stale),
+    'deny',
+    'The date has passed'
+  )->>'status',
+  'declined',
+  'staff can still deny the stale request'
+);
+
+set local role postgres;
+
+-- ── A pending override request survives the customer's own confirm ──────
+select set_config('request.jwt.claim.sub', '27600000-0000-4000-8000-000000000003', true);
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"27600000-0000-4000-8000-000000000003","role":"authenticated"}',
+  true
+);
+
+do $$
+begin
+  perform public.create_staff_booking_group(
+    jsonb_build_array(jsonb_build_object(
+      'id', '27600000-0000-4000-8000-000000000601',
+      'dog_id', '27600000-0000-4000-8000-000000000013',
+      'slot', '09:00', 'size', 'small', 'service', 'Full Groom',
+      'status', 'Booked', 'confirmed', true, 'staff_capacity_override', true
+    )),
+    pg_temp.open_day(91)
+  );
+  perform public.create_staff_booking_group(
+    jsonb_build_array(jsonb_build_object(
+      'id', '27600000-0000-4000-8000-000000000602',
+      'dog_id', '27600000-0000-4000-8000-000000000012',
+      'slot', '09:00', 'size', 'small', 'service', 'Full Groom',
+      'status', 'Booked', 'confirmed', true, 'staff_capacity_override', true
+    )),
+    pg_temp.open_day(98)
+  );
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', '27600000-0000-4000-8000-000000000001', true);
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"27600000-0000-4000-8000-000000000001","role":"authenticated"}',
+  true
+);
+set local role authenticated;
+
+create temp table _fresh as
+select public.request_customer_override_reschedule(
+  '27600000-0000-4000-8000-000000000601',
+  '[{"dog_id":"27600000-0000-4000-8000-000000000013","slot":"11:00","service":"Full Groom","addons":[]}]'::jsonb,
+  pg_temp.open_day(105),
+  'Move it, then I confirm'
+) as receipt;
+
+create temp table _stale_other as
+select public.request_customer_override_reschedule(
+  '27600000-0000-4000-8000-000000000602',
+  '[{"dog_id":"27600000-0000-4000-8000-000000000012","slot":"11:00","service":"Full Groom","addons":[]}]'::jsonb,
+  pg_temp.open_day(112),
+  'Move this one too'
+) as receipt;
+
+set local role postgres;
+-- Something else changes the second visit after its request was made.
+update public.bookings set payment = 'Deposit Paid'
+ where id = '27600000-0000-4000-8000-000000000602';
+
+set local role authenticated;
+
+select is(
+  public.confirm_customer_booking('27600000-0000-4000-8000-000000000601'),
+  'Reconfirmed',
+  'the customer confirms a visit that has a pending move request'
+);
+
+select is(
+  public.confirm_customer_booking('27600000-0000-4000-8000-000000000602'),
+  'Reconfirmed',
+  'the customer confirms the visit whose request is already stale'
+);
+
+set local role postgres;
+
+select ok(
+  (select r.source_revision = v.row_revision
+     from public.booking_change_requests r
+     join public.booking_visits v on v.id = r.source_visit_id
+    where r.id = (select (receipt->>'request_id')::uuid from _fresh)),
+  'the fresh request is carried forward to the confirmed visit revision'
+);
+
+select set_config('request.jwt.claim.sub', '27600000-0000-4000-8000-000000000003', true);
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"27600000-0000-4000-8000-000000000003","role":"authenticated"}',
+  true
+);
+set local role authenticated;
+
+select is(
+  public.decide_customer_override_reschedule_request(
+    (select (receipt->>'request_id')::uuid from _fresh),
+    'approve',
+    'Moved after the customer confirmed'
+  )->>'status',
+  'accepted',
+  'staff can approve a request after the customer confirmed the visit'
+);
+
+select throws_ok(
+  format(
+    $f$ select public.decide_customer_override_reschedule_request(%L::uuid, 'approve', 'Stale') $f$,
+    (select receipt->>'request_id' from _stale_other)
+  ),
+  'SDR03',
+  'reschedule_request_source_changed',
+  'a request made stale by another change is still refused after a confirm'
+);
+
+set local role postgres;
+
+select ok(
+  (select status = 'Booked' and booking_date = pg_temp.open_day(105) and slot = '11:00'
+     from public.bookings
+    where id = '27600000-0000-4000-8000-000000000601'),
+  'the approved move lands and returns the visit to Booked for its new date'
 );
 
 select * from finish();

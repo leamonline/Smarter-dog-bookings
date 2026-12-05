@@ -9,10 +9,12 @@ production does not. Neither was verified from a ledger export in the repository
 [reconciliation runbook](runbooks/migration-ledger-reconciliation.md) holds the matrix, the
 canonical order and the ordered operator steps.
 
-`20261205120000_confirm_customer_booking_not_in_past.sql` corrects #1384 forward, because
-`20261201160000` is reported as recorded on staging and must not be edited. It
-stops `confirm_customer_booking` advancing a visit dated before London today, and it refuses to run where the
-approval function predates #1384's Reconfirmed fix. `20261201160000` is acknowledged as
+`20261205120000_ios_confirm_visit_and_approval_dates.sql` corrects #1384 forward, because
+`20261201160000` is reported as recorded on staging and must not be edited. Owner decisions,
+5 December 2026: `confirm_customer_booking` confirms the whole visit and never one dated before
+London today; a customer's confirm no longer makes their pending override request unapprovable;
+staff cannot approve a move onto a date that has passed; requests compare dates in London time. It
+refuses to run where the approval function predates #1384's Reconfirmed fix. `20261201160000` is acknowledged as
 out of order in [`supabase/migration-ledger-exceptions.json`](../supabase/migration-ledger-exceptions.json).
 `check:migrations` now refuses any other migration added behind `main`'s newest one, and
 `scripts/migration-ledger.mjs` compares exported ledgers across both environments.

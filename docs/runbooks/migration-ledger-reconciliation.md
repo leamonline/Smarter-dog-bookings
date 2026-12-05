@@ -41,7 +41,7 @@ below has a branch for each case that matters.
 | `20261130210000_no_show_window_through_london_today` | yes, `892f75ed…af26327` | reported absent | reported applied | the no-show count runs only through London today | **`20261124200000`** (replaces three of its functions) | **Promote to staging** after `20261124200000` |
 | `20261201160000_ios_customer_confirm_payment_reschedule` | yes (pull request only), `555998241…09792` at head `3008712e` | reported applied, head unknown | not applied | customer payment cannot be forged; Reconfirmed visits reschedule; Reconfirmed override requests can be filed and approved; new `confirm_customer_booking` | `20261129120000` (Reconfirmed in `cancel_booking_impl`), `20261124200000` (`emit_booking_update_event`), `20260728133020` | **Blocked** from production until `20261205120000` is reviewed with it. Do not edit: reported as recorded on staging |
 | `20261201230000_restrict_apply_whatsapp_booking_action_callers` | yes, `9b1439d3…612918` | unknown | inferred applied | only staff and the service role may call `apply_whatsapp_booking_action` | `20260706120000` | promote to staging if absent |
-| `20261205120000_confirm_customer_booking_not_in_past` | yes (this change only), `ebbe6d57…3a1dd` | not applied | not applied | `confirm_customer_booking` never advances a visit dated before London today | **`20261201160000` at head `3008712e`** (its precondition refuses an older body) | **Supersedes** the `confirm_customer_booking` body of `20261201160000`. Rehearse on staging, then release with `20261201160000` |
+| `20261205120000_ios_confirm_visit_and_approval_dates` | yes (this change only), `730f5392…c0574` | not applied | not applied | `confirm_customer_booking` confirms the whole visit, never one dated before London today, and keeps the customer's pending override request approvable; staff approval refuses a requested date that has passed; requests use London's date | **`20261201160000` at head `3008712e`** (its precondition refuses an older body) | **Supersedes** the `confirm_customer_booking`, `request_customer_override_reschedule` and `decide_customer_override_reschedule_request` bodies of `20261201160000`. Rehearse on staging, then release with `20261201160000` |
 
 Nothing here requires recording a migration as applied without running it.
 Every promotion executes the committed file through the staging workflow,
@@ -248,7 +248,7 @@ The database cannot be rolled back ([docs/rollback.md](../rollback.md) §3):
   change, or carries it over: a merge of current `main` (the conflicts in
   `notify-booking-reminder/index.ts` and `docs/ios-api-contract.md` resolved
   as here), pgTAP `273_ios_…` renamed to `275_…`, and
-  `20261205120000_confirm_customer_booking_not_in_past.sql` with pgTAP 276
+  `20261205120000_ios_confirm_visit_and_approval_dates.sql` with pgTAP 276
   and the manifest. `20261201160000` stays byte-identical
   (`55599824…`).
 - **Action:** a human reviewer approves the exact head. The review threads
@@ -264,7 +264,7 @@ The database cannot be rolled back ([docs/rollback.md](../rollback.md) §3):
 - **Precondition:** step 3 done. Staging's `20261201160000` matches `55599824…`,
   or the owner has decided to re-run it (step 2).
 - **Action:** **Apply named migrations to staging** with `ref` = the approved
-  pull request head, `migrations` = `20261201160000_ios_customer_confirm_payment_reschedule.sql 20261205120000_confirm_customer_booking_not_in_past.sql`,
+  pull request head, `migrations` = `20261201160000_ios_customer_confirm_payment_reschedule.sql 20261205120000_ios_confirm_visit_and_approval_dates.sql`,
   and `reapply` = `20261201160000_ios_customer_confirm_payment_reschedule.sql`
   **only** if the owner chose to re-run an earlier head.
 - **Expected:** `20261201160000` is skipped as already applied with matching
@@ -272,7 +272,7 @@ The database cannot be rolled back ([docs/rollback.md](../rollback.md) §3):
 - **Verify:** the schema query shows `confirm_has_past_guard = true` and
   `approval_accepts_reconfirmed = true`. Run `scripts/run-hosted-pgtap.sh` with
   275 and 276 against staging. Then the release-candidate check:
-  `node scripts/migration-ledger.mjs --staging <fresh staging export> --production <fresh production export> --candidate 20261201160000_ios_customer_confirm_payment_reschedule.sql,20261205120000_confirm_customer_booking_not_in_past.sql`
+  `node scripts/migration-ledger.mjs --staging <fresh staging export> --production <fresh production export> --candidate 20261201160000_ios_customer_confirm_payment_reschedule.sql,20261205120000_ios_confirm_visit_and_approval_dates.sql`
   must report no `candidate` or `gap` errors.
 - **Abort:** the precondition refuses. Staging has an earlier approval body:
   back to step 2's decision. Any pgTAP failure means stop. Rollback is a forward fix only.
@@ -288,14 +288,16 @@ The database cannot be rolled back ([docs/rollback.md](../rollback.md) §3):
   (unverified here: confirm how the TestFlight build is pointed at staging):
   1. a reminder push for a future booking carries `aps.category = BOOKING_REMINDER`
      and `booking_id`, and **Confirm** shows no notification. The booking shows Reconfirmed.
-  2. confirming a booking dated yesterday (staff can create one on staging)
+  2. confirming one dog of a two-dog visit shows both dogs Reconfirmed.
+  3. confirming a booking dated yesterday (staff can create one on staging)
      shows "Couldn't confirm, open the app". The booking stays Booked.
-  3. confirming again is silent and changes nothing.
-  4. a Reconfirmed booking more than 24 hours away reschedules. One under 24 hours
+  4. confirming again is silent and changes nothing.
+  5. a Reconfirmed booking more than 24 hours away reschedules. One under 24 hours
      away is refused.
-  5. a staff-override booking cannot be moved directly. A request appears as a staff
-     to-do. Approval moves it and it shows Booked.
-  6. a booking made in the app is stored `Due at Pick-up`.
+  6. a staff-override booking cannot be moved directly. A request appears as a staff
+     to-do. Confirming the visit afterwards does not stop staff approving it.
+     Approval moves it and it shows Booked.
+  7. a booking made in the app is stored `Due at Pick-up`.
 - **Abort:** any red required check other than `migrations-applied`, or any
   failed manual check.
 
@@ -313,9 +315,9 @@ The database cannot be rolled back ([docs/rollback.md](../rollback.md) §3):
 - **Action:** Actions → **Apply named migrations to production** → *Run workflow* from `main`:
   - `confirm_production_ref`: `nlzhllhkigmsvrzduefz`
   - `ref`: the approved head
-  - `migrations`: `20261201160000_ios_customer_confirm_payment_reschedule.sql 20261205120000_confirm_customer_booking_not_in_past.sql`
+  - `migrations`: `20261201160000_ios_customer_confirm_payment_reschedule.sql 20261205120000_ios_confirm_visit_and_approval_dates.sql`
   - `postcondition`:
-    `select (select count(*) from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'confirm_customer_booking' and position('booking_in_past' in p.prosrc) > 0) = 1 and (select count(*) from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'decide_customer_override_reschedule_request' and position('Reconfirmed' in p.prosrc) > 0) = 1`
+    `select (select count(*) from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'confirm_customer_booking' and position('booking_in_past' in p.prosrc) > 0) = 1 and (select count(*) from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'decide_customer_override_reschedule_request' and position('Reconfirmed' in p.prosrc) > 0 and position('requested_date_in_past' in p.prosrc) > 0) = 1`
   - `reapply`: empty
 - **Expected:** receipt `outcome: applied`, `ledgerVerified: true`,
   `postcondition: true`. Each file's SHA-256 equals the table above.
