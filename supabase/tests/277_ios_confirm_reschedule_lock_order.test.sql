@@ -2,15 +2,16 @@
 -- lock order on a visit. Ordinary booking writes (customer cancellation, the
 -- customer reschedule, staff edits) take bookings, then the visit through the
 -- visit sync trigger; visit commands (override request and approval, visit
--- cancel and withdraw) take the visit, then its bookings. A confirm must never
--- wait on the visit while holding a booking, nor on a booking while holding
--- the visit.
+-- cancel and withdraw) take the visit, then its bookings; the WhatsApp Confirm
+-- updates a visit's bookings in no fixed order. A confirm must never wait for
+-- one of those rows while holding another.
 --
 -- Deterministic, not a race: a holder backend takes one lock (the visit, as a
 -- visit command does first, or a booking, as an ordinary write does first);
 -- the customer command is dispatched on a second backend and must block on
 -- it; a third backend then proves with NOWAIT which of the other locks the
--- blocked command holds. All three must agree.
+-- blocked command holds. All three must agree. Holding the second booking
+-- stands in for a WhatsApp Confirm that reached the higher id first.
 --
 -- Fixtures are synthetic and committed, because a dblink backend cannot see
 -- the controller's transaction, and are removed again before the test ends.
@@ -229,6 +230,23 @@ select extensions.dblink_exec('customer', $fn$
   $f$;
 $fn$);
 select extensions.dblink_exec('prober', $fn$
+  create or replace function pg_temp.rest_free()
+  returns text language plpgsql as $f$
+  begin
+    perform 1 from public.bookings
+     where id = '27700000-0000-4000-8000-000000000101'
+     for update nowait;
+    perform 1 from public.booking_visits b
+      join public.bookings k on k.visit_id = b.id
+     where k.id = '27700000-0000-4000-8000-000000000101'
+     for update of b nowait;
+    return 'free';
+  exception when lock_not_available then
+    return 'locked';
+  end;
+  $f$;
+$fn$);
+select extensions.dblink_exec('prober', $fn$
   create or replace function pg_temp.visit_free()
   returns text language plpgsql as $f$
   begin
@@ -266,7 +284,8 @@ select h.pid, c.pid
 -- Runs one customer command while the holder has the visit row (p_hold
 -- 'visit') or the second booking (p_hold 'booking') locked, and returns
 -- (blocked_on_holder, prober_result, command_result). The prober asks about
--- the visit's bookings (p_probe 'bookings') or the visit row ('visit').
+-- the visit's bookings (p_probe 'bookings'), the visit row ('visit'), or the
+-- first booking and the visit together ('rest').
 create or replace function pg_temp.probe(
   p_call text, p_hold text default 'visit', p_probe text default 'bookings')
 returns table (blocked boolean, bookings text, outcome text)
@@ -310,7 +329,8 @@ begin
 
   select r.res into v_bookings
     from extensions.dblink('prober', format('select pg_temp.%s_free()',
-      case p_probe when 'visit' then 'visit' else 'bookings' end)) r(res text);
+      case p_probe when 'visit' then 'visit' when 'rest' then 'rest'
+                   else 'bookings' end)) r(res text);
 
   perform extensions.dblink_exec('holder', 'rollback');
 
@@ -334,7 +354,7 @@ $$;
 
 create temp table _confirm as select * from pg_temp.probe('try_confirm');
 create temp table _confirm_b as
-  select * from pg_temp.probe('try_confirm', 'booking', 'visit');
+  select * from pg_temp.probe('try_confirm', 'booking', 'rest');
 create temp table _cancel as select * from pg_temp.probe('try_cancel');
 create temp table _reschedule as select * from pg_temp.probe('try_reschedule');
 select diag('cancel outcome: ' || coalesce((select outcome from _cancel), 'null')
@@ -348,9 +368,9 @@ select is((select outcome from _confirm), 'Reconfirmed',
   'once the visit is released the confirm completes');
 
 select ok((select blocked from _confirm_b),
-  'the confirm waits while an ordinary write holds a booking');
+  'the confirm waits while another write holds the second booking');
 select is((select bookings from _confirm_b), 'free',
-  'while waiting for a booking the confirm does not hold the visit, so the write can reach it');
+  'while waiting for that booking the confirm holds neither the first booking nor the visit');
 select is((select outcome from _confirm_b), 'Reconfirmed',
   'once the booking is released the confirm completes');
 

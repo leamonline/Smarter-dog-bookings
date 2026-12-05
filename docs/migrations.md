@@ -20,10 +20,10 @@ staff cannot approve a move onto a date that has passed; requests compare dates 
 After review the confirm copes with both lock orders on a visit: ordinary booking writes
 (cancellation, the reschedule, the WhatsApp Confirm, staff edits) take bookings then the visit,
 while the visit commands (override request and approval, visit cancel and withdraw) take the
-visit then bookings. The confirm takes the bookings, tries the visit without waiting, and if a
-visit command holds it, gives the bookings back and waits holding nothing. It never waits on one
-lock while holding the other, so it cannot deadlock with either (pgTAP 277, independent
-backends). The pre-existing inversion between ordinary writes and visit commands is not changed
+visit then bookings, and the WhatsApp Confirm updates a visit's bookings in no fixed order. The
+confirm takes every row it needs without waiting; if any is held, it gives the rest back and
+waits for each row in turn holding nothing, then retries. A transaction that waits holding
+nothing cannot be part of a deadlock (pgTAP 277, independent backends). The pre-existing inversion between ordinary writes and visit commands is not changed
 here. It
 refuses to run where the approval function predates #1384's Reconfirmed fix. `20261201160000` is acknowledged as
 out of order in [`supabase/migration-ledger-exceptions.json`](../supabase/migration-ledger-exceptions.json).

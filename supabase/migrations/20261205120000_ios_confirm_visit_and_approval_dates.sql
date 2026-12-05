@@ -31,13 +31,14 @@
 --    (customer cancellation, reschedule, the WhatsApp Confirm, a staff edit)
 --    lock bookings, then reach the visit through the sync trigger; visit
 --    commands (override request and approval, visit cancel and withdraw)
---    lock the visit, then its bookings. A confirm needs both, so it takes the
---    bookings by id, then tries the visit without waiting. If a visit
---    command holds the visit, the confirm gives the bookings back, waits for
---    the visit while holding nothing, and starts again. It therefore never
---    waits on the visit while holding a booking, nor on a booking while
---    holding the visit, and cannot close a deadlock with either order.
---    pgTAP 277 proves both races with independent backends.
+--    lock the visit, then its bookings; and the WhatsApp Confirm
+--    (mark_reminder_confirmed) updates a visit's bookings in no fixed order.
+--    A confirm needs all of those rows, so it takes every one without
+--    waiting. If any is held, it gives back what it took, waits for each row
+--    in turn while holding nothing else, and starts again. A transaction
+--    that waits while holding nothing cannot be part of a deadlock, so the
+--    confirm cannot close one with any of those orders. pgTAP 277 proves the
+--    races with independent backends.
 -- 2. decide_customer_override_reschedule_request refuses to approve a
 --    request whose requested date has passed in London (22023,
 --    requested_booking_date_must_not_be_in_the_past). Denial is unchanged.
@@ -90,6 +91,7 @@ declare
   v_revision_before bigint;
   v_revision_after bigint;
   v_advanced integer;
+  v_row_id uuid;
 begin
   if p_booking_id is null or v_uid is null then
     raise exception 'booking_not_found_or_not_yours' using errcode = 'SDK02';
@@ -107,13 +109,11 @@ begin
     raise exception 'booking_not_found_or_not_yours' using errcode = 'SDK02';
   end if;
 
-  -- The visit's included bookings in id order, then the visit row without
-  -- waiting: ordinary booking writes take bookings then the visit, visit
-  -- commands take the visit then bookings (see the header). When a visit
-  -- command holds the visit, rolling back the inner block releases the
-  -- booking locks; the confirm then waits for the visit holding nothing and
-  -- retries. The wait takes a share lock inside a block that is rolled back
-  -- on purpose (SDW00), so it holds nothing when it loops.
+  -- Every row the confirm needs, taken without waiting (see the header).
+  -- When one is held, rolling back the inner block releases the rest; the
+  -- confirm then waits for each row in turn with a share lock that its own
+  -- block rolls back on purpose (SDW00), so it never waits while holding
+  -- anything, and retries.
   if v_visit_id is not null then
     loop
       begin
@@ -122,7 +122,7 @@ begin
          where b.visit_id = v_visit_id
            and b.visit_membership_state = 'included'
          order by b.id
-         for update;
+         for update nowait;
 
         select row_revision
           into v_revision_before
@@ -132,11 +132,22 @@ begin
 
         exit;
       exception when lock_not_available then
+        for v_row_id in
+          select b.id
+            from public.bookings b
+           where b.visit_id = v_visit_id
+             and b.visit_membership_state = 'included'
+           order by b.id
+        loop
+          begin
+            perform 1 from public.bookings where id = v_row_id for share;
+            raise sqlstate 'SDW00';
+          exception when sqlstate 'SDW00' then
+            null;
+          end;
+        end loop;
         begin
-          perform 1
-            from public.booking_visits
-           where id = v_visit_id
-           for key share;
+          perform 1 from public.booking_visits where id = v_visit_id for share;
           raise sqlstate 'SDW00';
         exception when sqlstate 'SDW00' then
           null;
