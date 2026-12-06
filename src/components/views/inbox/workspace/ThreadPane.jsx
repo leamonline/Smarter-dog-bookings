@@ -213,7 +213,7 @@ export function ThreadPane({
   }
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+    <div className="thread-layout flex h-full min-h-0 min-w-0 flex-1 flex-col">
       <header className="relative z-10 shrink-0 border-b border-brand-paper-line bg-brand-paper px-1 py-1 md:px-4 md:py-2">
         <div className="flex min-w-0 items-center gap-1 md:flex-wrap md:gap-2">
           <Button variant="quiet" size="sm"
@@ -300,7 +300,7 @@ export function ThreadPane({
           <Button variant="quiet" size="sm"
             type="button"
             onClick={() => onOpenUpcomingBooking(nextBooking)}
-            className="mt-1 flex min-h-11 w-full items-center justify-start gap-2 whitespace-normal py-1 rounded-tile border border-brand-paper-line bg-white px-2 text-left text-xs text-brand-ink hover:bg-sd-sky-tint"
+            className="thread-optional-compact mt-1 flex min-h-11 w-full items-center justify-start gap-2 whitespace-normal py-1 rounded-tile border border-brand-paper-line bg-white px-2 text-left text-xs text-brand-ink hover:bg-sd-sky-tint"
           >
             <CalendarDays size={16} aria-hidden="true" className="shrink-0" />
             <span className="min-w-0">
@@ -355,7 +355,7 @@ export function ThreadPane({
       </div>
 
       {showJump && (
-        <Button variant="quiet" size="sm" type="button" className="flex min-h-11 shrink-0 items-center gap-1 self-center rounded-full px-3 text-caption font-semibold text-brand-ink hover:bg-brand-paper"
+        <Button variant="quiet" size="sm" type="button" className="thread-optional-compact flex min-h-11 shrink-0 items-center gap-1 self-center rounded-full px-3 text-caption font-semibold text-brand-ink hover:bg-brand-paper"
           onClick={() => {
             const log = threadScrollRef.current;
             if (log) log.scrollTop = log.scrollHeight;
@@ -369,13 +369,13 @@ export function ThreadPane({
 
       {reviewCount > 0 && (
         <Button variant="quiet" size="sm" type="button" aria-expanded={reviewIsOpen} aria-controls={reviewPanelId}
-          className="min-h-11 shrink-0 justify-start rounded-none border-t border-brand-paper-line bg-white px-2 text-left text-caption font-bold text-brand-ink md:hidden"
+          className="thread-optional-compact min-h-11 shrink-0 justify-start rounded-none border-t border-brand-paper-line bg-white px-2 text-left text-caption font-bold text-brand-ink md:hidden"
           onClick={() => setExpandedReviewId(reviewIsOpen ? null : selectedId)}
         >
           {reviewIsOpen ? "Hide" : "Review"} {reviewCount === 1 && draft ? "AI draft" : `${reviewCount} pending items`}
         </Button>
       )}
-      <div id={reviewPanelId} className={`${reviewIsOpen ? "flex" : "hidden md:flex"} max-h-[45%] min-h-0 shrink flex-col overflow-y-auto`}>
+      <div id={reviewPanelId} className={`thread-optional-compact ${reviewIsOpen ? "flex" : "hidden md:flex"} max-h-[45%] min-h-0 shrink flex-col overflow-y-auto`}>
         {draft && (
           <DraftPanel
             draft={draft}

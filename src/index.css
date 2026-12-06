@@ -1688,3 +1688,10 @@ button.human-empty-pack:hover {
 @media (width < 48rem) or (width >= 90rem) {
   .thread-toolbar-context { display: none; }
 }
+
+/* While typing a reply, yield scarce keyboard space without resetting context. */
+@media (width < 48rem) {
+  :root[data-keyboard-open] .thread-layout:has(.compose-fields textarea:focus) .thread-optional-compact {
+    display: none;
+  }
+}
