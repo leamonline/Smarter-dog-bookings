@@ -1,5 +1,35 @@
 # Migration history
 
+## Staging and production ledgers diverged (#1384) — open, nothing applied, 5 December 2026
+
+Reported 5 December 2026: production has `20261128120000_staff_collection_notice_claims.sql`
+and `20261130210000_no_show_window_through_london_today.sql`, and staging does not. Staging has
+pull request #1384's `20261201160000_ios_customer_confirm_payment_reschedule.sql`, and
+production does not. A read-only staging ledger and catalog read later that day confirmed
+both, showed staging ran #1384 at head `3008712e`, and found four more production
+migrations staging lacks (`20261008120000`, `20261010210000`, `20261113120000`,
+`20261121120000`). Production was not read. The
+[reconciliation runbook](runbooks/migration-ledger-reconciliation.md) holds the matrix, the
+canonical order and the ordered operator steps.
+
+`20261205120000_ios_confirm_visit_and_approval_dates.sql` corrects #1384 forward, because
+`20261201160000` is reported as recorded on staging and must not be edited. Owner decisions,
+5 December 2026: `confirm_customer_booking` confirms the whole visit and never one dated before
+London today; a customer's confirm no longer makes their pending override request unapprovable;
+staff cannot approve a move onto a date that has passed; requests compare dates in London time.
+After review the confirm copes with both lock orders on a visit: ordinary booking writes
+(cancellation, the reschedule, the WhatsApp Confirm, staff edits) take bookings then the visit,
+while the visit commands (override request and approval, visit cancel and withdraw) take the
+visit then bookings, and the WhatsApp Confirm updates a visit's bookings in no fixed order. The
+confirm takes every row it needs without waiting; if any is held, it gives the rest back and
+waits for each row in turn holding nothing, then retries. A transaction that waits holding
+nothing cannot be part of a deadlock (pgTAP 277, independent backends). The pre-existing inversion between ordinary writes and visit commands is not changed
+here. It
+refuses to run where the approval function predates #1384's Reconfirmed fix. `20261201160000` is acknowledged as
+out of order in [`supabase/migration-ledger-exceptions.json`](../supabase/migration-ledger-exceptions.json).
+`check:migrations` now refuses any other migration added behind `main`'s newest one, and
+`scripts/migration-ledger.mjs` compares exported ledgers across both environments.
+
 ## Same-day customer cancellation is a no-show (#1300) — production applied 24 November 2026
 
 `20261124200000_same_day_cancellation_is_no_show.sql` ([ADR 015](architecture/decisions/015-same-day-cancellation-is-a-no-show.md)):

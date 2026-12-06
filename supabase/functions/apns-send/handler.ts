@@ -22,6 +22,7 @@ import {
   sendApnsAlert,
   type ApnsEnvironment,
 } from "../_shared/apns.ts";
+import { BOOKING_REMINDER_CATEGORY } from "../_shared/reminderPush.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -55,7 +56,18 @@ interface TokenInput {
   bundleId: string;
 }
 
-export function parseApnsSendBody(body: unknown): { ok: true; tokens: TokenInput[]; title: string; alertBody: string; collapseId: string | null } | { ok: false; reason: string } {
+const BOOKING_ID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function parseApnsSendBody(body: unknown): {
+  ok: true;
+  tokens: TokenInput[];
+  title: string;
+  alertBody: string;
+  collapseId: string | null;
+  bookingId: string | null;
+  category: string | null;
+} | { ok: false; reason: string } {
   if (!body || typeof body !== "object") return { ok: false, reason: "invalid_body" };
   const record = body as Record<string, unknown>;
   const title = typeof record.title === "string" ? record.title.trim() : "";
@@ -78,7 +90,23 @@ export function parseApnsSendBody(body: unknown): { ok: true; tokens: TokenInput
   const collapseId = typeof record.collapse_id === "string" && record.collapse_id.trim()
     ? record.collapse_id.trim().slice(0, 64)
     : null;
-  return { ok: true, tokens, title: title.slice(0, 120), alertBody: alertBody.slice(0, 2000), collapseId };
+  const bookingId = typeof record.booking_id === "string" && BOOKING_ID_RE.test(record.booking_id)
+    ? record.booking_id
+    : null;
+  // Only the reminder category is accepted. Anything else is dropped so this
+  // sender cannot be asked to stamp a different action on the lock screen.
+  const category = record.category === BOOKING_REMINDER_CATEGORY
+    ? BOOKING_REMINDER_CATEGORY
+    : null;
+  return {
+    ok: true,
+    tokens,
+    title: title.slice(0, 120),
+    alertBody: alertBody.slice(0, 2000),
+    collapseId,
+    bookingId,
+    category,
+  };
 }
 
 export interface ApnsAdmin {
@@ -152,6 +180,8 @@ export function createApnsSendHandler(deps: ApnsSendDeps) {
       if (token.bundleId !== bundleId) continue;
       let result;
       try {
+        const data: Record<string, string> = { kind: "booking_reminder" };
+        if (input.bookingId) data.booking_id = input.bookingId;
         result = await sendApnsAlert(
           {
             deviceToken: token.apnsToken,
@@ -160,7 +190,8 @@ export function createApnsSendHandler(deps: ApnsSendDeps) {
             title: input.title,
             body: input.alertBody,
             collapseId: input.collapseId ?? undefined,
-            data: { kind: "booking_reminder" },
+            category: input.category ?? undefined,
+            data,
           },
           secrets,
           deps.fetch,

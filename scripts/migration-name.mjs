@@ -92,6 +92,34 @@ export function duplicateMigrationNames(basenames) {
     .map(([name, files]) => ({ name, files }));
 }
 
+/**
+ * Migrations in `headFiles` but not in `baseFiles` whose version is not later
+ * than the newest version in `baseFiles`, as `[{ file, newestBase }]`, minus
+ * the basenames in `allowed` (acknowledged exceptions).
+ *
+ * A migration added behind the base branch's newest one would run out of
+ * filename order wherever the newer one is already applied. Lives here, not
+ * in migration-ledger.mjs, because the release tooling copies only this file
+ * and check-migrations.mjs into an isolated directory to run the gate.
+ */
+export function addedOutOfOrder(headFiles, baseFiles, allowed = []) {
+  const allow = new Set(allowed);
+  const base = new Set(baseFiles);
+  let newest = null;
+  for (const file of baseFiles) {
+    const version = MIGRATION_FILENAME_RE.exec(file)?.[1];
+    if (version && (newest === null || version > newest.version)) newest = { version, file };
+  }
+  if (!newest) return [];
+  return headFiles
+    .filter((file) => !base.has(file) && !allow.has(file))
+    .filter((file) => {
+      const version = MIGRATION_FILENAME_RE.exec(file)?.[1];
+      return version !== undefined && version <= newest.version;
+    })
+    .map((file) => ({ file, newestBase: newest.file }));
+}
+
 function main(argv) {
   const json = argv.includes("--json");
   const files = argv.filter((arg) => arg !== "--json");

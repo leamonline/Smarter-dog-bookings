@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "description": "Explicitly maintained exceptions for scripts/migration-ledger.mjs and scripts/check-migrations.mjs. Every entry needs a reason and evidence. Add an entry only for a documented historical fact, never to make a check go green. docs/runbooks/migration-ledger-reconciliation.md explains how to maintain it.",
+  "repoOnly": {
+    "production": [
+      {
+        "file": "20260330095121_initial_schema.sql",
+        "reason": "Applied before Supabase's migration-tracking table was in use; no ledger row exists.",
+        "evidence": "docs/migrations.md, section 'Gaps in supabase_migrations.schema_migrations on prod'"
+      },
+      {
+        "file": "20260330095135_auth_staff_profiles.sql",
+        "reason": "Applied before Supabase's migration-tracking table was in use; no ledger row exists.",
+        "evidence": "docs/migrations.md, section 'Gaps in supabase_migrations.schema_migrations on prod'"
+      },
+      {
+        "file": "20260330095217_phase5_schema.sql",
+        "reason": "Applied before Supabase's migration-tracking table was in use; no ledger row exists.",
+        "evidence": "docs/migrations.md, section 'Gaps in supabase_migrations.schema_migrations on prod'"
+      },
+      {
+        "file": "20260422004157_reminder_preferences.sql",
+        "reason": "Applied through the Supabase dashboard rather than as a tracked migration; the columns exist on production.",
+        "evidence": "docs/migrations.md, section 'Gaps in supabase_migrations.schema_migrations on prod'"
+      }
+    ],
+    "staging": []
+  },
+  "ledgerOnly": {
+    "production": [
+      {
+        "name": "relax_human_uniqueness",
+        "reason": "Production-only ledger row with no committed file; its shape is restated by 20261004120000_reconcile_humans_with_prod.sql.",
+        "evidence": "docs/migrations.md, section 'Prod-only migrations found 4 October 2026'"
+      },
+      {
+        "name": "customer_self_register_phone",
+        "reason": "Production-only ledger row with no committed file; its shape is restated by 20261004120000_reconcile_humans_with_prod.sql.",
+        "evidence": "docs/migrations.md, section 'Prod-only migrations found 4 October 2026'"
+      },
+      {
+        "name": "fix_link_customer_to_human_phone_ambiguity",
+        "reason": "Production-only ledger row, later superseded by 20260618144000_drop_link_or_create_customer_human.sql.",
+        "evidence": "docs/migrations.md, section 'Prod-only migrations found 4 October 2026'"
+      },
+      {
+        "name": "notification_log_idempotency",
+        "reason": "Production-only, function-level ledger row with no committed file; not yet diffed against its committed successors.",
+        "evidence": "docs/migrations.md, section 'Prod-only migrations found 4 October 2026'"
+      },
+      {
+        "name": "update_customer_dog_rpc_v2",
+        "reason": "Production-only, function-level ledger row with no committed file; not yet diffed against its committed successors.",
+        "evidence": "docs/migrations.md, section 'Prod-only migrations found 4 October 2026'"
+      }
+    ],
+    "staging": []
+  },
+  "outOfOrder": [
+    {
+      "file": "20261201160000_ios_customer_confirm_payment_reschedule.sql",
+      "after": "20261201230000_restrict_apply_whatsapp_booking_action_callers.sql",
+      "reason": "Pull request #1384's migration is reported as recorded on staging under this version (an owner report on 5 December 2026, not yet verified from a ledger export), and it was committed before 20261201230000 merged, so it is not renamed. It defines no object that 20261201230000 defines, so applying it after that migration produces the same schema as filename order.",
+      "evidence": "docs/runbooks/migration-ledger-reconciliation.md, section 'Canonical order'"
+    }
+  ]
+}
