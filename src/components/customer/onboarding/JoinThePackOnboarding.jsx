@@ -21,7 +21,7 @@ import {
   SALON_PRIVACY_URL,
   POLICIES_VERSION,
 } from "../../../constants/salonPolicies.ts";
-import { Input, Select, Textarea } from "../../ui/index.js";
+import { Button, Input, Select, Textarea } from "../../ui/index.js";
 
 // Flat, de-duped, alphabetically-sorted breed list for the dropdown.
 const BREED_OPTIONS = Array.from(
@@ -548,7 +548,7 @@ export function JoinThePackOnboarding({ humanRecord, onComplete, onSignOut }) {
                     <option value="">Add a breed</option>
                     {parentOptions.filter(b => !selectedParents(dog).includes(b)).map(b => <option key={b}>{b}</option>)}
                   </Select>
-                  {selectedParents(dog).map(b => <button type="button" key={b} aria-label={`Remove ${b}`} onClick={() => updateDog(i, { parents: selectedParents(dog).filter(p => p !== b) })}>{b} ×</button>)}
+                  {selectedParents(dog).map(b => <Button variant="ghost" size="sm" type="button" key={b} aria-label={`Remove ${b}`} onClick={() => updateDog(i, { parents: selectedParents(dog).filter(p => p !== b) })}>{b} ×</Button>)}
                   {selectedParents(dog).length < 2 && <>
                     <label>Dog photograph <input type="file" accept="image/*" onChange={e => updateDog(i, { photo: e.target.files?.[0] })} /></label>
                     {dog.photo && <span>{dog.photo.name}</span>}

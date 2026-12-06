@@ -1,6 +1,15 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(5);
+select plan(8);
+select ok(has_function_privilege('authenticated', 'public.submit_customer_signup(jsonb,jsonb)', 'execute'),
+  'authenticated customers can submit a signup');
+select ok(not has_function_privilege('anon', 'public.submit_customer_signup(jsonb,jsonb)', 'execute'),
+  'anonymous callers cannot submit a signup');
+select ok(not exists (
+  select from pg_proc p, lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+  where p.oid = 'public.submit_customer_signup(jsonb,jsonb)'::regprocedure
+    and a.grantee = 0 and a.privilege_type = 'EXECUTE'
+), 'PUBLIC has no signup execution grant');
 
 set local session_replication_role = replica;
 
