@@ -3,8 +3,11 @@ import {
   extractInboundMedia,
   extractMessageText,
   flowCompletionRef,
+  InboundMediaError,
   isFlowCompletion,
+  MAX_STORED_MEDIA_BYTES,
   mediaFileExtension,
+  mediaTooLargeToStore,
   reactionFields,
 } from "../../../supabase/functions/_shared/inboundMessage";
 
@@ -148,10 +151,49 @@ describe("extractInboundMedia", () => {
     ).toEqual({ mediaType: "sticker", mediaId: "77", mimeType: "image/webp", caption: null });
   });
 
-  it("returns null for media types we don't fetch yet (video/audio/document)", () => {
-    expect(extractInboundMedia({ type: "video", video: { id: "9" } })).toBeNull();
-    expect(extractInboundMedia({ type: "audio", audio: { id: "9" } })).toBeNull();
+  it("extracts the media id, mime and caption for an inbound video", () => {
+    expect(
+      extractInboundMedia({
+        type: "video",
+        video: { id: "9", mime_type: "video/mp4", caption: "Zoomies after the groom" },
+      }),
+    ).toEqual({
+      mediaType: "video",
+      mediaId: "9",
+      mimeType: "video/mp4",
+      caption: "Zoomies after the groom",
+    });
+  });
+
+  // WhatsApp voice notes arrive as type "audio" (Ogg/Opus), with no caption.
+  it("extracts a voice note", () => {
+    expect(
+      extractInboundMedia({
+        type: "audio",
+        audio: { id: "31", mime_type: "audio/ogg; codecs=opus" },
+      }),
+    ).toEqual({
+      mediaType: "audio",
+      mediaId: "31",
+      mimeType: "audio/ogg; codecs=opus",
+      caption: null,
+    });
+  });
+
+  it("returns null for media types we don't fetch yet (documents)", () => {
     expect(extractInboundMedia({ type: "document", document: { id: "9" } })).toBeNull();
+  });
+
+  // A caption belongs to the payload of the message's own type, so a stray
+  // field from another type must not leak in.
+  it("only reads the caption of the message's own media type", () => {
+    expect(
+      extractInboundMedia({
+        type: "video",
+        video: { id: "9" },
+        image: { caption: "not mine" },
+      })?.caption,
+    ).toBeNull();
   });
 
   it("returns null for text messages and for an image payload missing its id", () => {
@@ -167,6 +209,19 @@ describe("mediaFileExtension", () => {
     expect(mediaFileExtension("image/webp")).toBe("webp");
   });
 
+  it("maps WhatsApp video mimes to their extensions", () => {
+    expect(mediaFileExtension("video/mp4")).toBe("mp4");
+    expect(mediaFileExtension("video/3gpp")).toBe("3gp");
+  });
+
+  it("maps WhatsApp audio mimes to their extensions, voice notes included", () => {
+    expect(mediaFileExtension("audio/ogg; codecs=opus")).toBe("ogg");
+    expect(mediaFileExtension("audio/aac")).toBe("aac");
+    expect(mediaFileExtension("audio/amr")).toBe("amr");
+    expect(mediaFileExtension("audio/mpeg")).toBe("mp3");
+    expect(mediaFileExtension("audio/mp4")).toBe("m4a");
+  });
+
   it("ignores mime parameters and case", () => {
     expect(mediaFileExtension("image/JPEG; charset=binary")).toBe("jpg");
   });
@@ -174,5 +229,44 @@ describe("mediaFileExtension", () => {
   it("falls back to 'bin' for unknown or missing mimes", () => {
     expect(mediaFileExtension("application/x-mystery")).toBe("bin");
     expect(mediaFileExtension(null)).toBe("bin");
+  });
+});
+
+describe("mediaTooLargeToStore", () => {
+  // Meta accepts inbound media up to 100 MB, but the agent holds the whole
+  // file in memory while it copies it into Storage, so it stops well short.
+  it("caps stored media at 25 MB", () => {
+    expect(MAX_STORED_MEDIA_BYTES).toBe(25 * 1024 * 1024);
+  });
+
+  it("refuses a file over the cap, whether Meta reports the size as a number or a string", () => {
+    expect(mediaTooLargeToStore(MAX_STORED_MEDIA_BYTES + 1)).toBe(true);
+    expect(mediaTooLargeToStore(String(60 * 1024 * 1024))).toBe(true);
+  });
+
+  it("accepts a file at or under the cap", () => {
+    expect(mediaTooLargeToStore(MAX_STORED_MEDIA_BYTES)).toBe(false);
+    expect(mediaTooLargeToStore("1048576")).toBe(false);
+  });
+
+  // The size is a guard, not a gate: a missing or unreadable size must not
+  // stop a photo being stored.
+  it("does not refuse a file whose size is missing or unreadable", () => {
+    expect(mediaTooLargeToStore(undefined)).toBe(false);
+    expect(mediaTooLargeToStore(null)).toBe(false);
+    expect(mediaTooLargeToStore("")).toBe(false);
+    expect(mediaTooLargeToStore("not a number")).toBe(false);
+  });
+});
+
+describe("InboundMediaError", () => {
+  // whatsapp-media returns the code as `reason`, and the staff inbox picks
+  // its wording from it, so the code must survive alongside the message.
+  it("carries a stable failure code next to its message", () => {
+    const err = new InboundMediaError("too_large", "Media 9 is 60.0 MB");
+    expect(err).toBeInstanceOf(Error);
+    expect(err.code).toBe("too_large");
+    expect(err.message).toBe("Media 9 is 60.0 MB");
+    expect(err.name).toBe("InboundMediaError");
   });
 });
