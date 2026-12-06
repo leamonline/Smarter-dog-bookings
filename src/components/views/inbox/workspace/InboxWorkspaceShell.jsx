@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { FocusScope } from "react-aria";
 import { useRailDocked } from "./dockedRail";
 
@@ -41,6 +41,12 @@ export function InboxWorkspaceShell({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [contextIsOverlay, dismissContext]);
 
+  const listRef = useRef(null);
+  const listScroll = useRef(0);
+  useLayoutEffect(() => {
+    if (mobilePane === "list" && listRef.current) listRef.current.scrollTop = listScroll.current;
+  }, [mobilePane]);
+
   const conversationVisibility = mobilePane === "list" ? "flex" : "hidden";
   const threadVisibility = mobilePane === "thread" ? "flex" : "hidden";
   const contextMobileVisibility = mobilePane === "context"
@@ -57,6 +63,7 @@ export function InboxWorkspaceShell({
   return (
     <div
       ref={rootRef}
+      data-inbox-pane={mobilePane}
       style={fillHeight != null ? { "--fill-visible-height": `${fillHeight}px` } : undefined}
       className={`h-[var(--fill-visible-height,calc(100dvh-var(--fill-top)-var(--fill-bottom-gap)))] ${minimumHeightClass} overflow-hidden bg-white`}
     >
@@ -64,6 +71,10 @@ export function InboxWorkspaceShell({
         <section
           role="region"
           aria-label="Conversations"
+          ref={listRef}
+          onScroll={(event) => {
+            if (event.currentTarget.clientHeight > 0) listScroll.current = event.currentTarget.scrollTop;
+          }}
           className={`${conversationVisibility} min-h-0 min-w-0 flex-col overflow-y-auto overscroll-contain bg-white md:flex md:border-r md:border-slate-200`}
         >
           {conversationPane}

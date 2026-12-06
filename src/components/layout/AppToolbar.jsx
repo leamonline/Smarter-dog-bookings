@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { Menu, UserPlus, Settings as SettingsIcon, LogOut, ExternalLink, ClipboardList } from "lucide-react";
 import { useWhatsAppUnread } from "../../supabase/hooks/useWhatsAppUnread";
 import { usePendingSignupsCount } from "../../supabase/hooks/usePendingSignupsCount";
-import { navTargetFor, PRIMARY_NAV } from "./navConfig.jsx";
+import { navTargetFor, MOBILE_NAV, PRIMARY_NAV } from "./navConfig.jsx";
 import { Button, BrandStripe } from "../ui";
 
 // The plus in front of "New booking": drawn once, used by the desktop and mobile buttons.
@@ -65,6 +65,7 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
   const toolsMenuRef = useRef(null);
   const accountMenuRef = useRef(null);
   const mobileMenuRef = useRef(null);
+  const mobileTriggerRef = useRef(null);
   const navigate = useNavigate();
   const { unread: waUnread } = useWhatsAppUnread();
   const waBadge = waUnread > 0 ? (waUnread > 99 ? "99+" : String(waUnread)) : null;
@@ -82,8 +83,17 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
         mobileMenuRef.current?.contains(e.target);
       if (!inside) setOpenMenu(null);
     };
+    const handleEscape = (event) => {
+      if (event.key !== "Escape" || openMenu !== "mobile") return;
+      setOpenMenu(null);
+      mobileTriggerRef.current?.focus();
+    };
     document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
   }, [openMenu]);
 
   return (
@@ -294,7 +304,7 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
           Both step aside on phones while the on-screen keyboard is up
           (see useKeyboardOpen) so the field being typed into keeps its
           room. */}
-      <div className="relative lg:hidden max-md:keyboard:hidden -mx-[var(--app-gutter)] px-3 sm:px-5 pb-2 short:pb-1 pt-[calc(env(safe-area-inset-top)+0.5rem)] short:pt-[calc(env(safe-area-inset-top)+0.25rem)] flex items-center gap-2 bg-white text-slate-700">
+      <div className="staff-mobile-toolbar relative lg:hidden max-md:keyboard:hidden -mx-[var(--app-gutter)] px-3 sm:px-5 pb-2 short:pb-1 pt-[calc(env(safe-area-inset-top)+0.5rem)] short:pt-[calc(env(safe-area-inset-top)+0.25rem)] flex items-center gap-2 bg-white text-slate-700">
         {/* Phones: a 4px flyer stripe drawn inside the bar's own bottom padding,
             so it adds no height. Phone layouts (the day stack's toast against
             Check out, #1001) depend on every pixel up here. */}
@@ -310,7 +320,7 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
             variant="strong"
             onClick={onNewBooking}
             aria-label="New booking"
-            className="h-11 shrink-0 px-3.5"
+            className="staff-mobile-new-booking h-11 shrink-0 px-3.5"
             iconLeft={<PlusGlyph />}
           >
             {/* On the very narrowest phones the label would push the bar past
@@ -320,18 +330,31 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
         )}
         <div ref={mobileMenuRef} className="relative shrink-0">
           <button
+            ref={mobileTriggerRef}
             onClick={() => setOpenMenu((m) => (m === "mobile" ? null : "mobile"))}
             aria-label="Menu"
             aria-expanded={openMenu === "mobile"}
-            aria-haspopup="menu"
-            className={`w-10 h-10 rounded-tile flex items-center justify-center cursor-pointer transition-colors ${
+            className={`w-11 h-11 rounded-tile flex items-center justify-center cursor-pointer transition-colors ${
               openMenu === "mobile" ? "bg-slate-100 text-brand-ink" : "text-slate-500 hover:bg-slate-100 hover:text-brand-ink"
             }`}
           >
             <Menu size={20} strokeWidth={2.2} aria-hidden="true" />
           </button>
           {openMenu === "mobile" && (
-            <div role="menu" className="absolute top-12 right-0 z-50 bg-white border border-slate-200 rounded-tile shadow-elevated min-w-[210px] overflow-hidden animate-[fadeIn_0.12s_ease-out]">
+            <div className="absolute top-12 right-0 z-50 max-h-[min(70dvh,32rem)] min-w-[210px] overflow-y-auto rounded-tile border border-slate-200 bg-white shadow-elevated">
+              <nav aria-label="Primary" className="staff-focused-nav hidden border-b border-slate-200 p-1">
+                {MOBILE_NAV.map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={navTargetFor(item, currentDateStr)}
+                    end={item.to === "/"}
+                    onClick={() => setOpenMenu(null)}
+                    className="flex min-h-11 items-center gap-2 rounded-tile px-3 text-sm font-semibold text-brand-ink hover:bg-slate-100"
+                  >
+                    <span aria-hidden="true">{item.icon}</span>{item.label}
+                  </NavLink>
+                ))}
+              </nav>
               {onNewClient && (
                 <button
                   onClick={() => { onNewClient(); setOpenMenu(null); }}

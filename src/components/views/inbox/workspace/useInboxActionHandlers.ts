@@ -60,6 +60,8 @@ export interface UseInboxActionHandlersOptions {
    * Absent, an SMS retry is refused rather than sent on WhatsApp.
    */
   sendSms?: (args: { text: string }) => Promise<Result>;
+  /** Optional explicit SMS reply route; never used for retries. */
+  sendSmsReply?: (args: { text: string }) => Promise<Result>;
   /** Shared inbox lock. A retry refuses while another action holds it. */
   actionInFlight?: boolean;
   setActionInFlight?: (inFlight: boolean) => void;
@@ -72,6 +74,7 @@ export function useInboxActionHandlers({
   clearDraft,
   refetchCustomerContext,
   sendSms,
+  sendSmsReply,
   actionInFlight = false,
   setActionInFlight,
 }: UseInboxActionHandlersOptions) {
@@ -130,11 +133,12 @@ export function useInboxActionHandlers({
     if (actionInFlight) {
       return { ok: false, reason: "no conversation selected or action in flight" };
     }
-    if (!sendSms) return { ok: false, reason: "SMS reply is unavailable." };
+    const send = sendSmsReply ?? sendSms;
+    if (!send) return { ok: false, reason: "SMS reply is unavailable." };
     smsSendLock.current = true;
     setActionInFlight?.(true);
     try {
-      const res = await sendSms({ text });
+      const res = await send({ text });
       if (res?.ok) {
         toast.show("SMS sent", "success");
         if (selectedId) clearDraft(selectedId);
@@ -144,7 +148,7 @@ export function useInboxActionHandlers({
       smsSendLock.current = false;
       setActionInFlight?.(false);
     }
-  }, [actionInFlight, sendSms, setActionInFlight, toast, selectedId, clearDraft]);
+  }, [actionInFlight, sendSms, sendSmsReply, setActionInFlight, toast, selectedId, clearDraft]);
 
   const handleRetryMessage = useCallback(
     async (message: { content?: string | null; channel?: string | null }) => {

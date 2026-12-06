@@ -473,7 +473,7 @@ function AuthedApp({
           configPricing={salonConfig?.pricing}
         >
         <AppFrame
-          className="text-slate-800"
+          className="staff-responsive-frame text-slate-800"
           mainRef={mainRef}
           mainProps={{ id: "main-content", className: sectionSurfaceClass(location.pathname) }}
           scroll={sectionScrollsInShell(location.pathname)}

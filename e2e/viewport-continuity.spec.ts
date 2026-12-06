@@ -57,6 +57,7 @@ test.describe("Viewport continuity", () => {
     // conversation open that made every other nav item unreachable.
     await page.setViewportSize(PHONE);
     await openSarahsThread(page);
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
 
     await page
       .getByRole("navigation", { name: "Primary" })
@@ -174,11 +175,11 @@ test.describe("Viewport continuity", () => {
     // most of its height. The thread's own Back control stays.
     await page.setViewportSize(PHONE);
     const composer = await openSarahsThread(page);
-    const nav = page.getByRole("navigation", { name: "Primary" });
+    const toolbar = page.getByRole("button", { name: "Menu", exact: true });
     const shell = page.locator('[style*="--fill-visible-height"]').first();
     const shellHeight = () =>
       shell.evaluate((el) => Number.parseFloat(el.style.getPropertyValue("--fill-visible-height")));
-    await expect(nav).toBeVisible();
+    await expect(toolbar).toBeVisible();
     await composer.click();
     await expect(composer).toBeFocused();
 
@@ -191,7 +192,7 @@ test.describe("Viewport continuity", () => {
       }, height);
 
     await setKeyboard(330);
-    await expect(nav).toBeHidden();
+    await expect(toolbar).toBeHidden();
     await expect(page.getByRole("button", { name: "Back to inbox" })).toBeVisible();
     // With the chrome in place a 330px viewport left the shell ~113px. The
     // toolbar and nav strip together are over 100px, so the shell must
@@ -217,9 +218,9 @@ test.describe("Viewport continuity", () => {
     // into the chrome must stay. Blur first, then shrink.
     await setKeyboard(PHONE.height);
     await composer.blur();
-    await expect(nav).toBeVisible();
+    await expect(toolbar).toBeVisible();
     await setKeyboard(330);
-    await expect(nav).toBeVisible();
+    await expect(toolbar).toBeVisible();
     await setKeyboard(PHONE.height);
     await expect(composer).toHaveValue("");
   });
@@ -334,6 +335,8 @@ test("phone inbox keeps draft decisions above the composer and filters inside th
   await expect(filters.getByRole("button", { name: /^Done:/ })).toBeInViewport();
   await page.getByRole("button", { name: /Sarah Jones/ }).click();
   const actions = page.getByRole("group", { name: "AI draft actions" });
+  await expect(actions).toBeHidden();
+  await page.getByRole("button", { name: "Review AI draft" }).click();
   const composer = page.getByRole("textbox", { name: "Write a reply" });
   for (const height of [740, 640, 844]) {
     await page.setViewportSize({ width: 360, height });
@@ -354,4 +357,38 @@ test("phone inbox keeps draft decisions above the composer and filters inside th
   await actions.getByRole("button", { name: "Edit first" }).click();
   await expect(page.getByRole("textbox", { name: "Edit the suggested reply" })).toBeVisible();
   await expect(actions.getByRole("button", { name: "Cancel edit" })).toBeInViewport({ ratio: 1 });
+});
+
+test("the branded conversation fits the responsive matrix and respects side insets", async ({ page }) => {
+  await page.setViewportSize({ width: 466, height: 678 });
+  const draft = await openSarahsThread(page);
+  await draft.fill("A draft to keep when the screen changes.");
+  const logo = page.getByRole("link", { name: "Smarter Dog home" });
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  const log = page.getByRole("log", { name: "Conversation messages" });
+  const bounds = [[320, 568], [375, 667], [390, 844], [430, 932], [466, 678], [600, 800],
+    [768, 1024], [1024, 768], [1440, 900], [844, 390]] as const;
+  for (const [width, height] of bounds) {
+    await page.setViewportSize({ width, height });
+    await expect(logo).toBeVisible();
+    await expect(draft).toHaveValue("A draft to keep when the screen changes.");
+    await expect(send).toBeInViewport();
+    await expect.poll(() => log.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  }
+  await page.setViewportSize({ width: 466, height: 678 });
+  await expect(page.getByRole("navigation", { name: "Primary" })).toBeHidden();
+  await page.locator(".staff-responsive-frame").evaluate((el) => {
+    (el as HTMLElement).style.setProperty("--staff-safe-left", "12px");
+    (el as HTMLElement).style.setProperty("--staff-safe-right", "34px");
+  });
+  await expect.poll(async () => {
+    const box = await send.boundingBox();
+    return box ? box.x + box.width : Infinity;
+  }).toBeLessThanOrEqual(432);
+  await page.getByLabel("Conversation actions").click();
+  await expect(page.getByRole("button", { name: "View customer" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "View customer" })).toBeHidden();
+  await expect(page.getByLabel("Conversation actions")).toBeFocused();
 });

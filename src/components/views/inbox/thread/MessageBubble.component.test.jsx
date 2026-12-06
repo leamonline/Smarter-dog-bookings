@@ -44,7 +44,7 @@ describe("MessageBubble — special message rendering", () => {
     );
     expect(container.textContent).toContain("WhatsApp");
     expect(container.textContent).toContain("Today");
-    expect(container.textContent).toContain("delivered");
+    expect(container.textContent).toContain("Delivered");
   });
 
   it("hides the uninformative bare 'sent' status (only surfaces delivered / read / failed)", () => {

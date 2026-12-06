@@ -5,11 +5,7 @@
 // Reactions aren't real messages, so they don't get a bubble — just a
 // small, muted line aligned to the side the reaction came from.
 //
-// The emoji is shown when the upstream data carries one; otherwise a
-// neutral face icon stands in. Anchoring the chip to the exact message
-// it reacts to isn't possible yet (the thread query doesn't fetch the
-// reacted-to id), so we use the compact inline "Reacted" form.
-// ============================================================
+// Fallback when the reaction has no verified target in this conversation.
 
 import { formatWhen } from "../helpers.js";
 
@@ -19,8 +15,8 @@ export function ReactionLine({ message, emoji }) {
   return (
     <div className={`flex ${isInbound ? "justify-start" : "justify-end"} mb-2`}>
       <span
-        className="inline-flex items-center gap-1 text-caption text-slate-400"
-        title="Reaction to a previous message"
+        className="inline-flex items-center gap-1 text-caption text-ink-muted"
+        title="Original message unavailable"
         aria-label={emoji ? `Reacted with ${emoji}` : "Reacted"}
       >
         <span>Reacted</span>
@@ -46,7 +42,7 @@ export function ReactionLine({ message, emoji }) {
             <line x1="15" y1="9" x2="15.01" y2="9" />
           </svg>
         )}
-        <span className="text-slate-300">· {formatWhen(message.sent_at)}</span>
+        <span className="text-ink-muted">· {formatWhen(message.sent_at)}</span>
       </span>
     </div>
   );
