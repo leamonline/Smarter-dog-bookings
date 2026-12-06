@@ -110,3 +110,7 @@ Working branch `ux/1418-responsive-inbox`, tracked by #1418. The base and change
 On comparable local offline production builds, the Inbox route bundle increased from 56.25 to 58.49 kB gzip; the staff application bundle increased from 31.97 to 32.66 kB gzip. No dependencies were added. This is bundle evidence, not a device latency or energy benchmark. The compact/expanded/wide modes keep the same conversation tree; the existing data hooks do not switch on viewport width.
 
 The simulated 466 × 678 screenshots use the synthetic staff conversation. Chromium and mobile-profile WebKit verification are separate from physical iPhone Duo, system overlay, VoiceOver and installed PWA checks.
+
+### Hosted demo follow-up
+
+The full-width sample-data warning made the hosted preview a poor comparison on a folded device. An intentional Vercel sample Preview now uses a small “Demo” label within the existing staff header. The build still requires sample mode and clears hosted bindings. The standard production warning is unchanged, as are actual network and staff error notices.

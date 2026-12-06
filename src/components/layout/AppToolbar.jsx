@@ -58,7 +58,15 @@ const PawIcon = (
   </svg>
 );
 
-export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClient, onOpenOverview, currentDateStr}) {
+function SamplePreviewLabel() {
+  return (
+    <span className="shrink-0 rounded px-1.5 text-xs font-semibold bg-feedback-warning-tint text-feedback-warning-ink">
+      Demo<span className="sr-only"> data only. The salon database is not connected.</span>
+    </span>
+  );
+}
+
+export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClient, onOpenOverview, currentDateStr, showSamplePreviewLabel = false }) {
   // openMenu is null | "tools" | "account" | "mobile" — only one dropdown
   // is open at a time, and outside-click clears whichever one is showing.
   const [openMenu, setOpenMenu] = useState(null);
@@ -110,6 +118,7 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
         <NavLink to="/" className="shrink-0 no-underline" aria-label="Smarter Dog home">
           <BrandWordmark className="h-7 w-[132px]" />
         </NavLink>
+        {showSamplePreviewLabel && <SamplePreviewLabel />}
 
         {/* Primary nav — sits inline next to the logo to keep the right
             side clear for the New booking CTA. One uniform active state;
@@ -312,6 +321,7 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
         <NavLink to="/" className="shrink-0 no-underline" aria-label="Smarter Dog home">
           <BrandWordmark className="h-6 w-[113px]" />
         </NavLink>
+        {showSamplePreviewLabel && <SamplePreviewLabel />}
         <div className="flex-1" />
         {/* The one persistent booking entry point on mobile — every screen,
             same spot. New client lives in the menu sheet below. */}
@@ -325,7 +335,7 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
           >
             {/* On the very narrowest phones the label would push the bar past
                 the viewport edge — the aria-label keeps the name for AT. */}
-            <span className="max-[359px]:hidden">New booking</span>
+            <span className={showSamplePreviewLabel ? "max-[399px]:hidden" : "max-[359px]:hidden"}>New booking</span>
           </Button>
         )}
         <div ref={mobileMenuRef} className="relative shrink-0">
