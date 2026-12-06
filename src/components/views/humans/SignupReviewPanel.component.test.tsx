@@ -10,7 +10,7 @@ const fixture: SignupReview = {
   id: "h1", name: "Alex Taylor", phone: "07700900123", email: "alex@example.test", submittedAt: "2026-09-04T10:00:00Z", dogs: [],
   activeDogs: [
     { id: "d1", name: "Milo", breed: "Cockapoo", size: "medium", reportedSize: null },
-    { id: "d2", name: "Luna", breed: "Crossbreed", size: null, reportedSize: "small" },
+    { id: "d2", name: "Luna", breed: "Cross Breed", size: null, reportedSize: "small", signupPhoto: "data:image/jpeg;base64,/9j/2Q==" },
   ],
 };
 const load = vi.mocked(getSignupReview);
@@ -27,6 +27,8 @@ describe("signup review", () => {
     setup();
     expect(await screen.findByRole("radio", { name: "Milo: medium" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Luna: small" })).not.toBeChecked();
+    expect(screen.getByRole("img", { name: "Signup photograph of Luna" })).toHaveAttribute("src", fixture.activeDogs[1].signupPhoto);
+    expect(screen.getByText("Customer reported: small")).toBeVisible();
     expect(screen.getByText("Choose a size for Luna to approve.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Save sizes and approve" })).toBeDisabled();
   });
