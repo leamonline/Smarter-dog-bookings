@@ -120,3 +120,15 @@ test("Inbox conversation controls are independently keyboard reachable", async (
   await page.keyboard.press("Space");
   await expect(thread.locator("[data-delivery-failed='true']")).toBeFocused();
 });
+
+test("compact Inbox thread has no WCAG AA axe violations", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "One browser drives the explicit compact viewport here.");
+  await page.setViewportSize({ width: 466, height: 678 });
+  await page.goto("/staff/inbox");
+  await page.getByRole("button", { name: /Sarah Jones/ }).click();
+  await expect(page.getByRole("textbox", { name: "Write a reply" })).toBeVisible();
+  const result = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map(({ target }) => target) }))).toEqual([]);
+});

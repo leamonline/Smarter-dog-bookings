@@ -12,6 +12,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isWindowOpen, windowCountdown } from "../helpers.js";
+import { Button } from "../../../ui/Button.jsx";
+import { Select } from "../../../ui/Select.jsx";
 import { TemplatePicker } from "./TemplatePicker.jsx";
 import { GenerateReplyButton } from "./GenerateReplyButton.jsx";
 
@@ -49,11 +51,11 @@ export function ComposePanel({
   const [error, setError] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const internalTextareaRef = useRef(null);
-  const currentDraft = useRef({ value, conversationId: conversation?.id });
+  const currentDraft = useRef({ value, channelLabel, conversationId: conversation?.id });
   const sendLock = useRef(false);
   useLayoutEffect(() => {
-    currentDraft.current = { value, conversationId: conversation?.id };
-  }, [value, conversation?.id]);
+    currentDraft.current = { value, channelLabel, conversationId: conversation?.id };
+  }, [value, channelLabel, conversation?.id]);
   const lastInboundAt = conversation?.last_inbound_at;
 
   const setTextareaRef = useCallback((node) => {
@@ -161,7 +163,8 @@ export function ComposePanel({
   const channelControl = onChooseChannel ? (
     <label className="inline-flex items-center gap-1 text-caption font-semibold text-ink-muted">
       Reply via
-      <select
+      <Select
+        size="sm"
         className="min-h-11 rounded-tile border border-brand-paper-line bg-white px-1.5 text-base text-brand-ink md:text-sm"
         value={channelLabel === "SMS" ? "sms" : "whatsapp"}
         onChange={(event) => onChooseChannel(event.target.value)}
@@ -169,7 +172,7 @@ export function ComposePanel({
       >
         <option value="whatsapp">WhatsApp</option>
         <option value="sms" disabled={!smsChoiceAvailable}>SMS{!smsChoiceAvailable ? " (unavailable)" : ""}</option>
-      </select>
+      </Select>
     </label>
   ) : channelLabel ? <span>Reply via {channelLabel}</span> : null;
 
@@ -214,7 +217,7 @@ export function ComposePanel({
           ref={setTextareaRef}
           value={value}
           onChange={(event) => {
-            currentDraft.current = { value: event.target.value, conversationId: conversation?.id };
+            currentDraft.current = { value: event.target.value, channelLabel, conversationId: conversation?.id };
             onChange(event.target.value);
             resizeTextarea(event.target);
           }}
@@ -236,14 +239,16 @@ export function ComposePanel({
               onGenerate={handleGenerate}
             />
           )}
-          <button
+          <Button
+            variant="primary"
+            size="sm"
             type="button"
             onClick={handleSend}
             disabled={inFlight || !value.trim()}
-            className="inline-flex min-h-11 items-center px-2.5 sm:px-4 rounded-full bg-brand-yellow text-brand-ink text-body font-bold cursor-pointer disabled:opacity-50 hover:bg-brand-yellow-dark transition-colors shrink-0 font-[inherit]"
+            className="min-h-11 shrink-0 px-2.5 shadow-none sm:px-4"
           >
             Send
-          </button>
+          </Button>
         </div>
       </div>
       <p className="mt-1 hidden text-caption text-ink-muted md:block">

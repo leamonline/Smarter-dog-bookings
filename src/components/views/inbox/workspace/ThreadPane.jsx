@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { ArrowDown, CalendarDays, ChevronLeft, Ellipsis } from "lucide-react";
 import { groupThreadReactions } from "../thread/groupThreadReactions";
 import { SERVICES } from "../../../../constants/salon";
+import { Button } from "../../../ui/Button.jsx";
 import { ThreadSkeleton } from "../../../ui/Skeleton.jsx";
 import { displayName, formatDayToken } from "../helpers.js";
 import { InitialsAvatar } from "../InitialsAvatar.jsx";
@@ -215,14 +216,14 @@ export function ThreadPane({
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
       <header className="relative z-10 shrink-0 border-b border-brand-paper-line bg-brand-paper px-1 py-1 md:px-4 md:py-2">
         <div className="flex min-w-0 items-center gap-1 md:flex-wrap md:gap-2">
-          <button
+          <Button variant="quiet" size="sm"
             type="button"
             onClick={onBack}
-            className="flex size-11 shrink-0 items-center justify-center rounded-full text-brand-ink hover:bg-brand-ink/5 focus-visible:ring-2 focus-visible:ring-brand-ink md:hidden"
+            className="flex size-11 shrink-0 p-0 items-center justify-center rounded-full text-brand-ink hover:bg-brand-ink/5 focus-visible:ring-2 focus-visible:ring-brand-ink md:hidden"
             aria-label="Back to inbox"
           >
             <ChevronLeft size={20} aria-hidden="true" />
-          </button>
+          </Button>
           <InitialsAvatar
             name={displayName(conversation)}
             seed={conversation?.human_id || conversation?.phone_e164 || selectedId}
@@ -243,7 +244,7 @@ export function ThreadPane({
             disabled={actionInFlight}
             compact
           />
-          <button
+          <Button variant="quiet" size="sm"
             type="button"
             onClick={() => { if (contextTriggerRef) contextTriggerRef.current = document.activeElement; onOpenBooking?.(); }}
             aria-label={bookingSuggested ? "Booking (suggested)" : undefined}
@@ -251,14 +252,14 @@ export function ThreadPane({
           >
             Booking
             {bookingSuggested && <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-coral" />}
-          </button>
-          <button
+          </Button>
+          <Button variant="quiet" size="sm"
             type="button"
             onClick={(event) => { if (contextTriggerRef) contextTriggerRef.current = event.currentTarget; onOpenCustomer?.(); }}
             className="hidden min-h-11 items-center rounded-full border border-slate-200 bg-white px-2 text-xs font-semibold text-brand-ink md:inline-flex wide:hidden"
           >
             Customer
-          </button>
+          </Button>
           <details
             key={selectedId}
             ref={actionsMenu}
@@ -282,7 +283,7 @@ export function ThreadPane({
                 [bookingSuggested ? "View bookings (suggested)" : "View bookings", onOpenBooking],
                 ["New booking", onNewBooking],
               ].filter(([, action]) => typeof action === "function").map(([label, action]) => (
-                <button key={label} type="button" className="min-h-11 rounded-tile px-3 text-left text-sm font-semibold text-brand-ink hover:bg-brand-paper" onClick={() => {
+                <Button variant="quiet" size="sm" key={label} type="button" className="min-h-11 justify-start rounded-tile px-3 text-left text-sm font-semibold text-brand-ink hover:bg-brand-paper" onClick={() => {
                   const trigger = actionsMenu.current?.querySelector("summary");
                   if (contextTriggerRef) contextTriggerRef.current = trigger;
                   if (actionsMenu.current) actionsMenu.current.open = false;
@@ -290,16 +291,16 @@ export function ThreadPane({
                   action();
                 }}>
                   {label}
-                </button>
+                </Button>
               ))}
             </div>
           </details>
         </div>
         {nextBooking && onOpenUpcomingBooking && (
-          <button
+          <Button variant="quiet" size="sm"
             type="button"
             onClick={() => onOpenUpcomingBooking(nextBooking)}
-            className="mt-1 flex min-h-11 w-full items-center gap-2 rounded-tile border border-brand-paper-line bg-white px-2 text-left text-xs text-brand-ink hover:bg-sd-sky-tint"
+            className="mt-1 flex min-h-11 w-full items-center justify-start gap-2 whitespace-normal py-1 rounded-tile border border-brand-paper-line bg-white px-2 text-left text-xs text-brand-ink hover:bg-sd-sky-tint"
           >
             <CalendarDays size={16} aria-hidden="true" className="shrink-0" />
             <span className="min-w-0">
@@ -309,7 +310,7 @@ export function ThreadPane({
               </span>
             </span>
             {upcomingBookings.length > 1 && <span className="ml-auto shrink-0 font-semibold">+{upcomingBookings.length - 1} more</span>}
-          </button>
+          </Button>
         )}
       </header>
 
@@ -328,9 +329,10 @@ export function ThreadPane({
         ref={threadScrollRef}
         onScroll={handleThreadScroll}
         role="log"
+        tabIndex={0}
         aria-label="Conversation messages"
         aria-live="polite"
-        className="min-h-0 min-w-0 grow shrink basis-20 overflow-y-auto bg-brand-paper overscroll-contain"
+        className="min-h-0 min-w-0 grow shrink basis-20 overflow-y-auto bg-brand-paper overscroll-contain focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-ink"
       >
         <div className="mx-auto w-full max-w-4xl px-2 py-2 md:px-4">
           {loadingDetail ? (
@@ -353,7 +355,7 @@ export function ThreadPane({
       </div>
 
       {showJump && (
-        <button type="button" className="flex min-h-11 shrink-0 items-center gap-1 self-center rounded-full px-3 text-caption font-semibold text-brand-ink hover:bg-brand-paper"
+        <Button variant="quiet" size="sm" type="button" className="flex min-h-11 shrink-0 items-center gap-1 self-center rounded-full px-3 text-caption font-semibold text-brand-ink hover:bg-brand-paper"
           onClick={() => {
             const log = threadScrollRef.current;
             if (log) log.scrollTop = log.scrollHeight;
@@ -362,16 +364,16 @@ export function ThreadPane({
           }}
         >
           <ArrowDown size={14} aria-hidden="true" /> Latest messages
-        </button>
+        </Button>
       )}
 
       {reviewCount > 0 && (
-        <button type="button" aria-expanded={reviewIsOpen} aria-controls={reviewPanelId}
-          className="min-h-11 shrink-0 border-t border-brand-paper-line bg-white px-2 text-left text-caption font-bold text-brand-ink md:hidden"
+        <Button variant="quiet" size="sm" type="button" aria-expanded={reviewIsOpen} aria-controls={reviewPanelId}
+          className="min-h-11 shrink-0 justify-start rounded-none border-t border-brand-paper-line bg-white px-2 text-left text-caption font-bold text-brand-ink md:hidden"
           onClick={() => setExpandedReviewId(reviewIsOpen ? null : selectedId)}
         >
           {reviewIsOpen ? "Hide" : "Review"} {reviewCount === 1 && draft ? "AI draft" : `${reviewCount} pending items`}
-        </button>
+        </Button>
       )}
       <div id={reviewPanelId} className={`${reviewIsOpen ? "flex" : "hidden md:flex"} max-h-[45%] min-h-0 shrink flex-col overflow-y-auto`}>
         {draft && (
