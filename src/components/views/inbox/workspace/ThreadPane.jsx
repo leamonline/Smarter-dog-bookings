@@ -248,7 +248,7 @@ export function ThreadPane({
             type="button"
             onClick={() => { if (contextTriggerRef) contextTriggerRef.current = document.activeElement; onOpenBooking?.(); }}
             aria-label={bookingSuggested ? "Booking (suggested)" : undefined}
-            className="hidden min-h-11 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2 text-xs font-semibold text-brand-ink md:inline-flex wide:hidden"
+            className="thread-toolbar-context min-h-11 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2 text-xs font-semibold text-brand-ink"
           >
             Booking
             {bookingSuggested && <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-coral" />}
@@ -256,7 +256,7 @@ export function ThreadPane({
           <Button variant="quiet" size="sm"
             type="button"
             onClick={(event) => { if (contextTriggerRef) contextTriggerRef.current = event.currentTarget; onOpenCustomer?.(); }}
-            className="hidden min-h-11 items-center rounded-full border border-slate-200 bg-white px-2 text-xs font-semibold text-brand-ink md:inline-flex wide:hidden"
+            className="thread-toolbar-context min-h-11 items-center rounded-full border border-slate-200 bg-white px-2 text-xs font-semibold text-brand-ink"
           >
             Customer
           </Button>

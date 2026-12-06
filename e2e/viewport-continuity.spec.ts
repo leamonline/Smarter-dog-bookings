@@ -378,6 +378,8 @@ test("the branded conversation fits the responsive matrix and respects side inse
   }
   await page.setViewportSize({ width: 466, height: 678 });
   await expect(page.getByRole("navigation", { name: "Primary" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Customer", exact: true })).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Booking(?: \(suggested\))?$/ })).toBeHidden();
   await page.locator(".staff-responsive-frame").evaluate((el) => {
     (el as HTMLElement).style.setProperty("--staff-safe-left", "12px");
     (el as HTMLElement).style.setProperty("--staff-safe-right", "34px");

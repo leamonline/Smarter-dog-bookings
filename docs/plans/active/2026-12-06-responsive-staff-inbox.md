@@ -104,3 +104,9 @@ What creates the reported overlay on the actual handset, and does its geometry a
 ## Checkpoint
 
 Working branch `ux/1418-responsive-inbox`, tracked by #1418. The base and changed app have been rendered using the fictional offline fixture. The baseline already used `viewport-fit=cover`, `interactive-widget=resizes-content`, dynamic viewport sizing and keyboard measurement. Next: review final regression evidence, then verify the actual iPhone and installed web app.
+
+### Measured performance and verification limits
+
+On comparable local offline production builds, the Inbox route bundle increased from 56.25 to 58.49 kB gzip; the staff application bundle increased from 31.97 to 32.66 kB gzip. No dependencies were added. This is bundle evidence, not a device latency or energy benchmark. The compact/expanded/wide modes keep the same conversation tree; the existing data hooks do not switch on viewport width.
+
+The simulated 466 × 678 screenshots use the synthetic staff conversation. Chromium and mobile-profile WebKit verification are separate from physical iPhone Duo, system overlay, VoiceOver and installed PWA checks.

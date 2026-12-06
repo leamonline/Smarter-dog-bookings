@@ -1683,3 +1683,8 @@ button.human-empty-pack:hover {
     & .staff-mobile-toolbar { padding-block-end: 0.125rem; }
   }
 }
+
+/* Button supplies its own display utility; pane visibility wins independently. */
+@media (width < 48rem) or (width >= 90rem) {
+  .thread-toolbar-context { display: none; }
+}
