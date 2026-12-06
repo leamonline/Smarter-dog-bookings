@@ -10,6 +10,7 @@ import { friendlySaveError } from "../../../utils/friendlyError";
 import { claimsExistingFromSignupResult, signupSavedToast } from "../../../utils/signupOutcome";
 import { isRealPersonName } from "../../../utils/text";
 import { getSizeForBreed, ALERT_OPTIONS } from "../../../constants/index";
+import { randomUuid } from "../../../lib/dogPhotoName";
 import { prepareDogPhoto, friendlyDogPhotoError } from "../../../lib/dogPhoto";
 import { DOG_SIZES } from "../../../constants/salon";
 import { BREED_LIST } from "../../../constants/breeds";
@@ -76,7 +77,7 @@ function realSurname(value) {
 
 function blankDog() {
   return {
-    draftId: crypto.randomUUID(),
+    draftId: randomUuid(),
     name: "",
     breed: "",
     customBreed: "",
