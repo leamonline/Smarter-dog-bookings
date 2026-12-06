@@ -1,5 +1,22 @@
 # Migration history
 
+## Partly cancelled group stays editable — not yet applied
+
+`20261206100000_cancelled_sibling_guard_joins_only.sql`: when staff cancel one
+dog of a customer's grouped booking, the remaining dog could not be edited,
+confirmed by the customer or confirmed over WhatsApp, because
+`validate_booking_capacity()` raised `SDC03 booking_visit_already_cancelled`
+for any update of a row with a Cancelled sibling. The sibling test now applies
+only to a row joining the group on that date (an insert, or a `group_id` or
+`booking_date` change); reviving a cancelled row is still refused. The body is
+otherwise `20260919115000`'s, and a precondition refuses to replace any other.
+pgTAP `278` covers the fix and the cases still refused; `115` and `227` are
+unchanged and pass. Visits booked through `create_staff_booking_group` carry no
+`group_id` and were never affected.
+
+**Staging:** not applied. **Production:** not applied. Apply to staging, then
+production, before merging.
+
 ## Same-day customer cancellation is a no-show (#1300) — production applied 24 November 2026
 
 `20261124200000_same_day_cancellation_is_no_show.sql` ([ADR 015](architecture/decisions/015-same-day-cancellation-is-a-no-show.md)):
