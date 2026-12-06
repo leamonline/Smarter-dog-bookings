@@ -10,6 +10,8 @@ import { friendlySaveError } from "../../../utils/friendlyError";
 import { claimsExistingFromSignupResult, signupSavedToast } from "../../../utils/signupOutcome";
 import { isRealPersonName } from "../../../utils/text";
 import { getSizeForBreed, ALERT_OPTIONS } from "../../../constants/index";
+import { prepareDogPhoto, friendlyDogPhotoError } from "../../../lib/dogPhoto";
+import { DOG_SIZES } from "../../../constants/salon";
 import { BREED_LIST } from "../../../constants/breeds";
 import { REFERRAL_SOURCES, REFERRAL_SOURCE_OTHER } from "../../../constants/referralSources.ts";
 import {
@@ -27,9 +29,28 @@ const BREED_OPTIONS = Array.from(
     ...(BREED_LIST.small || []),
     ...(BREED_LIST.medium || []),
     ...(BREED_LIST.large || []),
+    "Cross Breed",
     ...(BREED_LIST.cross || []),
   ]),
 ).sort((a, b) => a.localeCompare(b));
+
+const parentOptions = [...new Set([...BREED_LIST.small, ...BREED_LIST.medium, ...BREED_LIST.large])].sort();
+function isCross(dog) {
+  const breed = dog.breed === "__other__" ? dog.customBreed : dog.breed;
+  return breed.trim().toLowerCase() === "cross breed";
+}
+function selectedParents(dog) {
+  return [...new Set(dog.parents || [])].filter(breed => parentOptions.includes(breed));
+}
+async function photoData(file) {
+  const jpeg = await prepareDogPhoto(file);
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(jpeg);
+  });
+}
 
 const MONTHS = [
   ["01", "January"], ["02", "February"], ["03", "March"], ["04", "April"],
@@ -55,6 +76,7 @@ function realSurname(value) {
 
 function blankDog() {
   return {
+    draftId: crypto.randomUUID(),
     name: "",
     breed: "",
     customBreed: "",
@@ -90,6 +112,9 @@ function missingDogFields(d) {
   const missing = [];
   if (!d.name.trim()) missing.push("name");
   if (!breed) missing.push("breed");
+  if (isCross(d) && selectedParents(d).length < 2 && !(d.photo && DOG_SIZES.includes(d.estimate))) {
+    missing.push("two breeds or a photo and estimated size");
+  }
   if (!d.sex) missing.push("sex");
   // A year of "Not sure" answers the whole question; otherwise both are needed.
   if (d.dobYear !== DOB_UNKNOWN) {
@@ -111,7 +136,7 @@ function dogReady(d) {
  *   address (shared AddressPicker), email, and policy agreement. All required.
  * Step 2 — your dog(s): one required, "Add another dog" for more. Mandatory
  *   per dog: name, breed, sex, month & year of birth. Optional extras behind a
- *   disclosure. Size is derived from the breed (getSizeForBreed) — not asked.
+ *   disclosure. A cross breed requires parent breeds or a photo and size estimate.
  *
  * Submitting calls submit_customer_signup(), which writes everything + a staff
  * review to-do atomically and flips the customer into the "pending" state.
@@ -152,7 +177,7 @@ export function JoinThePackOnboarding({ humanRecord, onComplete, onSignOut }) {
   const referralValid = !referralOtherSelected || heardAboutUsOther.trim() !== "";
 
   // Dogs
-  const [dogs, setDogs] = useState(() => restored?.dogs ?? [blankDog()]);
+  const [dogs, setDogs] = useState(() => restored?.dogs?.map(d => ({ ...blankDog(), ...d })) ?? [blankDog()]);
 
   // A previously-resolved address reappears as a confirmable "keep this
   // address" card via AddressPicker's existingAddress prop.
@@ -161,7 +186,7 @@ export function JoinThePackOnboarding({ humanRecord, onComplete, onSignOut }) {
 
   // Save a snapshot whenever any field changes.
   useEffect(() => {
-    saveDraft({ step, name, surname, email, addr, policiesAccepted, heardAboutUs, heardAboutUsOther, dogs });
+    saveDraft({ step, name, surname, email, addr, policiesAccepted, heardAboutUs, heardAboutUsOther, dogs: dogs.map(d => ({ ...d, photo: undefined })) });
   }, [saveDraft, step, name, surname, email, addr, policiesAccepted, heardAboutUs, heardAboutUsOther, dogs]);
 
   const [saving, setSaving] = useState(false);
@@ -243,22 +268,32 @@ export function JoinThePackOnboarding({ humanRecord, onComplete, onSignOut }) {
       policies_version: POLICIES_VERSION,
     };
 
-    const dogPayload = dogs.map((d) => {
-      const breed = d.breed === "__other__" ? d.customBreed.trim() : d.breed.trim();
-      return {
-        name: d.name.trim(),
-        breed,
-        sex: d.sex || null,
-        dob: dobKnown(d) ? `${d.dobYear}-${d.dobMonth}` : null,
-        size: getSizeForBreed(breed) || null,
-        microchip: d.microchip.trim() || null,
-        neutered: d.neutered === "yes" ? true : d.neutered === "no" ? false : null,
-        vet: d.vet.trim() || null,
-        colour: d.colour.trim() || null,
-        groom_notes: d.groomNotes.trim() || null,
-        alerts: d.alerts,
-      };
-    });
+    let dogPayload;
+    try {
+      dogPayload = await Promise.all(dogs.map(async (d) => {
+        const breed = d.breed === "__other__" ? d.customBreed.trim() : d.breed.trim();
+        const parents = selectedParents(d);
+        const needsPhoto = isCross(d) && parents.length < 2;
+        return {
+          name: d.name.trim(),
+          breed,
+          sex: d.sex || null,
+          dob: dobKnown(d) ? `${d.dobYear}-${d.dobMonth}` : null,
+          ...(isCross(d) && { parents, signup_photo: needsPhoto ? await photoData(d.photo) : null }),
+          size: needsPhoto ? d.estimate : getSizeForBreed(breed) || null,
+          microchip: d.microchip.trim() || null,
+          neutered: d.neutered === "yes" ? true : d.neutered === "no" ? false : null,
+          vet: d.vet.trim() || null,
+          colour: d.colour.trim() || null,
+          groom_notes: d.groomNotes.trim() || null,
+          alerts: d.alerts,
+        };
+      }));
+    } catch (err) {
+      setSaving(false);
+      setError(friendlyDogPhotoError(err));
+      return;
+    }
 
     const { data, error: err } = await onboarding.submitSignup({ owner, dogs: dogPayload });
     setSaving(false);
@@ -460,7 +495,7 @@ export function JoinThePackOnboarding({ humanRecord, onComplete, onSignOut }) {
         {step === 2 && (
           <>
             {dogs.map((dog, i) => (
-              <div key={i} className="mb-4 p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+              <div key={dog.draftId} className="mb-4 p-4 rounded-xl border border-slate-200 bg-slate-50/50">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-body font-semibold text-[var(--color-ink)]">
                     Dog {i + 1}
@@ -506,6 +541,23 @@ export function JoinThePackOnboarding({ humanRecord, onComplete, onSignOut }) {
                     surface="paper" size="portal" className="w-full mb-2"
                   />
                 )}
+
+                {isCross(dog) && <fieldset className="mb-3 grid gap-2">
+                  <legend>Select at least two breeds, or provide a photo and estimated size.</legend>
+                  <Select aria-label="Add a breed to the mix" value="" onChange={e => updateDog(i, { parents: [...selectedParents(dog), e.target.value] })}>
+                    <option value="">Add a breed</option>
+                    {parentOptions.filter(b => !selectedParents(dog).includes(b)).map(b => <option key={b}>{b}</option>)}
+                  </Select>
+                  {selectedParents(dog).map(b => <button type="button" key={b} aria-label={`Remove ${b}`} onClick={() => updateDog(i, { parents: selectedParents(dog).filter(p => p !== b) })}>{b} ×</button>)}
+                  {selectedParents(dog).length < 2 && <>
+                    <label>Dog photograph <input type="file" accept="image/*" onChange={e => updateDog(i, { photo: e.target.files?.[0] })} /></label>
+                    {dog.photo && <span>{dog.photo.name}</span>}
+                    <Select aria-label="Estimated size" value={dog.estimate || ""} onChange={e => updateDog(i, { estimate: e.target.value })}>
+                      <option value="">Choose estimated size</option>
+                      {DOG_SIZES.map(size => <option value={size} key={size}>{size}</option>)}
+                    </Select>
+                  </>}
+                </fieldset>}
 
                 <div className="flex gap-2 mb-2">
                   <Select
