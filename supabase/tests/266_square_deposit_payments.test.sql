@@ -4,7 +4,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(53);
+select plan(60);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -442,6 +442,68 @@ select is(
   (select payment from public.bookings where id = '26600000-0000-4000-8000-000000000111'),
   'Due at Pick-up',
   'refunding the deposit removes the Deposit Paid credit from the booking');
+
+-- ── Review follow-ups ──────────────────────────────────────
+set local session_replication_role = replica;
+insert into public.bookings (id, booking_date, slot, dog_id, size, service, status, payment, deposit_required) values
+  ('26600000-0000-4000-8000-000000000120', (date_trunc('week', current_date)::date + 35), '09:00', '26600000-0000-4000-8000-000000000011', 'small', 'full-groom', 'Booked', 'Deposit Paid', true),
+  ('26600000-0000-4000-8000-000000000121', (date_trunc('week', current_date)::date + 35), '09:30', '26600000-0000-4000-8000-000000000011', 'small', 'full-groom', 'Booked', 'Paid in Full', true),
+  ('26600000-0000-4000-8000-000000000122', (date_trunc('week', current_date)::date + 35), '10:00', '26600000-0000-4000-8000-000000000012', 'small', 'full-groom', 'Booked', 'Deposit Paid', true),
+  ('26600000-0000-4000-8000-000000000123', (date_trunc('week', current_date)::date + 35), '10:30', '26600000-0000-4000-8000-000000000012', 'small', 'full-groom', 'Cancelled', 'Due at Pick-up', true),
+  ('26600000-0000-4000-8000-000000000124', (date_trunc('week', current_date)::date + 35), '11:00', '26600000-0000-4000-8000-000000000012', 'small', 'full-groom', 'Booked', 'Due at Pick-up', true);
+insert into public.deposit_payments (
+  id, booking_id, original_booking_id, human_id, amount_pence, currency, status, idempotency_key, square_payment_id, refund_idempotency_key
+) values
+  ('26600000-0000-4000-8000-000000000320', '26600000-0000-4000-8000-000000000120',
+   '26600000-0000-4000-8000-000000000120', '26600000-0000-4000-8000-000000000010',
+   1000, 'GBP', 'completed', 'idem-320', 'sq-320', null),
+  ('26600000-0000-4000-8000-000000000321', '26600000-0000-4000-8000-000000000121',
+   '26600000-0000-4000-8000-000000000121', '26600000-0000-4000-8000-000000000010',
+   1000, 'GBP', 'pending', 'idem-321', null, null),
+  ('26600000-0000-4000-8000-000000000322', '26600000-0000-4000-8000-000000000122',
+   '26600000-0000-4000-8000-000000000122', '26600000-0000-4000-8000-000000000010',
+   1000, 'GBP', 'refund_pending', 'idem-322', 'sq-322', 'refund-idem-322'),
+  ('26600000-0000-4000-8000-000000000323', '26600000-0000-4000-8000-000000000124',
+   '26600000-0000-4000-8000-000000000123', '26600000-0000-4000-8000-000000000010',
+   1000, 'GBP', 'pending', 'idem-323', null, null);
+set local session_replication_role = default;
+
+-- Undoing a no-show gives the held £10 back its held state.
+update public.bookings set status = 'No-show' where id = '26600000-0000-4000-8000-000000000120';
+select is(
+  (select status from public.deposit_payments where id = '26600000-0000-4000-8000-000000000320'),
+  'forfeited', 'a no-show keeps the deposit');
+update public.bookings set status = 'Booked' where id = '26600000-0000-4000-8000-000000000120';
+select is(
+  (select status from public.deposit_payments where id = '26600000-0000-4000-8000-000000000320'),
+  'completed', 'undoing the no-show holds the deposit again, so a later salon cancel can refund it');
+select is(
+  (select disposition_reason from public.deposit_payments where id = '26600000-0000-4000-8000-000000000320'),
+  null, 'the undone forfeit leaves no stale reason');
+
+-- Staff took the whole price while the £10 was in flight: send the £10 back.
+select is(
+  (public.settle_square_deposit_charge(
+    '26600000-0000-4000-8000-000000000321', 'sq-321', 'COMPLETED', 1000, 'GBP', null))->>'status',
+  'refund_due', 'a £10 captured after the full price was taken is refunded, not kept');
+
+-- A refund Square completes for less than the £10 is not a full refund.
+select is(
+  (public.settle_square_deposit_refund(
+    '26600000-0000-4000-8000-000000000322', 'sq-refund-322', 'COMPLETED', null, 400))->>'reason',
+  'partial_refund', 'a partial refund is reported as partial');
+select is(
+  (select status from public.deposit_payments where id = '26600000-0000-4000-8000-000000000322'),
+  'refund_due', 'a partial refund leaves the deposit due for staff');
+select is(
+  (select payment from public.bookings where id = '26600000-0000-4000-8000-000000000122'),
+  'Deposit Paid', 'a partial refund does not remove the booking credit');
+
+-- A webhook for a charge whose reply was lost still finds a carried row.
+select is(
+  (public.deposit_payment_for_square_event('', '26600000-0000-4000-8000-000000000123'))->>'deposit_payment_id',
+  '26600000-0000-4000-8000-000000000323',
+  'a pending payment carried to a replacement booking is still found by the booking Square was told about');
 
 -- Merging a customer moves their deposit onto the surviving person.
 update public.dogs

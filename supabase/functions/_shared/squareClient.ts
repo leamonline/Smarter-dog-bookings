@@ -90,6 +90,15 @@ async function squarePost(
   return { response: null, parsed: null, error: lastError };
 }
 
+/**
+ * Only a clear 4xx says Square refused. A 5xx, a timeout or a 429 leaves the
+ * outcome unknown: the money may have moved, so the caller must keep the
+ * attempt open (same idempotency key) and let the webhook settle it.
+ */
+function isDefinitiveRejection(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
 /** Charge the deposit. sourceId is a Square nonce, never a PAN. */
 export async function createSquarePayment(
   input: { sourceId: string; idempotencyKey: string; bookingId: string },
@@ -109,7 +118,7 @@ export async function createSquarePayment(
   if (!response) return { status: null, id: null, amountPence: null, currency: null, error };
   const payment = parsed?.payment;
   return {
-    status: payment?.status ?? (response.ok ? null : "FAILED"),
+    status: payment?.status ?? (response.ok || !isDefinitiveRejection(response.status) ? null : "FAILED"),
     id: payment?.id ?? null,
     amountPence: payment?.amount_money?.amount ?? null,
     currency: payment?.amount_money?.currency ?? null,
@@ -132,7 +141,7 @@ export async function refundSquarePayment(
   if (!response) return { status: null, id: null, amountPence: null, currency: null, error };
   const refund = parsed?.refund;
   return {
-    status: refund?.status ?? (response.ok ? null : "FAILED"),
+    status: refund?.status ?? (response.ok || !isDefinitiveRejection(response.status) ? null : "FAILED"),
     id: refund?.id ?? null,
     amountPence: refund?.amount_money?.amount ?? null,
     currency: refund?.amount_money?.currency ?? null,

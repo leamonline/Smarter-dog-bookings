@@ -73,7 +73,7 @@ create table if not exists public.deposit_payments (
 );
 
 comment on table public.deposit_payments is
-  'One Square (or staff-waived) deposit for a booking. £10 / 1000 pence. Status is the money; disposition records refund, forfeit, carry or waive. Written only by security-definer functions (20261122143000).';
+  'One Square (or staff-waived) deposit for a booking. £10 / 1000 pence. Status is the money; disposition records refund, forfeit, carry or waive. Written only by security-definer functions (20261208100000).';
 
 comment on column public.deposit_payments.amount_pence is
   'Always 1000. That is £10, DEFAULT_DEPOSIT_AMOUNT in src/engine/bookingRules.ts and DEPOSIT_PER_DOG_PENCE in src/constants/salon.ts.';
@@ -297,6 +297,28 @@ set search_path = public, pg_temp
 as $$
 begin
   if old.status is not distinct from new.status then
+    return new;
+  end if;
+  if old.status = 'No-show' and new.status not in ('Cancelled', 'No-show') then
+    -- Staff undid a no-show: the forfeit was a mistake. Hold the £10 again.
+    update public.deposit_payments
+       set status = 'completed',
+           disposition = null,
+           disposition_reason = null,
+           disposition_at = null,
+           updated_at = now()
+     where booking_id = new.id
+       and status = 'forfeited'
+       and disposition_reason = 'no_show';
+    update public.deposit_payments
+       set deferred_outcome = null,
+           deferred_at = null,
+           disposition_reason = null,
+           updated_at = now()
+     where booking_id = new.id
+       and status = 'pending'
+       and deferred_outcome = 'forfeited'
+       and disposition_reason = 'no_show';
     return new;
   end if;
   perform smarter_dog_private.apply_square_deposit_outcome(
@@ -760,7 +782,14 @@ as $$
 declare
   v_row public.deposit_payments%rowtype;
   v_booking public.bookings%rowtype;
+  v_booking_id uuid;
 begin
+  select booking_id into v_booking_id from public.deposit_payments where id = p_payment_id;
+  if v_booking_id is not null then
+    -- Same order as a booking status change (booking row, then the deposit
+    -- its trigger touches), so settlement cannot deadlock with a cancel.
+    perform 1 from public.bookings where id = v_booking_id for update;
+  end if;
   select * into v_row from public.deposit_payments where id = p_payment_id for update;
   if not found then
     return jsonb_build_object('ok', false, 'reason', 'not_found');
@@ -840,6 +869,25 @@ begin
       return jsonb_build_object('ok', true, 'status', v_row.status, 'square_payment_id', v_row.square_payment_id);
     end if;
 
+    select * into v_booking from public.bookings where id = v_row.booking_id;
+    if v_booking.status not in ('Cancelled', 'No-show')
+       and v_booking.payment = 'Paid in Full' then
+      -- Staff took the whole price while this £10 was in flight. Send the
+      -- surplus back rather than leave the customer paying twice.
+      update public.deposit_payments
+         set status = 'refund_due',
+             square_payment_id = p_square_payment_id,
+             refund_idempotency_key = coalesce(refund_idempotency_key, gen_random_uuid()::text),
+             disposition = 'refund_due',
+             disposition_reason = 'paid_in_full_elsewhere',
+             disposition_at = now(),
+             last_error = null,
+             updated_at = now()
+       where id = v_row.id
+       returning * into v_row;
+      return jsonb_build_object('ok', true, 'status', v_row.status, 'square_payment_id', v_row.square_payment_id);
+    end if;
+
     update public.deposit_payments
        set status = 'completed',
            square_payment_id = p_square_payment_id,
@@ -847,8 +895,6 @@ begin
            updated_at = now()
      where id = v_row.id
      returning * into v_row;
-
-    select * into v_booking from public.bookings where id = v_row.booking_id;
     if v_booking.status in ('Cancelled', 'No-show') then
       perform smarter_dog_private.apply_square_deposit_outcome(
         v_booking.id,
@@ -966,7 +1012,8 @@ create or replace function public.settle_square_deposit_refund(
   p_payment_id uuid,
   p_square_refund_id text,
   p_square_status text,
-  p_error text
+  p_error text,
+  p_amount_pence integer default null
 ) returns jsonb
 language plpgsql
 security definer
@@ -974,7 +1021,14 @@ set search_path = public, pg_temp
 as $$
 declare
   v_row public.deposit_payments%rowtype;
+  v_booking_id uuid;
 begin
+  select booking_id into v_booking_id from public.deposit_payments where id = p_payment_id;
+  if v_booking_id is not null then
+    -- Same order as a booking status change (booking row, then the deposit
+    -- its trigger touches), so settlement cannot deadlock with a cancel.
+    perform 1 from public.bookings where id = v_booking_id for update;
+  end if;
   select * into v_row from public.deposit_payments where id = p_payment_id for update;
   if not found then
     return jsonb_build_object('ok', false, 'reason', 'not_found');
@@ -982,6 +1036,22 @@ begin
 
   if v_row.status = 'refunded' then
     return jsonb_build_object('ok', true, 'status', 'refunded', 'square_refund_id', v_row.square_refund_id);
+  end if;
+
+  if p_square_status = 'COMPLETED'
+     and p_amount_pence is not null
+     and p_amount_pence < v_row.amount_pence then
+    -- Square completed a refund for less than the £10. Do not call the
+    -- deposit refunded or drop the booking's credit; leave it for staff.
+    update public.deposit_payments
+       set status = 'refund_due',
+           refund_idempotency_key = gen_random_uuid()::text,
+           square_refund_id = coalesce(nullif(p_square_refund_id, ''), square_refund_id),
+           last_error = 'partial_refund:' || p_amount_pence::text,
+           updated_at = now()
+     where id = v_row.id
+     returning * into v_row;
+    return jsonb_build_object('ok', false, 'reason', 'partial_refund', 'status', v_row.status);
   end if;
 
   if p_square_status = 'COMPLETED' then
@@ -1039,16 +1109,18 @@ begin
 end;
 $$;
 
-comment on function public.settle_square_deposit_refund(uuid, text, text, text) is
+comment on function public.settle_square_deposit_refund(uuid, text, text, text, integer) is
   'Service role. COMPLETED stores the refund id. FAILED or REJECTED returns the row to refund_due with a new idempotency key. A network failure (null status) returns it to refund_due and keeps the key.';
 
-revoke all on function public.settle_square_deposit_refund(uuid, text, text, text)
+revoke all on function public.settle_square_deposit_refund(uuid, text, text, text, integer)
   from public, anon, authenticated;
-grant execute on function public.settle_square_deposit_refund(uuid, text, text, text) to service_role;
+grant execute on function public.settle_square_deposit_refund(uuid, text, text, text, integer) to service_role;
 
 -- Webhook reconciliation. Prefer Square's payment id. If the charge response
 -- was lost, the row is still pending with no id, and Square's reference_id
--- is the booking id we sent.
+-- is the booking id we sent, which is original_booking_id: carrying a pending
+-- payment onto a replacement booking changes booking_id but not what Square
+-- was told.
 create or replace function public.deposit_payment_for_square_event(
   p_square_payment_id text,
   p_reference_id text
@@ -1075,7 +1147,7 @@ as $$
     or (
       p.status in ('pending', 'waived')
       and p.square_payment_id is null
-      and p.booking_id = case
+      and p.original_booking_id = case
         when p_reference_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           then p_reference_id::uuid
       end
@@ -1126,7 +1198,8 @@ create trigger trg_reassign_deposit_payments_before_human_delete
 -- WhatsApp reschedule cancels the old visit inside
 -- reschedule_whatsapp_booking_group without a cancellation cause. Without
 -- one, the deposit rule would refund a moved appointment. Stamp reschedule
--- in the same update. Body otherwise unchanged from 20260723090000.
+-- in the same update. Body is the current one from 20261129120000 (Reconfirmed
+-- support, reviewed snapshot) with that single line added.
 
 create or replace function public.reschedule_whatsapp_booking_group(
   p_bookings             jsonb,
@@ -1247,10 +1320,6 @@ begin
     into v_canonical_snapshot
     from jsonb_array_elements(coalesce(p_expected_old_snapshot, '[]'::jsonb)) e;
 
-  -- JSONB object text is canonical for key order. Arrays that are sets are
-  -- sorted above, so semantically identical redeliveries share one hash while
-  -- reviewed IDs, cancellation reason, exact row snapshot and destination
-  -- payload are all bound.
   v_request_hash := md5(jsonb_build_object(
     'version', 2,
     'bookings', v_canonical_bookings,
@@ -1271,8 +1340,7 @@ begin
     hashtextextended('wa_resched|' || v_token, 0)
   );
 
-  -- 2. Flow session row lock and identity/type binding. Completed sessions are
-  -- allowed through this lookup so an existing receipt can still replay.
+  -- 2. Flow session row lock and identity/type binding.
   select fs.human_id, fs.flow_type, fs.status, fs.expires_at
     into v_session_human_id, v_session_type, v_session_status, v_session_expires_at
     from public.whatsapp_flow_sessions fs
@@ -1301,8 +1369,6 @@ begin
     return;
   end if;
 
-  -- Receipt pruning never reopens a completed Flow, regardless of the legacy
-  -- representative booking_id marker.
   if v_session_status = 'completed' then
     raise exception 'reschedule_already_completed' using errcode = 'P0002',
       detail = 'this completed Flow receipt has been pruned';
@@ -1311,8 +1377,6 @@ begin
     raise exception 'reschedule_flow_session_mismatch' using errcode = 'P0002';
   end if;
 
-  -- Resolve a real anchor before taking the membership lock. This read is
-  -- intentionally provisional and is revalidated after every blocking lock.
   if p_old_booking_id is not null then
     select b.id, b.group_id, b.booking_date
       into v_anchor_booking_id, v_anchor_group_id, v_source_date
@@ -1356,8 +1420,7 @@ begin
   end if;
   v_source_group_id := coalesce(p_old_group_id, v_anchor_group_id);
 
-  -- 3. Exact group-or-booking + source-date membership advisory lock. This is
-  -- the key validate_booking_capacity takes on INSERT and membership changes.
+  -- 3. Exact group-or-booking + source-date membership advisory lock.
   perform pg_advisory_xact_lock(
     hashtextextended(
       'customer_booking_cancellation|'
@@ -1368,9 +1431,7 @@ begin
     )
   );
 
-  -- 4. Deterministic booking locks over the entire scope, including rows that
-  -- are cancelled or belong to another owner; those facts are checked only
-  -- after the lock set is stable.
+  -- 4. Deterministic booking locks over the entire scope.
   perform b.id
     from public.bookings b
    where (v_source_group_id is not null
@@ -1380,8 +1441,7 @@ begin
    order by b.id
    for update;
 
-  -- 5. Deterministic dog locks prevent an ownership reassignment between
-  -- validation and mutation.
+  -- 5. Deterministic dog locks.
   perform d.id
     from public.dogs d
    where d.id in (
@@ -1398,7 +1458,7 @@ begin
   select
     count(*)::integer,
     count(*) filter (where d.human_id = p_human_id)::integer,
-    count(*) filter (where b.status = 'Booked')::integer,
+    count(*) filter (where b.status in ('Booked', 'Reconfirmed'))::integer,
     count(*) filter (
       where b.id = v_anchor_booking_id
         and b.group_id is not distinct from v_anchor_group_id
@@ -1464,8 +1524,6 @@ begin
     raise exception 'reschedule_old_visit_changed' using errcode = 'P0002';
   end if;
 
-  -- A reschedule is a complete replacement: exactly the same dog set and row
-  -- cardinality, with no duplicate destination dog.
   select coalesce(array_agg((e->>'dog_id')::uuid order by (e->>'dog_id')::uuid),
                   '{}'::uuid[])
     into v_replacement_dog_ids
@@ -1499,9 +1557,6 @@ begin
     end loop;
   end if;
 
-  -- Queue confirmations before cancellations. The cancellation constraint
-  -- trigger remains deferred until replacement creation and cardinality
-  -- checks have succeeded; any exception rolls every notification row back.
   set constraints notify_booking_cancelled_trigger deferred;
 
   with cancelled as (
@@ -1510,7 +1565,7 @@ begin
            cancellation_cause = 'reschedule',
            cancel_reason = v_reason
      where b.id = any(v_old_ids)
-       and b.status = 'Booked'
+       and b.status in ('Booked', 'Reconfirmed')
     returning b.id
   )
   select coalesce(array_agg(id order by id), '{}'::uuid[])
@@ -1574,7 +1629,7 @@ $$;
 comment on function public.reschedule_whatsapp_booking_group(
   jsonb, date, uuid, uuid, uuid, uuid[], text, text, date, text, jsonb, jsonb
 ) is
-  'Service-role WhatsApp reschedule command. The old visit is cancelled with cancellation_cause reschedule so a paid deposit is carried, not refunded. Otherwise unchanged from 20260723090000.';
+  'Service-role WhatsApp reschedule command. Binds a nonblank token to an active cancel_reschedule session, freezes exact group/date membership and dog ownership, verifies the reviewed snapshot and exact replacement dog set, then atomically cancels, creates, receipts and completes the Flow.';
 
 revoke all on function public.reschedule_whatsapp_booking_group(
   jsonb, date, uuid, uuid, uuid, uuid[], text, text, date, text, jsonb, jsonb

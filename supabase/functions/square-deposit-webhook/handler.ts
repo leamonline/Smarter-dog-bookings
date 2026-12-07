@@ -112,11 +112,14 @@ export function createSquareDepositWebhookHandler(deps: WebhookDeps = defaultDep
       if (!paymentId || (status !== "refund_pending" && status !== "refund_due")) {
         return json({ ok: true, ignored: true });
       }
+      const refundMoney = asRecord(refund?.amount_money);
       const settled = await admin.rpc("settle_square_deposit_refund", {
         p_payment_id: paymentId,
         p_square_refund_id: typeof refund?.id === "string" ? refund.id : "",
         p_square_status: typeof refund?.status === "string" ? refund.status : "",
         p_error: "",
+        // A refund for less than the £10 must not read as a full refund.
+        p_amount_pence: typeof refundMoney?.amount === "number" ? refundMoney.amount : null,
       });
       if (settled.error) return json({ ok: false, reason: "could not record the refund" }, 500);
       return json({ ok: true });

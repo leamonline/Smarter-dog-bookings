@@ -103,3 +103,31 @@ Deno.test("a refund sends the stored idempotency key and the £10", async () => 
   assertEquals(result.id, "ref_1");
   assertEquals(result.status, "COMPLETED");
 });
+
+Deno.test("repeated Square server errors leave the charge unresolved, not failed", async () => {
+  const token = Deno.env.get("SQUARE_ACCESS_TOKEN");
+  const location = Deno.env.get("SQUARE_LOCATION_ID");
+  Deno.env.set("SQUARE_ACCESS_TOKEN", "test-token");
+  Deno.env.set("SQUARE_LOCATION_ID", "LOC");
+  try {
+    let calls = 0;
+    const fetchImpl = (() => {
+      calls++;
+      return Promise.resolve(jsonResponse({ errors: [{ code: "INTERNAL_SERVER_ERROR" }] }, 503));
+    }) as unknown as typeof fetch;
+    const charge = await createSquarePayment(
+      { sourceId: "cnon:x", idempotencyKey: "k", bookingId: "b" },
+      fetchImpl,
+    );
+    assertEquals(calls, 2);
+    assertEquals(charge.status, null);
+    const refused = await createSquarePayment(
+      { sourceId: "cnon:x", idempotencyKey: "k", bookingId: "b" },
+      (() => Promise.resolve(jsonResponse({ errors: [{ code: "CARD_DECLINED" }] }, 402))) as unknown as typeof fetch,
+    );
+    assertEquals(refused.status, "FAILED");
+  } finally {
+    if (token === undefined) Deno.env.delete("SQUARE_ACCESS_TOKEN"); else Deno.env.set("SQUARE_ACCESS_TOKEN", token);
+    if (location === undefined) Deno.env.delete("SQUARE_LOCATION_ID"); else Deno.env.set("SQUARE_LOCATION_ID", location);
+  }
+});

@@ -96,3 +96,41 @@ Deno.test("a signed refund.updated records the refund id", async () => {
   assertEquals(res.status, 200);
   assertEquals(row, { status: "refunded", squareRefundId: "sq_refund" });
 });
+
+Deno.test("a refund Square completes for less than the deposit is passed on with its amount", async () => {
+  const body = JSON.stringify({
+    type: "refund.updated",
+    data: {
+      object: {
+        refund: {
+          id: "sq_refund",
+          payment_id: "sq_pay",
+          status: "COMPLETED",
+          amount_money: { amount: 400, currency: "GBP" },
+        },
+      },
+    },
+  });
+  const signature = await computeSquareSignature(KEY, URL, body);
+  let sentAmount: unknown = "not sent";
+  const deps: WebhookDeps = {
+    makeAdminClient: () => ({
+      rpc: (fn, args) => {
+        if (fn === "deposit_payment_for_square_event") {
+          return Promise.resolve({
+            data: { deposit_payment_id: "row-1", status: "refund_pending" },
+            error: null,
+          });
+        }
+        if (fn === "settle_square_deposit_refund") {
+          sentAmount = args.p_amount_pence;
+          return Promise.resolve({ data: { ok: false, status: "refund_due" }, error: null });
+        }
+        return Promise.resolve({ data: null, error: { message: "unexpected" } });
+      },
+    }),
+  };
+  const res = await createSquareDepositWebhookHandler(deps)(post(body, signature));
+  assertEquals(res.status, 200);
+  assertEquals(sentAmount, 400);
+});

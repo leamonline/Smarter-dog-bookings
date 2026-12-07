@@ -38,7 +38,7 @@ Square later confirms it, the rule above runs against the booking as it stands.
 Do this on the **sandbox** first. Production Square and the live database come
 last, and only after a sandbox payment and a sandbox refund have both worked.
 
-1. Apply migration `20261122143000_square_deposit_payments.sql` to the
+1. Apply migration `20261208100000_square_deposit_payments.sql` to the
    database you are testing. Use the usual gated migration workflow. Merging
    this change does **not** apply it, and it must not be applied to production
    until you intend to.
