@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useInboxWaitingTimes } from "../../../../supabase/hooks/useInboxWaitingTimes";
 import { ChevronDown, Plus, Search, SquarePen, X } from "lucide-react";
-import { PageHeaderAction } from "../../../ui/index.js";
+import { PageHeaderAction, Select } from "../../../ui/index.js";
 import { LoadingSpinner } from "../../../ui/LoadingSpinner.jsx";
 import { InboxFilterChip } from "../InboxFilterChip.jsx";
 import { ConversationListItem } from "../conversation-list/ConversationListItem.jsx";
@@ -174,16 +174,17 @@ export function ConversationPane({
           </div>
 
           <div className="inbox-list-compact-filter relative hidden min-w-0">
-            <select
+            <Select
               aria-label="Filter conversations"
+              size="sm"
               value={listFilter}
               onChange={(event) => onFilterChange(event.target.value)}
-              className="h-11 w-full appearance-none truncate rounded-control border border-slate-300 bg-white py-0 pl-2 pr-7 text-base font-semibold text-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink"
+              className="h-11 appearance-none truncate pr-7"
             >
               {[...PRIMARY_FILTERS, ...SECONDARY_FILTERS].map((filter) => (
                 <option key={filter.key} value={filter.key}>{filter.label} · {filterCounts[filter.key] ?? 0}</option>
               ))}
-            </select>
+            </Select>
             <ChevronDown size={15} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden="true" />
           </div>
           {onToggleSelect && (

@@ -87,6 +87,11 @@ test("Inbox conversation controls are independently keyboard reachable", async (
   const failed = list.getByRole("button", { name: /Show the message that did not send/ });
   const thread = page.getByRole("region", { name: "Message thread" });
 
+  // The compact list hides the row checkboxes until selection is switched on.
+  await expect(sarah).toBeVisible();
+  const selectToggle = page.getByRole("button", { name: "Select conversations" });
+  if (await selectToggle.isVisible()) await selectToggle.click();
+
   await sarah.focus();
   await page.keyboard.press("ArrowDown");
   await expect(david).toBeFocused();
