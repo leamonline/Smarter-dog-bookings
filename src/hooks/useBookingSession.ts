@@ -131,6 +131,7 @@ export function useBookingSession({
           onBooked: draft.onBooked ?? showNewBooking?.onBooked,
           sourceConversationId:
             draft.sourceConversationId ?? showNewBooking?.sourceConversationId,
+          sourceHumanId: draft.sourceHumanId ?? showNewBooking?.sourceHumanId,
         }
         : null;
       pendingBookingRef.current = parked;
@@ -172,6 +173,7 @@ export function useBookingSession({
         initialConfirmationChannel: draft.confirmationChannel,
         onBooked: draft.onBooked,
         sourceConversationId: draft.sourceConversationId,
+        sourceHumanId: draft.sourceHumanId,
         initialHumanId:
           (newDog && (newDog._humanId || draft.owner?.id)) ||
           draft.owner?.id ||

@@ -4,6 +4,7 @@ import { staffBookingNoteText, staffBookingNotes, type LinkedBookingRow } from "
 function row(overrides: Partial<LinkedBookingRow>): LinkedBookingRow {
   return {
     id: "b1",
+    visit_id: "v1",
     booking_date: "2026-12-07",
     slot: "09:00",
     dog_id: "luna",
@@ -45,22 +46,35 @@ describe("staffBookingNotes", () => {
     expect(notes).toEqual([]);
   });
 
-  it("counts the further dates of a repeat booking", () => {
+  it("keeps two saves apart even within the same minute", () => {
     const notes = staffBookingNotes(
       [
-        row({ id: "b1", booking_date: "2026-12-07" }),
-        row({ id: "b2", booking_date: "2027-01-04" }),
-        row({ id: "b3", booking_date: "2027-02-01" }),
+        row({ id: "b1", visit_id: "v1", slot: "09:00" }),
+        row({ id: "b2", visit_id: "v2", slot: "11:00", dog_id: "biscuit", dog_name_snapshot: "Biscuit", created_at: "2026-12-04T10:15:40.000Z" }),
       ],
       [],
     );
-    expect(staffBookingNoteText(notes[0])).toBe("Booked Luna for Mon 7 Dec 09:00 and 2 more dates, by Sam");
+    expect(notes.map(staffBookingNoteText)).toEqual([
+      "Booked Luna for Mon 7 Dec 09:00, by Sam",
+      "Booked Biscuit for Mon 7 Dec 11:00, by Sam",
+    ]);
+  });
+
+  it("keeps one save together across a minute boundary", () => {
+    const notes = staffBookingNotes(
+      [
+        row({ id: "b1", created_at: "2026-12-04T10:15:59.900Z" }),
+        row({ id: "b2", dog_id: "biscuit", dog_name_snapshot: "Biscuit", created_at: "2026-12-04T10:16:00.100Z" }),
+      ],
+      [],
+    );
+    expect(notes).toHaveLength(1);
   });
 
   it("keeps separate saves as separate notes, oldest first", () => {
     const notes = staffBookingNotes(
       [
-        row({ id: "later", created_at: "2026-12-05T09:00:00.000Z", booking_date: "2026-12-14" }),
+        row({ id: "later", visit_id: "v9", created_at: "2026-12-05T09:00:00.000Z", booking_date: "2026-12-14" }),
         row({ id: "earlier" }),
       ],
       [],

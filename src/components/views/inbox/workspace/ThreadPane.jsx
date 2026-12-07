@@ -90,7 +90,8 @@ export function ThreadPane({
       isNearBottomRef.current = true;
     }
     lastConversationIdRef.current = selectedId;
-  }, [selectedId, loadingDetail, detailError, messages.length, bookingActions.length]);
+    // A staff booking note arriving (Book from Inbox) grows the log too.
+  }, [selectedId, loadingDetail, detailError, messages.length, bookingActions.length, linkedBookings.length]);
 
   useEffect(() => {
     // Absent means "leave the thread where it is". An empty string is the

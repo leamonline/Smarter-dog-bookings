@@ -12,6 +12,8 @@ import { BOOKING_STATUS } from "../../../../constants/salon";
 
 export interface LinkedBookingRow {
   id: string;
+  /** One save of one date: the staff RPC makes one visit per owner per call. */
+  visit_id?: string | null;
   booking_date: string;
   slot: string;
   dog_id: string | null;
@@ -34,18 +36,17 @@ export interface StaffBookingNote {
   dogNames: string[];
   dateStr: string;
   slot: string;
-  /** Further dates saved in the same go (a repeat booking). */
-  moreDates: number;
   byName: string | null;
   allCancelled: boolean;
   bookingId: string;
 }
 
-// Rows saved by one press of Book share a creator and land within a second or
-// two of each other. A minute bucket groups them without a stored group id.
+// One note per save. Every row a save writes for a date shares a visit
+// (create_staff_booking_group makes one per owner per call, and a single
+// insert gets its own), so separate saves never merge, even a minute apart.
+// A repeat booking saves each date separately and so shows one note per date.
 function batchKey(row: LinkedBookingRow): string {
-  const at = row.created_at ? row.created_at.slice(0, 16) : row.id;
-  return `${row.created_by_name || ""}|${at}`;
+  return row.visit_id || `row:${row.id}`;
 }
 
 export function staffBookingNotes(
@@ -75,14 +76,11 @@ export function staffBookingNotes(
 
   const notes: StaffBookingNote[] = [];
   for (const [key, group] of batches) {
-    const ordered = [...group].sort(
-      (a, b) => a.booking_date.localeCompare(b.booking_date) || a.slot.localeCompare(b.slot),
-    );
+    const ordered = [...group].sort((a, b) => a.slot.localeCompare(b.slot));
     const first = ordered[0];
-    const firstDate = ordered.filter((row) => row.booking_date === first.booking_date);
     const dogNames = [
       ...new Set(
-        firstDate.map(
+        ordered.map(
           (row) =>
             (row.dog_id && dogNamesById?.[row.dog_id]) ||
             String(row.dog_name_snapshot || "").trim() ||
@@ -99,7 +97,6 @@ export function staffBookingNotes(
       dogNames,
       dateStr: first.booking_date,
       slot: first.slot,
-      moreDates: new Set(ordered.map((row) => row.booking_date)).size - 1,
       byName: first.created_by_name || null,
       allCancelled: group.every((row) => row.status === BOOKING_STATUS.CANCELLED),
       bookingId: first.id,
@@ -122,9 +119,6 @@ function joinNames(names: string[]): string {
 /** The note's wording, e.g. "Booked Luna + Biscuit for Mon 8 Dec 09:00, by Sam". */
 export function staffBookingNoteText(note: StaffBookingNote): string {
   const when = `${formatDate(note.dateStr)} ${note.slot}`.trim();
-  const more = note.moreDates > 0
-    ? ` and ${note.moreDates} more ${note.moreDates === 1 ? "date" : "dates"}`
-    : "";
   const by = note.byName ? `, by ${note.byName}` : "";
-  return `Booked ${joinNames(note.dogNames)} for ${when}${more}${by}`;
+  return `Booked ${joinNames(note.dogNames)} for ${when}${by}`;
 }

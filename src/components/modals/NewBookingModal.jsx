@@ -72,6 +72,9 @@ export function NewBookingModal({
   // on each booking so the chat can show a staff note and the booking links
   // back to the chat. Ignored if staff switch to another customer's dogs.
   sourceConversationId,
+  // The chat's customer. Only their dogs are linked to the chat; it does not
+  // follow initialHumanId, which a park/resume can move to someone else.
+  sourceHumanId,
   sourceMessageText,
   ownerName,
   onSearchDogs,
@@ -605,9 +608,9 @@ export function NewBookingModal({
       if (allFit) {
         // Only link the chat when every dog still belongs to the customer the
         // chat was opened for: staff can change the customer in the drawer.
-        const linkConversation = Boolean(sourceConversationId && initialHumanId)
+        const linkConversation = Boolean(sourceConversationId && sourceHumanId)
           // Dogs carry the owner's id in _humanId (humanId is the display label).
-          && dogEntries.every((entry) => (entry.dog._humanId || entry.dog.humanId) === initialHumanId);
+          && dogEntries.every((entry) => (entry.dog._humanId || entry.dog.humanId) === sourceHumanId);
         dogEntries.forEach(entry => {
           result.push({
             id: crypto.randomUUID(),

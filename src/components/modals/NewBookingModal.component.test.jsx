@@ -653,6 +653,7 @@ describe("NewBookingModal — Book from Inbox prefill", () => {
       ],
       initialConfirmationChannel: "whatsapp",
       sourceConversationId: "conv-emma",
+      sourceHumanId: "emma-id",
     });
 
     expect(await screen.findByRole("combobox", { name: "Service for Luna" })).toHaveValue("bath-and-brush");
@@ -679,6 +680,7 @@ describe("NewBookingModal — Book from Inbox prefill", () => {
         { dog: otherDog, humanKey: "Other Person", service: "full-groom", addons: [] },
       ],
       sourceConversationId: "conv-emma",
+      sourceHumanId: "emma-id",
     });
 
     await confirmWithMethod();
@@ -686,6 +688,26 @@ describe("NewBookingModal — Book from Inbox prefill", () => {
     const written = onAdd.mock.calls[0][0];
     const rows = Array.isArray(written) ? written : [written];
     expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((booking) => booking.whatsapp_conversation_id === undefined)).toBe(true);
+  });
+
+  it("does not link the chat after the drawer was resumed for another customer", async () => {
+    const onAdd = vi.fn().mockResolvedValue({ ok: true });
+    const otherDog = { ...milo, id: "dog-rex", name: "Rex", _humanId: "other-id", humanId: "Other Person" };
+    renderModal({
+      onAdd,
+      // A park/resume moved the drawer to customer B; the chat is still A's.
+      initialHumanId: "other-id",
+      dogsByHumanId: { "other-id": [otherDog] },
+      initialEntries: [{ dog: otherDog, humanKey: "Other Person", service: "full-groom", addons: [] }],
+      sourceConversationId: "conv-emma",
+      sourceHumanId: "emma-id",
+    });
+
+    await confirmWithMethod();
+    await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
+    const written = onAdd.mock.calls[0][0];
+    const rows = Array.isArray(written) ? written : [written];
     expect(rows.every((booking) => booking.whatsapp_conversation_id === undefined)).toBe(true);
   });
 

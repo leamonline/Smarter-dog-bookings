@@ -151,6 +151,7 @@ export type InboxBookingAction = Pick<
 export type InboxLinkedBooking = Pick<
   BookingRow,
   | "id"
+  | "visit_id"
   | "booking_date"
   | "slot"
   | "dog_id"

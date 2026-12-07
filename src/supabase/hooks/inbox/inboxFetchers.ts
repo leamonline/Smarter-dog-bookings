@@ -165,7 +165,7 @@ export async function fetchConversationDetail(
     // Bookings saved from this thread (Book from Inbox), for the staff note.
     client
       .from("bookings")
-      .select("id, booking_date, slot, dog_id, dog_name_snapshot, status, source, created_at, created_by_name, created_by_role")
+      .select("id, visit_id, booking_date, slot, dog_id, dog_name_snapshot, status, source, created_at, created_by_name, created_by_role")
       .eq("whatsapp_conversation_id", conversationId)
       .order("created_at", { ascending: false })
       .limit(50)
