@@ -118,3 +118,7 @@ The full-width sample-data warning made the hosted preview a poor comparison on 
 ### Folded Inbox list follow-up
 
 The handset screenshot showed the toolbar, navigation, search and filter chips using nearly half the vertical space before the first row. In compact list mode, the branded toolbar places New message beside Menu, which contains navigation and New booking. A single control row contains search, all existing filter categories and on-demand bulk selection. The list prioritises a timestamp and message excerpt, retains the primary workflow status and the failed-send action, and keeps expanded list metadata at larger widths. This only uses the width the browser reports; an operating-system strip with no exposed dimensions cannot be reclaimed by the app.
+
+### Folded New message dialog
+
+The real handset screenshot showed system chrome over the portalled dialog, not only over an image viewer. New message now applies browser-reported safe areas to its own portal, sizes to the visual viewport while the keyboard is open, and places Close at the leading edge. Compact/touch layouts defer the keyboard until the user focuses Search. Its customer lookup, template policy, SMS routing and delivery code are unchanged. iOS may still draw overlays without reporting an inset; the app does not guess their width or disable zoom.

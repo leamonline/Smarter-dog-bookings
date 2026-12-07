@@ -455,3 +455,52 @@ test("compact Inbox keeps five fixture rows in reach and all list actions availa
   await page.getByRole("button", { name: "Back to inbox" }).click();
   await expect(search).toHaveValue("Sarah");
 });
+
+test("New message respects reported side insets and a late keyboard on a folded viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 466, height: 678 });
+  await page.goto("/staff/inbox");
+  const create = page.getByRole("button", { name: "New message", exact: true });
+  await create.click();
+  const dialog = page.getByRole("dialog", { name: "New WhatsApp message" });
+  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  const search = dialog.getByRole("searchbox", { name: "Search customers by name, phone or dog" });
+  await expect(search).toBeVisible();
+  await expect(search).not.toBeFocused();
+  await page.locator(".compose-new-overlay").evaluate((el) => {
+    const style = (el as HTMLElement).style;
+    style.setProperty("--compose-safe-left", "12px");
+    style.setProperty("--compose-safe-right", "65px");
+    style.setProperty("--compose-safe-top", "20px");
+    style.setProperty("--compose-safe-bottom", "8px");
+  });
+
+  await search.fill("Sa");
+  await expect(search).toBeFocused();
+  const viewport = (height: number, notify: boolean) => page.evaluate(({ height, notify }) => {
+    const visual = window.visualViewport!;
+    Object.defineProperty(visual, "height", { configurable: true, get: () => height });
+    Object.defineProperty(visual, "offsetTop", { configurable: true, get: () => 22 });
+    if (notify) visual.dispatchEvent(new Event("resize"));
+  }, { height, notify });
+  await viewport(340, true);
+  await viewport(236, false);
+  await expect.poll(async () => {
+    const bounds = await dialog.boundingBox();
+    return bounds ? Math.round(bounds.height) : 0;
+  }).toBe(208);
+
+  const closeBox = (await close.boundingBox())!;
+  const searchBox = (await search.boundingBox())!;
+  expect(closeBox.x).toBeGreaterThanOrEqual(12);
+  expect(closeBox.x).toBeLessThan(70);
+  expect(closeBox.y).toBeGreaterThanOrEqual(42);
+  expect(closeBox.width).toBeGreaterThanOrEqual(44);
+  expect(closeBox.height).toBeGreaterThanOrEqual(44);
+  expect(searchBox.x + searchBox.width).toBeLessThanOrEqual(401);
+  expect(searchBox.y + searchBox.height).toBeLessThanOrEqual(250);
+  await expect(search).toHaveValue("Sa");
+
+  await close.click();
+  await expect(dialog).toBeHidden();
+  await expect(create).toBeFocused();
+});

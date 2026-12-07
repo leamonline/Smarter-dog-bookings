@@ -1,5 +1,5 @@
 // src/components/ui/AccessibleModal.tsx
-import { useRef, useEffect, useState, type ReactNode } from "react";
+import { useRef, useEffect, useState, type ReactNode, type Ref } from "react";
 import {
   FocusScope,
   mergeProps,
@@ -27,6 +27,8 @@ interface AccessibleModalProps {
    * existing centred modals keep the default and are unaffected.
    */
   overlayClassName?: string;
+  /** Optional opt-in viewport measurement on the portalled overlay. */
+  overlayRef?: Ref<HTMLDivElement>;
   /**
    * Default true — a classic modal (backdrop, focus trap, scroll lock,
    * aria-modal, backdrop-click close). Set false for a non-modal panel
@@ -133,6 +135,7 @@ export function AccessibleModal({
   zIndex = 1000,
   dismissOnEscape = true,
   overlayClassName = "flex items-center justify-center",
+  overlayRef,
   modal = true,
 }: AccessibleModalProps) {
   const [hiddenBySiblingModal, setHiddenBySiblingModal] = useState(false);
@@ -198,6 +201,7 @@ export function AccessibleModal({
   return (
     <OverlayContainer>
       <div
+        ref={overlayRef}
         aria-hidden={hiddenBySiblingModal || undefined}
         className={`fixed inset-0 ${modal ? backdropClass : "pointer-events-none"} ${overlayClassName}`}
         style={{ zIndex }}
