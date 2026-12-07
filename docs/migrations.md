@@ -1,6 +1,25 @@
 # Migration history
 
-## Staging and production ledgers diverged (#1384) — open, nothing applied, 5 December 2026
+## Partly cancelled group stays editable (#1416) — production applied 7 December 2026
+
+`20261206100000_cancelled_sibling_guard_joins_only.sql`: when staff cancel one
+dog of a customer's grouped booking, the remaining dog could not be edited,
+confirmed by the customer or confirmed over WhatsApp, because
+`validate_booking_capacity()` raised `SDC03 booking_visit_already_cancelled`
+for any update of a row with a Cancelled sibling. The sibling test now applies
+only to a row joining the group on that date (an insert, or a `group_id` or
+`booking_date` change); reviving a cancelled row is still refused. The body is
+otherwise `20260919115000`'s, and a precondition refuses to replace any other.
+pgTAP `278` covers the fix and the cases still refused; `115` and `227` are
+unchanged and pass. Visits booked through `create_staff_booking_group` carry no
+`group_id` and were never affected.
+
+**Staging:** applied 7 December 2026 (staging-apply-migrations run 47727958843).
+**Production:** applied 7 December 2026 (production-apply-migrations run
+47876590586; receipt `applied`, ledger verified, postcondition true). It is listed
+under `outOfOrder` because `20261206154954_cross_breed_signup.sql` merged first.
+
+## Staging and production ledgers diverged (#1384) — production applied 7 December 2026 (#1415)
 
 Reported 5 December 2026: production has `20261128120000_staff_collection_notice_claims.sql`
 and `20261130210000_no_show_window_through_london_today.sql`, and staging does not. Staging has

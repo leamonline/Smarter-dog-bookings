@@ -68,6 +68,12 @@
       "after": "20261206154954_cross_breed_signup.sql",
       "reason": "Recorded on staging under this version by staging-apply-migrations run 47724952740 (last statement sha256 25726358555851974b72033ff7e8ddc1f2a99f3622320cb099ff82852cadd4c8, equal to the committed file), so it is not renamed. 20261206154954 merged to main afterwards and defines only public.signup_dog_photos and public.submit_customer_signup, neither of which 20261205120000 touches, so applying it after that migration produces the same schema as filename order.",
       "evidence": "docs/runbooks/migration-ledger-reconciliation.md, section 'Canonical order'"
+    },
+    {
+      "file": "20261206100000_cancelled_sibling_guard_joins_only.sql",
+      "after": "20261206154954_cross_breed_signup.sql",
+      "reason": "Recorded on staging (staging-apply-migrations run 47727958843) and production (production-apply-migrations run 47876590586) under this version, last statement sha256 e21f00cabb42415213c72a87acffc44950245837548fc4d6f38ef96f705f5e4a equal to the committed file, so it is not renamed. 20261206154954 merged to main first and defines only public.signup_dog_photos and public.submit_customer_signup; 20261206100000 replaces only public.validate_booking_capacity, so the order does not change the schema.",
+      "evidence": "docs/migrations.md, section 'Partly cancelled group stays editable (#1416) \u2014 production applied 7 December 2026'"
     }
   ]
 }
