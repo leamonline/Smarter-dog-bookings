@@ -10,8 +10,10 @@
 // Enter = send, Shift+Enter = newline. Matches WhatsApp.
 // ============================================================
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isWindowOpen, windowCountdown } from "../helpers.js";
+import { Button } from "../../../ui/Button.jsx";
+import { Select } from "../../../ui/Select.jsx";
 import { TemplatePicker } from "./TemplatePicker.jsx";
 import { GenerateReplyButton } from "./GenerateReplyButton.jsx";
 
@@ -42,10 +44,18 @@ export function ComposePanel({
   forceFreeText = false,
   replyNote = null,
   allowGenerate = true,
+  channelLabel,
+  onChooseChannel,
+  smsChoiceAvailable = true,
 }) {
   const [error, setError] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const internalTextareaRef = useRef(null);
+  const currentDraft = useRef({ value, channelLabel, conversationId: conversation?.id });
+  const sendLock = useRef(false);
+  useLayoutEffect(() => {
+    currentDraft.current = { value, channelLabel, conversationId: conversation?.id };
+  }, [value, channelLabel, conversation?.id]);
   const lastInboundAt = conversation?.last_inbound_at;
 
   const setTextareaRef = useCallback((node) => {
@@ -110,30 +120,34 @@ export function ComposePanel({
 
   async function handleSend() {
     const trimmed = value.trim();
-    if (!trimmed || inFlight) return;
+    if (!trimmed || inFlight || sendLock.current) return;
+    sendLock.current = true;
     setError(null);
-    const res = await onSend({ text: trimmed });
-    if (!res?.ok) {
-      setError(res?.reason ?? "Send failed");
+    try {
+      const res = await onSend({ text: trimmed });
+      if (!res?.ok && currentDraft.current.conversationId === conversation?.id) {
+        setError(res?.reason ?? "Send failed");
+      }
+    } finally {
+      sendLock.current = false;
     }
   }
 
   function handleKeyDown(e) {
     // Enter = send, Shift+Enter = newline. Matches WhatsApp.
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleSend();
     }
   }
 
-  // Generate reply: ask the AI for a suggestion and type it into the box.
-  // It never sends — the staff member reviews, edits, and sends. Replaces
-  // the current contents (the button is normally used on an empty box),
-  // then focuses the textarea with the cursor at the end so it's ready
-  // to edit.
+  // Generation is an editable suggestion, never a send. If staff type or
+  // switch threads while waiting, leave their work untouched.
   async function handleGenerate() {
+    if (value.trim()) return;
+    const started = currentDraft.current;
     const res = await onGenerateReply?.();
-    if (res?.ok && res.replyText) {
+    if (res?.ok && res.replyText && currentDraft.current === started) {
       onChange(res.replyText);
       requestAnimationFrame(() => {
         const el = internalTextareaRef.current;
@@ -146,14 +160,33 @@ export function ComposePanel({
     return res;
   }
 
+  const channelControl = onChooseChannel ? (
+    <label className="inline-flex items-center gap-1 text-caption font-semibold text-ink-muted">
+      Reply via
+      <Select
+        size="sm"
+        className="min-h-11 rounded-tile border border-brand-paper-line bg-white px-1.5 text-base text-brand-ink md:text-sm"
+        value={channelLabel === "SMS" ? "sms" : "whatsapp"}
+        onChange={(event) => onChooseChannel(event.target.value)}
+        disabled={inFlight}
+      >
+        <option value="whatsapp">WhatsApp</option>
+        <option value="sms" disabled={!smsChoiceAvailable}>SMS{!smsChoiceAvailable ? " (unavailable)" : ""}</option>
+      </Select>
+    </label>
+  ) : channelLabel ? <span>Reply via {channelLabel}</span> : null;
+
   if (!windowOpen) {
     // Bound the template picker so its banner + fields + preview can't push
     // the thread off-screen on short viewports — it scrolls internally
     // instead of overflowing the detail pane.
     return (
       <div className="compose-fields min-h-0 p-3 bg-white border-t border-slate-200 max-h-[60%] overflow-y-auto">
-        {replyNote && (
-          <p className="mb-2 text-xs font-semibold text-ink-muted">{replyNote}</p>
+        {(channelControl || replyNote) && (
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 text-caption font-semibold text-ink-muted">
+            {channelControl}
+            {replyNote && <span>{replyNote}</span>}
+          </div>
         )}
         <TemplatePicker
           conversation={conversation}
@@ -166,24 +199,25 @@ export function ComposePanel({
   }
 
   return (
-    <div className="compose-fields shrink-0 p-3 bg-white border-t border-slate-200">
-      {replyNote && (
-        <p className="mb-2 text-xs font-semibold text-ink-muted">{replyNote}</p>
+    <div className="compose-fields shrink-0 px-2 py-1.5 md:p-3 bg-white border-t border-slate-200">
+      {(channelLabel || replyNote || countdown) && (
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 text-caption font-semibold text-ink-muted">
+          {channelControl}
+          {replyNote && <span>{replyNote}</span>}
+          {countdown && <span aria-label={`WhatsApp reply window: ${countdown}`}>{countdown}</span>}
+        </div>
       )}
       {error && (
         <div role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded p-2 mb-2">
           {error}
         </div>
       )}
-      {/* Mobile: textarea spans the full width with the buttons on a row
-          beneath it. Desktop (sm+): single row — textarea grows, buttons sit
-          inline to the right (visually unchanged). min-w-0 lets the textarea
-          shrink in the row instead of shoving Send off-screen. */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+      <div className="flex items-end gap-1.5">
         <textarea
           ref={setTextareaRef}
           value={value}
           onChange={(event) => {
+            currentDraft.current = { value: event.target.value, channelLabel, conversationId: conversation?.id };
             onChange(event.target.value);
             resizeTextarea(event.target);
           }}
@@ -193,46 +227,33 @@ export function ComposePanel({
           disabled={inFlight}
           rows={1}
           maxLength={2000}
-          className="box-border max-h-[clamp(24px,calc(var(--fill-visible-height,600px)*0.25),138px)] w-full sm:flex-1 min-w-0 text-sm p-2 bg-white border border-slate-200 rounded-tile font-[inherit] resize-none disabled:opacity-50 focus:outline-none focus:border-brand-yellow"
+          className="box-border max-h-[clamp(24px,calc(var(--fill-visible-height,600px)*0.25),138px)] min-h-11 flex-1 min-w-0 text-base md:text-sm p-2 bg-white border border-slate-200 rounded-tile font-[inherit] resize-none disabled:opacity-50 focus:outline-none focus:border-brand-yellow"
         />
-        <div className="flex min-h-9 gap-2 justify-end shrink-0 sm:self-stretch">
+        <div className="flex min-h-11 shrink-0 items-center gap-1.5">
           {allowGenerate !== false && (
             <GenerateReplyButton
               hasPendingDraft={hasPendingDraft}
               hasInbound={hasInbound}
               inFlight={inFlight}
+              hasManualDraft={Boolean(value.trim())}
               onGenerate={handleGenerate}
             />
           )}
-          <button
+          <Button
+            variant="primary"
+            size="sm"
+            type="button"
             onClick={handleSend}
             disabled={inFlight || !value.trim()}
-            className="self-stretch inline-flex items-center px-3 sm:px-4 rounded-full bg-brand-yellow text-brand-ink text-body font-bold cursor-pointer disabled:opacity-50 hover:bg-brand-yellow-dark transition-colors shrink-0 font-[inherit]"
+            className="min-h-11 shrink-0 px-2.5 shadow-none sm:px-4"
           >
             Send
-          </button>
+          </Button>
         </div>
       </div>
-      <div className="flex justify-between items-center gap-2 mt-1">
-        {/* Keyboard hint is desktop-only guidance — hide on touch so the
-            countdown has room and never clips on a phone. */}
-        <span className="hidden sm:inline text-caption text-slate-500">
-          Enter to send · Shift+Enter for new line
-        </span>
-        {countdown && (
-          <>
-            <span
-              className="ml-auto shrink-0 text-caption font-semibold text-ink-muted"
-              aria-describedby="reply-window-help"
-            >
-              {countdown}
-            </span>
-            <span id="reply-window-help" className="sr-only">
-              WhatsApp allows a free-form reply for 24 hours after the customer&apos;s last message. After that, send an approved template. Choosing a time or generating a reply never sends a message on its own.
-            </span>
-          </>
-        )}
-      </div>
+      <p className="mt-1 hidden text-caption text-ink-muted md:block">
+        Enter to send · Shift+Enter for new line
+      </p>
     </div>
   );
 }

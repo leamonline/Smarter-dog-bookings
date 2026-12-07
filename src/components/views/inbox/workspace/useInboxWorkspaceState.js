@@ -3,7 +3,7 @@ import { appendSlotOffer } from "./inboxWorkspaceModel.js";
 
 // Below this width the three panes stack, so opening a conversation or the
 // context sheet is a "screen" the hardware Back button should step out of.
-const MOBILE_QUERY = "(max-width: 767px)";
+const MOBILE_QUERY = "(width < 48rem)";
 // Marks the one extra history entry this hook pushes so a Back press can be
 // answered with a pane step instead of leaving /inbox. It carries the current
 // URL and the router's own state, so consuming it is a no-op for the router.
