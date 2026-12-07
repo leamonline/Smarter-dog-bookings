@@ -23,7 +23,8 @@ import { useRef, useState } from "react";
 import { formatWhen, formatDayToken, formatTime } from "../helpers.js";
 import { parseMessageContent, presentTemplate, isReminderConfirm } from "./messageContent";
 import { ReactionLine } from "./ReactionLine.jsx";
-import { InboundMediaImage } from "./InboundMediaImage.jsx";
+import { StoredInboundMedia, isShowableMime } from "./StoredInboundMedia.jsx";
+import { UnstoredInboundMedia } from "./UnstoredInboundMedia.jsx";
 
 const CHANNEL_LABEL = {
   whatsapp: "WhatsApp",
@@ -77,12 +78,18 @@ export function MessageBubble({ message, onRetry }) {
 
   const failedColor = "bg-rose-50 border border-rose-200 text-rose-950 rounded-br-sm";
 
-  // A stored customer photo (downloaded from Meta into the whatsapp-media
-  // bucket at ingest). When present it replaces the "📷 Photo" chip; any
-  // caption the customer typed is the message content and renders below.
-  const storedImage =
-    isInbound && message.media_path && (message.media_mime ?? "").startsWith("image/")
-      ? { path: message.media_path, mediaType: parsed.kind === "media" ? parsed.mediaType : "image" }
+  // A stored customer photo, video or voice note (downloaded from Meta
+  // into the whatsapp-media bucket). When present it replaces the
+  // "📷 Photo" / "🎬 Video" / "🎙️ Voice message" chip; any caption the
+  // customer typed is the message content and renders below. The stored
+  // mime decides which player.
+  const storedMedia =
+    isInbound && message.media_path && isShowableMime(message.media_mime)
+      ? {
+          path: message.media_path,
+          mime: message.media_mime,
+          mediaType: parsed.kind === "media" ? parsed.mediaType : undefined,
+        }
       : null;
 
   const template =
@@ -176,16 +183,18 @@ export function MessageBubble({ message, onRetry }) {
             </div>
             {system.body}
           </>
-        ) : storedImage ? (
+        ) : storedMedia ? (
           <>
-            <InboundMediaImage path={storedImage.path} mediaType={storedImage.mediaType} />
+            <StoredInboundMedia
+              path={storedMedia.path}
+              mime={storedMedia.mime}
+              mediaType={storedMedia.mediaType}
+            />
             {parsed.kind === "text" && parsed.text ? parsed.text : null}
           </>
         ) : parsed.kind === "media" ? (
-          <span className="inline-flex items-center gap-1.5 text-slate-600 italic">
-            <span aria-hidden="true" className="not-italic text-[15px]">{parsed.icon}</span>
-            {parsed.label}
-          </span>
+          // Not stored yet: the chip, with a Load button while Meta still has it.
+          <UnstoredInboundMedia message={message} parsed={parsed} />
         ) : (
           message.content ?? <span className="italic text-slate-500">(non-text message)</span>
         )}

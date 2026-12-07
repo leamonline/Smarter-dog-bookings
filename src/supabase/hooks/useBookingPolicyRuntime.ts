@@ -12,7 +12,7 @@ import {
   dbBookingPolicyRuntimeToApp,
   dbBookingRulesToApp,
 } from "../transforms";
-import { registerResume } from "../refreshOnResume.js";
+import { isAppHidden, registerResume } from "../refreshOnResume.js";
 
 // The Playwright transport deliberately implements only the RPC surface this
 // hook calls. Production receives a structurally compatible typed client.
@@ -229,6 +229,13 @@ export function useBookingPolicyRuntime() {
 
     const schedule = () => {
       timer = setTimeout(async () => {
+        // Nobody is looking, so spend no request. The resume listener above
+        // reloads the moment the tab is visible, which also covers a
+        // scheduled boundary that passed while it was hidden.
+        if (isAppHidden()) {
+          if (!cancelled) schedule();
+          return;
+        }
         const result = await reload();
         if (
           !cancelled &&

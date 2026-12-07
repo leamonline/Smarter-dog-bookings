@@ -277,6 +277,8 @@ export interface SignupOwner {
 // size is derived from the breed client-side (null when unknown → staff
 // set it); the rest are optional.
 export interface SignupDog {
+  parents?: string[];
+  signup_photo?: string | null;
   name: string;
   breed: string;
   sex?: string | null;

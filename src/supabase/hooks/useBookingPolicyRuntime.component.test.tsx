@@ -344,4 +344,43 @@ describe("useBookingPolicyRuntime", () => {
     expect(result.current.rules.autoConfirm).toBe(false);
     expect(result.current.rules.depositHoldHours).toBe(36);
   });
+
+  it("spends no timed poll while the tab is hidden and reconciles when it is visible again", async () => {
+    // A staff tab left open overnight polled every minute until morning
+    // (4 December 2026). Hidden means nobody can see the answer.
+    vi.useFakeTimers();
+    let visibility: DocumentVisibilityState = "visible";
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => visibility,
+    });
+    try {
+      mockInitialLoad("inactive");
+      const { result, unmount } = renderHook(() => useBookingPolicyRuntime());
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(result.current.runtime.state).toBe("inactive");
+      const loadedCallCount = rpc.mock.calls.length;
+
+      visibility = "hidden";
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+      });
+      expect(rpc).toHaveBeenCalledTimes(loadedCallCount);
+
+      mockInitialLoad("active");
+      visibility = "visible";
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(result.current.runtime.state).toBe("active");
+      unmount();
+    } finally {
+      delete (document as unknown as { visibilityState?: unknown }).visibilityState;
+    }
+  });
 });
