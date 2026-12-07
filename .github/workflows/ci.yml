@@ -56,7 +56,12 @@ jobs:
         run: python3 -m unittest discover -s scripts/operations -p 'test_backup_freshness.py'
       - run: npm run typecheck
       - name: Validate migrations
-        run: node scripts/check-migrations.mjs
+        # MIGRATIONS_BASE_REF lets the check refuse a migration added behind
+        # main's newest one (an out-of-order apply wherever the newer one has
+        # run). Exceptions: supabase/migration-ledger-exceptions.json.
+        run: |
+          git fetch --no-tags --depth=1 origin main
+          MIGRATIONS_BASE_REF=FETCH_HEAD node scripts/check-migrations.mjs
       - run: npm run build
 
   release-tool-tests:

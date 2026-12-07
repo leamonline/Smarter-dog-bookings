@@ -20,6 +20,8 @@ final class AuthService {
     private var signedInUser: SalonAccount?
 
     private var normalisedPhone = ""
+    /// Runs while the session is still valid, so a push token can be switched off.
+    var beforeSignOut: (@MainActor () async -> Void)?
 
     init(client: (any SalonSessionClient)?, restoreTimeout: Duration = .seconds(8)) {
         self.client = client
@@ -149,6 +151,7 @@ final class AuthService {
     }
 
     func signOut() async {
+        await beforeSignOut?()
         resolveGeneration += 1
         signedInUser = nil
         normalisedPhone = ""

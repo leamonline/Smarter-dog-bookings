@@ -127,6 +127,59 @@ describe("describeDayAvailability groups", () => {
   });
 });
 
+describe("describeDayAvailability for Book from Inbox (same slot only)", () => {
+  it("does not offer a drop-off that only works by splitting the dogs across slots", () => {
+    const fits = describeDayAvailability({
+      dogs: [luna, biscuit],
+      dayBookings: [booked("08:30")],
+      activeSlots: SALON_SLOTS,
+      dailyDogCap: 14,
+      sameSlotOnly: true,
+    });
+    expect(fits["08:30"]).toMatchObject({
+      kind: "partial",
+      label: "Dogs would need different times",
+      assignment: null,
+      choosable: false,
+    });
+    // 09:00 is empty, so both dogs share it and it stays bookable.
+    expect(fits["09:00"]).toMatchObject({
+      kind: "available",
+      label: "Available for Luna + Biscuit",
+      assignment: null,
+      choosable: true,
+    });
+  });
+
+  it("still offers a slot the whole group can share", () => {
+    const fits = describeDayAvailability({
+      dogs: [luna, biscuit],
+      dayBookings: [],
+      activeSlots: SALON_SLOTS,
+      dailyDogCap: 14,
+      sameSlotOnly: true,
+    });
+    expect(fits["08:30"].choosable).toBe(true);
+    expect(fits["08:30"].assignment).toBeNull();
+  });
+
+  it("skips a day where the group fits only across slots when finding the next date", () => {
+    const halfFull = SALON_SLOTS.map((slot) => booked(slot));
+    const args = {
+      fromDate: "2026-08-10",
+      dogs: [luna, biscuit],
+      dailyDogCap: 14,
+      daySettings: {
+        "2026-08-11": { isOpen: true, extraSlots: [], overrides: {} },
+        "2026-08-12": { isOpen: true, extraSlots: [], overrides: {} },
+      },
+      bookingsByDate: { "2026-08-11": halfFull },
+    };
+    expect(findNextAvailableDate(args)).toBe("2026-08-11");
+    expect(findNextAvailableDate({ ...args, sameSlotOnly: true })).toBe("2026-08-12");
+  });
+});
+
 describe("findNextAvailableDate", () => {
   it("skips a closed day and a full open day inside the loaded diary", () => {
     const next = findNextAvailableDate({

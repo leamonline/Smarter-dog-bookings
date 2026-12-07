@@ -1,4 +1,5 @@
 import { fetchWithTimeout } from "./http.ts";
+import { isRequestId } from "./log.ts";
 
 export function createInternalInvoker({
   supabaseUrl,
@@ -12,6 +13,9 @@ export function createInternalInvoker({
   return async function invokeInternal(
     fn: string,
     payload: unknown,
+    // Optional correlation id. Sent as `x-request-id` only if it is a UUID, so
+    // the callee's log lines join the caller's. Omitted: headers are unchanged.
+    options?: { requestId?: string },
   ): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
     let res: Response;
     try {
@@ -21,6 +25,7 @@ export function createInternalInvoker({
           "Content-Type": "application/json",
           "x-internal-secret": internalSecret,
           Authorization: `Bearer ${serviceRoleKey}`,
+          ...(isRequestId(options?.requestId) ? { "x-request-id": options.requestId.trim().toLowerCase() } : {}),
         },
         body: JSON.stringify(payload),
       });

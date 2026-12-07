@@ -49,8 +49,13 @@ import { blockReason, blockText } from "../_shared/channelPolicy.ts";
 import { failedSendMayHaveGone, UNKNOWN_OUTCOME_TEXT, unknownOutcomeLogMessage } from "../_shared/sendOutcome.ts";
 import { iosPushEnabled } from "../_shared/apnsChannel.ts";
 import { loadDeviceTokensForHuman, sendableDeviceTokens } from "../_shared/deviceTokens.ts";
-import { postApnsSend, reminderPushBody, type ApnsSendToken } from "../_shared/reminderPush.ts";
-import { createLogger, resolveRequestId } from "../_shared/log.ts";
+import {
+  postApnsSend,
+  reminderPushBody,
+  reminderPushConfirmTarget,
+  type ApnsSendToken,
+} from "../_shared/reminderPush.ts";
+import { createLogger, isRequestId, resolveRequestId } from "../_shared/log.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -144,6 +149,7 @@ function channelAvailability(human: HumanRow): Record<Channel, { ok: boolean; re
 async function invokeInternal(
   fn: string,
   payload: unknown,
+  requestId?: string,
 ): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/${fn}`, {
@@ -152,6 +158,8 @@ async function invokeInternal(
         "Content-Type": "application/json",
         "x-internal-secret": SEND_INTERNAL_SECRET,
         Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+        // Carry the correlation id so whatsapp-send / sms-send lines join ours.
+        ...(isRequestId(requestId) ? { "x-request-id": requestId } : {}),
       },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(15_000),
@@ -283,7 +291,7 @@ serve(async (req) => {
     // 1. Resolve the anchor booking -> customer.
     const { data: anchor, error: anchorErr } = await supabase
       .from("bookings")
-      .select("id, booking_date, status, dog_id, dogs(human_id, name)")
+      .select("id, booking_date, status, dog_id, visit_id, dogs(human_id, name)")
       .eq("id", booking_id)
       .maybeSingle();
     if (anchorErr || !anchor) return json(req, { error: "booking not found" }, 404);
@@ -305,7 +313,7 @@ serve(async (req) => {
     // 2. Gather the customer's active bookings that day (one reminder per customer/day).
     const { data: dayRows, error: gatherErr } = await supabase
       .from("bookings")
-      .select("id, group_id, dogs!inner(human_id)")
+      .select("id, group_id, visit_id, status, dogs!inner(human_id)")
       .eq("booking_date", anchor.booking_date)
       .eq("dogs.human_id", humanId)
       .or(occupyingStatusOr());
@@ -315,8 +323,18 @@ serve(async (req) => {
     }
     const groupBookings =
       dayRows && dayRows.length > 0
-        ? dayRows.map((r) => ({ id: r.id as string, group_id: (r.group_id as string | null) ?? null }))
-        : [{ id: anchor.id as string, group_id: null }];
+        ? dayRows.map((r) => ({
+          id: r.id as string,
+          group_id: (r.group_id as string | null) ?? null,
+          visit_id: (r.visit_id as string | null) ?? null,
+          status: (r.status as string | null) ?? null,
+        }))
+        : [{
+          id: anchor.id as string,
+          group_id: null,
+          visit_id: (anchor.visit_id as string | null) ?? null,
+          status: (anchor.status as string | null) ?? null,
+        }];
 
     // 3. Fetch the customer + validate the chosen channel (authoritative, server-side).
     const { data: human, error: humanErr } = await supabase
@@ -412,6 +430,10 @@ serve(async (req) => {
         tokens: apnsTokens,
         body: pushBody,
         collapseId: `reminder-${humanId}-${anchor.booking_date}`,
+        // Confirm confirms one visit, so it is offered only when the reminder
+        // covers that one visit, and names its earliest Booked or Reconfirmed
+        // booking rather than the anchor, which may have Arrived.
+        bookingId: reminderPushConfirmTarget(groupBookings),
       });
       if (push.sent) {
         sent = true;
@@ -442,7 +464,7 @@ serve(async (req) => {
         language: wa.language ?? "en_GB",
         params: wa.params ?? [],
         human_id: humanId,
-      });
+      }, log.requestId);
       providerMessageId = (result.body.meta_message_id as string | null) ?? null;
       sent = result.ok && result.body.ok === true && providerMessageId != null;
       outcomeUnknown = !sent && failedSendMayHaveGone(result);
@@ -459,7 +481,7 @@ serve(async (req) => {
         text,
         template_name: "appointment_reminder",
         human_id: humanId,
-      });
+      }, log.requestId);
       providerMessageId = (result.body.twilio_sid as string | null) ?? null;
       sent = result.ok && result.body.ok === true;
       outcomeUnknown = !sent && failedSendMayHaveGone(result);

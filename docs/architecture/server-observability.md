@@ -61,6 +61,14 @@ Tag server events with the git SHA (`GIT_SHA` set by the existing Edge deploy wo
 
 The past failure here was a reporter that never sent anything. Each function family sends a heartbeat, and a **daily** check fails if none arrived. It runs **seven days a week**: the salon is open Monday to Wednesday, but scheduled reminders, sweeps and inbound messages do not stop, so a quiet-day exemption would hide exactly the outages that matter.
 
+## Status of step 3
+
+The reporter code (`_shared/captureFault.ts`, wired into the shared logger) is **dormant until `SENTRY_DSN_EDGE` is set**. Merging it deploys code that sends nothing. It reports only unhandled error-level lines, posts the logger's already-allowlisted fields over Sentry's HTTP envelope API (no SDK), accepts only an `https` `*.sentry.io` DSN, and never throws or blocks beyond a 3-second timeout. Setting the secret, and the daily heartbeat check, remain separate approvals.
+
+## Status of step 4
+
+The heartbeat code is **dormant until `SENTRY_DSN_EDGE` is set**, like the reporter. `sendHeartbeat()` in `_shared/captureFault.ts` posts one Sentry cron check-in (monitor slug `edge-notify-booking-reminder-daily`, fixed in code) when a scheduled `notify-booking-reminder` run reaches its work, including the closed-day and nothing-to-send outcomes, so the check-in means "the job ran", not "reminders were sent". The job is already scheduled by cron every day of the week, so this adds **no new production schedule**. Staff-triggered single-booking sends and the London-hour skip do not check in. What remains for the owner: set the secret, then create a Sentry cron monitor for that slug with a daily schedule (seven days a week) and a grace margin, and route its alert.
+
 ## Rollout in small PRs
 
 | Step | Change | Needs approval |

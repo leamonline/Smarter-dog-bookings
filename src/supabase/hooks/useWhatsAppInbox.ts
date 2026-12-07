@@ -589,6 +589,7 @@ export function useWhatsAppInbox({ includeBookingWorkspaceData = false }: { incl
     dogNames,
     dogNamesById,
     actionInFlight,
+    setActionInFlight,
     // manual refresh (rarely needed)
     refreshList,
   };

@@ -627,3 +627,52 @@ describe("NewBookingModal — explicit booking decisions (#1003)", () => {
     expect(props.onAdd).not.toHaveBeenCalled();
   });
 });
+
+describe("NewBookingModal — Book from Inbox prefill", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const milo = {
+    id: "dog-milo",
+    name: "Milo",
+    breed: "Cockapoo",
+    size: "medium",
+    humanId: "Emma Wilson",
+    _humanId: "emma-id",
+    alerts: [],
+  };
+
+  it("seeds every chosen dog with its service, and keeps the WhatsApp confirmation", async () => {
+    const onAdd = vi.fn().mockResolvedValue({ ok: true });
+    renderModal({
+      onAdd,
+      initialHumanId: "emma-id",
+      dogsByHumanId: { "emma-id": [luna, milo] },
+      initialDogs: [
+        { dogId: "dog-luna", service: "bath-and-brush" },
+        { dogId: "dog-milo", service: "full-groom" },
+      ],
+      initialConfirmationChannel: "whatsapp",
+    });
+
+    expect(await screen.findByRole("combobox", { name: "Service for Luna" })).toHaveValue("bath-and-brush");
+    expect(screen.getByRole("combobox", { name: "Service for Milo" })).toHaveValue("full-groom");
+    expect(screen.getByRole("combobox", { name: "Customer confirmation" })).toHaveValue("whatsapp");
+
+    await confirmWithMethod();
+    await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
+    const bookings = onAdd.mock.calls[0][0];
+    expect(bookings.map((booking) => booking.confirmation_channel)).toEqual(["whatsapp", "whatsapp"]);
+  });
+
+  it("asks for the owner's dogs and waits for them before seeding", async () => {
+    const ensureDogsForHumans = vi.fn();
+    renderModal({
+      ensureDogsForHumans,
+      initialHumanId: "emma-id",
+      initialDogs: [{ dogId: "dog-luna", service: "full-groom" }],
+    });
+
+    expect(ensureDogsForHumans).toHaveBeenCalledWith(["emma-id"]);
+    expect(screen.queryByRole("combobox", { name: "Service for Luna" })).not.toBeInTheDocument();
+  });
+});

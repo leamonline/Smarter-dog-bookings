@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { createInternalInvoker } from "../_shared/internalInvoker.ts";
+import { createLogger, resolveRequestId } from "../_shared/log.ts";
 import { isAuthorizedWebhook } from "../_shared/webhook-auth.ts";
 import { sendEmail } from "../_shared/email.ts";
 import { failedSendMayHaveGone, unknownOutcomeLogMessage } from "../_shared/sendOutcome.ts";
@@ -33,10 +34,13 @@ const invokeInternal = createInternalInvoker({
 // ── Main handler ───────────────────────────────────────────────────────────
 
 serve(async (req) => {
+  // AE-06: structured, allowlisted logging; the request id is passed on to
+  // whatsapp-send / sms-send so one confirmation can be followed across functions.
+  const log = createLogger("notify-booking-confirmed", resolveRequestId(req.headers.get("x-request-id")));
   try {
     // 0. Verify webhook secret — MANDATORY
     if (!WEBHOOK_SECRET) {
-      console.error("WEBHOOK_SECRET is not configured");
+      log.error("webhook_secret_missing", { step: "auth" });
       return new Response("Server misconfiguration: WEBHOOK_SECRET not set", { status: 500 });
     }
     if (!isAuthorizedWebhook(req.headers.get("Authorization"), WEBHOOK_SECRET)) {
@@ -78,7 +82,7 @@ serve(async (req) => {
       .single();
 
     if (dogError || !dog) {
-      console.error("Dog lookup failed:", dogError?.message);
+      log.error("dog_lookup_failed", { code: dogError?.code }, dogError ? { err: dogError } : {});
       return new Response("Dog lookup failed", { status: 500 });
     }
 
@@ -175,7 +179,7 @@ serve(async (req) => {
           results.push({ human_id: humanId, skipped: "already sent" });
           continue;
         }
-        console.error("Pending log insert failed:", pendingError.message);
+        log.error("pending_log_insert_failed", { code: pendingError.code, human_id: humanId }, { err: pendingError });
         results.push({ human_id: humanId, skipped: "log insert failed" });
         continue;
       }
@@ -196,13 +200,13 @@ serve(async (req) => {
           language: "en_GB",
           params: [firstName, dogNames, appointmentWhen, serviceName],
           human_id: human.id,
-        });
+        }, { requestId: log.requestId });
         providerMessageId = (result.body.meta_message_id as string | null) ?? null;
         // A null meta_message_id means whatsapp-send returned ok but Meta
         // produced no message — treat as a failure, not a silent 'sent'.
         sent = result.ok && result.body.ok === true && providerMessageId != null;
         outcomeUnknown = !sent && failedSendMayHaveGone(result);
-        if (!sent) console.error("confirmed whatsapp-send failed:", result.status, JSON.stringify(result.body));
+        if (!sent) log.error(outcomeUnknown ? "send_outcome_unknown" : "send_failed", { channel: "whatsapp", status: result.status, human_id: humanId });
       } else if (channel === "sms") {
         const result = await invokeInternal("sms-send", {
           mode: "template",
@@ -210,11 +214,11 @@ serve(async (req) => {
           text: message,
           template_name: "booking_confirmed",
           human_id: human.id,
-        });
+        }, { requestId: log.requestId });
         sent = result.ok && result.body.ok === true;
         outcomeUnknown = !sent && failedSendMayHaveGone(result);
         providerMessageId = (result.body.twilio_sid as string | null) ?? null;
-        if (!sent) console.error("confirmed sms-send failed:", result.status, JSON.stringify(result.body));
+        if (!sent) log.error(outcomeUnknown ? "send_outcome_unknown" : "send_failed", { channel: "sms", status: result.status, human_id: humanId });
       } else {
         const subject = `Booking confirmed — ${dogNames} at Smarter Dog Grooming`;
         sent = await sendEmail(human.email!, subject, message);
@@ -247,7 +251,7 @@ serve(async (req) => {
       },
     );
   } catch (err) {
-    console.error("notify-booking-confirmed error:", err);
+    log.error("unhandled_error", {}, { err });
     return new Response(
       JSON.stringify({ error: "internal error" }),
       { status: 500, headers: { "Content-Type": "application/json" } },

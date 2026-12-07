@@ -3,6 +3,7 @@ import globals from "globals";
 import react from "eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
+import importBoundaries from "./eslint/import-boundaries.js";
 
 const reactRecommended = react.configs.flat.recommended;
 const reactJsxRuntime = react.configs.flat["jsx-runtime"];
@@ -227,6 +228,27 @@ export default [
         beforeAll: "readonly",
         afterAll: "readonly",
       },
+    },
+  },
+  {
+    // AE-04.2. Module boundaries stay a warning until ADR 018 is accepted.
+    // `eslint .` exits 0 when the only findings are warnings, so this block
+    // cannot turn a passing lint into a failure. It is a separate rule from
+    // the Debt #12 `no-restricted-imports` error above: a second
+    // `no-restricted-imports` block would replace that rule's options, and
+    // specifier globs cannot tell `src/hooks` from `src/supabase/hooks`.
+    files: ["src/**/*.{js,jsx,ts,tsx}"],
+    ignores: [
+      "**/*.test.{js,jsx,ts,tsx}",
+      "**/*.spec.{js,jsx,ts,tsx}",
+      "src/test/**",
+      "src/security/**",
+    ],
+    plugins: {
+      "smarter-dog": importBoundaries,
+    },
+    rules: {
+      "smarter-dog/import-boundaries": "warn",
     },
   },
 ];

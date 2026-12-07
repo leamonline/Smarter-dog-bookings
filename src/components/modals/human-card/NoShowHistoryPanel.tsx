@@ -23,6 +23,10 @@ function longDate(iso: string): string {
  * no-show staff marked. Two in 12 months turn the deposit on automatically;
  * staff correct a mistaken no-show by putting the booking back, and can switch
  * the deposit off on this card.
+ *
+ * `count` and `items` are the same window: on or after go-live, within the
+ * preceding 12 months, and on or before today in London. The heading is that
+ * window, so a future or older no-show is not in the list.
  */
 export function NoShowHistoryPanel({ humanId }: { humanId: string }) {
   const [history, setHistory] = useState<NoShowHistory | null>(null);

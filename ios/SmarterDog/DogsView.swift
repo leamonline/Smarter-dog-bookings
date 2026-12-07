@@ -85,6 +85,13 @@ struct DogsView: View {
         .background(AppColor.surface.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.load() }
+        .navigationDestination(for: String.self) { id in
+            if case .loaded(let items) = model.state, let item = items.first(where: { $0.id == id }) {
+                DogProfileView(item: item, photoClient: DogPhotoClient.shared) {
+                    editor = EditorTarget(dogId: item.id, draft: item.draft)
+                }
+            }
+        }
         .sheet(item: $editor) { target in
             DogEditorSheet(target: target) { draft in
                 let message = await model.save(draft, editing: target.dogId)
@@ -110,9 +117,7 @@ struct DogsView: View {
             if !items.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        Button {
-                            editor = EditorTarget(dogId: item.id, draft: item.draft)
-                        } label: {
+                        NavigationLink(value: item.id) {
                             DogListRow(item: item)
                         }
                         .buttonStyle(.plain)
@@ -135,7 +140,7 @@ private struct DogListRow: View {
 
     var body: some View {
         HStack(spacing: AppSpace.s1_5) {
-            SizeChip(letter: item.sizeLetter)
+            V2SizeChip(letter: item.sizeLetter)
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.name)
                     .font(.headline)

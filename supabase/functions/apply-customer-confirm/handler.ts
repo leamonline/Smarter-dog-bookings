@@ -9,8 +9,8 @@
 //
 // On Yes: re-checks availability (catches races since the agent built
 //         context), runs the booking action via apply_whatsapp_booking_action
-//         (autonomous path uses state='confirmed' which bypasses is_staff),
-//         transitions to auto_applied, fires ack message.
+//         on this function's service-role client. Confirmed state selects
+//         the autonomous booking source (whatsapp_ai_auto).
 // On No:  transitions to rejected_by_customer, agent re-engages next turn.
 //
 // Idempotent: re-tapping does nothing destructive.
@@ -323,8 +323,9 @@ export async function handleApplyCustomerConfirm(req: Request): Promise<Response
       // went" ack on capacity-style failures.
       //
       // Optimistic-lock transition to 'confirmed' so
-      // apply_whatsapp_booking_action treats this as the autonomous path
-      // (no is_staff() check, bookings.source = 'whatsapp_ai_auto').
+      // apply_whatsapp_booking_action records the autonomous path
+      // (bookings.source = 'whatsapp_ai_auto'). This client is the service
+      // role, which is one of the two callers the RPC allows.
       const { data: confirmedRows } = await supabase
         .from("whatsapp_booking_actions")
         .update({ state: "confirmed", decided_at: new Date().toISOString() })

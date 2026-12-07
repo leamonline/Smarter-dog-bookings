@@ -22,6 +22,7 @@ It does not duplicate those sources.
 | Where do cloud development and verification run? | [Cloud development runbook](runbooks/cloud-development.md) |
 | How should a substantial change be planned? | [`../.agent/PLANS.md`](../.agent/PLANS.md) |
 | What does the product currently do? | [`product/`](product/) and [`architecture/overview.md`](architecture/overview.md) |
+| How is the booking app's `src/` laid out, and which areas may import which? | [`architecture/module-map.md`](architecture/module-map.md) and proposed [ADR 018](architecture/decisions/018-module-import-boundaries.md) |
 | How should server-side failures be observed? | [`architecture/server-observability.md`](architecture/server-observability.md) (proposal) |
 | Which decisions are settled? | [`architecture/decisions/`](architecture/decisions/) |
 | Which plan is active? | [`plans/active/`](plans/active/) |
@@ -29,6 +30,7 @@ It does not duplicate those sources.
 | How are exact local database release packages prepared and accepted? | [`local-production-release.md`](local-production-release.md) — implementation and remaining operator gates |
 | How are hosted Supabase CLI targets guarded? | [`hosted-supabase-target-guard.md`](hosted-supabase-target-guard.md) |
 | Is the database backed up, and how is a backup restored? | [`operations.md`](operations.md) |
+| Do the staging and production migration ledgers agree, and how are they reconciled? | [Migration-ledger reconciliation runbook](runbooks/migration-ledger-reconciliation.md) |
 | Who may be messaged on which channel (SMS, WhatsApp, STOP, marketing), and the audit of existing customers? | [`messaging-policy.md`](messaging-policy.md) |
 | How do messages typed in the iPhone app sit next to WhatsApp? | [`app-inbox.md`](app-inbox.md) |
 | What do `whatsapp-send` and `sms-send` promise when a send is uncertain, unrecorded, or aimed at the wrong thread? | [`send-outcomes.md`](send-outcomes.md) |
@@ -98,13 +100,15 @@ These files remain authoritative for their bounded topics:
 - [`rollback.md`](rollback.md) — how to roll back the website and app, an Edge
   Function, or (forward-fix only) the database after a bad release.
 - [`operations.md`](operations.md) — database backup posture (owner-recorded),
-  the weekly encrypted dump workflow, the restore procedure and the drill log.
+  the daily encrypted dump workflow, the restore procedure and the drill log.
 - [`edge-function-auth.md`](edge-function-auth.md) — caller and authentication
   contract for every deployable Edge Function, and what it does not prove.
 - [`node-runtime.md`](node-runtime.md) — the supported Node version, where it is
   declared, and how a bump is kept consistent.
 - [`supabase-advisors.md`](supabase-advisors.md) — the accepted Supabase advisor
   findings, why each is accepted, and the `check:advisors` diff against the baseline.
+  The [AE-08.1 index review](research/2026-12-02-ae-08-index-review.md) classifies
+  the unused-index and unindexed-foreign-key rows and does not change the baseline.
 - [`slack-alerts.md`](slack-alerts.md) — the #salon-today operational alert
   channel: what posts, the thresholds, the privacy rule and how to switch it off.
 - [`messaging-policy.md`](messaging-policy.md) — who may be messaged on which
@@ -112,7 +116,8 @@ These files remain authoritative for their bounded topics:
 - [`app-inbox.md`](app-inbox.md) — in-app messages beside WhatsApp, the staff
   inbox flag, and what has to be applied on staging before anyone tries it.
 - [`ios-api-contract.md`](ios-api-contract.md) — what the iPhone app may call,
-  and the dark-launched APNs path for booking reminders.
+  the calls the current Swift sources make, and the dark-launched APNs path
+  for booking reminders.
 - [`whatsapp-agent.md`](whatsapp-agent.md) — AI receptionist operation and
   guarded rollout.
 - [`whatsapp-flows.md`](whatsapp-flows.md) — interactive WhatsApp Flow setup and

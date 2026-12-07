@@ -2,7 +2,7 @@
 
 **Status:** Active
 **Authority:** Index of accepted and proposed architecture decisions
-**Last verified:** 22 August 2026
+**Last verified:** 2 December 2026
 
 An architecture decision record (ADR) states a durable choice, the evidence
 available when it was made and its consequences. `Accepted` means future work
@@ -32,6 +32,7 @@ complete.
 | [015](015-same-day-cancellation-is-a-no-show.md) | A customer's same-day cancellation is a no-show; two in 12 months requires a deposit | Accepted 24 November 2026. [Production migration recorded on 24 November](../../migrations.md#same-day-customer-cancellation-is-a-no-show-1300--production-applied-24-november-2026). |
 | [016](016-architecture-evolution-programme.md) | Evolve incrementally as a PostgreSQL-centred modular monolith; background work becomes database-recorded | Accepted in principle 30 November 2026; job mechanism needs its own ADR |
 | [017](017-postgresql-native-durable-job-mechanism.md) | PostgreSQL-native durable job mechanism: leased job and attempt tables, enqueue separated from dispatch, `unknown` never retried; synthetic pilot first | Proposed |
+| [018](018-module-import-boundaries.md) | `src/` import boundaries follow the module-map layers; the lint warns until the owner accepts the rule | Proposed |
 
 The [architecture overview](../overview.md) explains how these decisions fit
 together. Implementation status and issue differences are recorded separately

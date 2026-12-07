@@ -37,11 +37,15 @@ struct SignInView: View {
     }
 
     var body: some View {
-        PaperScreen(heroStripe: stage == .phone) {
-            header
-            stageContent
-            if let errorText {
-                ErrorNote(message: errorText)
+        Group {
+            if stage == .staff {
+                PaperScreen(staffMark: true) {
+                    header
+                    stageContent
+                    if let errorText { ErrorNote(message: errorText) }
+                }
+            } else {
+                customerSignIn
             }
         }
         .onChange(of: stage) { _, newStage in
@@ -77,34 +81,59 @@ struct SignInView: View {
     }
 
     private var phoneHero: some View {
-        VStack(alignment: .leading, spacing: AppSpace.s2) {
-            HStack(alignment: .center) {
-                DogWordmark()
-                Spacer(minLength: AppSpace.s1)
-                MascotCircle(assetName: "MascotBathBrush", size: AppSpace.s8)
+        VStack(spacing: AppSpace.s2) {
+            ZStack(alignment: .bottomTrailing) {
+                BrandLogo(size: 156, lift: true, label: "Smarter Dog")
+                MascotBadge(name: "MascotHello", size: 74)
+                    .rotationEffect(.degrees(8))
+                    .offset(x: 18, y: 16)
             }
-            VStack(alignment: .leading, spacing: 0) {
+            .frame(maxWidth: .infinity)
+            .padding(.top, 34)
+            VStack(spacing: 0) {
                 Text("Come scruffy.")
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .lastTextBaseline, spacing: 0) {
-                        Text("Leave ")
-                        HighlightedWord(text: "gorgeous.")
+                Text("Leave gorgeous.")
+                    .background(alignment: .center) {
+                        Highlighter()
+                            .frame(height: 22)
+                            .padding(.horizontal, -4)
                     }
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("Leave")
-                        HighlightedWord(text: "gorgeous.")
-                    }
-                }
             }
-            .appHero()
-            .foregroundStyle(AppColor.textPrimary)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .font(V2Font.heroTitleSignIn)
+            .tracking(-1.4)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(V2Color.ink)
+            .minimumScaleFactor(0.8)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-
-            HandwrittenLine(text: "Book your groom online")
-            instructionText
+            Text("Ey up, pup!")
+                .font(V2Font.script)
+                .foregroundStyle(V2Color.brandBlue)
+                .rotationEffect(.degrees(-3))
+                .accessibilityHidden(true)
         }
+    }
+
+    private var customerSignIn: some View {
+        VStack(spacing: 0) {
+            FlyerStripe(thick: true)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 8)
+            ScrollView {
+                VStack(alignment: .leading, spacing: AppSpace.s3) {
+                    phoneHero
+                    stageContent
+                    if let errorText { ErrorNote(message: errorText) }
+                }
+                .padding(.horizontal, V2Space.side)
+                .padding(.bottom, 32)
+                .frame(maxWidth: 480)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .background(V2Color.paper.ignoresSafeArea())
     }
 
     private var compactHeader: some View {
@@ -161,24 +190,36 @@ struct SignInView: View {
 
     private var phoneStage: some View {
         VStack(alignment: .leading, spacing: AppSpace.s2) {
-            labeledField("Phone number", focused: focused == .phone) {
-                TextField("07123 456789", text: $phone)
+            labeledField("Mobile number", focused: focused == .phone) {
+                TextField("07700 900123", text: $phone)
                     .keyboardType(.phonePad)
                     .textContentType(.telephoneNumber)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .focused($focused, equals: .phone)
-                    .accessibilityLabel("Phone number")
+                    .accessibilityLabel("Mobile number")
             }
 
-            PrimaryButton(title: "Continue", busy: submitting, busyTitle: "Checking") {
+            V2PrimaryButton(title: submitting ? "Checking" : "Sign in", enabled: !submitting) {
                 Task { await submitPhone() }
             }
-
-            Button("Staff sign in") {
-                stage = .staff
+            Button("Text me a code instead") {
+                Task { await textCodeFromPhone() }
             }
-            .buttonStyle(TextLinkButtonStyle())
+            .font(V2Font.link)
+            .foregroundStyle(V2Color.brandBlue)
+            .frame(minHeight: 44)
+            .disabled(submitting)
+            Button { stage = .staff } label: {
+                (
+                    Text("Work at the salon? ").foregroundStyle(V2Color.muted)
+                    + Text("Staff sign-in").foregroundStyle(V2Color.brandBlue)
+                )
+                .font(V2Font.meta)
+                .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Staff sign-in")
         }
     }
 
@@ -328,6 +369,20 @@ struct SignInView: View {
             }
         }
         .id(captchaID)
+    }
+
+    private func textCodeFromPhone() async {
+        await run {
+            let next = try await auth.checkPhone(phone)
+            switch next {
+            case .password(let display), .textCode(let display):
+                recognised = display
+                stage = .sendCode
+            case .unknown(let display):
+                recognised = display
+                stage = .unknown
+            }
+        }
     }
 
     private func submitPhone() async {

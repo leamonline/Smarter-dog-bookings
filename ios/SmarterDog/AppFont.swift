@@ -11,6 +11,7 @@ enum AppFont {
     /// `Poppins-Black.ttf` and `Caveat-Bold.ttf` are skipped quietly until they are in the app.
     static let bundledFileNames = [
         "Poppins-Bold.ttf", "Poppins-SemiBold.ttf", "Poppins-Black.ttf", "Caveat-Bold.ttf",
+        "Montserrat-Medium.ttf", "Montserrat-SemiBold.ttf", "Montserrat-Bold.ttf",
     ]
 
     /// Makes Poppins available before the first heading draws. `Info.plist`

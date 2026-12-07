@@ -73,7 +73,7 @@ def _get(path):
 
 def main():
     repo = os.environ['GITHUB_REPOSITORY']
-    max_age = float(os.environ.get('BACKUP_MAX_AGE_HOURS', '192'))
+    max_age = float(os.environ.get('BACKUP_MAX_AGE_HOURS', '36'))
     try:
         runs = _get(f'repos/{repo}/actions/workflows/{WORKFLOW}/runs?event=schedule&per_page=10')['workflow_runs']
         arts = {r['id']: _get(f"repos/{repo}/actions/runs/{r['id']}/artifacts")['artifacts']

@@ -3,6 +3,7 @@ import SwiftUI
 struct RootView: View {
     var auth: AuthService
     var pushDelegate: AppPushDelegate? = nil
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -16,9 +17,7 @@ struct RootView: View {
             case .signedOut:
                 SignInView(auth: auth)
             case .customer(let account):
-                NavigationStack {
-                    CustomerHomeView(account: account, auth: auth)
-                }
+                CustomerShell(account: account, auth: auth, reminders: pushDelegate?.customerPush)
             case .staff(let account):
                 StaffRootView(account: account, auth: auth, pushDelegate: pushDelegate)
             case .pending(let account):
@@ -50,6 +49,21 @@ struct RootView: View {
                 bundleId: AppPushDelegate.bundleIdentifier,
                 environment: AppPushDelegate.currentEnvironment
             )
+            if case .customer = auth.phase {
+                await pushDelegate?.refreshCustomerPush()
+            } else {
+                pushDelegate?.endCustomerPushSession()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, case .customer = auth.phase else { return }
+            Task { await pushDelegate?.refreshCustomerPush() }
+        }
+        .onAppear {
+            auth.beforeSignOut = { [weak auth, pushDelegate] in
+                guard case .customer = auth?.phase else { return }
+                await pushDelegate?.disableCustomerPush()
+            }
         }
     }
 }

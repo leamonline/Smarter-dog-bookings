@@ -1,5 +1,54 @@
 # Migration history
 
+## Partly cancelled group stays editable (#1416) — production applied 7 December 2026
+
+`20261206100000_cancelled_sibling_guard_joins_only.sql`: when staff cancel one
+dog of a customer's grouped booking, the remaining dog could not be edited,
+confirmed by the customer or confirmed over WhatsApp, because
+`validate_booking_capacity()` raised `SDC03 booking_visit_already_cancelled`
+for any update of a row with a Cancelled sibling. The sibling test now applies
+only to a row joining the group on that date (an insert, or a `group_id` or
+`booking_date` change); reviving a cancelled row is still refused. The body is
+otherwise `20260919115000`'s, and a precondition refuses to replace any other.
+pgTAP `278` covers the fix and the cases still refused; `115` and `227` are
+unchanged and pass. Visits booked through `create_staff_booking_group` carry no
+`group_id` and were never affected.
+
+**Staging:** applied 7 December 2026 (staging-apply-migrations run 47727958843).
+**Production:** applied 7 December 2026 (production-apply-migrations run
+47876590586; receipt `applied`, ledger verified, postcondition true). It is listed
+under `outOfOrder` because `20261206154954_cross_breed_signup.sql` merged first.
+
+## Staging and production ledgers diverged (#1384) — production applied 7 December 2026 (#1415)
+
+Reported 5 December 2026: production has `20261128120000_staff_collection_notice_claims.sql`
+and `20261130210000_no_show_window_through_london_today.sql`, and staging does not. Staging has
+pull request #1384's `20261201160000_ios_customer_confirm_payment_reschedule.sql`, and
+production does not. A read-only staging ledger and catalog read later that day confirmed
+both, showed staging ran #1384 at head `3008712e`, and found four more production
+migrations staging lacks (`20261008120000`, `20261010210000`, `20261113120000`,
+`20261121120000`). Production was not read. The
+[reconciliation runbook](runbooks/migration-ledger-reconciliation.md) holds the matrix, the
+canonical order and the ordered operator steps.
+
+`20261205120000_ios_confirm_visit_and_approval_dates.sql` corrects #1384 forward, because
+`20261201160000` is reported as recorded on staging and must not be edited. Owner decisions,
+5 December 2026: `confirm_customer_booking` confirms the whole visit and never one dated before
+London today; a customer's confirm no longer makes their pending override request unapprovable;
+staff cannot approve a move onto a date that has passed; requests compare dates in London time.
+After review the confirm copes with both lock orders on a visit: ordinary booking writes
+(cancellation, the reschedule, the WhatsApp Confirm, staff edits) take bookings then the visit,
+while the visit commands (override request and approval, visit cancel and withdraw) take the
+visit then bookings, and the WhatsApp Confirm updates a visit's bookings in no fixed order. The
+confirm takes every row it needs without waiting; if any is held, it gives the rest back and
+waits for each row in turn holding nothing, then retries. A transaction that waits holding
+nothing cannot be part of a deadlock (pgTAP 277, independent backends). The pre-existing inversion between ordinary writes and visit commands is not changed
+here. It
+refuses to run where the approval function predates #1384's Reconfirmed fix. `20261201160000` is acknowledged as
+out of order in [`supabase/migration-ledger-exceptions.json`](../supabase/migration-ledger-exceptions.json).
+`check:migrations` now refuses any other migration added behind `main`'s newest one, and
+`scripts/migration-ledger.mjs` compares exported ledgers across both environments.
+
 ## Same-day customer cancellation is a no-show (#1300) — production applied 24 November 2026
 
 `20261124200000_same_day_cancellation_is_no_show.sql` ([ADR 015](architecture/decisions/015-same-day-cancellation-is-a-no-show.md)):
@@ -156,7 +205,7 @@ The owner explicitly approved production application and confirmed every staff
 device refreshed before dispatch. The #1060-or-later rollback minimum now applies:
 see the [rollback runbook](rollback.md#minimum-compatible-frontend-after-the-1000-column-drop).
 Dropped values cannot be recovered by recreating the column. The
-[contract rollout plan](plans/active/2026-10-24-drop-large-dog-slots.md) records
+[contract rollout plan](plans/completed/2026-10-24-drop-large-dog-slots.md) records
 validation and remaining PR completion separately from the database release.
 
 ## Daily pipeline health line (#1007) — applied 20 October 2026
@@ -1269,6 +1318,18 @@ bot's pull request, the check passes only if nothing touched a migration and
 the pull request is one the production workflow could never have applied
 from; a same-repository pull request by a person without the token fails,
 because what was applied from it cannot be looked up.
+
+**When a run applies but ends red.** Each ledger row this workflow writes names
+the run and the attempt that applied it, and `migrations-applied` accepts that
+evidence only when that run finished successfully. If a step after the apply
+fails (on 7 December 2026 the after-apply ledger snapshot hit a Supabase
+`login role status 500`), the SQL is applied but the run is red, so the merge stays
+refused. Do not dispatch a new run. Re-run the failed job of the **same** run
+(*Re-run failed jobs*). The new attempt has the same inputs. It skips every file
+already recorded, verifies the ledger and checks the postcondition again.
+`scripts/release/merge-gate.mjs` accepts a red applying attempt only when a
+later attempt of that same production run completed successfully. Then re-run
+`migrations-applied` on the pull request.
 
 **Before the first run.** The one-time branch rule and the environment secret
 are in [How to apply a migration](#how-to-apply-a-migration). The environment

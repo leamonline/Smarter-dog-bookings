@@ -25,6 +25,31 @@ import {
 } from "../appInbox";
 import type { InboxMessage } from "./inbox/inboxTypes";
 
+/** The sentence above the composer. An SMS row that also has the app must
+ *  not claim the reply is going on WhatsApp when it is not going in the app. */
+export function staffReplyNote({
+  replyChannel,
+  active,
+  threadReady,
+  channel,
+  channels,
+}: {
+  replyChannel: "app" | "pending" | null;
+  active: boolean;
+  threadReady: boolean;
+  channel?: string | null;
+  channels?: readonly string[] | null;
+}): string | null {
+  if (replyChannel === "app") return "This reply goes to their app, not WhatsApp.";
+  if (replyChannel === "pending") return "Checking whether this reply goes in the app or on WhatsApp.";
+  if (active && threadReady && channels?.includes("app")) {
+    return channel === "sms"
+      ? "This reply goes by text message."
+      : "This reply goes on WhatsApp.";
+  }
+  return null;
+}
+
 interface OverlayConversation {
   id: string;
   human_id?: string | null;
@@ -231,13 +256,13 @@ export function useAppInboxOverlay<C extends OverlayConversation, M>({
         : mixed && replyChannelForMessages(shownMessages as InboxMessage[]) === "app"
           ? "app"
           : null;
-  const replyNote = replyChannel === "app"
-    ? "This reply goes to their app, not WhatsApp."
-    : replyChannel === "pending"
-      ? "Checking whether this reply goes in the app or on WhatsApp."
-      : active && threadReady && selectedRow?.channels?.includes("app")
-        ? "This reply goes on WhatsApp."
-        : null;
+  const replyNote = staffReplyNote({
+    replyChannel,
+    active,
+    threadReady,
+    channel: selectedRow?.channel,
+    channels: selectedRow?.channels,
+  });
 
   const refresh = useCallback(() => {
     void loadList();

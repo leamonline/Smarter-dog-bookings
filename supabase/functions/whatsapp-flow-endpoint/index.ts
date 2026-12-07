@@ -83,6 +83,7 @@ const RESCHEDULE_CUTOFF_MSG =
   "This appointment is now within 24 hours, so I can't move it automatically here. I've passed it to the team and they'll message you here to sort it. 🐾";
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { raiseFollowUpTodo } from "../_shared/staffFollowUp.ts";
+import { createLogger, resolveRequestId } from "../_shared/log.ts";
 
 const DATA_API_VERSION = "3.0";
 
@@ -752,6 +753,8 @@ async function handleFlow(req: DecryptedFlowRequest): Promise<unknown> {
 }
 
 serve(async (req) => {
+  // AE-06: structured, allowlisted logging for the request-level faults below.
+  const log = createLogger("whatsapp-flow-endpoint", resolveRequestId(req.headers.get("x-request-id")));
   if (req.method === "GET") {
     // Health check only — never expose key material or config.
     return new Response(JSON.stringify({ ok: true }), {
@@ -803,7 +806,11 @@ serve(async (req) => {
       initial_vector_b64: envelope.initial_vector?.length ?? 0,
       encrypted_flow_data_b64: envelope.encrypted_flow_data?.length ?? 0,
     };
-    console.error("whatsapp-flow-endpoint: decryption failed", detail, cause, sizes);
+    // The structured line is what reaches monitoring. The key/IV sizes are a
+    // diagnostic for key-rotation faults and are not allowlisted fields, so
+    // they stay on a separate plain line.
+    log.error("decrypt_failed", { step: "decrypt" }, { err });
+    console.warn("whatsapp-flow-endpoint: decryption detail", detail, cause, sizes);
     // 421 tells WhatsApp to refresh our public key and retry. Body is kept
     // generic — the full detail/cause/sizes stay in the server log above.
     return new Response("decryption failed", { status: 421 });
@@ -815,7 +822,7 @@ serve(async (req) => {
     const encrypted = encryptFlowResponse(responseObj, aesKey, initialVector);
     return new Response(encrypted, { status: 200, headers: { "Content-Type": "text/plain" } });
   } catch (err) {
-    console.error("whatsapp-flow-endpoint: handler error", err);
+    log.error("handler_error", { step: "handle_flow" }, { err });
     const fallback = screenResponse("BOOKING_FAILED", {
       message: "Sorry, something went wrong. Please message us and we'll help.",
     });

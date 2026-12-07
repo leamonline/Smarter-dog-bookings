@@ -34,6 +34,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isAuthorizedWebhook } from "../_shared/webhook-auth.ts";
+import { createLogger, isRequestId, resolveRequestId } from "../_shared/log.ts";
 import { isDayClosed } from "../_shared/closedDay.ts";
 import { fetchWithTimeout } from "../_shared/http.ts";
 import { channelAvailableFor, HUMAN_CONTACT_COLUMNS, type RecipientHuman } from "../_shared/recipients.ts";
@@ -119,6 +120,7 @@ interface ReminderRow {
 async function invokeInternal(
   fn: string,
   payload: unknown,
+  requestId?: string,
 ): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
   let res: Response;
   try {
@@ -128,6 +130,8 @@ async function invokeInternal(
         "Content-Type": "application/json",
         "x-internal-secret": SEND_INTERNAL_SECRET,
         Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+        // AE-06: sent only if it is a UUID, so sms-send's lines join this run's.
+        ...(isRequestId(requestId) ? { "x-request-id": requestId.trim().toLowerCase() } : {}),
       },
       body: JSON.stringify(payload),
     });
@@ -153,6 +157,8 @@ function json(body: unknown, status = 200): Response {
 }
 
 export async function handleSmsFallback(req: Request): Promise<Response> {
+  // AE-06: structured, allowlisted logging for this run.
+  const log = createLogger("reminder-sms-fallback", resolveRequestId(req.headers.get("x-request-id")));
   if (req.method !== "POST") {
     return new Response("method not allowed", { status: 405 });
   }
@@ -182,7 +188,7 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
       .gt("created_at", newerThan26h);
 
     if (error) {
-      console.error("reminder-sms-fallback: candidate query failed:", error.message);
+      log.error("candidate_query_failed", { code: error.code }, { err: error });
       return new Response("query failed", { status: 500 });
     }
 
@@ -342,7 +348,7 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
         .limit(1);
       if (unconfirmedErr) {
         // Cannot rule out a duplicate: do not send this run.
-        console.error("reminder-sms-fallback: unconfirmed-chase lookup failed:", unconfirmedErr.message);
+        log.error("unconfirmed_chase_lookup_failed", { code: unconfirmedErr.code }, { err: unconfirmedErr });
         skipped++;
         continue;
       }
@@ -369,7 +375,7 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
           skipped++; // already chased this customer for this trigger
           continue;
         }
-        console.error("reminder-sms-fallback: pending insert failed:", insErr.message);
+        log.error("pending_log_insert_failed", { code: insErr.code, human_id: humanId }, { err: insErr });
         continue;
       }
 
@@ -412,18 +418,14 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
         text,
         template_name: CHASED_TRIGGERS[originalTrigger] ?? originalTrigger,
         human_id: humanId,
-      });
+      }, log.requestId);
       const ok = result.ok && result.body.ok === true;
       const outcomeUnknown = !ok && failedSendMayHaveGone(result);
       const sid = (result.body.twilio_sid as string | null) ?? null;
       if (ok) {
         smsSent++;
       } else {
-        console.error(
-          `reminder-sms-fallback: sms-send failed for ${humanId}:`,
-          result.status,
-          JSON.stringify(result.body),
-        );
+        log.error(outcomeUnknown ? "send_outcome_unknown" : "send_failed", { channel: "sms", status: result.status, human_id: humanId });
       }
 
       const ids = (pendingRows ?? []).map((r: { id: string }) => r.id);
@@ -449,7 +451,7 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
       skipped,
     });
   } catch (err) {
-    console.error("reminder-sms-fallback error:", err);
+    log.error("unhandled_error", {}, { err });
     return new Response("internal error", { status: 500 });
   }
 }

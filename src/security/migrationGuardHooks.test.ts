@@ -443,4 +443,42 @@ describe("cross-agent Supabase migration guard", () => {
     expect(unsupportedAgent.status).toBe(0);
     expect(JSON.parse(unsupportedAgent.stdout).decision).toBe("deny");
   });
+
+  it("gives Cursor Shell the same allow and deny results as Bash", () => {
+    const commands = [
+      "npm run test",
+      "git grep api.supabase.com/v1/projects/",
+      "supabase db push --linked",
+      `supabase functions deploy whatsapp-agent --project-ref ${PRODUCTION_PROJECT_REF}`,
+      `curl -X POST https://api.supabase.com/v1/projects/${PRODUCTION_PROJECT_REF}/database/query`,
+    ];
+
+    for (const command of commands) {
+      const bash = evaluateMigrationGuard(
+        JSON.stringify({ tool_name: "Bash", tool_input: { command } }),
+        "claude",
+      );
+      const shell = evaluateMigrationGuard(
+        JSON.stringify({ tool_name: "Shell", tool_input: { command } }),
+        "claude",
+      );
+      expect(shell, command).toEqual(bash);
+    }
+
+    const push = evaluateMigrationGuard(
+      JSON.stringify({
+        tool_name: "Shell",
+        tool_input: { command: "supabase db push --linked" },
+      }),
+      "claude",
+    );
+    expect(push).toEqual({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason:
+          "Blocked direct `supabase db push` in agent shell; use disposable local tests or the target-verified migration workflows.",
+      },
+    });
+  });
 });

@@ -45,3 +45,28 @@ Deno.test("internal invoker preserves the request and fail-closed response contr
     globalThis.fetch = originalFetch;
   }
 });
+
+Deno.test("internal invoker forwards only a valid UUID request id", async () => {
+  const invoke = createInternalInvoker({
+    supabaseUrl: "https://example.invalid",
+    serviceRoleKey: "test-key",
+    internalSecret: "test-secret",
+  });
+  const originalFetch = globalThis.fetch;
+  const seen: Array<Record<string, string>> = [];
+  try {
+    globalThis.fetch = async (_input, init) => {
+      seen.push(init?.headers as Record<string, string>);
+      return Response.json({ ok: true });
+    };
+    const id = "123E4567-E89B-42D3-A456-426614174000";
+    await invoke("sms-send", {}, { requestId: id });
+    await invoke("sms-send", {}, { requestId: "x\nforged: header" });
+    await invoke("sms-send", {});
+    assertEquals(seen[0]["x-request-id"], id.toLowerCase());
+    assertEquals("x-request-id" in seen[1], false);
+    assertEquals("x-request-id" in seen[2], false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

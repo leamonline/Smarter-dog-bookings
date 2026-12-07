@@ -100,6 +100,7 @@ import { detectReplyConfirmation } from "../_shared/reminderConfirmation.ts";
 import {
   extractInboundMedia,
   extractMessageText,
+  isFlowCompletion,
   reactionFields,
   type MetaInboundMessage,
 } from "../_shared/inboundMessage.ts";
@@ -120,6 +121,7 @@ import {
 
 import { agentCalendar, addCalendarDays, contextHorizon, bookEntryOutcome, type BookEntryOutcome } from "../_shared/agentContext.ts";
 import { isCreditExhausted, reportAiCreditExhausted } from "../_shared/aiCreditAlert.ts";
+import { createLogger, resolveRequestId } from "../_shared/log.ts";
 
 // ── Environment ─────────────────────────────────────────────
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -3005,6 +3007,9 @@ async function applyPostCreationCorrections(
 // contract can be tested under `deno test` without starting a server —
 // index.ts is the entrypoint shim that binds this to serve().
 export async function handleAgentRequest(req: Request): Promise<Response> {
+  // AE-06: structured, allowlisted logging for the request-level faults only.
+  // The many "non-fatal" warnings below are left as they are for now.
+  const log = createLogger("whatsapp-agent", resolveRequestId(req.headers.get("x-request-id")));
   if (req.method !== "POST") {
     return new Response("method not allowed", { status: 405 });
   }
@@ -3056,7 +3061,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     .single();
 
   if (eventError || !event) {
-    console.error("event not found:", eventError);
+    log.error("event_not_found", { code: eventError?.code }, eventError ? { err: eventError } : {});
     return new Response("event not found", { status: 404 });
   }
 
@@ -3203,11 +3208,12 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
               msg,
               sentAt,
             );
-            // Photo/sticker attachments: pull the bytes from Meta into
-            // Storage so the inbox can show the actual picture. Strictly
-            // best-effort — a download hiccup must never fail ingestion or
-            // block the draft; the whatsapp-media function can retry later
-            // (the media id stays valid on Meta for ~30 days).
+            // Photo/sticker/video/voice-note attachments: pull the bytes from
+            // Meta into Storage so the inbox can show the actual picture or
+            // play the video or voice note. Strictly best-effort — a download hiccup (or a file over
+            // the 25 MB storage cap) must never fail ingestion or block the
+            // draft; the whatsapp-media function can retry later (a webhook's
+            // media id stays valid on Meta for 7 days).
             if (!duplicate && insertedId && META_ACCESS_TOKEN && extractInboundMedia(msg)) {
               try {
                 await fetchAndStoreInboundMedia(
@@ -3316,6 +3322,18 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
               });
             }
             continue; // handled — no Claude draft for a booking-entry tap
+          }
+
+          // Booking-form completion (Meta's nfm_reply). The booking, or the
+          // refusal and its staff to-do, already happened at the form's
+          // CONFIRM step in whatsapp-flow-endpoint, and the customer saw the
+          // result on the form itself. There is nothing to answer, so no AI
+          // draft: before this, the bare placeholder text reached Claude and
+          // could queue a pointless reply. The message is stored above, and
+          // an open request for a person stays visible.
+          if (isFlowCompletion(msg)) {
+            await keepHandoff();
+            continue;
           }
 
           // Reminder confirm: customer tapped the "Confirm" Quick Reply on
@@ -3853,7 +3871,7 @@ export async function handleAgentRequest(req: Request): Promise<Response> {
     return new Response("ok", { status: 200 });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error("whatsapp-agent failed:", message);
+    log.error("agent_failed", {}, { err });
     // Suggest-only (the staff "Generate reply" button): answer JSON with the
     // real reason so whatsapp-generate-reply can show it, rather than the
     // plain-text body below that it can only report as "unexpected

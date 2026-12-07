@@ -2007,6 +2007,45 @@ describe("useBookings", () => {
     expect(result.current.error).toBeNull();
   });
 
+  // Book from Inbox hands two dogs, each with its own service, to New booking
+  // with WhatsApp preselected. Assert the rows the RPC writes — the far end —
+  // keep each dog's service and the confirmation channel.
+  it("addBookingGroup writes each dog's own service and the chosen confirmation channel", async () => {
+    const twoDogs = {
+      ...dogsById,
+      "dog-2": { id: "dog-2", name: "Max", breed: "Labrador", human_id: "human-1" },
+    };
+    const stub = makeSupabaseStub({});
+    setSupabase(stub);
+
+    const { result } = renderHook(() =>
+      useBookings(weekStart, twoDogs, humansById),
+    );
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    let saved;
+    await act(async () => {
+      saved = await result.current.addBookingGroup("2026-05-18", [
+        { _dogId: "dog-1", slot: "09:00", size: "small", service: "bath-and-brush", confirmation_channel: "whatsapp" },
+        { _dogId: "dog-2", slot: "09:00", size: "medium", service: "full-groom", confirmation_channel: "whatsapp" },
+      ]);
+    });
+
+    const groupCall = stub.rpc.mock.calls.find(([fn]) => fn === "create_staff_booking_group");
+    expect(groupCall).toBeDefined();
+    const [, args] = groupCall;
+    expect(args.p_booking_date).toBe("2026-05-18");
+    expect(args.p_bookings).toEqual([
+      expect.objectContaining({ dog_id: "dog-1", slot: "09:00", service: "bath-and-brush", confirmation_channel: "whatsapp" }),
+      expect.objectContaining({ dog_id: "dog-2", slot: "09:00", service: "full-groom", confirmation_channel: "whatsapp" }),
+    ]);
+    // And the rows the hook keeps are those written rows.
+    expect(saved.map((row) => [row._dogId, row.service])).toEqual([
+      ["dog-1", "bath-and-brush"],
+      ["dog-2", "full-groom"],
+    ]);
+  });
+
   it("addBookingGroup rolls back EVERY optimistic row when the RPC rejects", async () => {
     // The bug class this path exists to close (AUDIT-3): with independent
     // inserts, dog 2's capacity rejection left dog 1 booked. Atomic path:

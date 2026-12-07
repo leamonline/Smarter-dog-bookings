@@ -1,5 +1,5 @@
 import { assertEquals, assertMatch, assertNotEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
-import { buildLine, createLogger, redact, resolveRequestId } from "./log.ts";
+import { buildLine, createLogger, isRequestId, redact, resolveRequestId } from "./log.ts";
 
 const ID = "123e4567-e89b-42d3-a456-426614174000";
 
@@ -70,4 +70,29 @@ Deno.test("a PostgREST-style plain object error keeps its message, redacted", ()
   const line = buildLine("f", ID, "error", "boom", {}, { err: { message: "bad row for jo@example.com", details: "secret" } });
   assertEquals(line.error_message, "bad row for [redacted-email]");
   assertEquals(JSON.stringify(line).includes("secret"), false);
+});
+
+Deno.test("isRequestId accepts only a UUID", () => {
+  assertEquals(isRequestId(ID), true);
+  for (const bad of ["", "abc", `${ID}\n`.slice(0, 35), undefined, 5, null]) assertEquals(isRequestId(bad), false);
+});
+
+Deno.test("an unhandled error reaches the reporter; a refusal and a warning do not", async () => {
+  const reported: string[] = [];
+  const log = createLogger("f", ID, () => {}, (line) => {
+    reported.push(line.event);
+    return Promise.resolve();
+  });
+  log.error("boom");
+  log.error("refused", {}, { expected: true });
+  log.warn("careful");
+  log.info("fine");
+  await Promise.resolve();
+  assertEquals(reported, ["boom"]);
+});
+
+Deno.test("a reporter that rejects cannot break the caller", async () => {
+  const log = createLogger("f", ID, () => {}, () => Promise.reject(new Error("sentry down")));
+  log.error("boom");
+  await Promise.resolve();
 });

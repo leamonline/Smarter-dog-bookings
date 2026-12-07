@@ -14,6 +14,16 @@ import urllib.request
 import urllib.error
 from urllib.parse import quote
 
+def recipient_args(value):
+ # BACKUP_AGE_PUBLIC_KEY may hold one or more age recipients separated by
+ # whitespace or commas; every one can decrypt (AE-07 key redundancy). The
+ # workflow validates the format before production is touched.
+ tokens=[t for t in re.split(r'[\s,]+',value.strip()) if t]
+ if not tokens: raise RuntimeError('No age recipient configured')
+ args=[]
+ for token in tokens: args+=['--recipient',token]
+ return args
+
 PROTECTED_REFS = {'nlzhllhkigmsvrzduefz', 'btjnxvgkpdbfrrqxvkfj'}
 
 def storage_request(ref,key,path,body=None,method=None,raw=False,content_type='application/json',extra=None):
@@ -147,7 +157,7 @@ def main():
    # prior backup even if another process creates the destination meanwhile.
    with tempfile.TemporaryDirectory(prefix='.storage-encrypted-',dir=args.output.parent) as encrypted_dir:
     encrypted=Path(encrypted_dir)/'archive.age'
-    process=subprocess.run(['age','--encrypt','--recipient',os.environ['BACKUP_AGE_PUBLIC_KEY'],'--output',str(encrypted),str(plaintext)],capture_output=True)
+    process=subprocess.run(['age','--encrypt',*recipient_args(os.environ['BACKUP_AGE_PUBLIC_KEY']),'--output',str(encrypted),str(plaintext)],capture_output=True)
     if process.returncode: raise RuntimeError('Archive encryption failed; diagnostic withheld')
     encrypted.chmod(0o600)
     try: os.link(encrypted,args.output)

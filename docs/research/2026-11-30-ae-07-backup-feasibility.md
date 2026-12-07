@@ -40,7 +40,7 @@ Today the only off-database copy is GitHub artifacts, in a **public** repository
 
 | Option | Free allowance (check current terms before use) | Notes |
 |---|---|---|
-| **A. Cloudflare R2** (recommended) | 10 GB-month storage, no egress fees | Owner already uses Cloudflare. A bucket-scoped, write-only API token limits damage if it leaks. About 0.3 GB for 90 days of daily dumps. |
+| **A. Cloudflare R2** (recommended) | 10 GB-month storage, no egress fees | Owner already uses Cloudflare. **Correction (30 Nov, checked against Cloudflare's documentation):** R2 has no write-only token. The smallest object-level token is bucket-scoped *Object Read & Write*, which can also overwrite and delete objects in that bucket. Contain a leaked token with an R2 bucket lock (retention rule), which protects objects from deletion or overwrite for a set period, plus a lifecycle rule to expire old copies. Free-tier size and bucket-lock availability on the Free plan are not verified here; check current terms before creating the account. About 0.3 GB for 90 days of daily dumps. |
 | B. Backblaze B2 | 10 GB | Independent vendor; object lock supported. |
 | C. Owner-held pull from a local machine | None | No new service, but depends on a machine being on. |
 

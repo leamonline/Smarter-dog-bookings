@@ -94,7 +94,7 @@ anywhere.
 
 1. On an offline machine, the owner generates a second key pair with `age-keygen`.
 2. Store the two private keys in different places: for example the existing password-manager entry and a printed copy in a different physical location (a safe, or a sealed envelope with a trusted person). One person-or-place failure must not lose both.
-3. Only the public lines go into the backup environments. The workflow currently accepts one recipient; allowing two is a reviewed change to `database-backup.yml` and its test.
+3. Only the public lines go into the backup environments, both in `BACKUP_AGE_PUBLIC_KEY` of **both** environments (`production` and `production-scheduled-backup`). The workflow accepts one or two recipients, rejects malformed or duplicate values before production is touched, and encrypts to all of them. Until the owner adds the second line, behaviour is unchanged.
 4. Older artifacts stay readable only by the first key, so keep it until the last artifact encrypted to it has expired (90 days).
 
 **Recovery test (quarterly, owner only):** decrypt the newest artifact with each private key

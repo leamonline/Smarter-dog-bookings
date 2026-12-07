@@ -14,6 +14,8 @@ final class HomeModel {
     }
 
     private(set) var state: State = .loading
+    /// Minutes after drop-off the salon usually has a dog ready. Nil until it is read.
+    private(set) var pickupOffsetMinutes: Int?
     private let client: SalonHomeClient?
 
     init(client: SalonHomeClient?) {
@@ -26,7 +28,9 @@ final class HomeModel {
             return
         }
         do {
+            async let offset = client.loadPickupOffsetMinutes()
             let result = try await client.loadHome()
+            pickupOffsetMinutes = await offset
             state = .loaded(HomeSelector.snapshot(bookings: result.bookings, dogs: result.dogs, now: Date()))
         } catch {
             // Never show an empty "nothing booked" screen when the real answer is unknown.

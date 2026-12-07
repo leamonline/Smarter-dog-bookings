@@ -2,8 +2,7 @@
   "images": [
     {
       "filename": "MascotPuppyGroom.png",
-      "idiom": "universal",
-      "scale": "3x"
+      "idiom": "universal"
     }
   ],
   "info": {

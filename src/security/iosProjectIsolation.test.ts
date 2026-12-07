@@ -109,10 +109,14 @@ describe("the Xcode project is the committed skeleton", () => {
       "Poppins-SemiBold.ttf",
       "Poppins-Black.ttf",
       "Caveat-Bold.ttf",
+      "Montserrat-Medium.ttf",
+      "Montserrat-SemiBold.ttf",
+      "Montserrat-Bold.ttf",
     ]);
     // Xcode ignores custom INFOPLIST_KEY_ entries, so the three connection keys
     // live in this plist as references to Config.xcconfig. Never literal values.
-    expect(fontsPlist.match(/<key>/g)).toHaveLength(5);
+    // The sixth key is the calendar write-only purpose string for Add to Calendar.
+    expect(fontsPlist.match(/<key>/g)).toHaveLength(6);
     // No dark mode (owner decision, 23 November 2026). The sanctioned way is this key.
     // Screens must not force a scheme in Swift (iosColourType.test.ts forbids that).
     expect(fontsPlist).toMatch(/<key>UIUserInterfaceStyle<\/key>\s*<string>Light<\/string>/);
@@ -200,10 +204,13 @@ describe("the Xcode project is the committed skeleton", () => {
     expect(bookingClient).toContain("rest/v1/rpc/cancel_customer_booking");
     const rpcPaths = [...bookingClient.matchAll(/"rest\/v1\/rpc\/([a-z_]+)"/g)].map((match) => match[1]);
     expect(rpcPaths.sort()).toEqual(["cancel_customer_booking", "create_customer_booking_group"]);
+    const photoClient = read("ios/SmarterDog/DogPhotoClient.swift");
+    expect(photoClient).not.toContain("Result<String, String>");
+    expect(photoClient).toContain("struct DogPhotoFailure: Error");
     expect(swift).toContain('Text("Smarter Dog")');
     expect(swift).toContain("Continue");
-    expect(swift).toContain("Staff sign in");
-    expect(swift).toContain("Phone number");
+    expect(swift).toContain("Staff sign-in");
+    expect(swift).toContain("Mobile number");
     expect(swift).toContain("Sign out");
     expect(swift).toContain("link_customer_to_human");
     expect(swift).toContain('from("staff_profiles")');

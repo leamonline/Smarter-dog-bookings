@@ -55,10 +55,15 @@ insert into public.bookings (id, dog_id, group_id, booking_date, slot, status, s
    (now() at time zone 'Europe/London')::date, '10:00', 'Reconfirmed', 'full-groom', 'small'),
   ('26700000-0000-4000-8000-000000000303', '26700000-0000-4000-8000-000000000014', null,
    (now() at time zone 'Europe/London')::date, '11:00', 'Booked', 'full-groom', 'small'),
-  -- Staff: tomorrow, later marked as a no-show by hand.
+  -- Staff: yesterday, later marked as a no-show by hand. A future date would
+  -- not count. The milestone is moved back below so yesterday is in the window.
   ('26700000-0000-4000-8000-000000000305', '26700000-0000-4000-8000-000000000014', null,
-   (now() at time zone 'Europe/London')::date + 1, '09:00', 'Booked', 'full-groom', 'small');
+   (now() at time zone 'Europe/London')::date - 1, '09:00', 'Booked', 'full-groom', 'small');
 set local session_replication_role = origin;
+
+update smarter_dog_private.policy_milestones
+   set effective_at = (now() at time zone 'Europe/London') - interval '14 days'
+ where key = 'same_day_no_show_v1';
 
 delete from public.salon_config;
 insert into public.salon_config (settings) values ('{"minCancellationHours":48}');

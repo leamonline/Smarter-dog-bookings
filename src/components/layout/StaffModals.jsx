@@ -224,7 +224,11 @@ export function StaffModals({ data, nav, modals, session, ui }) {
               draftPick={draftPick}
               onDraftTargetChange={setDraftTarget}
               onClose={closeNewBooking}
-              onAdd={commitBookingList}
+              onAdd={async (list, dateStr) => {
+                const res = await commitBookingList(list, dateStr);
+                if (res?.ok) showNewBooking.onBooked?.(res.bookings || []);
+                return res;
+              }}
               configPricing={data.salonConfig?.pricing}
               dogs={dogs}
               humans={humans}
@@ -252,6 +256,7 @@ export function StaffModals({ data, nav, modals, session, ui }) {
               initialSlot={showNewBooking.slot}
               initialHumanId={showNewBooking.initialHumanId}
               initialDogId={showNewBooking.initialDogId}
+              initialDogs={showNewBooking.initialDogs}
               initialEntries={showNewBooking.initialEntries}
               initialConfirmationChannel={showNewBooking.initialConfirmationChannel}
               initialService={showNewBooking.initialService}

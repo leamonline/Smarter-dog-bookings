@@ -54,6 +54,7 @@ import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
 import { isRecipientUnsubscribed, isSmsOptedOutOnNumber, recordSmsStop } from "../_shared/smsStop.ts";
 import { ProviderNotConfiguredError, UNKNOWN_OUTCOME_TEXT } from "../_shared/sendOutcome.ts";
 import { type IdentityDb, observeSendIdentity } from "../_shared/sendIdentity.ts";
+import { createLogger, type Logger, resolveRequestId } from "../_shared/log.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -66,6 +67,18 @@ const SEND_INTERNAL_SECRET = Deno.env.get("SEND_INTERNAL_SECRET") ?? "";
 const MAX_SMS_TEXT_LEN = 2000;
 
 const ALLOWED_ORIGINS = buildAllowedOrigins("SMS_SEND_ALLOWED_ORIGINS");
+
+// One logger per request (AE-06), so every line from this request, including
+// the ones written by helpers that only receive `req`, shares one request id.
+const requestLoggers = new WeakMap<Request, Logger>();
+function logFor(req: Request): Logger {
+  let log = requestLoggers.get(req);
+  if (!log) {
+    log = createLogger("sms-send", resolveRequestId(req.headers.get("x-request-id")));
+    requestLoggers.set(req, log);
+  }
+  return log;
+}
 
 const corsFor = (req: Request) =>
   buildCorsHeaders(req, ALLOWED_ORIGINS, { allowInternalSecret: true });
@@ -114,13 +127,13 @@ async function authorise(req: Request): Promise<
 
   const { data: userRes, error: userErr } = await userClient.auth.getUser();
   if (userErr || !userRes?.user) {
-    console.error("sms-send: getUser failed:", userErr);
+    logFor(req).error("auth_get_user_failed", {}, { err: userErr });
     return { ok: false, reason: "invalid token", status: 401 };
   }
 
   const { data: staffCheck, error: staffErr } = await userClient.rpc("is_staff");
   if (staffErr) {
-    console.error("sms-send: is_staff rpc failed:", staffErr);
+    logFor(req).error("staff_check_failed", { code: staffErr.code }, { err: staffErr });
     return { ok: false, reason: "staff check failed", status: 500 };
   }
   if (!staffCheck) {
@@ -260,7 +273,7 @@ async function handleSend(
       );
     }
   } catch (err) {
-    console.error("sms-send: opt-out check failed; refusing to send:", err instanceof Error ? err.message : String(err));
+    logFor(req).error("opt_out_check_failed", { outcome: "not_sent" }, { err });
     return json(req, { ok: false, outcome: "not_sent", error: "could not check opt-out", detail: "Try again in a moment." }, 503);
   }
 
@@ -281,7 +294,7 @@ async function handleSend(
     twilioResult = await sendSms(phoneE164, body.text.trim());
   } catch (err) {
     if (err instanceof ProviderNotConfiguredError) {
-      console.error("sms-send: Twilio not configured:", err.message);
+      logFor(req).error("provider_not_configured", { outcome: "not_sent" }, { err });
       return json(req, {
         ok: false,
         outcome: "not_sent",
@@ -292,7 +305,7 @@ async function handleSend(
     // Anything else (a network failure or timeout after the request went) means
     // we cannot say whether Twilio created the message. It is NOT a config
     // fault, and must not invite a plain retry.
-    console.error("sms-send: send outcome unknown:", err instanceof Error ? err.message : String(err));
+    logFor(req).error("send_outcome_unknown", { outcome: "unknown" }, { err });
     return unknownOutcome(req);
   }
 
@@ -313,15 +326,12 @@ async function handleSend(
   }
 
   if (twilioResult.outcome === "rejected") {
-    console.error(
-      "sms-send: Twilio send failed:",
-      `${twilioResult.errorCode ?? twilioResult.status}: ${twilioResult.errorMessage ?? "(no message)"}`,
-    );
+    logFor(req).error("provider_send_failed", { code: twilioResult.errorCode ?? String(twilioResult.status), status: twilioResult.status, outcome: "failed" });
     return json(req, { ok: false, outcome: "not_sent", code: "provider_rejected", error: "send failed" }, 502);
   }
   if (twilioResult.outcome === "unknown") {
     // A 5xx, an unreadable answer, or a 2xx with no message sid.
-    console.error("sms-send: send outcome unknown: Twilio answered HTTP", twilioResult.status);
+    logFor(req).error("send_outcome_unknown", { status: twilioResult.status, outcome: "unknown" });
     return unknownOutcome(req);
   }
 
@@ -423,8 +433,7 @@ export async function handleSendRequest(req: Request): Promise<Response> {
     }
     return await handleSend(req, supabase, parsed);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error("sms-send unhandled error:", message);
+    logFor(req).error("unhandled_error", {}, { err });
     return json(req, { error: "internal error" }, 500);
   }
 }
