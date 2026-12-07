@@ -67,7 +67,12 @@ already applied there. That is safe: the two files define no common object
 (`20261201230000` replaces only `apply_whatsapp_booking_action`; `20261201160000`
 never touches it), so the schema is the same in either order. It is recorded in
 [`supabase/migration-ledger-exceptions.json`](../../supabase/migration-ledger-exceptions.json)
-under `outOfOrder`. It is not renamed because it is reported as recorded on staging.
+under `outOfOrder`. It is not renamed because it is recorded on staging.
+
+`20261205120000` is in the same position relative to `20261206154954_cross_breed_signup.sql`,
+which merged to main (and so reached production) after `20261205120000` was recorded on
+staging. They define no common object (`20261206154954` defines only `signup_dog_photos`
+and `submit_customer_signup`), so it is also listed under `outOfOrder` rather than renamed.
 
 The ledgers converge when both hold one row per committed migration, by name,
 with the committed SQL as the last recorded statement. Insertion order may

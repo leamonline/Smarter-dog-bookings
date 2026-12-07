@@ -60,7 +60,13 @@
     {
       "file": "20261201160000_ios_customer_confirm_payment_reschedule.sql",
       "after": "20261201230000_restrict_apply_whatsapp_booking_action_callers.sql",
-      "reason": "Pull request #1384's migration is reported as recorded on staging under this version (an owner report on 5 December 2026, not yet verified from a ledger export), and it was committed before 20261201230000 merged, so it is not renamed. It defines no object that 20261201230000 defines, so applying it after that migration produces the same schema as filename order.",
+      "reason": "Pull request #1384's migration is recorded on staging under this version (staging-apply-migrations run 47724952740 found it already applied, last statement sha256 555998241c057bfafe87c7278328d1ff6f10876c54bc08a011afc0e5bce09792, equal to the committed file), so it is not renamed. It was committed before 20261201230000 and 20261206154954_cross_breed_signup.sql merged. It defines no object that either of those defines, so applying it after them produces the same schema as filename order.",
+      "evidence": "docs/runbooks/migration-ledger-reconciliation.md, section 'Canonical order'"
+    },
+    {
+      "file": "20261205120000_ios_confirm_visit_and_approval_dates.sql",
+      "after": "20261206154954_cross_breed_signup.sql",
+      "reason": "Recorded on staging under this version by staging-apply-migrations run 47724952740 (last statement sha256 25726358555851974b72033ff7e8ddc1f2a99f3622320cb099ff82852cadd4c8, equal to the committed file), so it is not renamed. 20261206154954 merged to main afterwards and defines only public.signup_dog_photos and public.submit_customer_signup, neither of which 20261205120000 touches, so applying it after that migration produces the same schema as filename order.",
       "evidence": "docs/runbooks/migration-ledger-reconciliation.md, section 'Canonical order'"
     }
   ]
