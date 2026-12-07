@@ -4,7 +4,7 @@
 **Authority:** What the native iPhone app may call. The website and the staff
 dashboard keep their current behaviour. This page describes the live backend
 the app should use, plus the push groundwork added for it.
-**Last verified:** 22 November 2026 against the booking app and
+**Last verified:** 1 December 2026 against the booking app and
 `supabase/functions/`.
 
 The iPhone app in [`ios/`](../ios/README.md) signs customers and staff in.
@@ -78,11 +78,11 @@ through the RPCs below. Do not insert into `bookings` from the app.
 | People who can drop off or collect | `list_customer_trusted_contacts`, `save_customer_trusted_contact`, `remove_customer_trusted_contact`, `list_customer_trusted_humans` | Customer-added people are not customer records and are not messaged |
 | Home / upcoming grooms | read `bookings` (and `dogs`) for this human | RLS. About 180 days back, then older pages, matching the website |
 | Pick a day and time | `get_open_days`, `get_slot_occupancy`, `get_occupancy_range`, `get_blocked_seats`, `get_immediate_slots`, `current_customer_booking_rules` | Same-day slots only when staff have flagged them, and only until 30 minutes before |
-| Confirm a booking | `create_customer_booking_group` | The only customer insert. 1–4 dogs. The database takes the dog's size and runs the calendar, capacity and pregnancy gates |
+| Confirm a booking | `create_customer_booking_group` | The only customer insert. 1–4 dogs. The database takes the dog's size and runs the calendar, capacity and pregnancy gates. Any `payment` in the payload is ignored and stored as `Due at Pick-up` |
 | Cancel | `cancel_customer_booking` | The customer sends the booking id and a reason. The database decides the group and the policy |
-| Reschedule | `reschedule_customer_booking` | Inside the normal window. `SDC02` is too late (under 24 hours), `SDC03` is a status that cannot move, `SDR01` was booked by staff |
-| Confirm a reminder | `confirm_customer_booking(p_booking_id uuid)` returns text | Agreed, not deployed yet. Idempotent. The result is the status, `Reconfirmed`. See [Reminder confirm](#reminder-confirm) |
-| Ask to move a booking the rules would block | `request_customer_override_reschedule` | Staff decide with `decide_customer_override_reschedule_request` |
+| Reschedule | `reschedule_customer_booking` | Booked and Reconfirmed, inside the normal window. `SDC02` is too late (under 24 hours), `SDC03` is a status that cannot move, and a staff-override visit, including a Reconfirmed one, returns `SDR01` |
+| Confirm a reminder | `confirm_customer_booking(p_booking_id uuid)` returns text | Agreed, not deployed yet. One booking id confirms its whole visit: every Booked dog in that visit, dated London today or later, becomes Reconfirmed and `reminder_confirmed_at` is set. Already Reconfirmed returns `Reconfirmed` and changes nothing except bringing along any Booked dog of the same visit. A past Booked row, or any other status, is `SDK01` (`booking_not_confirmable`). Missing or not this customer's is `SDK02` (`booking_not_found_or_not_yours`). See [Reminder confirm](#reminder-confirm) |
+| Ask to move a booking the rules would block | `request_customer_override_reschedule` | Booked and Reconfirmed staff-override visits, to a date from London today. Staff approve or deny with `decide_customer_override_reschedule_request`, which accepts the same two statuses and refuses to approve a date that has passed (`22023`). Confirming the visit after asking does not stop approval. The request itself does not move the booking |
 | Why a slot was refused | `log_booking_denial` | Optional telemetry. The gate's `DETAIL` code is the reason |
 | Push registration | `POST /functions/v1/register-device-token` | See [Push](#push) |
 
@@ -156,11 +156,11 @@ The table is `device_tokens`: user id, role, APNs token, environment, bundle id,
 
 The customer app accepts one action on a reminder. The names are fixed. The RPC is not in the database yet, so a Release build does not register the category.
 
-- `aps.category` is `BOOKING_REMINDER`.
+- `aps.category` is `BOOKING_REMINDER`, present only when the reminder covers a single visit.
 - `booking_id` is a uuid string at the top level of the payload, not inside `aps`. A missing or invalid id is ignored.
 - The action identifier is `CONFIRM_BOOKING`, registered with `.authenticationRequired`, so the signed-in session is available without opening the app.
-- The app calls `confirm_customer_booking` and expects the text status back. Calling it again when the booking is already `Reconfirmed` is a success.
-- `SDK01` means the booking is not `Booked` or `Reconfirmed`. `SDK02` means it is not the caller's booking. Either one, or any other failure, posts a local notification: "Couldn't confirm, open the app". A success stays quiet.
+- The app calls `confirm_customer_booking` and expects the text status back. It confirms every booked dog in that visit, not only the one the push named. Calling it again when the booking is already `Reconfirmed` is a success.
+- `SDK01` means the booking is not `Booked` or `Reconfirmed`, or is a `Booked` booking dated before today in London (a visit that has already happened is never advanced, matching the WhatsApp Confirm path). `SDK02` means it is not the caller's booking. Either one, or any other failure, posts a local notification: "Couldn't confirm, open the app". A success stays quiet.
 
 ### When a reminder uses push
 
@@ -190,6 +190,18 @@ also send WhatsApp or a text.
 
 The log row uses `channel = 'apns'`. A staff Web Push (`webpush`) is a different
 thing and is unchanged.
+
+A reminder push (the nightly job and a staff send through `reminder-send`)
+sets `aps.category` to `BOOKING_REMINDER` and a top-level `booking_id` only
+when it goes to the dog's owner and every booking it covers is in one visit;
+a trusted contact on the booking gets a plain reminder, because the RPC
+authorises the owner alone, and only when at least one of those bookings is
+Booked or Reconfirmed. It then names the earliest such booking (never an
+Arrived or Completed one, which the RPC would refuse), and Confirm confirms
+that whole visit. A customer with two visits
+booked separately for the same day gets the same reminder with neither the
+category nor `booking_id`, so it shows no Confirm action and they confirm in
+the app. Staff alerts do not use that category.
 
 `reminder-send` accepts `channel: "apns"` for a later staff or app caller. While
 the switch is off, that request is refused and nothing is sent. A staff WhatsApp
@@ -323,6 +335,5 @@ These are in the Swift sources and absent from
 [`database.types.ts`](../src/supabase/database.types.ts). The test allowlist
 names each one. Removing an entry there makes the absence fail CI.
 
-- `confirm_customer_booking` — `SupabaseBookingClient.confirmBooking` sends `p_booking_id`. The function is not in the generated Functions. The reminder section above already records it as agreed and not deployed.
 - `set_customer_dog_groom_preferences` — `SupabaseDogsClient.saveGroomPreferences` sends `p_dog_id` and `p_text`. `CustomerFeature.groomPreferencesEnabled` is false in every build, and the Swift source says the RPC is not in the database yet.
 - `dogs.customer_groom_preferences` — `SupabaseDogsClient.loadDogs` selects this column only when that same switch is on. `dogs.Row` has no such column.

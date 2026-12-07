@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-STAGING_PROJECT_REF="${1:?Usage: run-hosted-pgtap.sh <staging-project-ref>}"
+# Usage: run-hosted-pgtap.sh <staging-project-ref> [supabase/tests/NNN_name.test.sql ...]
+# With no test files, runs the default hosted suite below. Named files replace
+# it; each must be an existing pgTAP file under supabase/tests/.
+STAGING_PROJECT_REF="${1:?Usage: run-hosted-pgtap.sh <staging-project-ref> [supabase/tests/NNN_name.test.sql ...]}"
+shift
 EXPECTED_STAGING_PROJECT_REF="btjnxvgkpdbfrrqxvkfj"
 PRODUCTION_PROJECT_REF="nlzhllhkigmsvrzduefz"
 
@@ -15,6 +19,17 @@ tests=(
   supabase/tests/115_customer_cancellation_concurrency.test.sql
   supabase/tests/125_merge_humans_opt_outs.test.sql
 )
+
+if [ "$#" -gt 0 ]; then
+  tests=()
+  for test_file in "$@"; do
+    if [[ ! "$test_file" =~ ^supabase/tests/[0-9]{3}_[a-z0-9_]+\.test\.sql$ ]] || [ ! -f "$test_file" ]; then
+      echo "Not a pgTAP file under supabase/tests/: $test_file" >&2
+      exit 2
+    fi
+    tests+=("$test_file")
+  done
+fi
 
 umask 077
 credential_script="$(mktemp)"
@@ -63,7 +78,8 @@ for test_file in "${tests[@]}"; do
     --command "set role postgres; set search_path = public, extensions;"
   )
 
-  if [[ "$test_file" == *115_customer_cancellation_concurrency.test.sql ]]; then
+  # Two-session tests read the password for their dblink backends.
+  if grep -q 'hosted_dblink_password' "$test_file"; then
     psql_args+=(--set=hosted_dblink_password="$PGPASSWORD")
   fi
 
