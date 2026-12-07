@@ -167,6 +167,8 @@ export interface ApnsAlert {
   title: string;
   body: string;
   collapseId?: string;
+  /** Notification action category. Omitted when unset, so other alerts stay uncategorised. */
+  category?: string;
   /** Extra JSON keys beside `aps`. Values are strings. Never put a phone number or address here. */
   data?: Record<string, string>;
 }
@@ -183,12 +185,12 @@ export async function sendApnsAlert(
   } catch (err) {
     throw new ApnsNotContactedError(err instanceof Error ? err.message : String(err));
   }
-  const payload: Record<string, unknown> = {
-    aps: {
-      alert: { title: alert.title, body: alert.body },
-      sound: "default",
-    },
+  const aps: Record<string, unknown> = {
+    alert: { title: alert.title, body: alert.body },
+    sound: "default",
   };
+  if (alert.category) aps.category = alert.category;
+  const payload: Record<string, unknown> = { aps };
   for (const [key, value] of Object.entries(alert.data ?? {})) {
     if (key !== "aps") payload[key] = value;
   }

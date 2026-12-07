@@ -44,12 +44,6 @@ interface Discovered {
 
 const reviewedGaps: ReviewedGap[] = [
   {
-    symbol: "confirm_customer_booking",
-    kind: "rpc",
-    reason:
-      "SupabaseBookingClient.confirmBooking sends p_booking_id through BookingReminder.rpcName. Database public Functions has no confirm_customer_booking. docs/ios-api-contract.md already records the RPC as agreed and not deployed, and a Release build does not register the reminder action that would call it.",
-  },
-  {
     symbol: "set_customer_dog_groom_preferences",
     kind: "rpc",
     reason:

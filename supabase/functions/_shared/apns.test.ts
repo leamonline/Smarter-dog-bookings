@@ -123,6 +123,7 @@ Deno.test("sendApnsAlert posts to the environment host and returns the apns-id",
     assertEquals(headers.get("authorization")?.startsWith("bearer "), true);
     const body = JSON.parse(String(init?.body));
     assertEquals(body.aps.alert.title, "Smarter Dog Grooming");
+    assertEquals(body.aps.category, undefined);
     assertEquals(body.kind, "booking_reminder");
     return Promise.resolve(new Response("", { status: 200, headers: { "apns-id": "apple-1" } }));
   };
@@ -141,6 +142,34 @@ Deno.test("sendApnsAlert posts to the environment host and returns the apns-id",
   );
   assertEquals(called, `https://api.sandbox.push.apple.com/3/device/${token}`);
   assertEquals(result, { kind: "sent", apnsId: "apple-1" });
+});
+
+Deno.test("sendApnsAlert adds a category and a top-level booking id only when asked", async () => {
+  const { pem } = await testPem();
+  const bookingId = "27300000-0000-4000-8000-000000000101";
+  const captured: { body: Record<string, unknown> | null } = { body: null };
+  const fetchImpl: typeof fetch = (_input, init) => {
+    captured.body = JSON.parse(String(init?.body));
+    return Promise.resolve(new Response("", { status: 200, headers: { "apns-id": "apple-2" } }));
+  };
+  await sendApnsAlert(
+    {
+      deviceToken: "cd".repeat(32),
+      environment: "production",
+      bundleId: "uk.co.smarterdog.app",
+      title: "Smarter Dog Grooming",
+      body: "See you tomorrow",
+      category: "BOOKING_REMINDER",
+      data: { kind: "booking_reminder", booking_id: bookingId },
+    },
+    { keyId: "KEYID12345", teamId: "TEAMID1234", privateKeyPem: pem },
+    fetchImpl,
+    1_700_000_000,
+  );
+  const aps = captured.body?.aps as { category?: string };
+  assertEquals(aps.category, "BOOKING_REMINDER");
+  assertEquals(captured.body?.booking_id, bookingId);
+  assertEquals(captured.body?.kind, "booking_reminder");
 });
 
 Deno.test("a 200 whose body cannot be read is still a delivered push", async () => {
