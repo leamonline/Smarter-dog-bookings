@@ -318,11 +318,12 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
             so it adds no height. Phone layouts (the day stack's toast against
             Check out, #1001) depend on every pixel up here. */}
         <BrandStripe className="staff-stripe-phone" />
-        <NavLink to="/" className="shrink-0 no-underline" aria-label="Smarter Dog home">
+        <NavLink to="/" className="staff-mobile-logo shrink-0 no-underline" aria-label="Smarter Dog home">
           <BrandWordmark className="h-6 w-[113px]" />
         </NavLink>
         {showSamplePreviewLabel && <SamplePreviewLabel />}
         <div className="flex-1" />
+        <div id="staff-compact-inbox-action" className="staff-compact-inbox-action hidden shrink-0" />
         {/* The one persistent booking entry point on mobile — every screen,
             same spot. New client lives in the menu sheet below. */}
         {onNewBooking && (
@@ -365,6 +366,15 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
                   </NavLink>
                 ))}
               </nav>
+              {onNewBooking && (
+                <button
+                  type="button"
+                  onClick={() => { setOpenMenu(null); onNewBooking(); }}
+                  className="staff-inbox-list-new-booking hidden min-h-11 w-full items-center gap-2.5 px-4 text-left text-sm font-semibold text-brand-ink hover:bg-slate-50"
+                >
+                  <PlusGlyph /> New booking
+                </button>
+              )}
               {onNewClient && (
                 <button
                   onClick={() => { onNewClient(); setOpenMenu(null); }}

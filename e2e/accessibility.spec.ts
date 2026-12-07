@@ -132,3 +132,15 @@ test("compact Inbox thread has no WCAG AA axe violations", async ({ page }, test
     .analyze();
   expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map(({ target }) => target) }))).toEqual([]);
 });
+
+test("compact Inbox list has no WCAG AA axe violations", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "One browser drives the explicit compact viewport here.");
+  await page.setViewportSize({ width: 466, height: 678 });
+  await page.goto("/staff/inbox");
+  await expect(page.getByRole("combobox", { name: "Filter conversations" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New message", exact: true })).toBeVisible();
+  const result = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map(({ target }) => target) }))).toEqual([]);
+});

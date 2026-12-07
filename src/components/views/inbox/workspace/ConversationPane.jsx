@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useInboxWaitingTimes } from "../../../../supabase/hooks/useInboxWaitingTimes";
-import { Plus, Search, X } from "lucide-react";
+import { ChevronDown, Plus, Search, SquarePen, X } from "lucide-react";
 import { PageHeaderAction } from "../../../ui/index.js";
 import { LoadingSpinner } from "../../../ui/LoadingSpinner.jsx";
 import { InboxFilterChip } from "../InboxFilterChip.jsx";
@@ -84,11 +85,20 @@ export function ConversationPane({
   selectedIds,
   onSelectConversation,
   onToggleSelect,
+  onClearSelection,
   onNewMessage,
   onShowFailed,
 }) {
   const waitingTimes = useInboxWaitingTimes(conversations);
   const openButtonRefs = useRef([]);
+  const [compactActionSlot, setCompactActionSlot] = useState(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const showCompactChecks = selectMode || selectedIds.size > 0;
+  // The branded shell owns the physical toolbar position; the real compose
+  // action still belongs to this workspace and shares its existing modal.
+  useLayoutEffect(() => {
+    setCompactActionSlot(document.getElementById("staff-compact-inbox-action"));
+  }, []);
   const selectedIndex = displayedConversations.findIndex(
     (conversation) => conversation.id === selectedId,
   );
@@ -107,8 +117,20 @@ export function ConversationPane({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col bg-white">
-      <div className="shrink-0 border-b border-slate-200 px-2 py-2">
-        <div data-testid="page-header" className="mb-2 flex items-center justify-between gap-2">
+      {compactActionSlot && onNewMessage && createPortal(
+        <button
+          type="button"
+          aria-label="New message"
+          title="New message"
+          onClick={onNewMessage}
+          className="inline-flex h-11 min-w-11 items-center justify-center rounded-control bg-brand-yellow px-2 text-brand-ink hover:bg-brand-yellow-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+        >
+          <SquarePen size={19} aria-hidden="true" />
+        </button>,
+        compactActionSlot,
+      )}
+      <div className="inbox-list-controls shrink-0 border-b border-slate-200 px-2 py-2">
+        <div data-testid="page-header" className={`mb-2 flex items-center justify-between gap-2 ${compactActionSlot ? "inbox-list-desktop-heading" : ""}`}>
           <h1 className="font-display text-base font-extrabold text-brand-ink">Inbox</h1>
           {onNewMessage ? (
             <PageHeaderAction
@@ -122,35 +144,66 @@ export function ConversationPane({
             </PageHeaderAction>
           ) : null}
         </div>
-        <div className="relative">
-          <Search
-            aria-hidden="true"
-            size={16}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-          />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(event) => onSearchQueryChange(event.target.value)}
-            placeholder="Search all messages…"
-            aria-label="Search all messages"
-            className={`h-11 w-full rounded-control border border-slate-300 bg-white pl-9 text-sm font-semibold text-brand-ink shadow-sm outline-none placeholder:font-medium placeholder:text-slate-400 focus:border-brand-ink focus:ring-2 focus:ring-brand-ink/20 ${
-              searchQuery ? "pr-11" : "pr-3"
-            }`}
-          />
-          {searchQuery && (
+        <div className="inbox-list-search-row">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              aria-hidden="true"
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => onSearchQueryChange(event.target.value)}
+              placeholder="Search…"
+              aria-label="Search all messages"
+              className={`inbox-list-search h-11 w-full rounded-control border border-slate-300 bg-white pl-9 text-sm font-semibold text-brand-ink shadow-sm outline-none placeholder:font-medium placeholder:text-slate-600 focus:border-brand-ink focus:ring-2 focus:ring-brand-ink/20 ${
+                searchQuery ? "pr-11" : "pr-3"
+              }`}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={onClearSearch}
+                aria-label="Clear search"
+                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-control text-slate-500 transition-colors hover:bg-slate-100 hover:text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-ink focus-visible:ring-offset-1"
+              >
+                <X aria-hidden="true" size={16} />
+              </button>
+            )}
+          </div>
+
+          <div className="inbox-list-compact-filter relative hidden min-w-0">
+            <select
+              aria-label="Filter conversations"
+              value={listFilter}
+              onChange={(event) => onFilterChange(event.target.value)}
+              className="h-11 w-full appearance-none truncate rounded-control border border-slate-300 bg-white py-0 pl-2 pr-7 text-base font-semibold text-brand-ink focus-visible:outline-2 focus-visible:outline-brand-ink"
+            >
+              {[...PRIMARY_FILTERS, ...SECONDARY_FILTERS].map((filter) => (
+                <option key={filter.key} value={filter.key}>{filter.label} · {filterCounts[filter.key] ?? 0}</option>
+              ))}
+            </select>
+            <ChevronDown size={15} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden="true" />
+          </div>
+          {onToggleSelect && (
             <button
               type="button"
-              onClick={onClearSearch}
-              aria-label="Clear search"
-              className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-control text-slate-500 transition-colors hover:bg-slate-100 hover:text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-ink focus-visible:ring-offset-1"
+              aria-label="Select conversations"
+              aria-pressed={showCompactChecks}
+              title={showCompactChecks ? "Exit selection" : "Select conversations"}
+              onClick={() => {
+                if (showCompactChecks) onClearSelection?.();
+                setSelectMode(!showCompactChecks);
+              }}
+              className="inbox-list-compact-select hidden h-11 min-w-11 shrink-0 items-center justify-center rounded-control border border-slate-300 px-1 text-caption font-semibold text-brand-ink aria-pressed:bg-sd-sky-tint focus-visible:outline-2 focus-visible:outline-brand-ink"
             >
-              <X aria-hidden="true" size={16} />
+              {showCompactChecks ? "Done" : "Select"}
             </button>
           )}
         </div>
 
-        <div className="mt-2 flex flex-col gap-1.5" role="group" aria-label="Filter conversations">
+        <div className="inbox-list-filter-chips mt-2 flex flex-col gap-1.5" role="group" aria-label="Filter conversations">
           {[PRIMARY_FILTERS, SECONDARY_FILTERS].map((group, index) => (
             <div key={index === 0 ? "primary" : "secondary"} className="flex flex-wrap gap-1.5">
               {group.map((filter) => (
@@ -171,7 +224,7 @@ export function ConversationPane({
         <span className="sr-only" role="status">{conversationSummary}</span>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {loadingList ? (
           <div className="p-4"><LoadingSpinner label="Loading messages…" /></div>
         ) : listError ? (
@@ -243,6 +296,7 @@ export function ConversationPane({
                   openButtonRef={(node) => { openButtonRefs.current[index] = node; }}
                   onOpenKeyDown={(event) => handleOpenKeyDown(event, index)}
                   isChecked={selectedIds.has(conversation.id)}
+                  showCompactCheckbox={showCompactChecks}
                   onToggleSelect={onToggleSelect}
                   onShowFailed={onShowFailed}
                 />

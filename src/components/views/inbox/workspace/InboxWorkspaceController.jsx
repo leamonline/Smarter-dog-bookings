@@ -419,6 +419,7 @@ export function InboxView({
         workspaceActions.selectConversation(conversationId);
       }}
       onToggleSelect={list.toggleSelect}
+      onClearSelection={list.clearSelection}
       onNewMessage={() => compose.openCompose()}
       onShowFailed={(conversation) => {
         workspaceActions.selectConversation(conversation.id);

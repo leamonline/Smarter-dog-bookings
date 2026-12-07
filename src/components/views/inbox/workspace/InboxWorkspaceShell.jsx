@@ -44,7 +44,8 @@ export function InboxWorkspaceShell({
   const listRef = useRef(null);
   const listScroll = useRef(0);
   useLayoutEffect(() => {
-    if (mobilePane === "list" && listRef.current) listRef.current.scrollTop = listScroll.current;
+    const scrollArea = listRef.current?.querySelector("[data-inbox-list-scroll]");
+    if (mobilePane === "list" && scrollArea) scrollArea.scrollTop = listScroll.current;
   }, [mobilePane]);
 
   const conversationVisibility = mobilePane === "list" ? "flex" : "hidden";
@@ -72,10 +73,13 @@ export function InboxWorkspaceShell({
           role="region"
           aria-label="Conversations"
           ref={listRef}
-          onScroll={(event) => {
-            if (event.currentTarget.clientHeight > 0) listScroll.current = event.currentTarget.scrollTop;
+          onScrollCapture={(event) => {
+            const scroller = event.target;
+            if (scroller instanceof HTMLElement && scroller.hasAttribute("data-inbox-list-scroll") && scroller.clientHeight > 0) {
+              listScroll.current = scroller.scrollTop;
+            }
           }}
-          className={`${conversationVisibility} min-h-0 min-w-0 flex-col overflow-y-auto overscroll-contain bg-white md:flex md:border-r md:border-slate-200`}
+          className={`${conversationVisibility} min-h-0 min-w-0 flex-col overflow-hidden overscroll-contain bg-white md:flex md:border-r md:border-slate-200`}
         >
           {conversationPane}
         </section>
