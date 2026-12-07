@@ -1047,6 +1047,13 @@ stopped on that missing rule before they checked out any code. One owner
 approving a run they started is the same person twice. The typed project ref
 is the check that the run is aimed at production.
 
+**Update, 7 December 2026:** the repository is now public, and the `Production`
+environment has `leamonline` as a required reviewer. Every production apply run
+waits for that approval before its job starts (runs 47812121770 and 47876590586
+were approved this way). The workflow still does not check for the rule itself, so
+it keeps working if the rule goes away. If the repository goes private again,
+GitHub stops enforcing required reviewers on this plan.
+
 Revisit the local tool only if a second person starts operating production
 releases. The steps you run are [How to apply a migration](#how-to-apply-a-migration).
 
@@ -1115,10 +1122,11 @@ does not receive the token.
 10. Save the rule.
 11. If any other branch or tag rule is listed, delete it.
 
-Do not add a required reviewer. GitHub will not keep one on this private
-repository. The account can store environment secrets and deployment branch
-rules here (that is what a Pro plan allows on a private repository). Required
-reviewers stay limited to public repositories on Free, Pro and Team.
+The repository is public, so `Production` can and does keep a required
+reviewer (`leamonline`): approve each run under **Review deployments**. On Free,
+Pro and Team, required reviewers exist only on public repositories. If the repository goes
+private again the rule stops applying, and the typed project ref is then the only
+confirmation. The workflow does not depend on the rule either way.
 
 The production token stays an environment secret named
 `PRODUCTION_SUPABASE_ACCESS_TOKEN` on **Production**. If a run says that
@@ -1268,9 +1276,11 @@ What stayed:
 - One production run at a time. A second run waits. It does not cancel the first.
 - Staging first, on the staging project that already exists.
 
-A backup you start by hand still looks for a required reviewer, and it will
-still refuse. The Sunday scheduled backup uses a different environment and
-does not look for a reviewer. That workflow was left as it is.
+A backup you start by hand still looks for a required reviewer. Since the
+repository became public, `Production` has one, so a manual backup should wait
+for the owner's approval and then run (not yet exercised). The scheduled backup
+uses a different environment and does not look for a reviewer. That workflow was
+left as it is.
 
 ## Applying migrations to production: the production workflow
 
@@ -1284,7 +1294,7 @@ reach:
 | | Staging workflow | Production workflow |
 |---|---|---|
 | Trigger | Manual dispatch only | Manual dispatch only; never push, pull request or schedule |
-| Environment | `staging`; deployment branch rule exactly `main` | `production`; deployment branch rule exactly `main`; no required reviewer |
+| Environment | `staging`; deployment branch rule exactly `main` | `production`; deployment branch rule exactly `main`; the owner approves each run (an environment rule, not a workflow step) |
 | Confirmation | Type the staging ref | Type the production ref; the script demands it again as `CONFIRM_PRODUCTION_REF` |
 | Target | Links staging; refuses production | Links production only after the exact-ref check; fails closed on any other ref |
 | Concurrency | One staging run at a time | One production run at a time; a second dispatch queues and never cancels the first |
