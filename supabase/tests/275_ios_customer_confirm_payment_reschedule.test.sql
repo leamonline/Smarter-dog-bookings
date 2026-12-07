@@ -107,7 +107,7 @@ select * from public.create_customer_booking_group(
     'service', 'full-groom',
     'payment', 'Deposit Paid'
   )),
-  pg_temp.open_day(10)
+  pg_temp.open_day(7)
 );
 
 set local role postgres;
