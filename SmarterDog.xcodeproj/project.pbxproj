@@ -7,6 +7,20 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5DA100000000000000000011 /* StaffDayStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000001 /* StaffDayStack.swift */; };
+		5DA100000000000000000012 /* StaffStatusPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000002 /* StaffStatusPalette.swift */; };
+		5DA100000000000000000013 /* StaffDayModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000003 /* StaffDayModels.swift */; };
+		5DA100000000000000000014 /* StaffTodayModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000004 /* StaffTodayModel.swift */; };
+		5DA100000000000000000015 /* SupabaseStaffDayClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000005 /* SupabaseStaffDayClient.swift */; };
+		5DA100000000000000000016 /* StaffRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000006 /* StaffRootView.swift */; };
+		5DA100000000000000000017 /* StaffTodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000007 /* StaffTodayView.swift */; };
+		5DA100000000000000000018 /* StaffDayActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000008 /* StaffDayActions.swift */; };
+		5DA10000000000000000001B /* StaffCheckout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA10000000000000000000B /* StaffCheckout.swift */; };
+		5DA10000000000000000001C /* StaffPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA10000000000000000000C /* StaffPush.swift */; };
+		5DA10000000000000000001D /* SupabasePushClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA10000000000000000000D /* SupabasePushClient.swift */; };
+		5DA10000000000000000001E /* AppPushDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA10000000000000000000E /* AppPushDelegate.swift */; };
+		5DA100000000000000000019 /* StaffCollectionNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000009 /* StaffCollectionNotice.swift */; };
+		5DA10000000000000000001A /* StaffCollectionNoticeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA10000000000000000000A /* StaffCollectionNoticeSheet.swift */; };
 		A10000000000000000000001 /* SmarterDogApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000011 /* SmarterDogApp.swift */; };
 		A10000000000000000000002 /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000012 /* SignInView.swift */; };
 		A10000000000000000000004 /* SupabaseConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000014 /* SupabaseConfig.swift */; };
@@ -33,9 +47,6 @@
 		A10000000000000000000093 /* Poppins-Black.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000083 /* Poppins-Black.ttf */; };
 		A10000000000000000000094 /* Caveat-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000084 /* Caveat-Bold.ttf */; };
 		A10000000000000000000095 /* OFL-Caveat.txt in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000085 /* OFL-Caveat.txt */; };
-		A100000000000000000000B1 /* SupabaseDogsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A1 /* SupabaseDogsClient.swift */; };
-		A100000000000000000000B2 /* DogsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A2 /* DogsView.swift */; };
-		A100000000000000000000B3 /* DogsModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A3 /* DogsModels.swift */; };
 		A10000000000000000000096 /* BookingModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000086 /* BookingModels.swift */; };
 		A10000000000000000000097 /* CapacityEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000087 /* CapacityEngine.swift */; };
 		A10000000000000000000098 /* BookingWizard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000088 /* BookingWizard.swift */; };
@@ -46,21 +57,50 @@
 		A1000000000000000000009D /* BookingAvailability.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000008D /* BookingAvailability.swift */; };
 		A1000000000000000000009E /* BookingTimes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000008E /* BookingTimes.swift */; };
 		A1000000000000000000009F /* BookingConfirm.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000008F /* BookingConfirm.swift */; };
-		C1A000000000000000000011 /* BookingCancel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000000000000000000001 /* BookingCancel.swift */; };
-		C1A000000000000000000013 /* CancelSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000000000000000000003 /* CancelSheet.swift */; };
-		C1A000000000000000000012 /* CancelFlowModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000000000000000000002 /* CancelFlowModel.swift */; };
-		5DA100000000000000000011 /* StaffDayStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000001 /* StaffDayStack.swift */; };
-		5DA100000000000000000012 /* StaffStatusPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000002 /* StaffStatusPalette.swift */; };
-		5DA100000000000000000013 /* StaffDayModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000003 /* StaffDayModels.swift */; };
-		5DA100000000000000000014 /* StaffTodayModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000004 /* StaffTodayModel.swift */; };
-		5DA100000000000000000015 /* SupabaseStaffDayClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000005 /* SupabaseStaffDayClient.swift */; };
-		5DA100000000000000000016 /* StaffRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000006 /* StaffRootView.swift */; };
-		5DA100000000000000000017 /* StaffTodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000007 /* StaffTodayView.swift */; };
+		A100000000000000000000B1 /* SupabaseDogsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A1 /* SupabaseDogsClient.swift */; };
+		A100000000000000000000B2 /* DogsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A2 /* DogsView.swift */; };
+		A100000000000000000000B3 /* DogsModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A3 /* DogsModels.swift */; };
 		A10000000000000000000101 /* LiveBookingDebug.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000100 /* LiveBookingDebug.swift */; };
 		A10000000000000000000103 /* BookedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000102 /* BookedView.swift */; };
+		C1A000000000000000000011 /* BookingCancel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000000000000000000001 /* BookingCancel.swift */; };
+		C1A000000000000000000012 /* CancelFlowModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000000000000000000002 /* CancelFlowModel.swift */; };
+		C1A000000000000000000013 /* CancelSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000000000000000000003 /* CancelSheet.swift */; };
+		C1A000000000000000000014 /* SampleCancellationClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A000000000000000000004 /* SampleCancellationClient.swift */; };
+		E2C100000000000000000011 /* CustomerFeature.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000001 /* CustomerFeature.swift */; };
+		E2C100000000000000000012 /* CustomerV2.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000002 /* CustomerV2.swift */; };
+		E2C100000000000000000013 /* CustomerHomeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000003 /* CustomerHomeScreen.swift */; };
+		E2C100000000000000000014 /* CustomerShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000004 /* CustomerShell.swift */; };
+		E2C100000000000000000015 /* BookGroomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000005 /* BookGroomView.swift */; };
+		E2C100000000000000000016 /* DogProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000006 /* DogProfileView.swift */; };
+		E2C100000000000000000017 /* DogPhotoClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000007 /* DogPhotoClient.swift */; };
+		E2C100000000000000000018 /* MessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000008 /* MessagesView.swift */; };
+		E2C100000000000000000019 /* MessengerClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000009 /* MessengerClient.swift */; };
+		E2C10000000000000000001A /* CalendarEventSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C10000000000000000000A /* CalendarEventSheet.swift */; };
+		E2C100000000000000000031 /* Montserrat-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000021 /* Montserrat-Medium.ttf */; };
+		E2C100000000000000000032 /* Montserrat-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000022 /* Montserrat-SemiBold.ttf */; };
+		E2C100000000000000000033 /* Montserrat-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000023 /* Montserrat-Bold.ttf */; };
+		E2C100000000000000000034 /* OFL-Montserrat.txt in Resources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000024 /* OFL-Montserrat.txt */; };
+		E2C100000000000000000051 /* CustomerPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000041 /* CustomerPush.swift */; };
+		E2C100000000000000000052 /* RescheduleFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000042 /* RescheduleFlow.swift */; };
+		E2C100000000000000000053 /* BookingReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C100000000000000000043 /* BookingReminder.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		5DA100000000000000000001 /* StaffDayStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffDayStack.swift; sourceTree = "<group>"; };
+		5DA100000000000000000002 /* StaffStatusPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffStatusPalette.swift; sourceTree = "<group>"; };
+		5DA100000000000000000003 /* StaffDayModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffDayModels.swift; sourceTree = "<group>"; };
+		5DA100000000000000000004 /* StaffTodayModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffTodayModel.swift; sourceTree = "<group>"; };
+		5DA100000000000000000005 /* SupabaseStaffDayClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseStaffDayClient.swift; sourceTree = "<group>"; };
+		5DA100000000000000000006 /* StaffRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffRootView.swift; sourceTree = "<group>"; };
+		5DA100000000000000000007 /* StaffTodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffTodayView.swift; sourceTree = "<group>"; };
+		5DA100000000000000000008 /* StaffDayActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffDayActions.swift; sourceTree = "<group>"; };
+		5DA10000000000000000000B /* StaffCheckout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffCheckout.swift; sourceTree = "<group>"; };
+		5DA10000000000000000000C /* StaffPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffPush.swift; sourceTree = "<group>"; };
+		5DA10000000000000000000D /* SupabasePushClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabasePushClient.swift; sourceTree = "<group>"; };
+		5DA10000000000000000000E /* AppPushDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPushDelegate.swift; sourceTree = "<group>"; };
+		5DA10000000000000000000F /* SmarterDog.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SmarterDog.entitlements; sourceTree = "<group>"; };
+		5DA100000000000000000009 /* StaffCollectionNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffCollectionNotice.swift; sourceTree = "<group>"; };
+		5DA10000000000000000000A /* StaffCollectionNoticeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffCollectionNoticeSheet.swift; sourceTree = "<group>"; };
 		A10000000000000000000011 /* SmarterDogApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmarterDogApp.swift; sourceTree = "<group>"; };
 		A10000000000000000000012 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
 		A10000000000000000000014 /* SupabaseConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseConfig.swift; sourceTree = "<group>"; };
@@ -68,7 +108,7 @@
 		A10000000000000000000018 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
 		A10000000000000000000019 /* Config.local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.local.xcconfig.example; sourceTree = "<group>"; };
 		A1000000000000000000001A /* SmarterDog.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SmarterDog.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		A1000000000000000000001B /* ios/README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "ios/README.md"; sourceTree = "<group>"; };
+		A1000000000000000000001B /* ios/README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = ios/README.md; sourceTree = "<group>"; };
 		A1000000000000000000001C /* PhoneNumber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneNumber.swift; sourceTree = "<group>"; };
 		A1000000000000000000001D /* AuthModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthModels.swift; sourceTree = "<group>"; };
 		A1000000000000000000001E /* SalonClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SalonClient.swift; sourceTree = "<group>"; };
@@ -91,9 +131,6 @@
 		A10000000000000000000083 /* Poppins-Black.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Poppins-Black.ttf"; sourceTree = "<group>"; };
 		A10000000000000000000084 /* Caveat-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Caveat-Bold.ttf"; sourceTree = "<group>"; };
 		A10000000000000000000085 /* OFL-Caveat.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-Caveat.txt"; sourceTree = "<group>"; };
-		A100000000000000000000A1 /* SupabaseDogsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseDogsClient.swift; sourceTree = "<group>"; };
-		A100000000000000000000A2 /* DogsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DogsView.swift; sourceTree = "<group>"; };
-		A100000000000000000000A3 /* DogsModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DogsModels.swift; sourceTree = "<group>"; };
 		A10000000000000000000086 /* BookingModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingModels.swift; sourceTree = "<group>"; };
 		A10000000000000000000087 /* CapacityEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapacityEngine.swift; sourceTree = "<group>"; };
 		A10000000000000000000088 /* BookingWizard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingWizard.swift; sourceTree = "<group>"; };
@@ -104,18 +141,32 @@
 		A1000000000000000000008D /* BookingAvailability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingAvailability.swift; sourceTree = "<group>"; };
 		A1000000000000000000008E /* BookingTimes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingTimes.swift; sourceTree = "<group>"; };
 		A1000000000000000000008F /* BookingConfirm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingConfirm.swift; sourceTree = "<group>"; };
-		C1A000000000000000000001 /* BookingCancel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingCancel.swift; sourceTree = "<group>"; };
-		C1A000000000000000000003 /* CancelSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CancelSheet.swift; sourceTree = "<group>"; };
-		C1A000000000000000000002 /* CancelFlowModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CancelFlowModel.swift; sourceTree = "<group>"; };
-		5DA100000000000000000001 /* StaffDayStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffDayStack.swift; sourceTree = "<group>"; };
-		5DA100000000000000000002 /* StaffStatusPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffStatusPalette.swift; sourceTree = "<group>"; };
-		5DA100000000000000000003 /* StaffDayModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffDayModels.swift; sourceTree = "<group>"; };
-		5DA100000000000000000004 /* StaffTodayModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffTodayModel.swift; sourceTree = "<group>"; };
-		5DA100000000000000000005 /* SupabaseStaffDayClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseStaffDayClient.swift; sourceTree = "<group>"; };
-		5DA100000000000000000006 /* StaffRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffRootView.swift; sourceTree = "<group>"; };
-		5DA100000000000000000007 /* StaffTodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffTodayView.swift; sourceTree = "<group>"; };
+		A100000000000000000000A1 /* SupabaseDogsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseDogsClient.swift; sourceTree = "<group>"; };
+		A100000000000000000000A2 /* DogsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DogsView.swift; sourceTree = "<group>"; };
+		A100000000000000000000A3 /* DogsModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DogsModels.swift; sourceTree = "<group>"; };
 		A10000000000000000000100 /* LiveBookingDebug.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveBookingDebug.swift; sourceTree = "<group>"; };
 		A10000000000000000000102 /* BookedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookedView.swift; sourceTree = "<group>"; };
+		C1A000000000000000000001 /* BookingCancel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingCancel.swift; sourceTree = "<group>"; };
+		C1A000000000000000000002 /* CancelFlowModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CancelFlowModel.swift; sourceTree = "<group>"; };
+		C1A000000000000000000003 /* CancelSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CancelSheet.swift; sourceTree = "<group>"; };
+		C1A000000000000000000004 /* SampleCancellationClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleCancellationClient.swift; sourceTree = "<group>"; };
+		E2C100000000000000000001 /* CustomerFeature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomerFeature.swift; sourceTree = "<group>"; };
+		E2C100000000000000000002 /* CustomerV2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomerV2.swift; sourceTree = "<group>"; };
+		E2C100000000000000000003 /* CustomerHomeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomerHomeScreen.swift; sourceTree = "<group>"; };
+		E2C100000000000000000004 /* CustomerShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomerShell.swift; sourceTree = "<group>"; };
+		E2C100000000000000000005 /* BookGroomView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookGroomView.swift; sourceTree = "<group>"; };
+		E2C100000000000000000006 /* DogProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DogProfileView.swift; sourceTree = "<group>"; };
+		E2C100000000000000000007 /* DogPhotoClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DogPhotoClient.swift; sourceTree = "<group>"; };
+		E2C100000000000000000008 /* MessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesView.swift; sourceTree = "<group>"; };
+		E2C100000000000000000009 /* MessengerClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessengerClient.swift; sourceTree = "<group>"; };
+		E2C10000000000000000000A /* CalendarEventSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarEventSheet.swift; sourceTree = "<group>"; };
+		E2C100000000000000000021 /* Montserrat-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Montserrat-Medium.ttf"; sourceTree = "<group>"; };
+		E2C100000000000000000022 /* Montserrat-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Montserrat-SemiBold.ttf"; sourceTree = "<group>"; };
+		E2C100000000000000000023 /* Montserrat-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Montserrat-Bold.ttf"; sourceTree = "<group>"; };
+		E2C100000000000000000024 /* OFL-Montserrat.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-Montserrat.txt"; sourceTree = "<group>"; };
+		E2C100000000000000000041 /* CustomerPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomerPush.swift; sourceTree = "<group>"; };
+		E2C100000000000000000042 /* RescheduleFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RescheduleFlow.swift; sourceTree = "<group>"; };
+		E2C100000000000000000043 /* BookingReminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingReminder.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -152,6 +203,21 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000011 /* SmarterDogApp.swift */,
+				E2C100000000000000000041 /* CustomerPush.swift */,
+				E2C100000000000000000042 /* RescheduleFlow.swift */,
+				E2C100000000000000000043 /* BookingReminder.swift */,
+
+				E2C100000000000000000001 /* CustomerFeature.swift */,
+				E2C100000000000000000002 /* CustomerV2.swift */,
+				E2C100000000000000000003 /* CustomerHomeScreen.swift */,
+				E2C100000000000000000004 /* CustomerShell.swift */,
+				E2C100000000000000000005 /* BookGroomView.swift */,
+				E2C100000000000000000006 /* DogProfileView.swift */,
+				E2C100000000000000000007 /* DogPhotoClient.swift */,
+				E2C100000000000000000008 /* MessagesView.swift */,
+				E2C100000000000000000009 /* MessengerClient.swift */,
+				E2C10000000000000000000A /* CalendarEventSheet.swift */,
+
 				A10000000000000000000012 /* SignInView.swift */,
 				A10000000000000000000060 /* AppColor.swift */,
 				A10000000000000000000061 /* AppFont.swift */,
@@ -179,6 +245,7 @@
 				A1000000000000000000008F /* BookingConfirm.swift */,
 				C1A000000000000000000001 /* BookingCancel.swift */,
 				C1A000000000000000000003 /* CancelSheet.swift */,
+				C1A000000000000000000004 /* SampleCancellationClient.swift */,
 				C1A000000000000000000002 /* CancelFlowModel.swift */,
 				A10000000000000000000100 /* LiveBookingDebug.swift */,
 				A10000000000000000000102 /* BookedView.swift */,
@@ -192,13 +259,21 @@
 				5DA100000000000000000005 /* SupabaseStaffDayClient.swift */,
 				5DA100000000000000000006 /* StaffRootView.swift */,
 				5DA100000000000000000007 /* StaffTodayView.swift */,
+				5DA100000000000000000008 /* StaffDayActions.swift */,
+				5DA10000000000000000000B /* StaffCheckout.swift */,
+				5DA10000000000000000000C /* StaffPush.swift */,
+				5DA10000000000000000000D /* SupabasePushClient.swift */,
+				5DA10000000000000000000E /* AppPushDelegate.swift */,
+				5DA10000000000000000000F /* SmarterDog.entitlements */,
+				5DA100000000000000000009 /* StaffCollectionNotice.swift */,
+				5DA10000000000000000000A /* StaffCollectionNoticeSheet.swift */,
 				A100000000000000000000A2 /* DogsView.swift */,
 				A100000000000000000000A1 /* SupabaseDogsClient.swift */,
 				A10000000000000000000067 /* Info.plist */,
 				A10000000000000000000016 /* Assets.xcassets */,
 				A10000000000000000000070 /* Fonts */,
 			);
-			path = "ios/SmarterDog";
+			path = ios/SmarterDog;
 			sourceTree = "<group>";
 		};
 		A10000000000000000000025 /* ios/Config */ = {
@@ -207,13 +282,18 @@
 				A10000000000000000000018 /* Config.xcconfig */,
 				A10000000000000000000019 /* Config.local.xcconfig.example */,
 			);
-			path = "ios/Config";
+			path = ios/Config;
 			sourceTree = "<group>";
 		};
 		A10000000000000000000070 /* Fonts */ = {
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000064 /* Poppins-Bold.ttf */,
+				E2C100000000000000000021 /* Montserrat-Medium.ttf */,
+				E2C100000000000000000022 /* Montserrat-SemiBold.ttf */,
+				E2C100000000000000000023 /* Montserrat-Bold.ttf */,
+				E2C100000000000000000024 /* OFL-Montserrat.txt */,
+
 				A10000000000000000000065 /* Poppins-SemiBold.ttf */,
 				A10000000000000000000083 /* Poppins-Black.ttf */,
 				A10000000000000000000084 /* Caveat-Bold.ttf */,
@@ -291,6 +371,11 @@
 			files = (
 				A10000000000000000000006 /* Assets.xcassets in Resources */,
 				A10000000000000000000054 /* Poppins-Bold.ttf in Resources */,
+				E2C100000000000000000031 /* Montserrat-Medium.ttf in Resources */,
+				E2C100000000000000000032 /* Montserrat-SemiBold.ttf in Resources */,
+				E2C100000000000000000033 /* Montserrat-Bold.ttf in Resources */,
+				E2C100000000000000000034 /* OFL-Montserrat.txt in Resources */,
+
 				A10000000000000000000055 /* Poppins-SemiBold.ttf in Resources */,
 				A10000000000000000000093 /* Poppins-Black.ttf in Resources */,
 				A10000000000000000000094 /* Caveat-Bold.ttf in Resources */,
@@ -307,6 +392,21 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000001 /* SmarterDogApp.swift in Sources */,
+				E2C100000000000000000051 /* CustomerPush.swift in Sources */,
+				E2C100000000000000000052 /* RescheduleFlow.swift in Sources */,
+				E2C100000000000000000053 /* BookingReminder.swift in Sources */,
+
+				E2C100000000000000000011 /* CustomerFeature.swift in Sources */,
+				E2C100000000000000000012 /* CustomerV2.swift in Sources */,
+				E2C100000000000000000013 /* CustomerHomeScreen.swift in Sources */,
+				E2C100000000000000000014 /* CustomerShell.swift in Sources */,
+				E2C100000000000000000015 /* BookGroomView.swift in Sources */,
+				E2C100000000000000000016 /* DogProfileView.swift in Sources */,
+				E2C100000000000000000017 /* DogPhotoClient.swift in Sources */,
+				E2C100000000000000000018 /* MessagesView.swift in Sources */,
+				E2C100000000000000000019 /* MessengerClient.swift in Sources */,
+				E2C10000000000000000001A /* CalendarEventSheet.swift in Sources */,
+
 				A10000000000000000000002 /* SignInView.swift in Sources */,
 				A10000000000000000000050 /* AppColor.swift in Sources */,
 				A10000000000000000000051 /* AppFont.swift in Sources */,
@@ -325,6 +425,7 @@
 				A1000000000000000000009F /* BookingConfirm.swift in Sources */,
 				C1A000000000000000000011 /* BookingCancel.swift in Sources */,
 				C1A000000000000000000013 /* CancelSheet.swift in Sources */,
+				C1A000000000000000000014 /* SampleCancellationClient.swift in Sources */,
 				C1A000000000000000000012 /* CancelFlowModel.swift in Sources */,
 				A10000000000000000000101 /* LiveBookingDebug.swift in Sources */,
 				A10000000000000000000103 /* BookedView.swift in Sources */,
@@ -338,6 +439,13 @@
 				5DA100000000000000000015 /* SupabaseStaffDayClient.swift in Sources */,
 				5DA100000000000000000016 /* StaffRootView.swift in Sources */,
 				5DA100000000000000000017 /* StaffTodayView.swift in Sources */,
+				5DA100000000000000000018 /* StaffDayActions.swift in Sources */,
+				5DA10000000000000000001B /* StaffCheckout.swift in Sources */,
+				5DA10000000000000000001C /* StaffPush.swift in Sources */,
+				5DA10000000000000000001D /* SupabasePushClient.swift in Sources */,
+				5DA10000000000000000001E /* AppPushDelegate.swift in Sources */,
+				5DA100000000000000000019 /* StaffCollectionNotice.swift in Sources */,
+				5DA10000000000000000001A /* StaffCollectionNoticeSheet.swift in Sources */,
 				A100000000000000000000B2 /* DogsView.swift in Sources */,
 				A100000000000000000000B1 /* SupabaseDogsClient.swift in Sources */,
 				A10000000000000000000004 /* SupabaseConfig.swift in Sources */,
@@ -461,8 +569,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = ios/SmarterDog/SmarterDog.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = ML5PLXXF9R;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ios/SmarterDog/Info.plist;
@@ -498,8 +608,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = ios/SmarterDog/SmarterDog.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = ML5PLXXF9R;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ios/SmarterDog/Info.plist;

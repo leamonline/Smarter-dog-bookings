@@ -31,17 +31,27 @@ struct StaffBookingRow: Decodable, Equatable, Sendable {
     var ready_at: String?
     var completed_at: String?
     var reminder_confirmed_at: String?
+    var reminder_confirmed_source: String? = nil
     var confirmation_channel: String?
     var notes: String?
     var dog_name_snapshot: String?
     var breed_snapshot: String?
     var owner_name_snapshot: String?
     var group_id: String?
+    var size: String? = nil
+    var addons: [String]? = nil
+    var payment: String? = nil
+    var payment_method: String? = nil
+    var paid_amount: Double? = nil
+    var price_override: Double? = nil
+    var deposit_amount: Double? = nil
+    var staff_revision: Int? = nil
     var notification_log: [StaffNotificationRow]?
 
     /// The columns to select, so the client and the tests agree.
     static let select = "id,booking_date,slot,service,status,cancel_reason,dog_id,checked_in_at,ready_at,completed_at,"
-        + "reminder_confirmed_at,confirmation_channel,notes,dog_name_snapshot,breed_snapshot,owner_name_snapshot,group_id,"
+        + "reminder_confirmed_at,reminder_confirmed_source,confirmation_channel,notes,dog_name_snapshot,breed_snapshot,owner_name_snapshot,group_id,"
+        + "size,addons,payment,payment_method,paid_amount,price_override,deposit_amount,staff_revision,"
         + "notification_log(trigger_type,status,sent_at,created_at,human_id)"
 }
 
@@ -52,8 +62,9 @@ struct StaffDogRow: Decodable, Equatable, Sendable {
     var human_id: String?
     var alerts: [String]?
     var is_pregnant: Bool?
+    var custom_price: Double? = nil
 
-    static let select = "id,name,breed,human_id,alerts,is_pregnant"
+    static let select = "id,name,breed,human_id,alerts,is_pregnant,custom_price"
 }
 
 struct StaffHumanRow: Decodable, Equatable, Sendable {
@@ -73,12 +84,17 @@ struct StaffDaySettingRow: Decodable, Equatable, Sendable {
     static let select = "setting_date,is_open"
 }
 
+struct StaffSalonConfigRow: Decodable, Equatable, Sendable {
+    var pricing: StaffPricingConfig?
+}
+
 /// Everything one day's screen needs, as read.
 struct StaffDayRead: Equatable, Sendable {
     var bookings: [StaffBookingRow]
     var dogs: [StaffDogRow]
     var humans: [StaffHumanRow]
     var setting: StaffDaySettingRow?
+    var configPricing: StaffPricingConfig? = nil
 }
 
 /// One day, ready to draw.
@@ -95,6 +111,10 @@ struct StaffDaySnapshot: Equatable, Sendable {
     /// Cancelled bookings on the day (not no-shows, which sit on the stack), shown
     /// faded under it so a gap in the day is explained. In appointment order.
     var cancelled: [StaffDayRow] = []
+    /// Completed dogs on the day (settled and unsettled), most recently collected first.
+    var collectedRows: [StaffCollectedRow] = []
+    /// Total recorded takings (£) for settled countable bookings on the day.
+    var takingsTotal: Double = 0
 }
 
 enum StaffDaySelector {
@@ -122,15 +142,26 @@ enum StaffDaySelector {
                 readyAt: row.ready_at,
                 completedAt: row.completed_at,
                 reminderState: reminderState(row),
+                reminderConfirmedBy: nonEmpty(row.reminder_confirmed_source),
                 reminderFailed: hasLiveFailedReminder(row),
                 confirmationChannel: row.confirmation_channel,
                 dogName: nonEmpty(dog?.name) ?? nonEmpty(row.dog_name_snapshot) ?? "",
                 breed: nonEmpty(dog?.breed) ?? nonEmpty(row.breed_snapshot) ?? "",
+                ownerId: nonEmpty(dog?.human_id),
                 ownerName: nonEmpty(ownerFullName) ?? nonEmpty(row.owner_name_snapshot) ?? "",
                 ownerPhone: nonEmpty(owner?.phone) ?? "",
                 safetyFacts: facts,
                 notes: row.notes ?? "",
-                groupId: nonEmpty(row.group_id)
+                groupId: nonEmpty(row.group_id),
+                size: nonEmpty(row.size) ?? "small",
+                addons: row.addons ?? [],
+                payment: nonEmpty(row.payment),
+                paymentMethod: nonEmpty(row.payment_method),
+                paidAmount: row.paid_amount,
+                priceOverride: row.price_override,
+                depositAmount: row.deposit_amount,
+                customPrice: dog?.custom_price,
+                staffRevision: row.staff_revision
             )
         }
     }
@@ -186,24 +217,39 @@ enum StaffDaySelector {
     static func snapshot(read: StaffDayRead, date: String, now: Date) -> StaffDaySnapshot {
         let bookings = self.bookings(from: read).filter { $0.date == date }
         let countable = bookings.filter(StaffDayStack.isCountable)
+        let rows = StaffDayStack.build(bookings: bookings, date: date, now: now).map { row -> StaffDayRow in
+            var copy = row
+            copy.amountDue = StaffCheckout.computePricing(for: row.booking, configPricing: read.configPricing).amountDue
+            return copy
+        }
+        let takings = StaffCheckout.buildTakings(bookings: bookings, configPricing: read.configPricing)
+        let collected = StaffCheckout.collectedRows(bookings: bookings, date: date, configPricing: read.configPricing)
         return StaffDaySnapshot(
             date: date,
             isToday: date == StaffDayStack.londonDate(now),
             isOpen: isOpen(date: date, setting: read.setting),
-            rows: StaffDayStack.build(bookings: bookings, date: date, now: now),
+            rows: rows,
             dogCount: countable.count,
             goneHome: countable.filter { $0.status == StaffDayStack.completed }.count,
-            cancelled: StaffDayStack.cancelledRows(bookings: bookings, date: date)
+            cancelled: StaffDayStack.cancelledRows(bookings: bookings, date: date),
+            collectedRows: collected,
+            takingsTotal: takings.total
         )
     }
 
     // MARK: - Words on screen
 
-    /// "7 dogs · 2 gone home", "1 dog", or "No dogs booked".
+    /// "7 dogs · 2 gone home · £84 taken", "7 dogs · 2 gone home", "1 dog", or "No dogs booked".
     static func totals(_ snapshot: StaffDaySnapshot) -> String {
         guard snapshot.dogCount > 0 else { return "No dogs booked" }
-        let dogs = snapshot.dogCount == 1 ? "1 dog" : "\(snapshot.dogCount) dogs"
-        return snapshot.goneHome > 0 ? "\(dogs) · \(snapshot.goneHome) gone home" : dogs
+        var parts = [snapshot.dogCount == 1 ? "1 dog" : "\(snapshot.dogCount) dogs"]
+        if snapshot.goneHome > 0 {
+            parts.append("\(snapshot.goneHome) gone home")
+        }
+        if snapshot.takingsTotal > 0 {
+            parts.append("\(StaffCheckout.money(snapshot.takingsTotal)) taken")
+        }
+        return parts.joined(separator: " · ")
     }
 
     /// The row's safety note: the most important warning, then "+N" for the rest.
@@ -230,6 +276,9 @@ enum StaffDaySelector {
         if let time = timeText(row.time) { parts.append(time) }
         parts.append(dogName(row.booking))
         parts.append(row.tone.label)
+        if row.stage == .ready && row.amountDue > 0 {
+            parts.append("\(StaffCheckout.money(row.amountDue)) due")
+        }
         if !row.safety.isEmpty { parts.append("Warning: \(row.safety.joined(separator: ", "))") }
         if !row.subtitle.isEmpty { parts.append(row.subtitle) }
         if !row.booking.ownerName.isEmpty { parts.append("Owner \(row.booking.ownerName)") }
@@ -271,6 +320,41 @@ enum StaffDaySelector {
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = short ? "EEE d MMM" : "EEEE d MMMM"
         return formatter.string(from: date)
+    }
+
+    /// The header's date line: "Today · Tuesday 24 November" or "Wednesday 2 December".
+    static func headerDateText(_ iso: String, isToday: Bool) -> String {
+        let text = dateText(iso)
+        return isToday ? "Today · \(text)" : text
+    }
+
+    /// The pieces of the calendar tile in the header: "WED", "2", "DEC".
+    static func tileParts(_ iso: String) -> (weekday: String, day: String, month: String)? {
+        guard let date = noonUTC(iso) else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE"
+        let weekday = formatter.string(from: date).uppercased()
+        formatter.dateFormat = "d"
+        let day = formatter.string(from: date)
+        formatter.dateFormat = "MMM"
+        let month = formatter.string(from: date).uppercased()
+        return (weekday, day, month)
+    }
+
+    /// A `Date` the month picker can show for `iso`: noon UTC, so the picker (which is told
+    /// to use UTC) lands on the same day whatever the phone's own time zone is.
+    static func pickerDate(_ iso: String) -> Date {
+        noonUTC(iso) ?? Date()
+    }
+
+    /// The `yyyy-MM-dd` day a month-picker selection means. The inverse of `pickerDate`.
+    static func iso(fromPickerDate date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
     private static func noonUTC(_ iso: String) -> Date? {

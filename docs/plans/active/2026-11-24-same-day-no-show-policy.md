@@ -83,6 +83,7 @@ Confirmed from source at the base revision. No production reads were made.
 - Client: staff card `NoShowHistoryPanel` (old panel relabelled "old rule"), staff cancel dialog copy, booking confirmation copy, and the website terms in the owner's words.
 - Tests: new pgTAP `267`. `235` and `266` were rewritten for the new policy: their old expectations (a strike for a notice-window cancellation, a deposit at the first no-show) describe behaviour the owner retired. They were not loosened. Same-day portal and WhatsApp checks skip after 23:50 London time instead of faking the clock.
 - Stale but not run in CI: `scripts/late-cancellation/*` (isolated assertions and concurrency for the old strike trigger) and `scripts/no-show-deposit-backfill.sql` (first-no-show backfill). Retire or rewrite them before relying on them.
+- 30 November 2026: the count had no upper bound, so a future-dated no-show counted, and the staff history listed no-shows outside the 12 months. Migration `20261130210000_no_show_window_through_london_today.sql` closes the window at London today, gives the history the same window, and locks the customer row before counting. See the amendment on ADR 015. It has to be applied to production through the gated workflow before `migrations-applied` goes green.
 
 ## Release evidence
 

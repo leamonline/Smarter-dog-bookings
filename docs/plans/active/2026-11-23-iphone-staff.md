@@ -1,7 +1,7 @@
 # iPhone staff app
 
-Status: Active (approved by the owner and merged in #1287; S0 and S1 in review)
-Issue: Not yet assigned; raise a dedicated issue when the owner approves this plan
+Status: Active (approved by the owner and merged in #1287; S0 and S1 merged; S2 implemented under #1327)
+Issue: #1327 (Phase S2)
 Base: `main` at `526e83e` (after #1277)
 Last verified: 2026-11-24
 Owners: `ios/**` staff files (new `Staff*.swift` and their tests), the staff placeholder in `ios/SmarterDog/RootView.swift`; later phases also `supabase/functions/notify-staff/**`
@@ -383,6 +383,48 @@ Verification: `swift test --package-path ios` in the `swift:6.0.3-noble` image
 Vitest. The SwiftUI views cannot be compiled on Linux: the Xcode Cloud build and
 the TestFlight checklist in `ios/README.md` are the evidence still to come.
 
+**S2 (28 November 2026, issue #1327).** Legal status moves, column-minimal writes,
+one-tap Undo, opt-in Ready-for-collection messaging and Supabase Realtime updates
+are implemented on staff Today (`StaffDayActions.swift`, `StaffCollectionNotice.swift`,
+`StaffCollectionNoticeSheet.swift`, `StaffTodayModel.swift`, `SupabaseStaffDayClient.swift`,
+`StaffTodayView.swift`). Delivers ST-6, ST-7, ST-8 and ST-10 while upholding ST-9
+(check-out and payment stay on the website until S3).
+
+- **Parity guard:** extended `src/engine/staffDayParity.ios.test.ts` and
+  `ios/AuthCoreTests/staff-day-parity.json` with governed checks for `tokenActions`
+  (legal S2 moves and labels), `reverseStatusFor`, `collectionNoticeRoute`,
+  `collectionNoticeReadiness`, `releasesHeldNotice`, `ready_for_collection_v2`
+  preview text and `collectionSmsText`.
+- **Concurrent-write protection:** `StaffBookingPatch` encodes only the changed
+  columns (with explicit JSON `null` for cleared fields), never touching payment,
+  slot, date or price columns; `Unconfirm` and Confirm Undo enforce
+  `reminder_confirmed_source = 'staff'` and fall back to confirmation-only clear
+  if another device already checked the dog in.
+- **Sample mode:** `-sampleStaffToday` runs status moves and Undo in memory with
+  zero network calls, and keeps collection messaging disabled with truthful copy.
+
+**S3 (28 November 2026, PR #1336).** Check-out with payment (`StaffCheckout.swift`, `StaffTodayView.swift`, `StaffTodayModel.swift`, `SupabaseStaffDayClient.swift`) delivers ST-9: 4-level price precedence, 3-step/2-step check-out chain, atomic single-write checkout omitting payment columns when already Paid in Full, payment-safe Undo, `staff_revision` optimistic concurrency guards (#1194), and a Collected section showing settled and unsettled rows. Parity tested in `StaffCheckoutTests.swift` and `staff-day-parity.json`.
+
+**S4 (29 November 2026).** Native staff APNs notifications (`StaffPush.swift`, `AppPushDelegate.swift`, `SupabasePushClient.swift`, `SmarterDog.entitlements`, `StaffRootView.swift`, and `notify-staff/handler.ts`) deliver ST-11 behind `STAFF_APNS_ENABLED` (default off). Staff opt in from the More tab, tapping a notification jumps to the matching date on Today or the relevant staff page, and Sign out sets `notifications_enabled = false`.
+
+## Checkpoint
+
+The S2 review follow-up for [#1328](https://github.com/leamonline/Smarter-dog-bookings/pull/1328)
+checks sibling readiness after the committed write, consumes the queued prompt
+once and refreshes contact routing before a send. The native screen locks
+accepted and ambiguous sends across sheets while the Today model is alive.
+
+The [durable collection notice plan](2026-11-28-collection-notice-claims.md)
+covers the shared PostgreSQL claim for web and iPhone, the provider receipt
+written before Inbox recording, and evidence-based operator reconciliation.
+The guarded clients and migration must pass the staged release gates before
+collection messaging is ready for release. The Debug staging staff route
+keeps provider calls disabled.
+
+S3 (`PR #1336`) and S4 code and parity tests are implemented; staging staff
+read-back, APNs sandbox/production delivery verification, physical VoiceOver and
+internal TestFlight evidence remain pending before flipping `STAFF_APNS_ENABLED`.
+
 ## Open questions
 
 1. **Is a native staff app worth it, given staff already use the website on
@@ -391,10 +433,5 @@ the TestFlight checklist in `ios/README.md` are the evidence still to come.
 2. **Staging:** may we seed the staging project with a test staff account and
    sample bookings for S2 and S3 checks? (Shared with the booking plan's
    question 1.)
-3. **Payments in S3:** which methods do staff take (cash, card on a separate
-   reader, bank transfer)? The app records the method; it does not take card
-   payments itself.
-4. **Notifications (S4):** which events should buzz a staff phone (every new
-   message and booking change, as web push, or a smaller set), and should the
-   lock screen show the customer's and dog's names, as web push does, or only
-   "New message" / "Booking changed" until the phone is unlocked?
+3. **Payments in S3:** Cash and Card check-out is implemented (`Cash £X` / `Card £X`); bank transfer remains displayable from existing rows.
+4. **Notifications (S4) — Decided (29 November 2026):** All 6 existing staff event categories (`message`, `new_booking`, `cancellation`, `reschedule`, `new_client`, `waitlist`), honouring each staff member's `staff_alert_prefs`, with **generic lock-screen copy only** (no customer or dog names, phone numbers, or notes on the lock screen).

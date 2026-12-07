@@ -5,7 +5,9 @@
 // It turns the one governed scenario list (capacityParityFixtures.ts) into
 // ios/AuthCoreTests/capacity-parity.json, together with the answers the REAL website
 // engine gives: the verdict for every single scenario, and the slots the website
-// would offer one dog of each size on every scenario's day. The Swift tests run the
+// would offer one dog of each size on every scenario's day, and for every group
+// scenario the website's full grouped answer (each drop-off and each dog's slot). The
+// Swift tests run the
 // Swift engine against that file. This test fails if the file is out of date, so a
 // capacity rule cannot change here without the Swift side being re-measured.
 //
@@ -67,7 +69,15 @@ function scenarioFor(fixture: CapacityParityFixture) {
       },
     };
   }
-  return { ...base, dogs: fixture.dogs };
+  // The website's whole answer for the group: every drop-off time it offers and, for each,
+  // which dog goes in which slot. The app sends those slots, so it must pick the same
+  // arrangement, not just the same times. Dogs get fixed ids in order so ties break the
+  // same way in both engines.
+  const dogs = fixture.dogs.map((size, i) => ({ id: `dog-${i}`, size }));
+  const allocations = findGroupedSlots(dogs, existing, activeSlots, capFor(fixture), overrides).map(
+    (allocation) => ({ dropOffTime: allocation.dropOffTime, assignments: allocation.assignments }),
+  );
+  return { ...base, dogs: fixture.dogs, allocations };
 }
 
 // The governed list asks about the daily cap only with pairs of dogs, so the edge for ONE
@@ -154,6 +164,14 @@ describe("iPhone capacity parity file", () => {
     expect(data.some((s) => s.offers.large.length < s.offers.small.length)).toBe(true);
     // Some days offer nothing at all (a full day, the daily cap).
     expect(data.some((s) => s.offers.small.length === 0)).toBe(true);
+    // The group answers include a split across two slots, a group with nowhere to go, and a
+    // group of more than one size, so a Swift port that only tried one slot, or ignored the
+    // ordering of sizes, could not pass.
+    const groups = data.flatMap((s) => ("allocations" in s ? [s] : []));
+    const split = (a: { assignments: Array<{ slot: string }> }) => new Set(a.assignments.map((x) => x.slot)).size > 1;
+    expect(groups.some((s) => s.dogs.length > 1 && s.allocations.some(split))).toBe(true);
+    expect(groups.some((s) => s.dogs.length > 1 && s.allocations.length === 0)).toBe(true);
+    expect(groups.some((s) => new Set(s.dogs).size > 1)).toBe(true);
   });
 });
 

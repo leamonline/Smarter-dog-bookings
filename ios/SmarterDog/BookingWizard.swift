@@ -34,6 +34,7 @@ struct BookingDog: Identifiable, Equatable, Sendable {
     /// they added the dog is only a hint, and is not used here.
     let confirmedSize: DogSize?
     let isPregnant: Bool
+    var photoPath: String? = nil
 
     /// Pregnancy wins: a pregnant dog needs a chat first even once it has a size.
     var blocker: BookingDogBlocker? {
@@ -52,6 +53,7 @@ struct BookingDogRow: Decodable, Equatable, Sendable {
     var breed: String?
     var size: String?
     var is_pregnant: Bool?
+    var photo_path: String? = nil
 }
 
 enum BookingDogs {
@@ -64,7 +66,11 @@ enum BookingDogs {
                     name: nonEmpty(row.name) ?? "Your dog",
                     breed: nonEmpty(row.breed) ?? "",
                     confirmedSize: row.size.flatMap { DogSize(rawValue: $0.lowercased()) },
-                    isPregnant: row.is_pregnant ?? false
+                    isPregnant: row.is_pregnant ?? false,
+                    photoPath: {
+                        let path = row.photo_path?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        return (path?.isEmpty == false) ? path : nil
+                    }()
                 )
             }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }

@@ -109,6 +109,29 @@ struct BrandStripe: View {
     }
 }
 
+/// The top of the staff screens: the dog mark at the left, then the flyer stripe filling the
+/// rest of the row (its nine segments shrink to fit). The mark is a template, so it follows
+/// `TextPrimary`, and it is decoration, so VoiceOver skips it. Customer screens keep the
+/// plain full-width `BrandStripe`.
+struct StaffBrandBar: View {
+    var stripeHeight: CGFloat = 7
+    /// Tall enough to read as the salon's mark, narrow enough to leave the stripe its length.
+    private let markHeight: CGFloat = 28
+
+    var body: some View {
+        HStack(spacing: AppSpace.s1_5) {
+            Image("DogMark")
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(height: markHeight)
+                .foregroundStyle(AppColor.textPrimary)
+                .accessibilityHidden(true)
+            BrandStripe(height: stripeHeight)
+        }
+    }
+}
+
 /// Poppins Black hero title, tight tracking. Heroes only.
 struct HeroTitle: View {
     let text: String

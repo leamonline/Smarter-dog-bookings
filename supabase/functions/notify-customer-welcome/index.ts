@@ -34,9 +34,12 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { sendSms } from "../_shared/twilio.ts";
-import { isRecipientUnsubscribed, recordSmsStop } from "../_shared/smsStop.ts";
-import { sendEmail } from "../_shared/email.ts";
+import { createInternalInvoker } from "../_shared/internalInvoker.ts";
+import { sendEmailDetailed } from "../_shared/email.ts";
+import {
+  failedSendMayHaveGone,
+  unknownOutcomeLogMessage,
+} from "../_shared/sendOutcome.ts";
 import { isAuthorizedWebhook, timingSafeEqualHeader } from "../_shared/webhook-auth.ts";
 import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
 import { sanitise } from "../_shared/format.ts";
@@ -113,45 +116,55 @@ async function isStaffCaller(req: Request): Promise<boolean> {
   }
 }
 
-/** Call whatsapp-send service-to-service via the shared internal secret. */
+/** Call whatsapp-send / sms-send service-to-service via the shared internal secret. */
+const invokeInternal = createInternalInvoker({
+  supabaseUrl: SUPABASE_URL,
+  serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY,
+  internalSecret: SEND_INTERNAL_SECRET,
+});
+
 async function invokeWhatsAppTemplate(
   to: string,
   firstName: string,
   humanId: string,
-): Promise<{ ok: boolean; detail?: string }> {
+): Promise<{
+  ok: boolean;
+  status: number;
+  body: Record<string, unknown>;
+  metaMessageId: string | null;
+  detail?: string;
+}> {
   if (!SEND_INTERNAL_SECRET) {
-    return { ok: false, detail: "SEND_INTERNAL_SECRET not configured" };
+    return {
+      ok: false,
+      status: 0,
+      body: { outcome: "not_sent" },
+      metaMessageId: null,
+      detail: "SEND_INTERNAL_SECRET not configured",
+    };
   }
-  try {
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/whatsapp-send`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-internal-secret": SEND_INTERNAL_SECRET,
-        Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-      },
-      body: JSON.stringify({
-        mode: "template",
-        to,
-        template_name: WELCOME_TEMPLATE_NAME,
-        language: WELCOME_TEMPLATE_LANG,
-        params: [firstName],
-        human_id: humanId,
-      }),
-    });
-    let body: Record<string, unknown> = {};
-    try {
-      body = await res.json();
-    } catch {
-      /* non-JSON */
-    }
-    const ok = res.ok && body.ok === true;
-    return ok
-      ? { ok: true }
-      : { ok: false, detail: String(body.detail ?? body.error ?? `whatsapp-send ${res.status}`) };
-  } catch (err) {
-    return { ok: false, detail: err instanceof Error ? err.message : String(err) };
+  const res = await invokeInternal("whatsapp-send", {
+    mode: "template",
+    to,
+    template_name: WELCOME_TEMPLATE_NAME,
+    language: WELCOME_TEMPLATE_LANG,
+    params: [firstName],
+    human_id: humanId,
+  });
+  const metaId =
+    res.ok && res.body.ok === true && typeof res.body.meta_message_id === "string" && res.body.meta_message_id.length > 0
+      ? res.body.meta_message_id
+      : null;
+  if (metaId) {
+    return { ok: true, status: res.status, body: res.body, metaMessageId: metaId };
   }
+  return {
+    ok: false,
+    status: res.status,
+    body: res.body,
+    metaMessageId: null,
+    detail: String(res.body.detail ?? res.body.error ?? `whatsapp-send ${res.status}`),
+  };
 }
 
 // ── Main handler ───────────────────────────────────────────────────────────
@@ -207,33 +220,83 @@ serve(async (req) => {
 
     const firstName = sanitise((h.name ?? "").split(" ")[0]) || "there";
 
-    // 2. Idempotency: skip if this customer already has a welcome logged. The
-    //    notification_log trigger_type CHECK doesn't include 'welcome' yet (the
-    //    Join the Pack migration didn't extend it), so we both pre-check and
-    //    log defensively below — see step 5.
+    // 2. Determine candidate initial channel before claiming a pending log row.
+    const canWhatsApp = !!h.whatsapp && !!h.phone && !h.whatsapp_opted_out;
+    const canSms = !!h.phone && operationalChannelAvailable(h, "sms");
+    const canEmail = !!h.email && !h.email_opted_out;
+    const initialChannel: "whatsapp" | "sms" | "email" | null = canWhatsApp
+      ? "whatsapp"
+      : canSms
+      ? "sms"
+      : canEmail
+      ? "email"
+      : null;
+
+    if (!initialChannel) {
+      console.warn(`notify-customer-welcome: no contact method (or all opted out) for ${h.id}`);
+      return json(req, { ok: false, reason: "no contact method available" }, 200);
+    }
+
+    // 3. Idempotency: pre-check then claim a `pending` notification_log row
+    //    BEFORE calling any outbound provider to prevent duplicate welcomes.
+    //    If the trigger_type CHECK doesn't include 'welcome' (23514), log
+    //    defensively and proceed with the single send rather than crashing.
     const { data: priorWelcome } = await supabase
       .from("notification_log")
       .select("id")
       .eq("human_id", h.id)
       .eq("trigger_type", "welcome")
+      .in("status", ["pending", "sent"])
       .limit(1)
       .maybeSingle();
     if (priorWelcome?.id) {
       return json(req, { ok: true, skipped: "already welcomed" });
     }
 
-    // 3. PRIMARY: WhatsApp template. Try it whenever the customer is set up for
-    //    WhatsApp with a number on file and hasn't opted out.
-    let channel: "whatsapp" | "sms" | "email" | "none" = "none";
+    let pendingLogId: string | null = null;
+    const { data: claimed, error: claimErr } = await supabase
+      .from("notification_log")
+      .insert({
+        booking_id: null,
+        group_id: null,
+        human_id: h.id,
+        channel: initialChannel,
+        trigger_type: "welcome",
+        status: "pending",
+      })
+      .select("id")
+      .maybeSingle();
+
+    if (claimErr) {
+      if (claimErr.code === "23505") {
+        return json(req, { ok: true, skipped: "already welcomed" });
+      }
+      console.warn(
+        `notify-customer-welcome: pending claim failed for ${h.id} (${claimErr.code ?? "?"}: ${claimErr.message})`,
+      );
+    } else if (claimed?.id) {
+      pendingLogId = claimed.id as string;
+    }
+
+    // 4. Send cascade. Unknown outcomes fail CLOSED (no fallback onto another
+    //    channel) because the first provider may already have delivered it.
+    let channel: "whatsapp" | "sms" | "email" = initialChannel;
     let sent = false;
+    let outcomeUnknown = false;
+    let providerMessageId: string | null = null;
     let failDetail: string | null = null;
 
-    const canWhatsApp = !!h.whatsapp && !!h.phone && !h.whatsapp_opted_out;
     if (canWhatsApp) {
       const wa = await invokeWhatsAppTemplate(h.phone as string, firstName, h.id);
       channel = "whatsapp";
-      sent = wa.ok;
-      if (!sent) {
+      if (wa.ok) {
+        sent = true;
+        providerMessageId = wa.metaMessageId;
+      } else if (failedSendMayHaveGone(wa)) {
+        outcomeUnknown = true;
+        failDetail = wa.detail ?? "WhatsApp outcome unknown";
+        console.error(`notify-customer-welcome: WhatsApp outcome unknown for ${h.id} — stopping cascade`);
+      } else {
         failDetail = wa.detail ?? "WhatsApp send failed";
         console.warn(`notify-customer-welcome: WhatsApp failed for ${h.id} — ${failDetail}; falling back`);
       }
@@ -244,69 +307,101 @@ serve(async (req) => {
       `Hi ${firstName}, welcome to the Pack! 🐾 You're all set up with Smarter Dog ` +
       `Grooming Salon and can now book appointments. See you soon!`;
 
-    // 4. FALLBACK: SMS (if WhatsApp didn't go out and SMS is available). SMS is a
-    //    required operational channel, so the optional "SMS reminders" tickbox
-    //    isn't needed; an SMS opt-out or an unclarified STOP still blocks it.
-    if (!sent && h.phone && operationalChannelAvailable(h, "sms")) {
-      try {
-        const r = await sendSms(h.phone, fallbackText);
-        if (isRecipientUnsubscribed(r.errorCode)) await recordSmsStop(supabase, h.phone);
+    // 5. FALLBACK: SMS via sms-send (records inbox thread + shared STOP handling).
+    if (!sent && !outcomeUnknown && canSms) {
+      if (!SEND_INTERNAL_SECRET) {
         channel = "sms";
-        sent = r.ok;
-        if (!sent) failDetail = `${r.errorCode ?? "?"} ${r.errorMessage ?? "SMS send failed"}`.trim();
-      } catch (err) {
-        failDetail = err instanceof Error ? err.message : String(err);
-        console.error("notify-customer-welcome: SMS threw:", failDetail);
+        failDetail = "SEND_INTERNAL_SECRET not configured";
+      } else {
+        const sms = await invokeInternal("sms-send", {
+          mode: "template",
+          to: h.phone,
+          text: fallbackText,
+          template_name: "welcome_to_the_pack",
+          human_id: h.id,
+        });
+        channel = "sms";
+        if (sms.ok && sms.body.ok === true) {
+          sent = true;
+          providerMessageId = typeof sms.body.sid === "string" ? sms.body.sid : null;
+        } else if (failedSendMayHaveGone(sms)) {
+          outcomeUnknown = true;
+          failDetail = String(sms.body.error ?? sms.body.detail ?? `sms-send HTTP ${sms.status}`);
+          console.error(`notify-customer-welcome: SMS outcome unknown for ${h.id} — stopping cascade`);
+        } else {
+          failDetail = String(sms.body.error ?? sms.body.detail ?? `sms-send HTTP ${sms.status}`);
+        }
       }
     }
 
-    // 5. FALLBACK: email (if still unsent and an address is on file).
-    if (!sent && !!h.email && !h.email_opted_out) {
-      try {
-        const ok = await sendEmail(
-          h.email,
-          "Welcome to the Pack — Smarter Dog Grooming",
-          fallbackText,
-        );
-        channel = "email";
-        sent = ok;
-        if (!sent) failDetail = "Email delivery failed — check provider logs";
-      } catch (err) {
-        failDetail = err instanceof Error ? err.message : String(err);
-        console.error("notify-customer-welcome: email threw:", failDetail);
-      }
-    }
-
-    if (channel === "none") {
-      console.warn(`notify-customer-welcome: no contact method (or all opted out) for ${h.id}`);
-      return json(req, { ok: false, reason: "no contact method available" }, 200);
-    }
-
-    // 6. Log the outcome to notification_log, mirroring the notify-* functions.
-    //    NOTE: trigger_type 'welcome' is not yet in the CHECK constraint (the
-    //    Join the Pack migration didn't extend it). The insert is wrapped so a
-    //    CHECK violation (23514) doesn't fail the whole send — the message has
-    //    already gone out. A follow-up migration should add 'welcome' to the
-    //    notification_log_trigger_type_check constraint so this row persists.
-    const { error: logErr } = await supabase.from("notification_log").insert({
-      booking_id: null,
-      group_id: null,
-      human_id: h.id,
-      channel,
-      trigger_type: "welcome",
-      status: sent ? "sent" : "failed",
-      error_message: sent ? null : failDetail ?? "Welcome delivery failed — check provider logs",
-      sent_at: sent ? new Date().toISOString() : null,
-    });
-    if (logErr) {
-      console.warn(
-        `notify-customer-welcome: notification_log insert failed for ${h.id} (${logErr.code ?? "?"}: ${logErr.message}) — ` +
-          `send outcome was ${sent ? "sent" : "failed"} on ${channel}. ` +
-          `If this is a CHECK violation, add 'welcome' to notification_log_trigger_type_check.`,
+    // 6. FALLBACK: email (only after definite non-delivery of earlier channels).
+    if (!sent && !outcomeUnknown && canEmail) {
+      const emailRes = await sendEmailDetailed(
+        h.email as string,
+        "Welcome to the Pack — Smarter Dog Grooming",
+        fallbackText,
       );
+      channel = "email";
+      sent = emailRes.ok;
+      if (!sent) {
+        if (emailRes.outcome === "unknown") {
+          outcomeUnknown = true;
+        }
+        failDetail = emailRes.errorMessage ?? "Email delivery failed — check provider logs";
+      }
     }
 
-    return json(req, { ok: sent, channel, human_id: h.id, detail: sent ? undefined : failDetail });
+    const finalError = sent
+      ? null
+      : outcomeUnknown
+      ? unknownOutcomeLogMessage(failDetail ?? "Provider did not confirm welcome delivery.")
+      : (failDetail ?? "Welcome delivery failed — check provider logs");
+
+    if (pendingLogId) {
+      const { error: updErr } = await supabase
+        .from("notification_log")
+        .update({
+          channel,
+          status: sent ? "sent" : "failed",
+          provider_message_id: sent ? providerMessageId : null,
+          error_message: finalError,
+          sent_at: sent ? new Date().toISOString() : null,
+        })
+        .eq("id", pendingLogId);
+      if (updErr) {
+        console.warn(`notify-customer-welcome: log finalisation failed for ${h.id}: ${updErr.message}`);
+      }
+    } else {
+      const { error: logErr } = await supabase.from("notification_log").insert({
+        booking_id: null,
+        group_id: null,
+        human_id: h.id,
+        channel,
+        trigger_type: "welcome",
+        status: sent ? "sent" : "failed",
+        provider_message_id: sent ? providerMessageId : null,
+        error_message: finalError,
+        sent_at: sent ? new Date().toISOString() : null,
+      });
+      if (logErr) {
+        console.warn(
+          `notify-customer-welcome: notification_log insert failed for ${h.id} (${logErr.code ?? "?"}: ${logErr.message}) — ` +
+            `send outcome was ${sent ? "sent" : "failed"} on ${channel}. ` +
+            `If this is a CHECK violation, add 'welcome' to notification_log_trigger_type_check.`,
+        );
+      }
+    }
+
+    return json(
+      req,
+      {
+        ok: sent,
+        channel,
+        human_id: h.id,
+        ...(sent ? {} : { outcome: outcomeUnknown ? "unknown" : "not_sent", detail: finalError }),
+      },
+      200,
+    );
   } catch (err) {
     console.error("notify-customer-welcome error:", err);
     return json(req, { error: "internal error" }, 500);

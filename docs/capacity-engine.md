@@ -79,13 +79,15 @@ most cases, a migration.** These are not settings and there is no UI for them:
 | Pregnancy gate | blocks non-staff inserts | Trigger-enforced; staff bypass is deliberate clinical judgement |
 
 The engine exists **four times** — frontend, Deno, the PostgreSQL trigger and, for
-the customer's one-dog offers, the iPhone app (`ios/SmarterDog/CapacityEngine.swift`) —
+the customer's offers for one dog and for several dogs booked together, the iPhone app (`ios/SmarterDog/CapacityEngine.swift`) —
 so a "fixed rule" change means changing all of them together and extending the
 governed scenario set in `src/engine/capacityParityFixtures.ts`, which every
 parity harness consumes. The iPhone copy is guarded by
 `ios/AuthCoreTests/capacity-parity.json`, which is generated from that same list
 with the website engine's answers by
-`src/engine/capacityParityFixtures.ios.test.ts`; after a rule change, regenerate
+`src/engine/capacityParityFixtures.ios.test.ts`. For every group scenario it records
+the website's whole grouped answer (each drop-off time and which dog goes in which
+slot), because the app sends those slots; after a rule change, regenerate
 it with `UPDATE_IOS_CAPACITY_FIXTURES=1` or that test fails. That is the real
 cost, and the reason these are not settings.
 

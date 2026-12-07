@@ -187,6 +187,27 @@ enum BookingService: String, CaseIterable, Sendable {
         !(self == .puppyGroom && size.lowercased() == "large")
     }
 
+    /// Resolves either a canonical database slug (`"bath-and-brush"`) or a legacy display name
+    /// (`"Bath & Brush"`) to a known bookable service.
+    static func fromDatabase(_ raw: String?) -> BookingService? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return nil
+        }
+        return allCases.first {
+            $0.webId.caseInsensitiveCompare(trimmed) == .orderedSame
+                || $0.rawValue.caseInsensitiveCompare(trimmed) == .orderedSame
+        }
+    }
+
+    /// Human-readable label for a stored `bookings.service` value (slug or display name).
+    static func displayName(for raw: String?) -> String {
+        if let service = fromDatabase(raw) {
+            return service.rawValue
+        }
+        let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? "Grooming" : trimmed
+    }
+
     static let addOns: [String] = ["Flea Bath", "Sensitive Shampoo", "Anal Glands"]
 }
 
@@ -248,7 +269,7 @@ struct BookingRequest: Encodable, Equatable, Sendable {
             return Row(
                 dog_id: choice.dogId,
                 slot: choice.slot,
-                service: choice.service.rawValue,
+                service: choice.service.webId,
                 addons: choice.addOns,
                 payment: defaultPayment
             )

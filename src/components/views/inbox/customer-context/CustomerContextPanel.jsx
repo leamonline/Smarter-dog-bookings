@@ -21,7 +21,7 @@ import { titleCase } from "../../../../utils/text";
 import { formatPhoneForDisplay } from "../../../../utils/phone.js";
 import { waMeLink, telLink } from "../hooks/customerContextSummary.js";
 import { DogSummaryCard } from "./DogSummaryCard.jsx";
-import { LastBookingChip } from "./LastBookingChip.jsx";
+import { GroomTimeline } from "./GroomTimeline.jsx";
 import { TrustedHumansChips } from "./TrustedHumansChips.jsx";
 
 export function CustomerContextPanel({
@@ -29,12 +29,20 @@ export function CustomerContextPanel({
   conversation,
   onOpenHuman,
   onOpenDog,
+  onOpenBooking,
   onUpdateNotes,
   onClose,
   titleId,
 }) {
-  const { human, dogs, lastBooking, trustedContacts, summary, loading, error } = context;
+  const { human, dogs, trustedContacts, summary, loading, error } = context;
   const customerAddedContacts = context.customerAddedContacts ?? [];
+  const pastBookings = context.pastBookings ?? [];
+  const upcomingBookings = context.upcomingBookings ?? [];
+  const upcomingComplete = context.upcomingComplete !== false;
+  // Archived dogs (passed away, moved on) get no card. The groom list still
+  // receives every dog, because it needs to know which ones are archived.
+  const allDogs = dogs ?? [];
+  const activeDogs = allDogs.filter((dog) => !dog.archivedAt);
   const displayHuman = loading ? null : human;
   const [updatingNotes, setUpdatingNotes] = useState(false);
 
@@ -105,9 +113,9 @@ export function CustomerContextPanel({
             </div>
           )}
 
-          {!loading && !error && displayHuman && dogs.length > 0 && (
+          {!loading && !error && displayHuman && activeDogs.length > 0 && (
             <div className="flex flex-col gap-2">
-              {dogs.map((dog) => (
+              {activeDogs.map((dog) => (
                 <DogSummaryCard
                   key={dog.id}
                   dog={dog}
@@ -115,6 +123,21 @@ export function CustomerContextPanel({
                 />
               ))}
             </div>
+          )}
+
+          {/* The grooms, oldest first: each dog's last groom, then what is
+              booked. Straight under the dogs, because visit history is what
+              staff check before they reply. It hides itself when there is
+              nothing to say (no active dogs and no grooms to show). */}
+          {!loading && !error && displayHuman && (
+            <GroomTimeline
+              key={displayHuman.id}
+              dogs={allDogs}
+              pastBookings={pastBookings}
+              upcomingBookings={upcomingBookings}
+              upcomingComplete={upcomingComplete}
+              onOpenBooking={onOpenBooking}
+            />
           )}
 
           {loading ? (
@@ -128,8 +151,8 @@ export function CustomerContextPanel({
           ) : (
             <>
               {/* Actions — compact with a clear hierarchy: a quick-contact
-                  icon row, the primary Book-appointment CTA, then the
-                  secondary profile / update-notes pair. */}
+                  icon row, then the secondary profile / update-notes pair.
+                  Booking lives in the Booking panel above. */}
               {(tel || waMe || displayHuman.email) && (
                 <div className="flex gap-2">
                   {tel && (
@@ -177,10 +200,6 @@ export function CustomerContextPanel({
                 </div>
               )}
 
-              <p role="status" className="rounded-lg border border-slate-200 bg-sd-cloud-tint px-3 py-2 text-xs text-slate-600">
-                Booking from Inbox is not available yet. Use Bookings to make a booking.
-              </p>
-
               {(onOpenHuman || onUpdateNotes) && displayHuman && (
                 <div className="flex gap-2">
                   {onOpenHuman && (
@@ -226,8 +245,6 @@ export function CustomerContextPanel({
                   )}
                 </div>
               )}
-
-              <LastBookingChip lastBooking={lastBooking} />
 
               {(trustedContacts.length > 0 || customerAddedContacts.length > 0) && (
                 <Section title="Trusted contacts">

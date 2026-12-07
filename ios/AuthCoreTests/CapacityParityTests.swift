@@ -27,6 +27,7 @@ final class CapacityParityTests: XCTestCase {
         var candidate: Placed?
         var verdict: Verdict?
         var dogs: [DogSize]?
+        var allocations: [SlotAllocation]?
 
         var bookings: [EngineBooking] { existing.map { EngineBooking(slot: $0.slot, size: $0.size) } }
 
@@ -98,6 +99,65 @@ final class CapacityParityTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(checked, 150)
+    }
+
+    /// The website's whole grouped answer for every group scenario: the same drop-off times in
+    /// the same order, and for each one the same dog in the same slot.
+    func testEveryGroupGetsTheWebsitesArrangementDogByDog() throws {
+        var groups = 0, split = 0
+        for scenario in try load() where scenario.kind == "group" {
+            let sizes = try XCTUnwrap(scenario.dogs, scenario.id)
+            let expected = try XCTUnwrap(scenario.allocations, scenario.id)
+            let dogs = sizes.enumerated().map { GroupDog(id: "dog-\($0.offset)", size: $0.element) }
+            let actual = CapacityEngine.groupedAllocations(
+                dogs: dogs,
+                bookings: scenario.bookings,
+                activeSlots: scenario.activeSlots,
+                overrides: scenario.seatOverrides,
+                dailyCap: scenario.dailyCap
+            )
+            XCTAssertEqual(actual.map(\.dropOffTime), expected.map(\.dropOffTime), "\(scenario.id): drop-off times")
+            XCTAssertEqual(actual, expected, "\(scenario.id): which dog goes where")
+            groups += 1
+            split += expected.filter { Set($0.assignments.map(\.slot)).count > 1 }.count
+        }
+        XCTAssertGreaterThan(groups, 20)
+        XCTAssertGreaterThan(split, 30, "the file includes groups split across two slots")
+    }
+
+    /// One dog through the grouped search gives the same times as `offeredSlots`, so the
+    /// one-dog flow and the several-dog flow cannot disagree.
+    func testOneDogThroughTheGroupedSearchMatchesTheOneDogOffer() throws {
+        for scenario in try load() {
+            for size in [DogSize.small, .medium, .large] {
+                let grouped = CapacityEngine.groupedAllocations(
+                    dogs: [GroupDog(id: "only", size: size)], bookings: scenario.bookings,
+                    activeSlots: scenario.activeSlots, overrides: scenario.seatOverrides, dailyCap: scenario.dailyCap
+                )
+                let single = CapacityEngine.offeredSlots(
+                    size: size, bookings: scenario.bookings, activeSlots: scenario.activeSlots,
+                    overrides: scenario.seatOverrides, dailyCap: scenario.dailyCap
+                )
+                XCTAssertEqual(grouped.map(\.dropOffTime), single, "\(scenario.id) / \(size)")
+            }
+        }
+    }
+
+    func testNoDogsOrMoreThanFourOfferNothing() {
+        XCTAssertEqual(CapacityEngine.groupedAllocations(dogs: [], bookings: [], activeSlots: BookingSlots.canonical), [])
+        let five = (0..<5).map { GroupDog(id: "d\($0)", size: .small) }
+        XCTAssertEqual(CapacityEngine.groupedAllocations(dogs: five, bookings: [], activeSlots: BookingSlots.canonical), [])
+    }
+
+    func testTheOrderTheDogsArePickedInDoesNotChangeTheArrangement() {
+        // The search sorts the dogs itself (largest first, then id), as the website does.
+        let a = GroupDog(id: "11111111-1111-4111-8111-111111111111", size: .small)
+        let b = GroupDog(id: "22222222-2222-4222-8222-222222222222", size: .large)
+        let c = GroupDog(id: "33333333-3333-4333-8333-333333333333", size: .small)
+        let one = CapacityEngine.groupedAllocations(dogs: [a, b, c], bookings: [], activeSlots: BookingSlots.canonical)
+        let two = CapacityEngine.groupedAllocations(dogs: [c, a, b], bookings: [], activeSlots: BookingSlots.canonical)
+        XCTAssertFalse(one.isEmpty)
+        XCTAssertEqual(one, two)
     }
 
     // MARK: spot checks that do not depend on the file

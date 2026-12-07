@@ -59,7 +59,8 @@ export function ReportsInsightsView({ loadError = null }) {
     }),
     [bookingsByDate, dogs, humans],
   );
-  const { loading, stats, chartLabels, insights, analytics } = useReportsData(days, reportSource);
+  const { loading, error: reportsError, stats, chartLabels, insights, analytics } = useReportsData(days, reportSource);
+  const combinedError = loadError || reportsError;
 
   const activePeriod = PERIODS.find((p) => p.v === days) ?? PERIODS[1];
   // Below this threshold, period-over-period deltas read like noise —
@@ -130,7 +131,7 @@ export function ReportsInsightsView({ loadError = null }) {
             <SkeletonChart />
           </div>
         </div>
-      ) : loadError && stats.curN === 0 ? (
+      ) : combinedError && stats.curN === 0 ? (
         <ErrorBanner
           title="Couldn't load reports"
           message="The appointment data didn't load. Check your connection, then reload reports."

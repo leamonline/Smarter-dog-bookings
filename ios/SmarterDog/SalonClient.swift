@@ -5,7 +5,10 @@ import Supabase
 /// Keychain by the library's default storage, and it is refreshed while the
 /// app is open, so someone stays signed in until they choose Sign out.
 enum SalonClient {
-    static func make() -> SupabaseClient? {
+    /// The single shared Supabase client for the app. Lazily initialised once
+    /// so every screen and auth listener shares one Keychain session and
+    /// refresh-token coordinator.
+    static let shared: SupabaseClient? = {
         guard !SupabaseConfig.isPlaceholder, let url = URL(string: SupabaseConfig.urlString) else {
             return nil
         }
@@ -16,5 +19,5 @@ enum SalonClient {
                 auth: .init(emitLocalSessionAsInitialSession: true)
             )
         )
-    }
+    }()
 }

@@ -163,6 +163,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
 
@@ -267,6 +268,8 @@ jobs:
           }
 
           problems=()
+          pending_files=()
+          reapply_files=()
 
           # A migration prod has applied is history: it cannot be deleted or
           # renamed by a change. Add a new, later migration instead.
@@ -319,12 +322,14 @@ jobs:
                   echo "    prod recorded different SQL for this migration than this file holds. History is append-only:"
                   echo "    re-apply the committed content with the production workflow (reapply input), or put back what was applied."
                   problems+=("$base")
+                  reapply_files+=("$base.sql")
                   ;;
               esac
             else
               echo "✗ PENDING: $base"
               echo "    apply it with name: $name   (derived by scripts/migration-name.mjs)"
               problems+=("$base")
+              pending_files+=("$base.sql")
             fi
           done <<< "$ADDED_FILES"
 
@@ -359,6 +364,29 @@ jobs:
             echo "delete, rename or edit one prod has applied. Use the production migration workflow (Actions → Apply named"
             echo "migrations to production; docs/migrations.md), which records the SQL it applied so this check can compare it,"
             echo "then re-run this check."
+            if [ $(( ${#pending_files[@]} + ${#reapply_files[@]} )) -gt 0 ] && [[ "${SOURCE_SHA:-}" =~ ^[a-f0-9]{40}$ ]]; then
+              pending_csv=""
+              if [ ${#pending_files[@]} -gt 0 ]; then
+                pending_csv=$(IFS=,; printf '%s' "${pending_files[*]}")
+              fi
+              reapply_csv=""
+              if [ ${#reapply_files[@]} -gt 0 ]; then
+                reapply_csv=$(IFS=,; printf '%s' "${reapply_files[*]}")
+              fi
+              echo
+              if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                node "$GITHUB_WORKSPACE/scripts/release/format-migration-dispatch.mjs" \
+                  --ref "$SOURCE_SHA" \
+                  --pending "$pending_csv" \
+                  --reapply "$reapply_csv" \
+                  --summary-file "$GITHUB_STEP_SUMMARY"
+              else
+                node "$GITHUB_WORKSPACE/scripts/release/format-migration-dispatch.mjs" \
+                  --ref "$SOURCE_SHA" \
+                  --pending "$pending_csv" \
+                  --reapply "$reapply_csv"
+              fi
+            fi
             exit 1
           fi
 

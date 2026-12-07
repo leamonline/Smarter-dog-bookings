@@ -20,6 +20,8 @@ final class AuthService {
     private var signedInUser: SalonAccount?
 
     private var normalisedPhone = ""
+    /// Runs while the session is still valid, so a push token can be switched off.
+    var beforeSignOut: (@MainActor () async -> Void)?
 
     init(client: (any SalonSessionClient)?, restoreTimeout: Duration = .seconds(8)) {
         self.client = client
@@ -149,6 +151,7 @@ final class AuthService {
     }
 
     func signOut() async {
+        await beforeSignOut?()
         resolveGeneration += 1
         signedInUser = nil
         normalisedPhone = ""
@@ -183,6 +186,15 @@ final class AuthService {
         }
     }
 
+    private var hasResolvedPhase: Bool {
+        switch phase {
+        case .customer, .staff, .pending, .staffDenied, .accountMissing:
+            return true
+        case .restoring, .needsConfiguration, .signedOut, .resolving, .accountError:
+            return false
+        }
+    }
+
     /// Role lookup starts in a separate task so the session listener can return
     /// before the next salon call. Holding the listener open can stall sign-in.
     private func handle(_ event: SalonAuthEvent) {
@@ -191,6 +203,10 @@ final class AuthService {
             guard let account else {
                 signedInUser = nil
                 phase = .signedOut
+                return
+            }
+            if account.id == signedInUser?.id && hasResolvedPhase {
+                signedInUser = account
                 return
             }
             beginResolve(user: account)

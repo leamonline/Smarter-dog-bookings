@@ -31,11 +31,15 @@ struct StaffBooking: Equatable, Sendable {
     var completedAt: String?
     /// "confirmed", "sent" or "none", derived like the website's transform.
     var reminderState: String
+    /// Who recorded the confirmation: "staff", "customer", or nil.
+    var reminderConfirmedBy: String? = nil
     /// A live failed reminder: the owner was never told (website `applyReminderFailures`).
     var reminderFailed: Bool = false
     var confirmationChannel: String?
     var dogName: String
     var breed: String
+    /// The owner's human id, when linked through the dog row (used for multi-dog collection holds).
+    var ownerId: String? = nil
     /// The owner's full name, or "" when it cannot be found.
     var ownerName: String
     /// The owner's phone as stored, or "" when there is none.
@@ -44,6 +48,16 @@ struct StaffBooking: Equatable, Sendable {
     var safetyFacts: [String]
     var notes: String
     var groupId: String?
+    /// Phase S3 pricing, payment and optimistic concurrency fields.
+    var size: String = "small"
+    var addons: [String] = []
+    var payment: String? = nil
+    var paymentMethod: String? = nil
+    var paidAmount: Double? = nil
+    var priceOverride: Double? = nil
+    var depositAmount: Double? = nil
+    var customPrice: Double? = nil
+    var staffRevision: Int? = nil
 }
 
 /// Where a dog is in its day. Mirrors the website's `FeedStage`.
@@ -71,6 +85,8 @@ struct StaffDayRow: Identifiable, Equatable, Sendable {
     let tone: StaffStatusTone
     /// Warnings in the order a groomer reads them.
     let safety: [String]
+    /// Balance still owed (£) for this visit (0 when Paid in Full).
+    var amountDue: Double = 0
 }
 
 enum StaffDayStack {
@@ -284,6 +300,15 @@ enum StaffDayStack {
     /// Booked with a reminder sent, no answer, and confirmation not switched off.
     static func needsConfirmation(_ booking: StaffBooking) -> Bool {
         booking.status == booked && booking.reminderState == "sent" && booking.confirmationChannel != "none"
+    }
+
+    /// Mirrors `entry.isUnconfirmed` after `applyReminderFailures` on the website:
+    /// either a sent reminder waiting on a reply, or a live failed reminder that
+    /// has not been superseded by a recorded confirmation.
+    static func isUnconfirmed(_ booking: StaffBooking) -> Bool {
+        guard booking.status == booked else { return false }
+        if needsConfirmation(booking) { return true }
+        return booking.reminderFailed && booking.reminderState != "confirmed"
     }
 
     static func tone(for booking: StaffBooking) -> StaffStatusTone {

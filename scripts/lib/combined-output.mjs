@@ -31,45 +31,63 @@ export const BOOKING_ROOT_EXCLUSIONS = new Set([
 /**
  * The merged robots.txt: the website's, with the booking surfaces disallowed.
  *
- * The disallow lines go INSIDE the `User-agent: *` group. Appending them to the
- * end of the file would silently attach them to whichever user-agent block
- * happens to be last, leaving `*` — every ordinary crawler — unrestricted.
+ * RFC 9309 selects only the most-specific matching User-agent group, so a
+ * dedicated crawler block (e.g. GPTBot, PerplexityBot) ignores `User-agent: *`
+ * completely. Insert the booking Disallow lines INSIDE every User-agent group,
+ * walking back over trailing blanks/comments so each block keeps its own
+ * leading section comment (e.g. `# AI/LLM Crawlers`, `# Sitemaps`).
  */
 export function mergeRobots(websiteRobots, prefixes = BOOKING_DISALLOW_PREFIXES) {
   const lines = websiteRobots.replace(/\r\n/g, "\n").split("\n");
   const disallow = prefixes.map((p) => `Disallow: ${p}`);
 
-  const start = lines.findIndex((l) => /^user-agent:\s*\*\s*$/i.test(l.trim()));
-  if (start === -1) {
+  const hasStarGroup = lines.some((l) => /^user-agent:\s*\*\s*$/i.test(l.trim()));
+  if (!hasStarGroup) {
     throw new Error("website robots.txt has no `User-agent: *` group to extend");
   }
 
-  // End of that group: the next User-agent line, or the first blank line
-  // followed by something that is not a directive.
-  let end = start + 1;
-  while (end < lines.length && !/^user-agent:/i.test(lines[end].trim())) end += 1;
-
-  // Insert straight after the group's last directive. Walking back over the
-  // trailing blanks AND comments matters: the next group is introduced by its
-  // own comment ("# AI/LLM Crawlers"), and inserting above that would read as
-  // if the disallows belonged to it.
-  let insertAt = end;
-  while (
-    insertAt > start + 1 &&
-    (lines[insertAt - 1].trim() === "" || lines[insertAt - 1].trim().startsWith("#"))
-  ) {
-    insertAt -= 1;
+  const groupStarts = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (/^user-agent:/i.test(lines[i].trim())) {
+      groupStarts.push(i);
+    }
   }
 
-  return [
-    ...lines.slice(0, insertAt),
-    "",
-    "# Booking app surfaces — private, not for crawling.",
-    ...disallow,
-    // Only add a separator if the file does not already have one here.
-    ...(lines[insertAt]?.trim() === "" ? [] : [""]),
-    ...lines.slice(insertAt),
-  ].join("\n");
+  const out = [...lines];
+  // Process in reverse index order so earlier splice indices remain valid.
+  for (let g = groupStarts.length - 1; g >= 0; g--) {
+    const start = groupStarts[g];
+    let end = g + 1 < groupStarts.length ? groupStarts[g + 1] : out.length;
+
+    // Walk back from the next User-agent / EOF over blank lines, comments, and
+    // file-level Sitemap directives so they stay outside the trailing group.
+    let insertAt = end;
+    while (
+      insertAt > start + 1 &&
+      (out[insertAt - 1].trim() === "" ||
+        out[insertAt - 1].trim().startsWith("#") ||
+        /^sitemap:/i.test(out[insertAt - 1].trim()))
+    ) {
+      insertAt -= 1;
+    }
+
+    const existing = new Set(
+      out.slice(start + 1, insertAt).map((l) => l.trim().toLowerCase()),
+    );
+    const missing = disallow.filter((line) => !existing.has(line.toLowerCase()));
+    if (missing.length === 0) continue;
+
+    const insertion = [
+      ...(start === groupStarts[0]
+        ? ["", "# Booking app surfaces — private, not for crawling."]
+        : []),
+      ...missing,
+      ...(out[insertAt]?.trim() === "" ? [] : [""]),
+    ];
+    out.splice(insertAt, 0, ...insertion);
+  }
+
+  return out.join("\n");
 }
 
 /**

@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { createInternalInvoker } from "../_shared/internalInvoker.ts";
 import { bookedOrNullStatusOr, occupyingStatusOr } from "../_shared/salonConstants.ts";
+import { isDayClosed } from "../_shared/closedDay.ts";
 import { isAuthorizedWebhook } from "../_shared/webhook-auth.ts";
 import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
 import { sendEmail } from "../_shared/email.ts";
@@ -10,7 +11,9 @@ import { recipientIdsForBooking, fetchHumansByIds, pickChannel } from "../_share
 import { failedSendMayHaveGone, unknownOutcomeLogMessage } from "../_shared/sendOutcome.ts";
 import { iosPushEnabled } from "../_shared/apnsChannel.ts";
 import { loadDeviceTokensForHuman, sendableDeviceTokens } from "../_shared/deviceTokens.ts";
-import { postApnsSend, reminderPushBody } from "../_shared/reminderPush.ts";
+import { postApnsSend, reminderPushBody, reminderPushConfirmTarget } from "../_shared/reminderPush.ts";
+import { HEARTBEAT_MONITORS, sendHeartbeat } from "../_shared/captureFault.ts";
+import { createLogger, resolveRequestId } from "../_shared/log.ts";
 
 // ── Environment variables ──────────────────────────────────────────────────
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -74,6 +77,8 @@ interface EnrichedBooking {
   dog_name: string;
   human_id: string;
   group_id: string | null;
+  visit_id: string | null;
+  status: string | null;
   notify_human_ids: string[] | null;
 }
 
@@ -86,6 +91,8 @@ interface RawBookingRow {
   service: string;
   dog_id: string;
   group_id: string | null;
+  visit_id?: string | null;
+  status?: string | null;
   notify_human_ids: string[] | null;
   dogs: { human_id: string; name: string } | { human_id: string; name: string }[] | null;
 }
@@ -104,6 +111,8 @@ function toEnriched(rows: RawBookingRow[]): EnrichedBooking[] {
       dog_name: dog.name,
       human_id: dog.human_id,
       group_id: r.group_id ?? null,
+      visit_id: r.visit_id ?? null,
+      status: r.status ?? null,
       notify_human_ids: r.notify_human_ids ?? null,
     });
   }
@@ -179,6 +188,9 @@ function buildReminder(
 // ── Main handler ───────────────────────────────────────────────────────────
 
 serve(async (req) => {
+  // AE-06: structured, allowlisted logging; the request id is passed on to
+  // whatsapp-send / sms-send so one reminder can be followed across functions.
+  const log = createLogger("notify-booking-reminder", resolveRequestId(req.headers.get("x-request-id")));
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsFor(req) });
   }
@@ -245,6 +257,14 @@ serve(async (req) => {
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
+    // Daily heartbeat (AE-06 step 4): a scheduled run that reached its work
+    // tells Sentry it is alive, so a silent outage is noticed. Cron runs only;
+    // dormant unless SENTRY_DSN_EDGE is set; never throws.
+    const beat = () =>
+      cronAuthed && !singleBookingId
+        ? sendHeartbeat(HEARTBEAT_MONITORS.dailyBookingReminder)
+        : Promise.resolve("skipped" as const);
+
     // 1. Build the list of bookings to remind, each enriched with its dog
     //    name + owner (human_id) via the bookings → dogs FK. We group on
     //    (human_id, booking_date) so a customer with several dogs that day
@@ -257,7 +277,7 @@ serve(async (req) => {
       // booking this customer has on the same day.
       const { data: anchor, error: anchorErr } = await supabase
         .from("bookings")
-        .select("id, booking_date, slot, service, group_id, status, dog_id, dogs(human_id, name)")
+        .select("id, booking_date, slot, service, group_id, visit_id, status, dog_id, dogs(human_id, name)")
         .eq("id", singleBookingId)
         .maybeSingle();
       if (anchorErr || !anchor) {
@@ -282,16 +302,24 @@ serve(async (req) => {
           { status: 422, headers: { ...corsFor(req), "Content-Type": "application/json" } },
         );
       }
+      // Closing a day moves nothing, so the booking is still here. Don't tell
+      // the customer to come in on a day the salon is closed.
+      if (await isDayClosed(supabase, anchor.booking_date)) {
+        return new Response(
+          JSON.stringify({ error: "salon is closed that day — reopen the day first if this booking should still be reminded" }),
+          { status: 422, headers: { ...corsFor(req), "Content-Type": "application/json" } },
+        );
+      }
       // Filter on the embedded relationship (dogs!inner) to fetch only this
       // customer's bookings for the day, each row already carrying its dog name.
       const { data: rows, error: gatherErr } = await supabase
         .from("bookings")
-        .select("id, booking_date, slot, service, group_id, notify_human_ids, dog_id, dogs!inner(human_id, name)")
+        .select("id, booking_date, slot, service, group_id, visit_id, status, notify_human_ids, dog_id, dogs!inner(human_id, name)")
         .eq("booking_date", anchor.booking_date)
         .eq("dogs.human_id", anchorHumanId)
         .or(occupyingStatusOr());
       if (gatherErr) {
-        console.error("Customer-day gather failed:", gatherErr.message);
+        log.error("day_gather_failed", { code: gatherErr.code }, { err: gatherErr });
         return new Response("Bookings query failed", { status: 500, headers: corsFor(req) });
       }
       enriched = toEnriched((rows ?? []) as RawBookingRow[]);
@@ -300,13 +328,23 @@ serve(async (req) => {
       // is Booked (booking_occupies_seat). Equality drops it; the `or` keeps
       // it and still leaves every other status out.
       const tomorrow = tomorrowDateString();
+      // A closed day keeps its bookings until staff rearrange them, so skip
+      // the whole pass rather than remind customers to come in.
+      if (await isDayClosed(supabase, tomorrow)) {
+        console.log(`Skipped: salon is closed on ${tomorrow}, no reminders sent`);
+        await beat();
+        return new Response(
+          `Skipped: salon is closed on ${tomorrow}`,
+          { status: 200, headers: corsFor(req) },
+        );
+      }
       const { data: rows, error: cronErr } = await supabase
         .from("bookings")
-        .select("id, booking_date, slot, service, group_id, notify_human_ids, dog_id, dogs!inner(human_id, name)")
+        .select("id, booking_date, slot, service, group_id, visit_id, status, notify_human_ids, dog_id, dogs!inner(human_id, name)")
         .eq("booking_date", tomorrow)
         .or(bookedOrNullStatusOr());
       if (cronErr) {
-        console.error("Bookings query failed:", cronErr.message);
+        log.error("bookings_query_failed", { code: cronErr.code }, { err: cronErr });
         return new Response("Bookings query failed", { status: 500, headers: corsFor(req) });
       }
       enriched = toEnriched((rows ?? []) as RawBookingRow[]);
@@ -316,6 +354,7 @@ serve(async (req) => {
       const message = singleBookingId
         ? "Booking not eligible for reminder"
         : "No bookings to remind for tomorrow";
+      await beat();
       return new Response(message, { status: 200, headers: corsFor(req) });
     }
 
@@ -339,7 +378,7 @@ serve(async (req) => {
       for (const humanId of recipientIds) {
         const human = humansById.get(humanId);
         if (!human) {
-          console.error(`Human lookup failed for ${humanId}`);
+          log.error("human_lookup_failed", { human_id: humanId });
           results.push({ groupKey, human_id: humanId, success: false });
           continue;
         }
@@ -402,7 +441,7 @@ serve(async (req) => {
             results.push({ groupKey, human_id: humanId, success: true, channel: "skipped (duplicate)" });
             continue;
           }
-          console.error(`Pending log insert failed for ${groupKey}/${humanId}:`, pendingError.message);
+          log.error("pending_log_insert_failed", { code: pendingError.code, human_id: humanId }, { err: pendingError });
           results.push({ groupKey, human_id: humanId, success: false });
           continue;
         }
@@ -421,6 +460,10 @@ serve(async (req) => {
         let providerMessageId: string | null = null;
         if (channel === "apns") {
           const pushBody = reminderPushBody({ message });
+          // Confirm is offered only to the dog's owner (confirm_customer_booking
+          // authorises the owner alone, so a trusted contact's tap could only
+          // fail) and only when the reminder covers one visit.
+          const bookingId = humanId === ownerId ? reminderPushConfirmTarget(rows) : null;
           const push = pushBody
             ? await postApnsSend({
               supabaseUrl: SUPABASE_URL,
@@ -434,6 +477,7 @@ serve(async (req) => {
               })),
               body: pushBody,
               collapseId: `reminder-${human.id}-${bookingDate}`,
+              bookingId,
             })
             : { sent: false, providerId: null, outcomeUnknown: false, fallback: true };
           if (push.sent) {
@@ -457,14 +501,14 @@ serve(async (req) => {
             language: "en_GB",
             params: [firstName, dogNames, appointmentWhen],
             human_id: human.id,
-          });
+          }, { requestId: log.requestId });
           providerMessageId = (result.body.meta_message_id as string | null) ?? null;
           // A null meta_message_id means whatsapp-send returned ok but Meta
           // produced no message — treat as a failure, not a silent 'sent'.
           sent = result.ok && result.body.ok === true && providerMessageId != null;
           outcomeUnknown = !sent && failedSendMayHaveGone(result);
           if (!sent) {
-            console.error(`reminder whatsapp-send failed for ${groupKey}/${humanId}:`, result.status, JSON.stringify(result.body));
+            log.error(outcomeUnknown ? "send_outcome_unknown" : "send_failed", { channel: "whatsapp", status: result.status, human_id: humanId });
           }
         } else if (!sent && channel === "sms") {
           const result = await invokeInternal("sms-send", {
@@ -473,12 +517,12 @@ serve(async (req) => {
             text: message,
             template_name: "appointment_reminder",
             human_id: human.id,
-          });
+          }, { requestId: log.requestId });
           sent = result.ok && result.body.ok === true;
           outcomeUnknown = !sent && failedSendMayHaveGone(result);
           providerMessageId = (result.body.twilio_sid as string | null) ?? null;
           if (!sent) {
-            console.error(`reminder sms-send failed for ${groupKey}/${humanId}:`, result.status, JSON.stringify(result.body));
+            log.error(outcomeUnknown ? "send_outcome_unknown" : "send_failed", { channel: "sms", status: result.status, human_id: humanId });
           }
         } else if (!sent && channel === "email") {
           const subject = `Reminder — ${dogNames} ${isPlural ? "are" : "is"} booked in tomorrow at Smarter Dog Grooming`;
@@ -507,6 +551,7 @@ serve(async (req) => {
       }
     }
 
+    await beat();
     return new Response(
       JSON.stringify({
         mode: singleBookingId ? "single" : "cron",
@@ -521,7 +566,7 @@ serve(async (req) => {
       },
     );
   } catch (err) {
-    console.error("notify-booking-reminder error:", err);
+    log.error("unhandled_error", {}, { err });
     return new Response(
       JSON.stringify({ error: "internal error" }),
       { status: 500, headers: { ...corsFor(req), "Content-Type": "application/json" } },

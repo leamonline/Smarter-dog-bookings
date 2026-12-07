@@ -48,6 +48,12 @@ schedules by the 2-2-1 seat model), so Flow A has no groomer screen.
    retry on the time screen. Success shows a `SUCCESS` screen with a
    reference. The booking is created at this step — not at flow completion —
    and is idempotent (a re-confirm returns the same booking).
+5. When the customer presses the final button, Meta sends a completion
+   message (`interactive.nfm_reply`). The agent stores it as "Booking form
+   completed (ref SD-…)" or "Booking form closed without booking"
+   (`_shared/inboundMessage.ts`) and drafts no reply: the outcome already
+   happened at CONFIRM. The staff inbox shows what was booked from the
+   session row.
 
 Customer identity is resolved at **send** time and stored in the session, so
 the endpoint (service role, RLS-bypassing) never trusts client-supplied
@@ -210,8 +216,6 @@ calendar triggers remain the hard guard.
   the bounded audit and volume was low, so this did not block the temporary
   UI guard; the Edge tranche must add explicit routing, de-duplication and
   hand-off behaviour before treating the journey as closed.
-- **`nfm_reply` handling** — the flow-completion receipt isn't parsed by the
-  agent yet (booking already happens at CONFIRM, so this is cosmetic).
 - **Large-dog per-slot precision** — large dogs are offered the candidate
   large slots; the trigger is the final guard. Small/medium are exact. Large
   multi-dog groups beyond what the 2-2-1 engine fits fall back to the portal.

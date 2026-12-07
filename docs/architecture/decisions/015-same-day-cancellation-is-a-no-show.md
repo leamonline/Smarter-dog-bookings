@@ -1,6 +1,6 @@
 # ADR 015: A customer's same-day cancellation is a no-show; two in 12 months requires a deposit
 
-Status: Accepted by the owner on 24 November 2026. Implemented on a branch (migration `20261124200000`), which has not been applied to production.
+Status: Accepted by the owner on 24 November 2026. [Migration history](../../migrations.md#same-day-customer-cancellation-is-a-no-show-1300--production-applied-24-november-2026) records production application of `20261124200000` on 24 November 2026.
 Date: 2026-11-24
 Supersedes: the counting and classification parts of [ADR 013](013-allow-late-cancellations-with-customer-history.md). ADR 013's permission to cancel late still stands.
 Plan: [Same-day cancellation is a no-show](../../plans/active/2026-11-24-same-day-no-show-policy.md)
@@ -33,3 +33,9 @@ The owner chose to put the rule in the database rather than on screens only. Tha
 - Customer-facing policy text has to change: the terms page, the booking confirmation and the cancel flow. It should be checked by someone qualified before release, because it changes when a deposit becomes payable.
 - The cancel commands, their idempotent receipts, the cancellation notification trigger, the provenance trigger, the strike ledger and the deposit trigger all change together in one append-only migration. It must be applied to production before any dependent client code merges ([ADR 006](006-manual-target-verified-database-rollout.md)).
 - The staff customer card shows the no-show count and the threshold of two. Reports count same-day customer cancellations as no-shows from go-live. Earlier rows are not rewritten.
+
+## Amendment, 30 November 2026
+
+The preceding 12 months are dates on or after the later of the go-live day and London today minus 12 months, and on or before London today. A future-dated no-show does not count. The staff history list uses that same window, so the customer card's "in the last 12 months" is the list as well as the count. The go-live lower bound is unchanged.
+
+Saving two no-shows at once locks the customer's row before the count, so one of them still turns the deposit on. This does not change the rule that one day counts once.

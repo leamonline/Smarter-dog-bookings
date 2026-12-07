@@ -387,6 +387,15 @@
       ]
     },
     {
+      "source": "/((?!book|staff|stafflogin|reset-password|app).*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy-Report-Only",
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://www.google-analytics.com; connect-src 'self' https://*.supabase.co https://www.gov.uk https://www.google-analytics.com https://api.emailjs.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+        }
+      ]
+    },
+    {
       "source": "/(app/assets|assets)/(.*)",
       "headers": [
         {

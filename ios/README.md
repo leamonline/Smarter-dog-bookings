@@ -36,7 +36,7 @@ The scheme is already called **SmarterDog**. If the scheme menu at the top does 
 
 ## 2. Choose your team
 
-This is what lets the app run on your phone. No team ID is saved in the repository. You choose yours on the Mac.
+This is what lets the app run on your phone. The project records the salon's Apple developer team (`ML5PLXXF9R`) for automatic signing in Debug and Release. This public identifier contains no signing credentials. On the Mac, sign in with an Apple ID that belongs to that team.
 
 1. In Xcode’s menu bar, open **Xcode → Settings → Accounts**.
 2. Click **+** and sign in with the Apple ID that is on the developer programme. Close Settings.
@@ -44,9 +44,9 @@ This is what lets the app run on your phone. No team ID is saved in the reposito
 4. Under TARGETS, click **SmarterDog**.
 5. Open the **Signing & Capabilities** tab.
 6. Leave **Automatically manage signing** ticked.
-7. In **Team**, choose your name. Do not type a team ID into a file.
+7. In **Team**, choose the salon's team. Do not type a team ID into a file.
 
-Xcode may then show the project file as changed. That change is your team. You do not have to commit it. Xcode Cloud uses the team you pick when you create the workflow.
+If you choose a different team for local testing, keep that change local. Xcode Cloud must use the same salon team as the committed project.
 
 If Team is empty, the Apple ID in Settings is missing, or that Apple ID has not joined the developer programme.
 
@@ -88,6 +88,23 @@ If a TestFlight build must point somewhere else, set `SUPABASE_URL` and `SUPABAS
 
 The same config file also holds the public security-check key the website uses (Cloudflare Turnstile). That key is not a secret. Do not add the Turnstile **secret** key anywhere in the app.
 
+### Trying cancellation offline (Debug only)
+
+Run the shared SmarterDog scheme with `-sampleCancellation` as the only enabled launch argument.
+It opens My bookings with in-memory rows and no sign-in. Quit and relaunch to reset the rows.
+
+1. Open **Cancel** for Biscuit or Moose. Both names and the shared cancellation notice appear.
+   **Keep my booking** leaves both rows visible. Choose a reason and confirm to cancel the pair.
+   Tap **Done** and check that both rows disappear while the other visits remain.
+2. Cancel Pip. This visit simulates a saved cancellation whose response and first status read were
+   lost. Check that the reason is locked and the outcome is uncertain, then tap **Check again**.
+   The next read confirms the cancellation. Tap **Done** and check that Pip disappears.
+3. Check that the remaining reconfirmed visit has no Cancel button. Repeat with an accessibility
+   Dynamic Type size and check that the question, reasons and actions remain available by scrolling.
+
+This mode exercises the customer interface with synthetic data. Use the separate staging procedure
+to verify the RPC, row-level security and the same-day No-show trigger.
+
 ### Trying live booking on staging (Debug only)
 
 The booking screens normally show made-up data (`-sampleBooking`). To run the real flow against the **staging** project, signed in as the throwaway test customer, launch a Debug build with `-liveBooking`. It creates real bookings on staging and refuses to run against any other project, so a mistake in the configuration cannot point it at production. It does not exist in Release builds.
@@ -96,13 +113,23 @@ The booking screens normally show made-up data (`-sampleBooking`). To run the re
 2. In Xcode choose Product, Scheme, Edit Scheme, Run, Arguments. Under **Arguments Passed On Launch** add `-liveBooking`. Under **Environment Variables** add `STAGING_TEST_EMAIL` and `STAGING_TEST_PASSWORD`. Those values stay in your local scheme and are never committed.
 3. The test customer is `ios-staging-test@example.com`. Set its password yourself in the staging dashboard (Authentication, Users) so it is not shared in chat.
 4. Run. A red banner reads "LIVE BOOKING · STAGING". Work through the flow to the summary and tap **Confirm booking**. A real booking is made on staging and the booked screen appears. If the customer is tagged as deposit-required, the booked screen says a deposit is due; the app takes no payment.
-5. To cancel, tap **My bookings** at the top right. Each upcoming visit that can be cancelled online (every dog in it still "Booked", and before drop-off) has a **Cancel** button. Pick a reason and tap **Confirm cancellation**. A cancel made on the appointment's own day is saved as a No-show for staff (ADR 015); the app shows no warning about that, by the owner's decision. Cancel is not shown anywhere outside this mode.
+5. To cancel, tap **My bookings** at the top right. Each upcoming visit that can be cancelled online (every dog in it still "Booked", and before drop-off) has a **Cancel** button. Pick a reason and tap **Confirm cancellation**. A cancel made on the appointment's own day is saved as a No-show for staff (ADR 015); the app shows no warning about that, by the owner's decision. Real cancellation is only available in this mode.
 
 To look at the booked screen without any network or sign-in, launch a Debug build with `-sampleBooked`. It shows the "You're booked." moment with made-up details, including a deposit line. Turn on Reduce Motion in Settings, Accessibility to check it appears without movement.
 
+### Trying staff Today on staging (Debug only)
+
+Run with `-liveStaffToday` and the staging project configuration above. Create
+the synthetic Auth user `ios-staging-staff@example.com` on staging and link
+the least-privileged staff profile. Set `STAGING_STAFF_PASSWORD` only in your
+local Xcode scheme. This mode checks the project and staff role before showing
+Today. Use synthetic bookings for status writes and read-back. Collection
+provider calls are disabled in this mode. Local mocked-provider and database
+tests cover collection sends separately.
+
 ## 6. First TestFlight build with Xcode Cloud
 
-TestFlight is Apple’s app for installing a build that is not on the public App Store yet. Internal testing means only people on your developer team. Keep this build on internal testing. It signs people in and shows a read-only home. It does not book appointments yet, so it is not ready for outside testers.
+TestFlight is Apple’s app for installing a build that is not on the public App Store yet. Internal testing means only people on your developer team. Keep this build on internal testing. It signs customers and staff in, shows Customer Home (upcoming grooms plus adding and editing dogs) and Staff Today (live status moves, Undo and opt-in collection notices). Customer booking and cancellation stay gated to Debug until approved for Release, so it is not ready for outside testers yet.
 
 Apple’s own guide, if a button has moved: [Distributing your Xcode Cloud builds through TestFlight](https://developer.apple.com/documentation/xcode/distributing-your-xcode-cloud-builds-through-testflight). A shorter start is [Getting started with Xcode Cloud](https://developer.apple.com/documentation/xcode/getting-started-with-xcode-cloud).
 
@@ -163,13 +190,13 @@ One archive is enough to prove the pipeline. Apple includes a number of Xcode Cl
 - Before a password or a text, the same security check as the website has to finish. Sometimes it completes on its own. Sometimes it asks you to tick a box.
 - The salon team uses Staff sign in, with the email and password they already use on the dashboard.
 - Closing the app does not sign you out. Sign out does.
-- An approved customer sees a Home screen: a greeting, their coming-up grooms (today and later, soonest first) and their dogs. It only reads. If the lookup fails it says so and offers Try again, rather than saying nothing is booked.
+- An approved customer sees a Home screen: a greeting, their coming-up grooms (today and later, soonest first) and their dogs, with **Manage your dogs** to add or edit dogs. Booking and cancellation are not enabled in Release builds yet. If the lookup fails it says so and offers Try again, rather than saying nothing is booked.
 - Staff see two tabs, **Today** and **More** (below).
 - A new customer who has finished Join the Pack but is not approved yet sees a waiting screen, with Check again and Sign out. They do not see the customer home.
 
 ## Staff: Today and More
 
-Staff sign in as before and land on **Today**: the day's dogs in appointment order, the same list as Today on the staff website. It only reads. To check a dog in, mark it ready or take payment, use the website for now. **More** opens the staff website's calendar, messages, customers, dogs, reports and settings in the browser, and has Sign out.
+Staff sign in as before and land on **Today**: the day's dogs in appointment order, the same list as Today on the staff website. Tapping a dog (or long-pressing a row) shows its legal next steps: **Check in**, **Reconfirmed**, **Mark ready**, **Confirm booking** / **Unconfirm booking**, **Didn't show**, **They turned up** (for non-grouped no-shows), and **Check out** (`Cash` / `Card` when money is owed, or `Collected` when already Paid in Full), each with one-tap **Undo** where reversible (guarded by `staff_revision`). Marking a dog ready never messages the owner by itself; it opens an opt-in prompt (or holds the notice automatically while another dog for the same owner is still being groomed). Changes from another till refresh automatically via Realtime, and collected dogs appear below the stack with settled or owed amounts. **More** opens the staff website's calendar, messages, customers, dogs, reports and settings in the browser, offers iPhone push notification opt-in (`register-device-token`, backed by `STAFF_APNS_ENABLED` in `notify-staff` with generic lock-screen copy), and has Sign out.
 
 Each row shows the time, the dog, its status in words (Expected, Unconfirmed, Confirmed, Reconfirmed, Arrived, Ready, No-show) in the website's status colours, the most important safety warning with "+N" for the rest, breed · service · owner's surname, and how long the dog has been where it is ("in 30 min", "1 hr late", "No arrival", "waiting 50 min"). Collected dogs and cancellations leave the list; the header counts them.
 
@@ -186,8 +213,10 @@ Sign in as staff on a day with bookings, with the website's Today open beside it
 5. Check a dog in on the website; pull down on Today. It moves to Arrived.
 6. Previous and next day arrows work; Back to today appears away from today. A closed day says Salon closed.
 7. Turn on Airplane Mode and pull down: the screen says it could not load the day, never that nothing is booked.
-8. With the largest text size (Settings → Accessibility → Display & Text Size → Larger Text), rows grow rather than cut off the warning, and VoiceOver reads time, dog, status, every warning, breed and service, owner and timing.
+8. With the largest text size (Settings → Accessibility → Display & Text Size → Larger Text), rows grow rather than cut off the warning, and VoiceOver reads time, dog, status, balance due, every warning, breed and service, owner and timing.
 9. Each More link opens the right staff page in the browser.
+10. For S3 check-out: check out a Ready dog with `Cash` or `Card`, verify the Collected section and day takings update, tap **Undo**, and verify a bare handover of an already Paid-in-Full dog preserves its payment on both check-out and Undo.
+11. For S4 notifications: on **More → Notifications**, tap **Turn on notifications**, verify a `role = 'staff'` row appears in `device_tokens` on staging, and when `STAFF_APNS_ENABLED=true` and APNs secrets (`APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY`, `APNS_BUNDLE_ID`) are set on staging (with Push Notifications enabled on App ID `uk.co.smarterdog.app`), confirm lock-screen alerts stay generic and tapping opens Today or the matching staff page; confirm **Sign out** sets `notifications_enabled = false`. Then repeat with notifications turned off in Settings before signing out (the token remembered from an earlier launch must still switch off), and with Airplane Mode on during Sign out, after which signing in as a customer on the same phone must set the row's `notifications_enabled = false`.
 
 ## What merging does not do
 
@@ -203,7 +232,7 @@ Merging does **not** put the iPhone app on the App Store. A TestFlight build is 
 | Bundle ID already in use | Change the bundle ID (section 3) and use the new text in App Store Connect. |
 | No such module 'Supabase' | The Mac must be online. In Xcode: File → Packages → Resolve Package Versions. You need Xcode 16.3 or newer. |
 | Xcode Cloud cannot find a scheme | Product → Scheme → SmarterDog. The shared scheme file named above has to be in the checkout Xcode Cloud builds. |
-| Cloud build fails on signing | In the workflow, keep automatic signing on and choose the same team as on the Mac. The team ID does not have to be committed. |
+| Cloud build fails on signing | In the workflow, keep automatic signing on and choose the same team as on the Mac. Use the team recorded in the project. |
 | Test action failed and there are no tests | Edit the workflow and remove the Test action. Keep Archive. |
 | The phone will not install the app | Developer Mode, then Trust the developer certificate. The phone must be on iOS 18 or later. |
 | The app says it isn't connected | A local override or an Xcode Cloud variable has replaced the public salon connection with a placeholder. Remove that override, or put the public project URL and publishable key back, then start a new build. |
@@ -211,17 +240,19 @@ Merging does **not** put the iPhone app on the App Store. A TestFlight build is 
 
 ## Notes for a developer
 
-`SmarterDog.xcodeproj` is at the repository root on purpose. Xcode Cloud’s workflow stores that file name with no folder in front of it, and it looks for the file in the top of the repository. The Swift sources, the icon and the config files stay in `ios/`. There is no XcodeGen `project.yml`. The project was written by hand so it could be committed from a machine without Xcode. Open it in Xcode to change settings. If Xcode rewrites the project file on open, put the quoted `ios/` paths back before you commit (`path = "ios/SmarterDog"`, `path = "ios/Config"` and `path = "ios/README.md"`). Do not commit `DEVELOPMENT_TEAM`. The team lives in the Xcode Cloud workflow. Do not move the `.xcodeproj` back into `ios/`.
+`SmarterDog.xcodeproj` is at the repository root on purpose. Xcode Cloud’s workflow stores that file name with no folder in front of it, and it looks for the file in the top of the repository. The Swift sources, the icon and the config files stay in `ios/`. There is no XcodeGen `project.yml`. The project was written by hand so it could be committed from a machine without Xcode. Open it in Xcode to change settings. If Xcode rewrites the project file on open, put the quoted `ios/` paths back before you commit (`path = "ios/SmarterDog"`, `path = "ios/Config"` and `path = "ios/README.md"`). Keep the committed salon signing team and the Xcode Cloud workflow aligned. Do not move the `.xcodeproj` back into `ios/`.
 
 - iOS 18, iPhone only (`TARGETED_DEVICE_FAMILY = 1`), Swift 6 language mode, SwiftUI app lifecycle.
-- Automatic signing. `DEVELOPMENT_TEAM` is intentionally absent. The team is chosen in the Xcode Cloud workflow, not in the committed project.
+- Automatic signing. Debug and Release record the salon `DEVELOPMENT_TEAM`. Keep personal signing overrides local.
 - [`supabase-swift`](https://github.com/supabase/supabase-swift) product `Supabase`, from 2.55.7 up to the next major version. Version 3 is a breaking alpha and is not selected. `SalonClient` constructs `SupabaseClient` with the 2.55.7 calls (`signIn(phone:password:captchaToken:)`, `signInWithOTP(phone:channel:shouldCreateUser:captchaToken:)`, `verifyOTP(phone:token:type:)`, `functions.invoke`, `rpc`, `from`). The library's default storage is the Keychain, which is what keeps the session. `Config.xcconfig` commits the public project URL and publishable key. `ci_scripts/ci_post_clone.sh` (repository root, next to the xcodeproj) writes `Config.local.xcconfig` only when `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are both set, and that file overrides the committed values. It still refuses a service-role key.
 - `SmarterDog.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` (repository root, not inside `ios/`) is the lockfile Xcode Cloud reads when it opens that project. It pins 2.55.7 and the packages that product links (resolved with Swift 6.4.3). Do not gitignore it. After adding a package, resolve again and commit the updated file.
-- `Config.xcconfig` holds the public Supabase URL and publishable key, the public Turnstile site key, and optionally includes the gitignored local file (`#include?`). The `INFOPLIST_KEY_` lines come after that include, so a local or Xcode Cloud override wins. Xcode still generates the rest of Info.plist. `ios/SmarterDog/Info.plist` is merged in and holds `UIAppFonts` plus three connection keys, `SupabaseURL`, `SupabasePublishableKey` and `TurnstileSiteKey`, written as `$(SUPABASE_URL)`-style references to `Config.xcconfig` (Xcode ignores custom `INFOPLIST_KEY_` entries, so they cannot live only in the project). The fonts are: `Poppins-Bold.ttf`, `Poppins-SemiBold.ttf`, `Poppins-Black.ttf` (hero titles) and `Caveat-Bold.ttf` (one handwritten line per hero screen), each as its own entry. The app also registers those files at launch. The SIL Open Font Licences are `ios/SmarterDog/Fonts/OFL.txt` (Poppins) and `OFL-Caveat.txt`, and both are copied into the app.
-- Flyer look (style board of 22 November 2026): every `PaperScreen` has the segmented stripe across the top (12pt on the sign-in hero, 7pt elsewhere). The checkerboard edge and dash ribbon are gone. Hero titles use `appHero()` (Poppins Black); one `HandwrittenLine` per hero screen (Caveat Bold). The four service mascots are the `Mascot*` image sets (the website's 250px artwork as PNG, sharp up to about 80pt), shown with `MascotCircle` on sign-in and on a coming-up groom card. Walk-in services have no mascot. `AccentDashStrip` is kept in the asset catalogue but unused.
+- `Config.xcconfig` holds the public Supabase URL and publishable key, the public Turnstile site key, and optionally includes the gitignored local file (`#include?`) after those defaults so a local or Xcode Cloud override wins. Xcode still generates the rest of Info.plist. `ios/SmarterDog/Info.plist` is merged in and holds `UIAppFonts`, `UIUserInterfaceStyle`, the calendar write-only purpose string, and three connection keys, `SupabaseURL`, `SupabasePublishableKey` and `TurnstileSiteKey`, written as `$(SUPABASE_URL)`-style references to `Config.xcconfig` (Xcode ignores custom `INFOPLIST_KEY_` entries, so they cannot live only in the project). The fonts are Poppins Black and Bold, Poppins SemiBold (kept for older headings), Montserrat Medium, SemiBold and Bold, and Caveat Bold. The app registers them at launch. Licences: `OFL.txt` (Poppins), `OFL-Caveat.txt` and `OFL-Montserrat.txt`.
+- Customer screens use visual language v2 (1 December 2026): cream `Paper`, white cards, Montserrat body, a 7pt flyer stripe on every tab and a 16pt stripe on sign-in and You're booked. Selected things are Sky with a BrandBlue edge. Yellow is the one main button. Nail trims are walk-in only and are not shown. `MascotNailTrim` stays in the catalogue unused. Staff screens still use the earlier colour sets, which keep a dark appearance even though the app is light only.
+- A Debug build can turn on a visit reminder, which registers the same `register-device-token` row as staff, with the role chosen on the server. It uploads again on every launch and when the app returns to the foreground, and sets `notifications_enabled` from the iOS notification setting and the toggle. Release hides the toggle. The reminder's Confirm action calls `confirm_customer_booking`, which is agreed and not deployed yet. Reschedule uses `reschedule_customer_booking` and is shown only when booking itself is on. The customer app does not read `dogs.groom_notes` or `dogs.alerts`. The "how they like it" editor stays hidden until `dogs.customer_groom_preferences` exists.
 - Staff Today mirrors the website's day stack in `StaffDayStack.swift`, with its status colours in `StaffStatusPalette.swift` (the website's palette as data: the one deliberate home of hex in the app). `src/engine/staffDayParity.ios.test.ts` writes the website's own answers to `ios/AuthCoreTests/staff-day-parity.json` and fails when that file is stale; `StaffDayParityTests` checks the Swift copy against it. After a deliberate website change, run `UPDATE_IOS_STAFF_DAY_FIXTURES=1 npx vitest run src/engine/staffDayParity.ios.test.ts` and then `swift test --package-path ios`.
-- Colours are named sets in `ios/SmarterDog/Assets.xcassets/Colors`, each with a light and a dark appearance. Screens use those names (`Surface`, `TextPrimary`, `ActionYellow`, and the rest). Headings are Poppins Bold or SemiBold and scale with Dynamic Type. Button labels, body and captions stay on the system font. The yellow button is a capsule with ink text. The app is light only: `UIUserInterfaceStyle` is `Light` in `Info.plist`, so a phone in Dark Mode still shows the cream paper. The dark values in the colour sets are unused and kept for now. The home-screen icon has its own dark version, which is separate. Do not add Inter, and do not copy website teal, coral or neon green into this app.
+- Colours are named sets in `ios/SmarterDog/Assets.xcassets/Colors`. The customer v2 sets (`Paper`, `Ink`, `BrandBlue`, `Sky`, and the status pairs) are light only. The earlier sets (`Surface`, `TextPrimary`, and the rest) still have a dark appearance for the staff screens. Customer text uses `Font.custom(_:size:relativeTo:)` so Dynamic Type scales it. The yellow button is a capsule with ink text. The app is light only: `UIUserInterfaceStyle` is `Light` in `Info.plist`. The home-screen icon is unchanged. Do not add Inter, and do not copy website teal, coral or neon green into this app.
 - Home-screen icon is `ios/SmarterDog/Assets.xcassets/AppIcon.appiconset`, a single 1024×1024 iOS set. `SmarterDog-iOS-Default-1024@1x.png` is opaque RGB (no alpha). `SmarterDog-iOS-Dark-1024@1x.png` may have a clear background. `AppIcon-Tinted.png` is the greyscale icon used when the home screen is tinted. Both the Debug and Release configurations set `ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon`, which is the name Xcode’s App Icon field reads. Do not copy `public/app/icons/icon-1024.png` over it.
 - `ios/SmarterDog/SmarterDog.icon` is the Icon Composer package (hand-written `icon.json`, plus `Assets/dog.svg`). `icon.json` names `dog.svg`. It is not a member of the Xcode target, so the Internal TestFlight Build does not compile it. The inspectors to check are in `ios/SmarterDog/ICON-COMPOSER-SETTINGS.md`. Apple’s documentation says adding a `.icon` replaces the asset-catalog icon and Xcode generates the older-OS fallbacks itself. Leave this file out of the target until Icon Composer has re-saved it.
 
-- Root lint, Vitest and the docs link check ignore `ios/`. Nothing here is built by the Vercel deploy. Linux CI cannot compile the iPhone app. It can run the sign-in decisions, which do not use the iPhone UI: `swift test --package-path ios`. The Xcode scheme still has no test action, so leave that action off in Xcode Cloud.
+- Root lint, Vitest and the docs link check ignore `ios/`. Nothing here is built by the Vercel deploy. `.github/workflows/ios-auth.yml` runs the pure-Swift decision tests on Linux (`swift test --package-path ios`), while Xcode Cloud (`SmarterDog | Default | Build - iOS`) compiles the full SwiftUI app on pull requests. The Xcode scheme still has no test action, so leave that action off in Xcode Cloud.
+- The iPhone auth workflow imports Swift's official release keys before `setup-swift` verifies the Swiftly bootstrap archive. Installing GPG alone does not populate its keyring. Keep signature verification enabled; a key download, import or verification failure must stop setup before tests run.

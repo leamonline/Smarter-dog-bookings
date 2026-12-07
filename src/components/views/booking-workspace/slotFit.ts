@@ -87,12 +87,19 @@ export function describeDayAvailability({
   activeSlots,
   dailyDogCap,
   overrides = {},
+  sameSlotOnly = false,
 }: {
   dogs: AvailabilityDog[];
   dayBookings: SeatBooking[];
   activeSlots: string[];
   dailyDogCap: number;
   overrides?: Record<string, SlotOverrides>;
+  /**
+   * Book from Inbox hands one time to New booking, which places every dog in
+   * that slot. Only count a drop-off as available when every dog fits in it,
+   * so the diary never offers a time the drawer cannot write.
+   */
+  sameSlotOnly?: boolean;
 }): Record<string, SlotFit> {
   const selectable = (dogs || []).filter((dog) => dog?.id && dog.size);
   const result: Record<string, SlotFit> = {};
@@ -125,6 +132,8 @@ export function describeDayAvailability({
 
   const bookings = dayBookings as Parameters<typeof findGroupedSlots>[1];
   const byGroup = new Map<string, Map<string, { assignments: Array<{ dogId: string; slot: string }> }>>();
+  // Drop-offs where the whole group fits only by splitting across slots.
+  const splitOnly = new Set<string>();
   for (const group of subsets(selectable)) {
     const key = group.map((dog) => dog.id).join("\0");
     const allocations = findGroupedSlots(
@@ -136,7 +145,12 @@ export function describeDayAvailability({
     );
     const byDrop = new Map<string, { assignments: Array<{ dogId: string; slot: string }> }>();
     for (const allocation of allocations) {
-      if (!byDrop.has(allocation.dropOffTime)) byDrop.set(allocation.dropOffTime, allocation);
+      if (byDrop.has(allocation.dropOffTime)) continue;
+      if (sameSlotOnly && allocation.assignments.some((item) => item.slot !== allocation.dropOffTime)) {
+        if (group.length === selectable.length) splitOnly.add(allocation.dropOffTime);
+        continue;
+      }
+      byDrop.set(allocation.dropOffTime, allocation);
     }
     byGroup.set(key, byDrop);
   }
@@ -152,6 +166,17 @@ export function describeDayAvailability({
       chosen = group;
       allocation = found;
       break;
+    }
+
+    const fullGroupFound = chosen?.length === selectable.length;
+    if (!fullGroupFound && splitOnly.has(slot)) {
+      result[slot] = {
+        kind: "partial",
+        label: "Dogs would need different times",
+        assignment: null,
+        choosable: false,
+      };
+      continue;
     }
 
     if (!chosen || !allocation) {
@@ -194,6 +219,7 @@ export function findNextAvailableDate({
   dogs,
   dailyDogCap,
   horizon = 21,
+  sameSlotOnly = false,
 }: {
   fromDate: string;
   daySettings: Record<string, DiaryDay>;
@@ -201,6 +227,7 @@ export function findNextAvailableDate({
   dogs: AvailabilityDog[];
   dailyDogCap: number;
   horizon?: number;
+  sameSlotOnly?: boolean;
 }): string | null {
   if (!dogs.length || !fromDate) return null;
   let cursor = addDays(fromDate, 1);
@@ -216,6 +243,7 @@ export function findNextAvailableDate({
         activeSlots,
         dailyDogCap,
         overrides: settings.overrides || {},
+        sameSlotOnly,
       });
       if (Object.values(fits).some((fit) => fit.choosable)) return cursor;
     }

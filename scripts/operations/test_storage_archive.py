@@ -110,6 +110,13 @@ class CommandTests(unittest.TestCase):
         with patch('sys.argv', args), patch.dict(archive.os.environ, {'BACKUP_AGE_PUBLIC_KEY': 'age1synthetic'}), patch.object(archive, 'project_key', return_value='fake-key'), patch.object(archive, 'backup', empty_backup), patch.object(archive.subprocess, 'run', encryptor), patch('sys.stdout', io.StringIO()):
             archive.main()
 
+    def test_every_configured_recipient_is_passed_to_age(self):
+        self.assertEqual(archive.recipient_args('age1aaa'), ['--recipient', 'age1aaa'])
+        self.assertEqual(archive.recipient_args('age1aaa\nage1bbb, age1ccc '),
+                         ['--recipient', 'age1aaa', '--recipient', 'age1bbb', '--recipient', 'age1ccc'])
+        with self.assertRaises(RuntimeError):
+            archive.recipient_args('  ')
+
     def test_ciphertext_is_published_only_after_success(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'new.age'

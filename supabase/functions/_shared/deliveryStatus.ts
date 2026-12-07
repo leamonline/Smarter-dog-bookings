@@ -63,3 +63,32 @@ export function notificationLogPatchForStatus(
   if (status !== "failed") return null;
   return { status: "failed", error_message: metaFailureSummary(errors) };
 }
+
+const WHATSAPP_STATUS_RANK: Readonly<Record<string, number>> = {
+  pending: 0,
+  sent: 1,
+  delivered: 2,
+  read: 3,
+};
+
+/**
+ * Enforce forward-only monotonic transitions on outbound WhatsApp status
+ * updates so out-of-order Meta webhooks (`delivered` -> `sent`, `read` ->
+ * `delivered`, or `failed` -> `sent`) never overwrite a stronger final state.
+ */
+export function shouldAdvanceWhatsAppStatus(
+  current: string | null | undefined,
+  incoming: string | null | undefined,
+): boolean {
+  if (!incoming) return false;
+  if (!current) return true;
+  if (current === incoming) return false;
+  if (current === "failed") return false;
+  if (incoming === "failed") {
+    return current === "pending" || current === "sent";
+  }
+  const currentRank = WHATSAPP_STATUS_RANK[current];
+  const incomingRank = WHATSAPP_STATUS_RANK[incoming];
+  if (currentRank === undefined || incomingRank === undefined) return false;
+  return incomingRank > currentRank;
+}

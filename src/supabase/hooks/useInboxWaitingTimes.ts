@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../client";
 import { fetchInboxWorkingSchedule } from "../repositories/inboxWorkingSchedule";
+import { isAppHidden, registerResume } from "../refreshOnResume.js";
 import { londonDateStr } from "../../engine/londonTime";
 import { workingHoursSince, type WorkingSchedule } from "../../engine/workingHoursSince";
 import { unansweredRequestSince, type RequestTail } from "../../lib/whatsapp/unansweredRequest";
@@ -27,10 +28,13 @@ export function useInboxWaitingTimes(conversations: (RequestTail & { id: string 
       } catch { /* Unknown is displayed rather than retaining stale opening claims. */ }
     };
     void refresh();
-    const timer = window.setInterval(() => { setNow(new Date()); void refresh(); }, 60000);
+    // A hidden tab keeps its clock but spends no request; the resume
+    // listener refreshes the moment someone looks at the inbox again.
+    const timer = window.setInterval(() => { setNow(new Date()); if (!isAppHidden()) void refresh(); }, 60000);
     const focus = () => { setNow(new Date()); void refresh(); };
     window.addEventListener("focus", focus);
-    return () => { alive = false; clearInterval(timer); window.removeEventListener("focus", focus); };
+    const unregisterResume = registerResume(focus);
+    return () => { alive = false; clearInterval(timer); window.removeEventListener("focus", focus); unregisterResume(); };
   }, [from, to, key]);
   const schedule = loaded?.key === key ? loaded.schedule : null;
   return Object.fromEntries(conversations.map((c) => {

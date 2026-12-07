@@ -1789,6 +1789,138 @@
    "dogs": [
     "small",
     "small"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "08:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "08:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "13:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "13:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "13:00"
+      }
+     ]
+    }
    ]
   },
   {
@@ -1847,6 +1979,161 @@
     "small",
     "small",
     "small"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "08:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "09:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "09:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:30"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "10:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:00"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "10:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:30"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "11:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:00"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "11:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "12:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "13:00"
+      }
+     ]
+    }
    ]
   },
   {
@@ -1906,6 +2193,197 @@
     "small",
     "small",
     "small"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "08:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-3",
+       "slot": "09:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "09:30"
+      },
+      {
+       "dogId": "dog-3",
+       "slot": "09:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:30"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "10:00"
+      },
+      {
+       "dogId": "dog-3",
+       "slot": "10:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:00"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "10:30"
+      },
+      {
+       "dogId": "dog-3",
+       "slot": "10:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:30"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "11:00"
+      },
+      {
+       "dogId": "dog-3",
+       "slot": "11:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:00"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-3",
+       "slot": "11:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-3",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-3",
+       "slot": "12:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "13:00"
+      },
+      {
+       "dogId": "dog-3",
+       "slot": "13:00"
+      }
+     ]
+    }
    ]
   },
   {
@@ -1965,7 +2443,8 @@
     "large",
     "large",
     "large"
-   ]
+   ],
+   "allocations": []
   },
   {
    "id": "group-mixed-sizes",
@@ -2022,6 +2501,138 @@
    "dogs": [
     "small",
     "medium"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "08:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "08:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "13:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "13:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "13:00"
+      }
+     ]
+    }
    ]
   },
   {
@@ -2079,6 +2690,73 @@
    "dogs": [
     "large",
     "small"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "08:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "08:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-1",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "13:00"
+      }
+     ]
+    }
    ]
   },
   {
@@ -2136,6 +2814,34 @@
    "dogs": [
     "large",
     "large"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "13:00"
+      }
+     ]
+    }
    ]
   },
   {
@@ -2206,6 +2912,138 @@
    "dogs": [
     "small",
     "small"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "08:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "08:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "13:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "13:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "13:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:30"
+      }
+     ]
+    }
    ]
   },
   {
@@ -2275,6 +3113,99 @@
    "dogs": [
     "small",
     "small"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "10:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "13:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "13:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "13:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:30"
+      }
+     ]
+    }
    ]
   },
   {
@@ -2339,6 +3270,138 @@
    "dogs": [
     "small",
     "small"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "08:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "08:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "13:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "13:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "13:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:00"
+      }
+     ]
+    }
    ]
   },
   {
@@ -2416,6 +3479,112 @@
    "dogs": [
     "small",
     "small"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "10:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "13:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "13:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "13:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "13:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "13:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "13:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "14:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "14:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "14:00"
+      }
+     ]
+    }
    ]
   },
   {
@@ -2483,6 +3652,125 @@
    "dogs": [
     "small",
     "small"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "08:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "08:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "13:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "13:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "13:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:30"
+      }
+     ]
+    }
    ]
   },
   {
@@ -2550,7 +3838,8 @@
    "dogs": [
     "small",
     "small"
-   ]
+   ],
+   "allocations": []
   },
   {
    "id": "group-large-plus-two-smalls",
@@ -2608,6 +3897,93 @@
     "large",
     "small",
     "small"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "08:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "09:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "09:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-1",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "12:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "13:00"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "13:00"
+      }
+     ]
+    }
    ]
   },
   {
@@ -2682,6 +4058,99 @@
    "dogs": [
     "small",
     "small"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "10:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "13:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "13:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "13:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "10:30"
+      }
+     ]
+    }
    ]
   },
   {
@@ -3197,6 +4666,73 @@
    "dogs": [
     "large",
     "small"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "08:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "08:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-1",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-1",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-0",
+       "slot": "13:00"
+      }
+     ]
+    }
    ]
   },
   {
@@ -3258,6 +4794,73 @@
    "dogs": [
     "large",
     "small"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "09:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "08:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-1",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "13:00"
+      }
+     ]
+    }
    ]
   },
   {
@@ -3318,7 +4921,8 @@
    "dogs": [
     "large",
     "large"
-   ]
+   ],
+   "allocations": []
   },
   {
    "id": "group-large-small-extra-slots",
@@ -3381,6 +4985,86 @@
    "dogs": [
     "large",
     "small"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "08:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "08:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-1",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "13:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "13:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "13:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "13:30"
+      }
+     ]
+    }
    ]
   },
   {
@@ -3446,6 +5130,92 @@
     "small",
     "small",
     "large"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "08:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-3",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "09:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-3",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:30"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "09:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-3",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-3",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "12:30"
+      }
+     ]
+    }
    ]
   },
   {
@@ -3504,6 +5274,93 @@
     "large",
     "medium",
     "small"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "08:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "08:30"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "09:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "09:00"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "09:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-1",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "11:30"
+      },
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "12:00"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "12:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:30"
+      },
+      {
+       "dogId": "dog-1",
+       "slot": "13:00"
+      },
+      {
+       "dogId": "dog-2",
+       "slot": "13:00"
+      }
+     ]
+    }
    ]
   },
   {
@@ -3570,6 +5427,89 @@
    },
    "dogs": [
     "small"
+   ],
+   "allocations": [
+    {
+     "dropOffTime": "08:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "08:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "09:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "09:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "10:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "10:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "11:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "11:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:00"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "12:30",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "12:30"
+      }
+     ]
+    },
+    {
+     "dropOffTime": "13:00",
+     "assignments": [
+      {
+       "dogId": "dog-0",
+       "slot": "13:00"
+      }
+     ]
+    }
    ]
   },
   {
@@ -3611,7 +5551,8 @@
    },
    "dogs": [
     "small"
-   ]
+   ],
+   "allocations": []
   },
   {
    "id": "ios-one-dog-above-the-cap",
@@ -3652,7 +5593,8 @@
    },
    "dogs": [
     "small"
-   ]
+   ],
+   "allocations": []
   },
   {
    "id": "ios-221-two-full-slots-after-refuse",

@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { renderHook, act, waitFor } from "@testing-library/react";
+import { render, renderHook, act, screen, waitFor } from "@testing-library/react";
 
 function setSupabase(value) {
   globalThis.__customerSupabaseMock = value;
@@ -921,5 +922,59 @@ describe("useCustomerAuth", () => {
       await result.current.signOut();
     });
     expect(result.current.error).toBe("Not connected.");
+  });
+
+  it("does not set loading=true or unmount customer screens on TOKEN_REFRESHED for the same user", async () => {
+    const stub = makeStub({ session: { user: { id: "u1", phone: "+447700900111" }, access_token: "t1" } });
+    setSupabase(stub);
+
+    function DraftScreen() {
+      const [note, setNote] = useState("initial");
+      return (
+        <div>
+          <span data-testid="draft-note">{note}</span>
+          <button type="button" onClick={() => setNote("unsaved-edit")}>
+            Change
+          </button>
+        </div>
+      );
+    }
+
+    function Shell() {
+      const { loading, user, humanRecord } = useCustomerAuth();
+      if (loading) return <p>Loading spinner</p>;
+      if (!user) return <p>Signed out</p>;
+      return (
+        <div>
+          <span data-testid="linked-human">{humanRecord?.id ?? "none"}</span>
+          <DraftScreen />
+        </div>
+      );
+    }
+
+    render(<Shell />);
+    await waitFor(() => expect(screen.getByTestId("linked-human")).toHaveTextContent("h1"));
+    expect(stub.rpc).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      screen.getByRole("button", { name: "Change" }).click();
+    });
+    expect(screen.getByTestId("draft-note")).toHaveTextContent("unsaved-edit");
+
+    await act(async () => {
+      stub._trigger("TOKEN_REFRESHED", {
+        user: { id: "u1", phone: "+447700900111", aud: "authenticated" },
+        access_token: "t2",
+      });
+    });
+
+    expect(screen.queryByText("Loading spinner")).toBeNull();
+    expect(screen.getByTestId("draft-note")).toHaveTextContent("unsaved-edit");
+    expect(stub.rpc).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      stub._trigger("SIGNED_OUT", null);
+    });
+    expect(await screen.findByText("Signed out")).toBeTruthy();
   });
 });

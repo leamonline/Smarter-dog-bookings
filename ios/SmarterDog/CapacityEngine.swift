@@ -16,9 +16,10 @@ import Foundation
 // date. Change a rule: change all four, and add the scenario to the one governed list.
 //
 // Ported: seat counting, the 2-2-1 rule, early close, staff-blocked seats,
-// `canBookSlot`, and the day's daily cap. Not ported yet: grouped allocation for
-// several dogs (a later slice), staff overrides (staff use the website), and the
-// extra-slot grid builder (extra slots reach customers only as same-day openings).
+// `canBookSlot`, the day's daily cap, and the grouped allocation for several dogs
+// (`groupedAllocations`, the website's `findGroupedSlots`). Not ported: staff overrides
+// (staff use the website) and the extra-slot grid builder (extra slots reach customers
+// only as same-day openings).
 
 enum DogSize: String, Decodable, Equatable, Sendable {
     case small, medium, large
@@ -293,8 +294,7 @@ enum CapacityEngine {
 
     /// The slots to offer one dog, in grid order. Same answer as the website's grouped
     /// search with a single dog: the day's total cap first (the whole booking must fit
-    /// under it), then every slot `canBookSlot` allows. Several dogs need the grouped
-    /// allocation, which is not ported yet.
+    /// under it), then every slot `canBookSlot` allows. Several dogs use `groupedAllocations`.
     static func offeredSlots(
         size: DogSize,
         bookings: [EngineBooking],
@@ -307,4 +307,143 @@ enum CapacityEngine {
             canBookSlot(bookings, slot: $0, size: size, activeSlots: activeSlots, overrides: overrides[$0] ?? [:]).allowed
         }
     }
+
+    // MARK: several dogs
+
+    /// `DOG_SIZE_PRIORITY`: the search places larger dogs first.
+    private static func priority(_ size: DogSize) -> Int {
+        switch size {
+        case .large: 2
+        case .medium: 1
+        case .small: 0
+        }
+    }
+
+    /// Every way to book these dogs together on this day, one per drop-off time, in the
+    /// website's order (`findGroupedSlots`): first each slot with every dog in it, then each
+    /// pair of neighbouring slots with the dogs split between them. For each drop-off time
+    /// the first arrangement found is kept, exactly as the website keeps it, because the
+    /// app sends which dog goes in which slot and must send what the website would.
+    static func groupedAllocations(
+        dogs: [GroupDog],
+        bookings: [EngineBooking],
+        activeSlots: [String],
+        overrides: [String: [Int: SeatOverride]] = [:],
+        dailyCap: Int = dailyDogCap
+    ) -> [SlotAllocation] {
+        if dogs.isEmpty || dogs.count > 4 { return [] }
+        // The whole group must fit under the day's cap.
+        if bookings.count + dogs.count > dailyCap { return [] }
+
+        var results: [SlotAllocation] = []
+        var seenDropOffs = Set<String>()
+        func add(_ found: [SlotAllocation]) {
+            for allocation in found where !seenDropOffs.contains(allocation.dropOffTime) {
+                seenDropOffs.insert(allocation.dropOffTime)
+                results.append(allocation)
+            }
+        }
+        for slot in activeSlots {
+            add(search(dogs: dogs, bookings: bookings, activeSlots: activeSlots, targetSlots: [slot], overrides: overrides))
+        }
+        if activeSlots.count > 1 {
+            for i in 0..<(activeSlots.count - 1) {
+                add(search(
+                    dogs: dogs, bookings: bookings, activeSlots: activeSlots,
+                    targetSlots: [activeSlots[i], activeSlots[i + 1]], overrides: overrides
+                ))
+            }
+        }
+        return results
+    }
+
+    /// `searchAllocationsForSlots`: a depth-first search over which dog goes in which of the
+    /// target slots, keeping every distinct arrangement that holds together.
+    private static func search(
+        dogs: [GroupDog],
+        bookings: [EngineBooking],
+        activeSlots: [String],
+        targetSlots: [String],
+        overrides: [String: [Int: SeatOverride]]
+    ) -> [SlotAllocation] {
+        var results: [SlotAllocation] = []
+        var seen = Set<String>()
+        func index(_ slot: String) -> Int { activeSlots.firstIndex(of: slot) ?? -1 }
+        let ordered = dogs.sorted {
+            priority($0.size) != priority($1.size) ? priority($0.size) > priority($1.size) : $0.id < $1.id
+        }
+        let sizeOf = Dictionary(dogs.map { ($0.id, $0.size) }, uniquingKeysWith: { first, _ in first })
+
+        // The search checks each placement against the day as it stood then, but some rules
+        // look one way only (09:00 inspects 08:30; 08:30 does not inspect 09:00), so a path of
+        // valid steps can end somewhere invalid. Check each dog against all the others, as the
+        // website does since issue #664. This uses only canBookSlot, so it can only remove offers.
+        func holdsTogether(_ assignments: [SlotAssignment]) -> Bool {
+            assignments.allSatisfy { assignment in
+                let others = bookings + assignments
+                    .filter { $0.dogId != assignment.dogId }
+                    .map { EngineBooking(slot: $0.slot, size: sizeOf[$0.dogId] ?? .small) }
+                return canBookSlot(
+                    others, slot: assignment.slot, size: sizeOf[assignment.dogId] ?? .small,
+                    activeSlots: activeSlots, overrides: overrides[assignment.slot] ?? [:]
+                ).allowed
+            }
+        }
+
+        func record(_ assignments: [SlotAssignment]) {
+            guard holdsTogether(assignments) else { return }
+            let normalised = assignments.sorted {
+                index($0.slot) != index($1.slot) ? index($0.slot) < index($1.slot) : $0.dogId < $1.dogId
+            }
+            let dropOffIndex = normalised.map { index($0.slot) }.min() ?? activeSlots.count
+            guard dropOffIndex >= 0, dropOffIndex < activeSlots.count else { return }
+            let dropOffTime = activeSlots[dropOffIndex]
+            let key = dropOffTime + "::" + normalised.map { "\($0.dogId):\($0.slot)" }.joined(separator: "|")
+            guard seen.insert(key).inserted else { return }
+            results.append(SlotAllocation(dropOffTime: dropOffTime, assignments: normalised))
+        }
+
+        func walk(_ remaining: [GroupDog], _ simulated: [EngineBooking], _ assignments: [SlotAssignment]) {
+            if remaining.isEmpty {
+                record(assignments)
+                return
+            }
+            for i in remaining.indices {
+                let dog = remaining[i]
+                for slot in targetSlots {
+                    let verdict = canBookSlot(
+                        simulated, slot: slot, size: dog.size,
+                        activeSlots: activeSlots, overrides: overrides[slot] ?? [:]
+                    )
+                    guard verdict.allowed else { continue }
+                    var rest = remaining
+                    rest.remove(at: i)
+                    walk(rest, simulated + [EngineBooking(slot: slot, size: dog.size)],
+                         assignments + [SlotAssignment(dogId: dog.id, slot: slot)])
+                }
+            }
+        }
+
+        walk(ordered, bookings, [])
+        return results
+    }
+}
+
+/// One dog in a group search: its id (the assignment names it) and its confirmed size.
+struct GroupDog: Equatable, Sendable {
+    var id: String
+    var size: DogSize
+}
+
+/// Which slot one dog of the group takes.
+struct SlotAssignment: Equatable, Decodable, Sendable {
+    var dogId: String
+    var slot: String
+}
+
+/// One way to book the whole group: the drop-off time the customer sees (the earliest slot)
+/// and each dog's slot, sorted by slot and then dog id, as the website sorts them.
+struct SlotAllocation: Equatable, Decodable, Sendable {
+    var dropOffTime: String
+    var assignments: [SlotAssignment]
 }

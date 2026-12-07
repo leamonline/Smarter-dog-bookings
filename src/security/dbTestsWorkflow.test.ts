@@ -34,4 +34,23 @@ describe("DB Tests workflow production isolation", () => {
     expect(workflow.indexOf(prepare)).toBeLessThan(workflow.indexOf(start));
     expect(workflow.indexOf(start)).toBeLessThan(workflow.indexOf(test));
   });
+
+  it("triggers on database types and checks schema-type drift after uploading the artifact", () => {
+    const pushPathsMatch = workflow.match(
+      /push:\n {4}branches: \[main\]\n {4}paths:\n((?: {6}- [^\n]+\n)+)/,
+    );
+    const prPathsMatch = workflow.match(
+      /pull_request:\n {4}paths:\n((?: {6}- [^\n]+\n)+)/,
+    );
+    expect(pushPathsMatch?.[1]).toContain("'src/supabase/database.types.ts'");
+    expect(pushPathsMatch?.[1]).toContain("'scripts/check-database-types.mjs'");
+    expect(prPathsMatch?.[1]).toContain("'src/supabase/database.types.ts'");
+    expect(prPathsMatch?.[1]).toContain("'scripts/check-database-types.mjs'");
+
+    const upload = "      - name: Save generated types for review";
+    const verify = "node scripts/check-database-types.mjs migrated-database.types.ts";
+    expect(workflow).toContain(upload);
+    expect(workflow).toContain(verify);
+    expect(workflow.indexOf(upload)).toBeLessThan(workflow.indexOf(verify));
+  });
 });

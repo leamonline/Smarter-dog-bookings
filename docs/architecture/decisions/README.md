@@ -2,7 +2,7 @@
 
 **Status:** Active
 **Authority:** Index of accepted and proposed architecture decisions
-**Last verified:** 22 August 2026
+**Last verified:** 2 December 2026
 
 An architecture decision record (ADR) states a durable choice, the evidence
 available when it was made and its consequences. `Accepted` means future work
@@ -29,7 +29,10 @@ complete.
 | [012](012-review-drafts-for-known-customers.md) | Known customers in `ai_handling` conversations get review-only drafts; unanswered requests are visible in every state | Proposed |
 | [013](013-allow-late-cancellations-with-customer-history.md) | Allow late cancellations with attributable customer history and a third-incident deposit response | Accepted and implemented; live on prod since 1 October 2026 |
 | [014](014-customer-added-trusted-humans-live-on-save.md) | Customer-added trusted humans are live on save, stored apart from customer records, never looked up | Accepted; implemented on a branch, migration not yet applied |
-| [015](015-same-day-cancellation-is-a-no-show.md) | A customer's same-day cancellation is a no-show; two in 12 months requires a deposit | Accepted 24 November 2026; implemented on a branch, migration not yet applied |
+| [015](015-same-day-cancellation-is-a-no-show.md) | A customer's same-day cancellation is a no-show; two in 12 months requires a deposit | Accepted 24 November 2026. [Production migration recorded on 24 November](../../migrations.md#same-day-customer-cancellation-is-a-no-show-1300--production-applied-24-november-2026). |
+| [016](016-architecture-evolution-programme.md) | Evolve incrementally as a PostgreSQL-centred modular monolith; background work becomes database-recorded | Accepted in principle 30 November 2026; job mechanism needs its own ADR |
+| [017](017-postgresql-native-durable-job-mechanism.md) | PostgreSQL-native durable job mechanism: leased job and attempt tables, enqueue separated from dispatch, `unknown` never retried; synthetic pilot first | Proposed |
+| [018](018-module-import-boundaries.md) | `src/` import boundaries follow the module-map layers; the lint warns until the owner accepts the rule | Proposed |
 
 The [architecture overview](../overview.md) explains how these decisions fit
 together. Implementation status and issue differences are recorded separately

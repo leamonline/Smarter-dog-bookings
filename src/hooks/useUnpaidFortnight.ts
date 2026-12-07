@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../supabase/client";
-import { BOOKING_STATUS } from "../constants/salon";
+import { BOOKING_STATUS, keepingNullStatusOr } from "../constants/salon";
 import { logger } from "../lib/logger";
 
 /** Date-string arithmetic in UTC — immune to DST and device timezone. */
@@ -26,7 +26,7 @@ export async function fetchUnpaidFortnightCount(
     .select("payment")
     .gte("booking_date", addDaysStr(todayStr, -14))
     .lt("booking_date", todayStr)
-    .neq("status", BOOKING_STATUS.CANCELLED)
+    .or(keepingNullStatusOr([BOOKING_STATUS.CANCELLED]))
     .abortSignal(signal);
   if (error) throw new Error(error.message);
   return ((data ?? []) as Array<{ payment: string | null }>).filter(

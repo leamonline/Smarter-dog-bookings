@@ -39,7 +39,7 @@ describe('FooterSection', () => {
     renderFooter();
 
     const staffLink = screen.getByRole('link', { name: 'Staff sign in' });
-    expect(staffLink).toHaveAttribute('href', 'https://smarterdog.co.uk/stafflogin');
+    expect(staffLink).toHaveAttribute('href', '/stafflogin');
     // Same tab, unlike the social links — staff are signing in, not leaving.
     expect(staffLink).not.toHaveAttribute('target');
     expect(staffLink.querySelector('svg')).toBeInTheDocument();

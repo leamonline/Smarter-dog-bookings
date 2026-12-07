@@ -93,9 +93,18 @@ async function importSigningKey(privateKeyPem: string): Promise<CryptoKey> {
   );
 }
 
+const APNS_JWT_TTL_SECONDS = 45 * 60;
+const jwtCache = new Map<string, { jwt: string; issuedAt: number }>();
+
+export function resetApnsTokenCacheForTests(): void {
+  jwtCache.clear();
+}
+
 /**
  * Apple provider token. Header is alg + kid (the Key ID). Claims are iss
- * (the Team ID) and iat. Apple treats the token as valid for one hour from iat.
+ * (the Team ID) and iat. Apple treats the token as valid for one hour from iat
+ * and asks providers not to regenerate it more often than every 20 minutes.
+ * Reuses a cached token within 45 minutes for matching credentials & clock.
  */
 export async function buildApnsJwt(args: {
   keyId: string;
@@ -104,16 +113,29 @@ export async function buildApnsJwt(args: {
   nowSeconds?: number;
 }): Promise<string> {
   const nowSeconds = args.nowSeconds ?? Math.floor(Date.now() / 1000);
+  const normalisedPem = normalisePem(args.privateKeyPem);
+  const cacheKey = `${args.keyId}:${args.teamId}:${normalisedPem}`;
+  const cached = jwtCache.get(cacheKey);
+  if (
+    cached &&
+    nowSeconds >= cached.issuedAt &&
+    nowSeconds - cached.issuedAt < APNS_JWT_TTL_SECONDS
+  ) {
+    return cached.jwt;
+  }
+
   const enc = (value: unknown) =>
     bytesToBase64Url(new TextEncoder().encode(JSON.stringify(value)));
   const signingInput = `${enc({ alg: "ES256", kid: args.keyId })}.${enc({ iss: args.teamId, iat: nowSeconds })}`;
-  const key = await importSigningKey(args.privateKeyPem);
+  const key = await importSigningKey(normalisedPem);
   const sig = await crypto.subtle.sign(
     { name: "ECDSA", hash: "SHA-256" },
     key,
     new TextEncoder().encode(signingInput),
   );
-  return `${signingInput}.${bytesToBase64Url(new Uint8Array(sig))}`;
+  const jwt = `${signingInput}.${bytesToBase64Url(new Uint8Array(sig))}`;
+  jwtCache.set(cacheKey, { jwt, issuedAt: nowSeconds });
+  return jwt;
 }
 
 function reasonFromBody(bodyText: string): string {
@@ -145,6 +167,8 @@ export interface ApnsAlert {
   title: string;
   body: string;
   collapseId?: string;
+  /** Notification action category. Omitted when unset, so other alerts stay uncategorised. */
+  category?: string;
   /** Extra JSON keys beside `aps`. Values are strings. Never put a phone number or address here. */
   data?: Record<string, string>;
 }
@@ -161,12 +185,12 @@ export async function sendApnsAlert(
   } catch (err) {
     throw new ApnsNotContactedError(err instanceof Error ? err.message : String(err));
   }
-  const payload: Record<string, unknown> = {
-    aps: {
-      alert: { title: alert.title, body: alert.body },
-      sound: "default",
-    },
+  const aps: Record<string, unknown> = {
+    alert: { title: alert.title, body: alert.body },
+    sound: "default",
   };
+  if (alert.category) aps.category = alert.category;
+  const payload: Record<string, unknown> = { aps };
   for (const [key, value] of Object.entries(alert.data ?? {})) {
     if (key !== "aps") payload[key] = value;
   }

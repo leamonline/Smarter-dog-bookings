@@ -40,6 +40,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { occupyingStatusOr } from "../_shared/salonConstants.ts";
+import { isDayClosed } from "../_shared/closedDay.ts";
 import { timingSafeEqualHeader } from "../_shared/webhook-auth.ts";
 import { normaliseUkPhone } from "../_shared/twilio.ts";
 import { sendEmail } from "../_shared/email.ts";
@@ -48,7 +49,13 @@ import { blockReason, blockText } from "../_shared/channelPolicy.ts";
 import { failedSendMayHaveGone, UNKNOWN_OUTCOME_TEXT, unknownOutcomeLogMessage } from "../_shared/sendOutcome.ts";
 import { iosPushEnabled } from "../_shared/apnsChannel.ts";
 import { loadDeviceTokensForHuman, sendableDeviceTokens } from "../_shared/deviceTokens.ts";
-import { postApnsSend, reminderPushBody, type ApnsSendToken } from "../_shared/reminderPush.ts";
+import {
+  postApnsSend,
+  reminderPushBody,
+  reminderPushConfirmTarget,
+  type ApnsSendToken,
+} from "../_shared/reminderPush.ts";
+import { createLogger, isRequestId, resolveRequestId } from "../_shared/log.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -142,23 +149,32 @@ function channelAvailability(human: HumanRow): Record<Channel, { ok: boolean; re
 async function invokeInternal(
   fn: string,
   payload: unknown,
+  requestId?: string,
 ): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/${fn}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-internal-secret": SEND_INTERNAL_SECRET,
-      Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
-    },
-    body: JSON.stringify(payload),
-  });
-  let body: Record<string, unknown> = {};
   try {
-    body = await res.json();
-  } catch {
-    /* non-JSON */
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/${fn}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-internal-secret": SEND_INTERNAL_SECRET,
+        Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+        // Carry the correlation id so whatsapp-send / sms-send lines join ours.
+        ...(isRequestId(requestId) ? { "x-request-id": requestId } : {}),
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15_000),
+    });
+    let body: Record<string, unknown> = {};
+    try {
+      body = await res.json();
+    } catch {
+      /* non-JSON */
+    }
+    return { ok: res.ok, status: res.status, body };
+  } catch (err) {
+    console.error(`reminder-send: invokeInternal(${fn}) failed:`, err);
+    return { ok: false, status: 599, body: { error: "network_error", outcome: "unknown" } };
   }
-  return { ok: res.ok, status: res.status, body };
 }
 
 /**
@@ -244,6 +260,8 @@ async function recordEmailInbox(
 }
 
 serve(async (req) => {
+  // Pilot (AE-06): structured, allowlisted logging inside the request handler.
+  const log = createLogger("reminder-send", resolveRequestId(req.headers.get("x-request-id")));
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsFor(req) });
   }
@@ -273,7 +291,7 @@ serve(async (req) => {
     // 1. Resolve the anchor booking -> customer.
     const { data: anchor, error: anchorErr } = await supabase
       .from("bookings")
-      .select("id, booking_date, status, dog_id, dogs(human_id, name)")
+      .select("id, booking_date, status, dog_id, visit_id, dogs(human_id, name)")
       .eq("id", booking_id)
       .maybeSingle();
     if (anchorErr || !anchor) return json(req, { error: "booking not found" }, 404);
@@ -283,6 +301,11 @@ serve(async (req) => {
     if (anchor.status === "Cancelled" || anchor.status === "No-show") {
       return json(req, { error: "booking is cancelled or a no-show — won't remind" }, 422);
     }
+    // Closing a day moves nothing, so the booking is still on it. A reminder
+    // would tell the customer to come in on a day the salon is closed.
+    if (await isDayClosed(supabase, anchor.booking_date as string)) {
+      return json(req, { error: "salon is closed that day — reopen the day first if this booking should still be reminded" }, 422);
+    }
     const anchorDog = Array.isArray(anchor.dogs) ? anchor.dogs[0] : anchor.dogs;
     const humanId = anchorDog?.human_id ?? null;
     if (!humanId) return json(req, { error: "booking has no linked customer — can't remind" }, 422);
@@ -290,18 +313,28 @@ serve(async (req) => {
     // 2. Gather the customer's active bookings that day (one reminder per customer/day).
     const { data: dayRows, error: gatherErr } = await supabase
       .from("bookings")
-      .select("id, group_id, dogs!inner(human_id)")
+      .select("id, group_id, visit_id, status, dogs!inner(human_id)")
       .eq("booking_date", anchor.booking_date)
       .eq("dogs.human_id", humanId)
       .or(occupyingStatusOr());
     if (gatherErr) {
-      console.error("reminder-send: day gather failed:", gatherErr.message);
+      log.error("day_gather_failed", { code: gatherErr.code }, { err: gatherErr });
       return json(req, { error: "bookings query failed" }, 500);
     }
     const groupBookings =
       dayRows && dayRows.length > 0
-        ? dayRows.map((r) => ({ id: r.id as string, group_id: (r.group_id as string | null) ?? null }))
-        : [{ id: anchor.id as string, group_id: null }];
+        ? dayRows.map((r) => ({
+          id: r.id as string,
+          group_id: (r.group_id as string | null) ?? null,
+          visit_id: (r.visit_id as string | null) ?? null,
+          status: (r.status as string | null) ?? null,
+        }))
+        : [{
+          id: anchor.id as string,
+          group_id: null,
+          visit_id: (anchor.visit_id as string | null) ?? null,
+          status: (anchor.status as string | null) ?? null,
+        }];
 
     // 3. Fetch the customer + validate the chosen channel (authoritative, server-side).
     const { data: human, error: humanErr } = await supabase
@@ -349,6 +382,15 @@ serve(async (req) => {
     }
     const phoneE164 = toValidE164((human as HumanRow).phone);
 
+    const resolveMessageText = (ch: RequestedChannel): string | null => {
+      if (ch === "apns") return pushBody;
+      if (ch === "whatsapp") return pushBody ?? body.sms?.text?.trim() ?? null;
+      if (ch === "sms") return body.sms?.text?.trim() ?? null;
+      if (ch === "email") return body.email?.body?.trim() ?? null;
+      return null;
+    };
+    let messageText = resolveMessageText(deliver);
+
     // 4. Idempotent claim: one pending log row per booking in the group.
     const pendingEntries = groupBookings.map((b) => ({
       booking_id: b.id,
@@ -357,6 +399,7 @@ serve(async (req) => {
       channel: deliver,
       trigger_type: "reminder",
       status: "pending",
+      message_text: messageText,
     }));
     const { data: pendingRows, error: pendingErr } = await supabase
       .from("notification_log")
@@ -366,7 +409,7 @@ serve(async (req) => {
       if (pendingErr.code === "23505") {
         return json(req, { ok: true, skipped: "reminder already sent for this customer today" });
       }
-      console.error("reminder-send: pending log insert failed:", pendingErr.message);
+      log.error("pending_log_insert_failed", { code: pendingErr.code }, { err: pendingErr });
       return json(req, { error: "could not record reminder" }, 500);
     }
     const pendingIds = (pendingRows ?? []).map((r: { id: string }) => r.id);
@@ -387,13 +430,21 @@ serve(async (req) => {
         tokens: apnsTokens,
         body: pushBody,
         collapseId: `reminder-${humanId}-${anchor.booking_date}`,
+        // Confirm confirms one visit, so it is offered only when the reminder
+        // covers that one visit, and names its earliest Booked or Reconfirmed
+        // booking rather than the anchor, which may have Arrived.
+        bookingId: reminderPushConfirmTarget(groupBookings),
       });
       if (push.sent) {
         sent = true;
         providerMessageId = push.providerId;
       } else if (push.fallback && channel === "whatsapp" && avail.whatsapp.ok) {
         deliver = "whatsapp";
-        await supabase.from("notification_log").update({ channel: "whatsapp" }).in("id", pendingIds);
+        messageText = resolveMessageText("whatsapp");
+        await supabase
+          .from("notification_log")
+          .update({ channel: "whatsapp", message_text: messageText })
+          .in("id", pendingIds);
       } else if (push.outcomeUnknown) {
         outcomeUnknown = true;
       } else {
@@ -413,10 +464,10 @@ serve(async (req) => {
         language: wa.language ?? "en_GB",
         params: wa.params ?? [],
         human_id: humanId,
-      });
-      sent = result.ok && result.body.ok === true;
-      outcomeUnknown = !sent && failedSendMayHaveGone(result);
+      }, log.requestId);
       providerMessageId = (result.body.meta_message_id as string | null) ?? null;
+      sent = result.ok && result.body.ok === true && providerMessageId != null;
+      outcomeUnknown = !sent && failedSendMayHaveGone(result);
       if (!sent) failDetail = String(result.body.detail ?? result.body.error ?? `whatsapp-send ${result.status}`);
     } else if (!sent && deliver === "sms") {
       const text = body.sms?.text?.trim();
@@ -430,10 +481,10 @@ serve(async (req) => {
         text,
         template_name: "appointment_reminder",
         human_id: humanId,
-      });
+      }, log.requestId);
+      providerMessageId = (result.body.twilio_sid as string | null) ?? null;
       sent = result.ok && result.body.ok === true;
       outcomeUnknown = !sent && failedSendMayHaveGone(result);
-      providerMessageId = (result.body.twilio_sid as string | null) ?? null;
       if (!sent) failDetail = String(result.body.detail ?? result.body.error ?? `sms-send ${result.status}`);
     } else if (!sent && deliver === "email") {
       const subject = body.email?.subject?.trim();
@@ -457,12 +508,14 @@ serve(async (req) => {
       .update({
         status: sent ? "sent" : "failed",
         sent_at: sent ? new Date().toISOString() : null,
+        provider_message_id: providerMessageId,
+        message_text: messageText,
         error_message: sent ? null : outcomeUnknown ? unknownOutcomeLogMessage() : failDetail,
       })
       .in("id", pendingIds);
 
     if (!sent) {
-      console.error(`reminder-send: ${deliver} send failed:`, outcomeUnknown ? "outcome unknown" : failDetail);
+      log.error(outcomeUnknown ? "send_outcome_unknown" : "send_failed", { channel: deliver, outcome: outcomeUnknown ? "unknown" : "failed" });
       if (outcomeUnknown) {
         return json(req, {
           ok: false,
@@ -476,8 +529,7 @@ serve(async (req) => {
     }
     return json(req, { ok: true, channel: deliver, provider_message_id: providerMessageId });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error("reminder-send unhandled error:", message);
+    log.error("unhandled_error", {}, { err });
     return json(req, { error: "internal error" }, 500);
   }
 });

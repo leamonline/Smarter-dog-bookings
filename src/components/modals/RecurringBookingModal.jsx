@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { HeaderIconButton } from "./shell/index.js";
-import { SIZE_THEME, SIZE_FALLBACK, SERVICES } from "../../constants/index";
+import { SIZE_THEME, SIZE_FALLBACK, SERVICES, BOOKING_STATUS } from "../../constants/index";
 import { useToast } from "../../contexts/ToastContext.jsx";
 import { ConfirmDialog } from "../shared/ConfirmDialog.jsx";
 import { useGroupBookings } from "../../supabase/hooks/useGroupBookings";
@@ -25,13 +25,17 @@ export function RecurringBookingModal({
   onCloseParent,
 }) {
   const toast = useToast();
-  const { chainBookings, loading, cancelBookings } = useGroupBookings(chainId);
+  const { chainBookings, loading, error, cancelBookings } = useGroupBookings(chainId);
   const [showCancelAll, setShowCancelAll] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
   const today = new Date().toISOString().slice(0, 10);
   const futureBookings = chainBookings.filter(
-    (b) => b.booking_date >= today && b.id !== currentBookingId,
+    (b) =>
+      b.booking_date >= today &&
+      b.id !== currentBookingId &&
+      b.status !== BOOKING_STATUS.CANCELLED &&
+      b.status !== BOOKING_STATUS.NO_SHOW,
   );
 
   // Accent the shell with the current booking's size colour (loads with the
@@ -116,6 +120,10 @@ export function RecurringBookingModal({
         {loading ? (
           <div className="py-8 text-center text-sm text-slate-500 font-semibold" role="status">
             Loading the bookings…
+          </div>
+        ) : error ? (
+          <div className="py-8 text-center text-sm text-rose-700 font-semibold" role="alert">
+            Couldn't load the recurring series.
           </div>
         ) : chainBookings.length === 0 ? (
           <div className="py-8 text-center text-sm text-slate-500 font-semibold">

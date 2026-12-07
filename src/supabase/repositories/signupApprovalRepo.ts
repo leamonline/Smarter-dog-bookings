@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "../database.types";
 import { DOG_SIZES, type DogSize } from "../../constants/salon";
 
 export interface SignupDog {
@@ -6,6 +7,7 @@ export interface SignupDog {
   name: string;
   breed: string | null;
   size: DogSize | null;
+  signupPhoto?: string | null;
   reportedSize: string | null;
 }
 export interface PendingSignup {
@@ -20,7 +22,7 @@ export interface SignupReview extends PendingSignup { activeDogs: SignupDog[] }
 export interface SignupPage { customers: PendingSignup[]; total: number }
 export const SIGNUP_PAGE_SIZE = 5;
 const HUMAN_COLUMNS = "id, name, surname, phone, email, signup_submitted_at, dogs(id, name)";
-const DOG_COLUMNS = "id, name, breed, size, reported_size";
+const DOG_COLUMNS = "id, name, breed, size, reported_size, signup_dog_photos(photo)";
 
 interface HumanRow {
   id: string; name: string | null; surname: string | null;
@@ -48,7 +50,7 @@ export async function listPendingSignups(client: SupabaseClient, page: number): 
   return { customers: ((data || []) as unknown as HumanRow[]).map(toSignup), total: count };
 }
 
-export async function getSignupReview(client: SupabaseClient, humanId: string): Promise<SignupReview> {
+export async function getSignupReview(client: SupabaseClient<Database>, humanId: string): Promise<SignupReview> {
   const { data, error } = await pendingQuery(client).eq("id", humanId).maybeSingle();
   if (error) throw new Error("Couldn't load this signup. Please try again.");
   if (!data) throw new Error("This signup is no longer awaiting approval. Close this panel and refresh the queue.");
@@ -63,7 +65,8 @@ export async function getSignupReview(client: SupabaseClient, humanId: string): 
     const rows = result.data || [];
     for (const dog of rows) activeDogs.push({
       id: dog.id, name: dog.name || "Unnamed dog", breed: dog.breed,
-      size: DOG_SIZES.includes(dog.size) ? dog.size : null, reportedSize: dog.reported_size,
+      signupPhoto: dog.signup_dog_photos?.photo,
+      size: DOG_SIZES.find(size => size === dog.size) ?? null, reportedSize: dog.reported_size,
     });
     if (rows.length < pageSize) break;
   }

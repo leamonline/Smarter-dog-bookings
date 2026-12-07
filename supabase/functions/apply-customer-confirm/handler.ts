@@ -9,8 +9,8 @@
 //
 // On Yes: re-checks availability (catches races since the agent built
 //         context), runs the booking action via apply_whatsapp_booking_action
-//         (autonomous path uses state='confirmed' which bypasses is_staff),
-//         transitions to auto_applied, fires ack message.
+//         on this function's service-role client. Confirmed state selects
+//         the autonomous booking source (whatsapp_ai_auto).
 // On No:  transitions to rejected_by_customer, agent re-engages next turn.
 //
 // Idempotent: re-tapping does nothing destructive.
@@ -29,6 +29,12 @@ const INTERNAL_SECRET = Deno.env.get("APPLY_CONFIRM_INTERNAL_SECRET")!;
 const SEND_INTERNAL_SECRET = Deno.env.get("SEND_INTERNAL_SECRET") ?? "";
 const WHATSAPP_SEND_URL =
   Deno.env.get("WHATSAPP_SEND_URL") ?? `${SUPABASE_URL}/functions/v1/whatsapp-send`;
+
+const MOVABLE_BOOKING_STATUSES = ["Booked", "Reconfirmed"] as const;
+
+function isMovableBookingStatus(status: unknown): boolean {
+  return typeof status === "string" && (MOVABLE_BOOKING_STATUSES as readonly string[]).includes(status);
+}
 
 interface ConfirmInput {
   booking_action_id: string;
@@ -123,7 +129,18 @@ const CAPACITY_ERROR_HINTS = [
   "must have 0-1 seats used",
 ];
 
-function isCapacityError(message: string): boolean {
+const CAPACITY_DETAIL_CODES = new Set([
+  "capacity_2_2_1",
+  "daily_cap",
+  "slot_full",
+  "seat_blocked",
+  "large_dog_ineligible",
+  "customer_slot_blocked",
+]);
+
+function isCapacityError(message: string, details?: string | null): boolean {
+  const code = (details ?? "").trim();
+  if (code && CAPACITY_DETAIL_CODES.has(code)) return true;
   const lower = message.toLowerCase();
   return CAPACITY_ERROR_HINTS.some((hint) => lower.includes(hint.toLowerCase()));
 }
@@ -143,7 +160,17 @@ const CALENDAR_CONFLICT_HINTS = [
   "bookings_one_active_per_dog_slot",
 ];
 
-function isCalendarOrConflictError(message: string): boolean {
+const CALENDAR_DETAIL_CODES = new Set([
+  "calendar_closed",
+  "past_date",
+  "past_cutoff",
+  "double_booked",
+  "unavailable",
+]);
+
+function isCalendarOrConflictError(message: string, details?: string | null): boolean {
+  const code = (details ?? "").trim();
+  if (code && CALENDAR_DETAIL_CODES.has(code)) return true;
   const lower = message.toLowerCase();
   return CALENDAR_CONFLICT_HINTS.some((hint) => lower.includes(hint));
 }
@@ -296,8 +323,9 @@ export async function handleApplyCustomerConfirm(req: Request): Promise<Response
       // went" ack on capacity-style failures.
       //
       // Optimistic-lock transition to 'confirmed' so
-      // apply_whatsapp_booking_action treats this as the autonomous path
-      // (no is_staff() check, bookings.source = 'whatsapp_ai_auto').
+      // apply_whatsapp_booking_action records the autonomous path
+      // (bookings.source = 'whatsapp_ai_auto'). This client is the service
+      // role, which is one of the two callers the RPC allows.
       const { data: confirmedRows } = await supabase
         .from("whatsapp_booking_actions")
         .update({ state: "confirmed", decided_at: new Date().toISOString() })
@@ -327,7 +355,7 @@ export async function handleApplyCustomerConfirm(req: Request): Promise<Response
         // Capacity gone: slot filled between context-build and apply. Send
         // a "slot just went" ack so the customer gets a coherent UX, not
         // silent staff-queue handoff.
-        if (isCapacityError(msg)) {
+        if (isCapacityError(msg, applyErr.details)) {
           await supabase
             .from("whatsapp_booking_actions")
             .update({
@@ -345,7 +373,7 @@ export async function handleApplyCustomerConfirm(req: Request): Promise<Response
         // Closed/blocked/past day or a same-dog double-book (the calendar +
         // uniqueness guards). Reject gracefully rather than 500 + stranding
         // the action at 'confirmed'.
-        if (isCalendarOrConflictError(msg)) {
+        if (isCalendarOrConflictError(msg, applyErr.details)) {
           await supabase
             .from("whatsapp_booking_actions")
             .update({
@@ -408,7 +436,7 @@ export async function handleApplyCustomerConfirm(req: Request): Promise<Response
         );
         return new Response("action not found", { status: 404 });
       }
-      if (existing.status !== "Booked") {
+      if (!isMovableBookingStatus(existing.status)) {
         const { data: rejectedRows } = await supabase
           .from("whatsapp_booking_actions")
           .update({
@@ -440,7 +468,7 @@ export async function handleApplyCustomerConfirm(req: Request): Promise<Response
       // real, which is the conservative direction — we'll reject a few
       // minutes more eagerly, never accept a sub-4h slot incorrectly.
       const APPLY_TIME_MIN_HOURS = 4;
-      const newBookingMs = Date.parse(`${newDate}T${newSlot}:00+01:00`);
+      const newBookingMs = visitStartInstant(newDate, newSlot).getTime();
       const earliestAllowedMs = Date.now() + APPLY_TIME_MIN_HOURS * 60 * 60 * 1000;
       if (Number.isFinite(newBookingMs) && newBookingMs < earliestAllowedMs) {
         const { data: rejectedRows } = await supabase
@@ -480,11 +508,11 @@ export async function handleApplyCustomerConfirm(req: Request): Promise<Response
         .from("bookings")
         .update({ booking_date: newDate, slot: newSlot })
         .eq("id", oldBookingId)
-        .eq("status", "Booked")
+        .in("status", [...MOVABLE_BOOKING_STATUSES])
         .select("id");
       if (updateErr) {
         const msg = updateErr.message;
-        if (isCapacityError(msg)) {
+        if (isCapacityError(msg, updateErr.details)) {
           await supabase
             .from("whatsapp_booking_actions")
             .update({
@@ -502,7 +530,7 @@ export async function handleApplyCustomerConfirm(req: Request): Promise<Response
         // Closed/blocked/past day or a same-dog double-book (the new calendar
         // + uniqueness guards). Reject gracefully rather than throwing a 500
         // that strands the action at state='confirmed'.
-        if (isCalendarOrConflictError(msg)) {
+        if (isCalendarOrConflictError(msg, updateErr.details)) {
           await supabase
             .from("whatsapp_booking_actions")
             .update({
@@ -608,7 +636,7 @@ export async function handleApplyCustomerConfirm(req: Request): Promise<Response
         );
         return new Response("action not found", { status: 404 });
       }
-      if (existing.status !== "Booked") {
+      if (!isMovableBookingStatus(existing.status)) {
         const { data: rejectedRows } = await supabase
           .from("whatsapp_booking_actions")
           .update({
@@ -697,7 +725,7 @@ export async function handleApplyCustomerConfirm(req: Request): Promise<Response
           .from("bookings")
           .update({ status: "Cancelled", cancel_reason: reason.slice(0, 500), cancellation_cause: "customer" })
           .eq("id", oldBookingId)
-          .eq("status", "Booked")
+          .in("status", [...MOVABLE_BOOKING_STATUSES])
           .select("id");
         if (updateErr) {
           // Capacity isn't relevant to cancellation — any error here is a real

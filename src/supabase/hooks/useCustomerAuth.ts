@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import type { AuthError, Session, User } from "@supabase/supabase-js";
+import type { AuthChangeEvent, AuthError, Session, User } from "@supabase/supabase-js";
 import { isPasswordPwned } from "../../utils/pwnedPassword";
 import { customerSupabase as supabase } from "../customerClient";
 import { linkCustomerToHuman, createPendingCustomer } from "../rpc";
@@ -142,6 +142,7 @@ export function useCustomerAuth() {
     let cancelled = false;
     let initialDone = false;
     let sessionRun = 0;
+    let resolvedUserId: string | null = null;
 
     const finish = () => {
       if (!initialDone && !cancelled) {
@@ -150,12 +151,12 @@ export function useCustomerAuth() {
       }
     };
 
-    const applySession = (session: Session | null) => {
+    const applySession = (session: Session | null, event?: AuthChangeEvent) => {
       if (cancelled) return;
 
-      const run = ++sessionRun;
-
       if (!session?.user) {
+        sessionRun += 1;
+        resolvedUserId = null;
         setUser(null);
         setHumanRecord(null);
         finish();
@@ -163,10 +164,17 @@ export function useCustomerAuth() {
         return;
       }
 
+      if (event === "TOKEN_REFRESHED" && resolvedUserId === session.user.id) {
+        setUser(session.user);
+        return;
+      }
+
+      const run = ++sessionRun;
       setUser(session.user);
       setLoading(true);
 
       if (!session.user.phone) {
+        resolvedUserId = session.user.id;
         setHumanRecord(null);
         finish();
         setLoading(false);
@@ -176,7 +184,10 @@ export function useCustomerAuth() {
       setTimeout(async () => {
         try {
           const human = await linkHumanRecord();
-          if (!cancelled && run === sessionRun) setHumanRecord(human);
+          if (!cancelled && run === sessionRun) {
+            resolvedUserId = session.user.id;
+            setHumanRecord(human);
+          }
         } catch (err) {
           logger.error("useCustomerAuth: error linking human record", err, {
             tags: { hook: "useCustomerAuth", op: "applySession" },
@@ -202,10 +213,10 @@ export function useCustomerAuth() {
 
     const {
       data: { subscription },
-    } = client.auth.onAuthStateChange((_event, session) => {
+    } = client.auth.onAuthStateChange((event, session) => {
       // Supabase holds the auth lock while firing subscribers, so any RPC
       // lookup is deferred inside applySession rather than awaited here.
-      applySession(session);
+      applySession(session, event);
     });
 
     client.auth

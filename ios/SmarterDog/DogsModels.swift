@@ -16,6 +16,14 @@ struct DogDetailRow: Decodable, Equatable, Sendable {
     /// `yyyy-MM-dd`, or nil.
     var dob: String?
     var human_id: String?
+    var photo_path: String? = nil
+    /// `male` or `female`, when the customer has said.
+    var sex: String? = nil
+    /// The customer's own words, from `dogs.customer_groom_preferences`. The column
+    /// is not selected until that feature is switched on, because it does not exist yet.
+    var customer_groom_preferences: String? = nil
+    /// `yyyy-MM-dd` of the last completed groom, when the database has one.
+    var last_groomed_date: String? = nil
 }
 
 /// What the form holds. Sizes are the database words: small, medium, large.
@@ -107,6 +115,37 @@ enum DogDraftCheck {
     }
 }
 
+/// The customer's own groom note. One plain-text field, 500 characters.
+/// Staff notes (`groom_notes`, `alerts`) are never read here.
+enum GroomPreferences {
+    static let limit = 500
+
+    static func clipped(_ text: String) -> String {
+        String(text.prefix(limit))
+    }
+
+    static func counter(_ text: String) -> String {
+        "\(min(text.count, limit)) / \(limit)"
+    }
+
+    /// Caveat caption. Decoration only. Matches the dog when sex is known.
+    static func script(sex: String?) -> String {
+        switch sex?.lowercased() {
+        case "female": "Good girl!"
+        case "male": "Good boy!"
+        default: "Good dog!"
+        }
+    }
+
+    static func sectionTitle(sex: String?) -> String {
+        switch sex?.lowercased() {
+        case "female": "HOW SHE LIKES IT"
+        case "male": "HOW HE LIKES IT"
+        default: "HOW THEY LIKE IT"
+        }
+    }
+}
+
 struct DogListItem: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
@@ -115,6 +154,12 @@ struct DogListItem: Identifiable, Equatable, Sendable {
     /// For example "You said: medium" while staff have not confirmed a size.
     let sizeNote: String?
     let draft: DogDraft
+    let photoPath: String?
+    let sex: String?
+    /// Nil unless `CustomerFeature.groomPreferencesEnabled` and the column was read.
+    let groomPreference: String?
+    /// "11 November", when `last_groomed_date` is set.
+    let lastVisitText: String?
 }
 
 enum DogsSelector {
@@ -129,7 +174,14 @@ enum DogsSelector {
                     breed: nonEmpty(row.breed) ?? "",
                     sizeLetter: letter,
                     sizeNote: letter == nil ? reported.map { "You said: \($0). The salon will confirm." } : nil,
-                    draft: DogDraft(row: row)
+                    draft: DogDraft(row: row),
+                    photoPath: nonEmpty(row.photo_path),
+                    sex: nonEmpty(row.sex),
+                    groomPreference: CustomerFeature.groomPreferencesEnabled ? nonEmpty(row.customer_groom_preferences) : nil,
+                    lastVisitText: row.last_groomed_date.flatMap { value in
+                        let day = String(value.prefix(10))
+                        return day.isEmpty ? nil : HomeSelector.dayMonth(day)
+                    }
                 )
             }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -150,4 +202,17 @@ protocol SalonDogsClient: Sendable {
     func ownHumanId() async throws -> String?
     func addDog(_ draft: DogDraft, humanId: String) async throws
     func updateDog(id: String, _ draft: DogDraft) async throws
+    /// Saves `dogs.customer_groom_preferences` through `set_customer_dog_groom_preferences`.
+    /// Returns the text the database stored.
+    func saveGroomPreferences(dogId: String, text: String) async throws -> String
+}
+
+extension SalonDogsClient {
+    func saveGroomPreferences(dogId: String, text: String) async throws -> String {
+        throw GroomPreferenceSaveError.notAvailable
+    }
+}
+
+enum GroomPreferenceSaveError: Error {
+    case notAvailable
 }

@@ -184,8 +184,10 @@ final class BookingCancelTests: XCTestCase {
 
     // MARK: whether to offer Cancel
 
-    func testABookedVisitAheadCanBeCancelled() {
+    func testABookedOrReconfirmedVisitAheadCanBeCancelled() {
         XCTAssertTrue(BookingCancel.canCancel(visit: [row(target)], allowCancellations: true, now: dayBefore))
+        XCTAssertTrue(BookingCancel.canCancel(visit: [row(target, status: "Reconfirmed")], allowCancellations: true, now: dayBefore))
+        XCTAssertTrue(BookingCancel.canCancel(visit: [row(target), row(sibling, status: "Reconfirmed")], allowCancellations: true, now: dayBefore))
         XCTAssertTrue(BookingCancel.canCancel(visit: [row(target)], allowCancellations: nil, now: dayBefore))
     }
 
@@ -193,8 +195,8 @@ final class BookingCancelTests: XCTestCase {
         XCTAssertFalse(BookingCancel.canCancel(visit: [row(target)], allowCancellations: false, now: dayBefore))
     }
 
-    func testOnlyWhenEveryDogInTheVisitIsBooked() {
-        for status in ["Reconfirmed", "Arrived", "Ready for collection", "Completed", "Cancelled", "No-show"] {
+    func testOnlyWhenEveryDogInTheVisitIsBookedOrReconfirmed() {
+        for status in ["Arrived", "Ready for collection", "Completed", "Cancelled", "No-show"] {
             XCTAssertFalse(BookingCancel.canCancel(visit: [row(target), row(sibling, status: status)],
                                                    allowCancellations: true, now: dayBefore), status)
         }

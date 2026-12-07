@@ -104,6 +104,16 @@ final class DogsModelsTests: XCTestCase {
         )
     }
 
+    func testADogRowDecodesWithoutStaffNotesOrThePreferenceColumn() throws {
+        let json = """
+        {"id":"d1","name":"Bramble","breed":"Springer Spaniel","size":"medium","sex":"female"}
+        """.data(using: .utf8)!
+        let row = try JSONDecoder().decode(DogDetailRow.self, from: json)
+        XCTAssertEqual(row.name, "Bramble")
+        XCTAssertNil(row.customer_groom_preferences)
+        XCTAssertEqual(GroomPreferences.clipped(String(repeating: "a", count: 501)).count, 500)
+    }
+
     func testAMonthOnlyRowKeepsItsBirthdayInTheDraft() {
         let row = DogDetailRow(id: "d1", name: "Luna", breed: nil, size: nil, reported_size: nil, dob: "2020-05", human_id: nil)
         XCTAssertEqual(DogDraft(row: row).dob, "2020-05")

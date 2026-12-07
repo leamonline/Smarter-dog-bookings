@@ -42,6 +42,9 @@ vi.mock("../transforms.js", async () => {
     dbBookingsToArray: (rows) =>
       rows.map((row) => ({
         id: row.id,
+        staffRevision: row.staff_revision,
+        paymentMethod: row.payment_method,
+        paidAmount: row.paid_amount,
         slot: row.slot,
         size: row.size,
         service: row.service,
@@ -579,6 +582,12 @@ describe("useBookings", () => {
     expect(logger.error).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledTimes(1);
 
+    // Calendar and pregnancy gates are refusals too, not just capacity.
+    vi.mocked(logger.warn).mockClear();
+    await book({ code: "P0001", message: "The salon is closed on that date" });
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+
     vi.mocked(logger.warn).mockClear();
     await book({ code: "42501", message: "new row violates row-level security policy" });
     expect(logger.error).toHaveBeenCalledTimes(1);
@@ -708,6 +717,35 @@ describe("useBookings", () => {
       // The same staleness could move a rescheduled booking back.
       expect(sent).not.toHaveProperty("slot");
       expect(sent).not.toHaveProperty("booking_date");
+    });
+
+    it("rejects an older payment edit and reloads the row saved by the other device", async () => {
+      const store = [{ ...unpaidRow, staff_revision: 3 }];
+      const stub = makeSupabaseStub({ store });
+      setSupabase(stub);
+      const onError = vi.fn();
+      const { result } = renderHook(() => useBookings(weekStart, dogsById, humansById, { onError }));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      const oldBooking = result.current.bookingsByDate["2026-05-18"][0];
+      expect(oldBooking.staffRevision).toBe(3);
+      store[0] = { ...PAID_ELSEWHERE, staff_revision: 4 };
+
+      let saved;
+      await act(async () => {
+        saved = await result.current.updateBooking(
+          { ...oldBooking, payment: "Paid in Full", paymentMethod: "cash", paidAmount: 7,
+            _changedFields: ["payment", "paymentMethod", "paidAmount"] },
+          "2026-05-18",
+          "2026-05-18",
+        );
+      });
+
+      expect(saved).toBeNull();
+      expect(store[0]).toMatchObject({ payment_method: "card", paid_amount: 42, staff_revision: 4 });
+      expect(result.current.bookingsByDate["2026-05-18"][0]).toMatchObject({
+        paymentMethod: "card", paidAmount: 42, staffRevision: 4,
+      });
+      expect(onError).toHaveBeenCalledWith(expect.stringContaining("Changes include payment."));
     });
 
     it("an Undo holding an old snapshot writes only the fields it names", async () => {
@@ -1967,6 +2005,45 @@ describe("useBookings", () => {
     expect(saved).toHaveLength(2);
     expect(result.current.bookingsByDate["2026-05-18"]).toHaveLength(2);
     expect(result.current.error).toBeNull();
+  });
+
+  // Book from Inbox hands two dogs, each with its own service, to New booking
+  // with WhatsApp preselected. Assert the rows the RPC writes — the far end —
+  // keep each dog's service and the confirmation channel.
+  it("addBookingGroup writes each dog's own service and the chosen confirmation channel", async () => {
+    const twoDogs = {
+      ...dogsById,
+      "dog-2": { id: "dog-2", name: "Max", breed: "Labrador", human_id: "human-1" },
+    };
+    const stub = makeSupabaseStub({});
+    setSupabase(stub);
+
+    const { result } = renderHook(() =>
+      useBookings(weekStart, twoDogs, humansById),
+    );
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    let saved;
+    await act(async () => {
+      saved = await result.current.addBookingGroup("2026-05-18", [
+        { _dogId: "dog-1", slot: "09:00", size: "small", service: "bath-and-brush", confirmation_channel: "whatsapp" },
+        { _dogId: "dog-2", slot: "09:00", size: "medium", service: "full-groom", confirmation_channel: "whatsapp" },
+      ]);
+    });
+
+    const groupCall = stub.rpc.mock.calls.find(([fn]) => fn === "create_staff_booking_group");
+    expect(groupCall).toBeDefined();
+    const [, args] = groupCall;
+    expect(args.p_booking_date).toBe("2026-05-18");
+    expect(args.p_bookings).toEqual([
+      expect.objectContaining({ dog_id: "dog-1", slot: "09:00", service: "bath-and-brush", confirmation_channel: "whatsapp" }),
+      expect.objectContaining({ dog_id: "dog-2", slot: "09:00", service: "full-groom", confirmation_channel: "whatsapp" }),
+    ]);
+    // And the rows the hook keeps are those written rows.
+    expect(saved.map((row) => [row._dogId, row.service])).toEqual([
+      ["dog-1", "bath-and-brush"],
+      ["dog-2", "full-groom"],
+    ]);
   });
 
   it("addBookingGroup rolls back EVERY optimistic row when the RPC rejects", async () => {

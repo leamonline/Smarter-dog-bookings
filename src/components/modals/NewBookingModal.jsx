@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SIZE_THEME, SIZE_FALLBACK, isActiveBooking } from "../../constants/index";
 import { buildSlotGrid } from "../../engine/slotGrid";
 import { DrawerShell } from "../shared/DrawerShell";
@@ -54,6 +54,8 @@ export function NewBookingModal({
   // don't have to re-search. initialDogId resolves to a dog entry; service
   // and addons seed that entry.
   initialDogId,
+  // "Book from Inbox" prefill: one or more dogs, each with its service.
+  initialDogs,
   // Resume prefill: dog entries (existing selections + any newly-created dog)
   // restored when the wizard re-opens after staff stepped out to add a
   // dog/human mid-booking. Carries full dog objects, so no map lookup is needed.
@@ -148,46 +150,64 @@ export function NewBookingModal({
     prefilledOwnerRef.current = true;
   }, [humans, initialHumanId, dogEntries.length, dogQuery, ownerName]);
 
-  // "Book again" prefill. Make sure the owner's dogs are loaded (the chosen
-  // dog may sit past the paginated window), then seed a single dog entry
-  // with the original service + addons once that dog is in the map.
+  // "Book again" and "Book from Inbox" prefill. Make sure the owner's dogs
+  // are loaded (a chosen dog may sit past the paginated window), then seed
+  // one entry per chosen dog with its service + addons once the dogs are in
+  // the map. "Book again" passes a single initialDogId; the inbox passes
+  // initialDogs ([{ dogId, service, addons }]) for one or more dogs.
+  const prefillDogs = useMemo(() => {
+    if (Array.isArray(initialDogs) && initialDogs.length > 0) {
+      return initialDogs.filter((entry) => entry?.dogId);
+    }
+    if (initialDogId) {
+      return [{ dogId: initialDogId, service: initialService, addons: initialAddons }];
+    }
+    return [];
+  }, [initialDogs, initialDogId, initialService, initialAddons]);
+
   useEffect(() => {
-    if (initialDogId && initialHumanId && ensureDogsForHumans) {
+    if (prefillDogs.length > 0 && initialHumanId && ensureDogsForHumans) {
       ensureDogsForHumans([initialHumanId]);
     }
-  }, [initialDogId, initialHumanId, ensureDogsForHumans]);
+  }, [prefillDogs.length, initialHumanId, ensureDogsForHumans]);
 
   const prefilledDogRef = useRef(false);
   useEffect(() => {
-    if (prefilledDogRef.current || !initialDogId) return;
+    if (prefilledDogRef.current || prefillDogs.length === 0) return;
     if (dogEntries.length > 0) {
       prefilledDogRef.current = true;
       return;
     }
-    const fromOwner =
-      initialHumanId && dogsByHumanId?.[initialHumanId]
-        ? dogsByHumanId[initialHumanId].find((d) => d.id === initialDogId)
-        : null;
-    const dog =
-      fromOwner || Object.values(dogs || {}).find((d) => d.id === initialDogId);
-    if (!dog) return; // not loaded yet — re-runs when the dogs map updates
-    const humanKey = dog.humanId || dog._humanId || "";
-    setDogEntries([
-      {
+    const ownerDogs = initialHumanId ? dogsByHumanId?.[initialHumanId] : null;
+    const allDogs = Object.values(dogs || {});
+    const resolved = prefillDogs.map((entry) => ({
+      entry,
+      dog:
+        ownerDogs?.find((d) => d.id === entry.dogId) ||
+        allDogs.find((d) => d.id === entry.dogId) ||
+        null,
+    }));
+    // Wait until every chosen dog is loaded — unless the owner's full list
+    // has arrived, in which case a missing dog is genuinely gone (archived
+    // since) and the rest are seeded rather than leaving the drawer empty.
+    if (resolved.some(({ dog }) => !dog) && !ownerDogs) return;
+    const found = resolved.filter(({ dog }) => dog);
+    if (found.length === 0) return;
+    const humanKey = found[0].dog.humanId || found[0].dog._humanId || "";
+    setDogEntries(
+      found.map(({ dog, entry }) => ({
         dog,
-        humanKey,
-        service: initialService || "full-groom",
-        addons: initialAddons || [],
-      },
-    ]);
+        humanKey: dog.humanId || dog._humanId || humanKey,
+        service: entry.service || "full-groom",
+        addons: entry.addons || [],
+      })),
+    );
     setSelectedHumanKey(humanKey);
-    setDogQuery(dog.name);
+    setDogQuery(found[found.length - 1].dog.name);
     prefilledDogRef.current = true;
   }, [
-    initialDogId,
+    prefillDogs,
     initialHumanId,
-    initialService,
-    initialAddons,
     dogs,
     dogsByHumanId,
     dogEntries.length,

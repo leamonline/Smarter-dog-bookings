@@ -120,8 +120,8 @@ function AppointmentCard({ upcomingBookings, visitBookings, bookings, dogs, onBo
   const [cancellationCommitted, setCancellationCommitted] = useState(false);
 
   const next = bookings[0];
-  // cancel_customer_booking cancels only a visit whose bookings are all exactly
-  // Booked; a Reconfirmed, arrived or no-show visit is refused (SDC03). The server
+  // cancel_customer_booking cancels a visit whose bookings are all Booked or
+  // Reconfirmed; an arrived or no-show visit is refused (SDC03). The server
   // counts every row in the visit, including a dog staff have already cancelled,
   // which this card does not show, so the check also reads `visitBookings` (the
   // customer's rows before Cancelled ones are dropped) when the caller passes it.
@@ -131,8 +131,10 @@ function AppointmentCard({ upcomingBookings, visitBookings, bookings, dogs, onBo
       ? booking.groupId === next.groupId && booking.bookingDate === next.bookingDate
       : booking.id === next?.id;
   const visitRows = [...bookings, ...(visitBookings ?? []).filter(sameVisit)];
+  const isCancellableStatus = (status) =>
+    status === BOOKING_STATUS.BOOKED || status === BOOKING_STATUS.RECONFIRMED;
   const canCancelOnline =
-    bookings.length > 0 && visitRows.every((booking) => booking.status === BOOKING_STATUS.BOOKED);
+    bookings.length > 0 && visitRows.every((booking) => isCancellableStatus(booking.status));
   const dogName = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" })
     .format(bookings.map((booking) => booking.dog?.name || "your dog"));
   const requiresStaffApproval = upcomingBookings.some((booking) => {

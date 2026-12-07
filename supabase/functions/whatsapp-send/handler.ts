@@ -72,6 +72,7 @@
 
 import { bookingEntryInteractive } from "../_shared/bookingEntry.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { withStaffCollectionClaim } from "../_shared/staffCollectionClaim.ts";
 import { timingSafeEqualHeader } from "../_shared/webhook-auth.ts";
 import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
 import {
@@ -106,6 +107,19 @@ import {
   UNKNOWN_OUTCOME_TEXT,
 } from "../_shared/sendOutcome.ts";
 import { type IdentityDb, observeSendIdentity } from "../_shared/sendIdentity.ts";
+import { createLogger, type Logger, resolveRequestId } from "../_shared/log.ts";
+
+// One logger per request, so every line from this request (including those
+// written by helper functions that only receive `req`) shares one request id.
+const requestLoggers = new WeakMap<Request, Logger>();
+function logFor(req: Request): Logger {
+  let log = requestLoggers.get(req);
+  if (!log) {
+    log = createLogger("whatsapp-send", resolveRequestId(req.headers.get("x-request-id")));
+    requestLoggers.set(req, log);
+  }
+  return log;
+}
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -148,7 +162,8 @@ interface ManualMode {
 }
 
 interface TemplateMode {
-  mode: "template";
+  mode: "template" | "collection";
+  booking_id?: string;
   to: string;
   template_name: string;
   language?: string;
@@ -320,10 +335,7 @@ async function callMeta(body: unknown): Promise<MetaSendSuccess> {
  * treated as unknown, never as a clean failure.
  */
 function providerFailure(req: Request, err: unknown, where: string): Response {
-  console.error(
-    `whatsapp-send ${where}: Meta send failed:`,
-    err instanceof Error ? err.message : String(err),
-  );
+  logFor(req).error("provider_send_failed", { step: where, outcome: "failed" }, { err });
   if (err instanceof ProviderNotConfiguredError) {
     return json(req, {
       ok: false,
@@ -1047,6 +1059,7 @@ async function handleTemplateMode(
   supabase: SupabaseClient,
   body: TemplateMode,
   observed: string[],
+  markAccepted?: (providerId: string | null) => Promise<void>,
 ): Promise<Response> {
   if (!body.to || !body.template_name) {
     return json(req, { error: "to and template_name are required" }, 400);
@@ -1084,6 +1097,7 @@ async function handleTemplateMode(
   }
 
   const metaMessageId = metaRes.messages?.[0]?.id ?? null;
+  await markAccepted?.(metaMessageId);
 
   // Resolve (or create) the conversation row this outbound belongs to.
   // The inbox compose-new flow sends to phones we may not have a
@@ -1482,6 +1496,13 @@ export async function handleSendRequest(req: Request): Promise<Response> {
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
   try {
+    if (parsed.mode === "template" && /^ready_for_collection_v[12]$/.test(parsed.template_name)) {
+      return json(req, { ok: false, outcome: "not_sent", error: "Open the Ready booking in Today to send a collection notice." }, 409);
+    }
+    if (parsed.mode === "collection" && (!auth.userId || parsed.override_opt_out || parsed.ai_initiated ||
+        parsed.template_name !== "ready_for_collection_v2" || parsed.conversation_id)) {
+      return json(req, { ok: false, outcome: "not_sent", error: "Invalid staff collection notice." }, 400);
+    }
     const aiMessagingPermission = await checkAiMessagingPermission(
       supabase,
       parsed,
@@ -1564,6 +1585,8 @@ export async function handleSendRequest(req: Request): Promise<Response> {
       );
     }
     if (optOut.reason === "staff_override" || optOut.reason === "stop_acknowledgement") {
+      // Audit line, deliberately NOT routed through the allowlisted logger: it
+      // must name the staff user who overrode an opt-out (see optOut.test.ts).
       console.log(
         `whatsapp-send: staff override of an opt-out (${parsed.mode}${approvesAcknowledgement ? ", STOP acknowledgement" : ""}) by ${auth.userId}`,
       );
@@ -1589,6 +1612,11 @@ export async function handleSendRequest(req: Request): Promise<Response> {
       return await handleDraftMode(req, supabase, parsed, auth.userId, observed);
     } else if (parsed.mode === "manual") {
       return await handleManualMode(req, supabase, parsed, auth.userId, observed);
+    } else if (parsed.mode === "collection") {
+      return await withStaffCollectionClaim(supabase, {
+        bookingId: parsed.booking_id, recipientId: parsed.human_id, phone: parsed.to, channel: "whatsapp",
+      }, (body, status) => json(req, body, status),
+      (markAccepted) => handleTemplateMode(req, supabase, parsed, observed, markAccepted));
     } else if (parsed.mode === "template") {
       return await handleTemplateMode(req, supabase, parsed, observed);
     } else if (parsed.mode === "confirm_buttons") {
@@ -1603,8 +1631,7 @@ export async function handleSendRequest(req: Request): Promise<Response> {
       return json(req, { error: `unknown mode: ${(parsed as any).mode}` }, 400);
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error("whatsapp-send unhandled error:", message);
+    logFor(req).error("unhandled_error", {}, { err });
     return json(req, { error: "internal error" }, 500);
   }
 }

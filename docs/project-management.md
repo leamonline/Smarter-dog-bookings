@@ -2,7 +2,7 @@
 
 Status: Active
 Last verified: 11 August 2026
-Programme: #603
+Programme: #603; Architecture Evolution Programme: #1344
 
 The repository is durable project memory. GitHub Issues and a repository Project are the live execution layer: priority, ownership, status, blockers and day-to-day discussion belong there.
 
@@ -57,7 +57,9 @@ Recommended title: **Smarter Dog — Architecture Convergence**
 Repository: `leamonline/Smarter-dog-bookings`
 Visibility: private unless the repository's privacy changes
 
-The current GitHub token has repository and workflow scopes but not `read:project` / `project`. Therefore this Project was not inspected or configured as part of the 9 August repository-memory change. Obtain the scopes deliberately, then create or adapt one Project rather than creating duplicates:
+The Project was not inspected or configured during the 9 August repository-memory change. For read-only inspection of an existing personal Project with GitHub CLI, `read:project` is sufficient when the account already has access to the board. Start with `gh project list --owner leamonline`, then use `gh project view` and `gh project item-list`. Scope changes require separate owner approval.
+
+Creating or changing a Project requires separate authorisation and the write scope shown below. Inspect for an existing Project before creating one:
 
 ```bash
 gh auth refresh -s read:project,project
@@ -147,6 +149,36 @@ The canonical sequence and stop/continue gate live in [ROADMAP.md](../ROADMAP.md
 
 Serialise migration writers and the generated types/RPC/client integration spine. Documentation, authentication inventory and isolated CI work can proceed in parallel when their owned paths do not overlap.
 
+## Authorised development and session recovery
+
+1. **Find the work.** Start with the requested issue or search open issues and
+   PRs for the same change. Read the issue's parent, blockers and linked plan
+   when they apply. Use the Project where accessible. The backlog helps
+   identify work, and the user's task establishes authority to act.
+2. **Check ownership.** Compare assignees, recent comments, draft and open PRs,
+   active plans, local branches/worktrees and prior session records if available.
+   Reuse the established branch or worktree on a clear hand-off. If another
+   writer owns the task or overlap cannot be resolved, record the dependency
+   or choose an authorised, independent slice. Give parallel writers disjoint
+   paths and serialise the shared surfaces named in [AGENTS.md](../AGENTS.md).
+3. **Recover context.** Read the [checkpoint](../.agent/PLANS.md#checkpoint-and-recovery)
+   and inspect current Git status, branch and candidate SHA. Load only the
+   governing policy, ADR and runbook from the [documentation map](README.md).
+   Graphify, MCP servers and cloud workspaces are optional helpers: when
+   Graphify is available, name this repository and compare its index SHA with
+   the checkout before relying on it, and verify changed or unindexed paths
+   locally. Use targeted local searches and GitHub CLI checks when any optional
+   connector or index is unavailable or stale.
+4. **Select and implement.** Use the [skill registry](../prompts/README.md#repository-skills)
+   for booking and release review. For other work choose the relevant tools
+   and follow the repository's validation rules. Make routine choices within
+   scope and observe the approval boundaries in [AGENTS.md](../AGENTS.md).
+5. **Verify and hand off.** Run focused checks and the applicable repository
+   checks using synthetic data. Update the issue with material discoveries,
+   blockers and evidence. Prepare a PR with the issue and plan, current head,
+   verification and gaps, plus compatibility or rollback evidence where
+   relevant. Preserve the [merge boundary](#merging-a-pull-request).
+
 ## Branch controls and merge gate
 
 `main` auto-deploys to Vercel production and auto-deploys changed Edge Functions.
@@ -190,6 +222,69 @@ required checks and their publishers. Read the latest attempt from each expected
 check. An expected test that is missing or skipped needs investigation. The
 full `e2e` matrix runs after merge and on manual dispatch.
 `pr-production-smoke` is the pre-merge browser test.
+
+## Work claims
+
+A claim gives a slice of work exactly one writer. It is required for
+`programme:ae` issues and recommended everywhere. All agents share one GitHub
+account, so the assignee field cannot tell writers apart; the claim comment is
+the lock.
+
+### Claim comment
+
+```text
+Claim: <agent + session or person> · branch <name> · base <short SHA>
+Paths: <paths this work writes>
+Shared surfaces: <none | migrations | database.types.ts | rpc.ts | shared hooks | supabase/config.toml>
+Next: <first deliverable>
+Last active: <YYYY-MM-DD HH:MM UTC>
+```
+
+A claim is **live** while its `Last active` time, its draft PR's latest commit
+or the claimant's latest comment on the issue is under 72 hours old. Otherwise
+it is **stale**. A `Released` or `Handover:` comment ends it at once.
+
+### Claiming
+
+1. **Check.** Read the issue's comments and its linked and open PRs (search
+   the branch and paths too). If a live claim exists, stop: pick another slice
+   or ask on the issue.
+2. **Post** the claim comment.
+3. **Re-read** the comments straight after posting. If another live claim was
+   posted earlier (by comment timestamp), the earlier one wins: edit yours to
+   `Withdrawn: earlier claim <link>` and stop before writing anything.
+4. **Branch** from current `main` in an isolated worktree or fresh cloud
+   session, and open a draft PR early so the branch is visible.
+5. **Keep it live.** Edit `Last active` (or push) at least daily while working.
+
+### Shared surfaces
+
+The shared surfaces in [AGENTS.md](../AGENTS.md) have one writer across the
+whole repository, not just per issue. Before claiming one, search open PRs for
+changes to it. If one exists, wait for it to merge or declare the dependency.
+
+### Taking over
+
+Never push to, rebase or reset another claimant's branch, and never take a
+live claim.
+
+1. A stale claim can be taken over only after posting
+   `Takeover intent: <who> · stale since <time>` and waiting 24 hours with no
+   reply from the claimant. The owner can waive the wait in a comment.
+2. The new claimant starts a new branch from the old branch's last pushed SHA,
+   cites it in the claim, and re-runs the checks the checkpoint lists.
+
+### Releasing and handing over
+
+Before stopping, update the plan's `## Checkpoint` (or one progress comment on
+the issue) to the [checkpoint standard](../.agent/PLANS.md#checkpoint-and-recovery),
+then comment `Released` or `Handover: <who/any> · head <SHA>`. To resume,
+read the checkpoint, confirm branch, head SHA and uncommitted state, re-run
+checks affected by drift, then post a fresh claim.
+
+A claim is not approval. The owner approval gates in the
+[programme plan](plans/active/2026-11-30-architecture-evolution-programme.md#verification-gates)
+still apply.
 
 ## Traceable completion
 

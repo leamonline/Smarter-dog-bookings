@@ -32,7 +32,6 @@ import { useNavigate } from "react-router-dom";
 import { DAILY_DOG_CAP } from "../../../../constants/salon";
 import { useWhatsAppInbox } from "../../../../supabase/hooks/useWhatsAppInbox";
 import { useInboxDiaryData } from "../../../../supabase/hooks/useInboxDiaryData";
-import { useSalonConfig } from "../../../../supabase/hooks/useSalonConfig";
 import { useToast } from "../../../../contexts/ToastContext.jsx";
 import { ComposeNewModal } from "../compose-new/ComposeNewModal.jsx";
 import { CustomerContextPanel } from "../customer-context/CustomerContextPanel.jsx";
@@ -53,6 +52,7 @@ import { ThreadPane } from "./ThreadPane.jsx";
 import { buildDiaryDates } from "./inboxWorkspaceModel.js";
 import { isRailDocked } from "./dockedRail";
 import { useInboxActionHandlers } from "./useInboxActionHandlers";
+import { dispatchSmsRetry } from "./smsRetryDispatch";
 import { useInboxDeepLinks } from "./useInboxDeepLinks";
 import { useInboxListState } from "./useInboxListState";
 import { useInboxWorkspaceState } from "./useInboxWorkspaceState.js";
@@ -69,7 +69,14 @@ function toLocalDateStr(date) {
   ].join("-");
 }
 
-export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) {
+export function InboxView({
+  onOpenHuman,
+  onOpenDog,
+  onWhatsappReenabled,
+  onNewBooking,
+  onShowCalendarDate,
+  dailyDogCap: dailyDogCapProp,
+} = {}) {
   const inbox = useWhatsAppInbox({ includeBookingWorkspaceData: true });
   const {
     conversations: whatsappConversations,
@@ -90,6 +97,7 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
     dogNames,
     dogNamesById,
     actionInFlight,
+    setActionInFlight,
     refreshList,
   } = inbox;
   // Off unless VITE_APP_INBOX_ENABLED=1. Then the same list also holds in-app
@@ -107,10 +115,11 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
   const navigate = useNavigate();
   const [failedFocus, setFailedFocus] = useState(null);
   const clearFailedFocus = useCallback(() => setFailedFocus(null), []);
-  // The authoritative cap lives in salon_config; fall back to the shared
-  // constant only while that loads so the diary never over-offers.
-  const { config: salonConfig } = useSalonConfig();
-  const dailyDogCap = salonConfig?.dailyDogCap ?? DAILY_DOG_CAP;
+  // The authoritative cap lives in salon_config, which the staff shell has
+  // already loaded; fall back to the shared constant only while that loads
+  // so the diary never over-offers. Never mount useSalonConfig here: each
+  // mount starts its own booking-policy poller.
+  const dailyDogCap = dailyDogCapProp ?? DAILY_DOG_CAP;
   const initialDateStr = useMemo(() => toLocalDateStr(new Date()), []);
   const { state: workspaceState, actions: workspaceActions } = useInboxWorkspaceState({
     initialConversationId: selectedId,
@@ -196,12 +205,55 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
   // breed, size), so the booking pane can render immediately rather than
   // waiting on the customer-context fetch. The fuller record wins once it
   // lands — it also carries alerts and groom notes.
+  //
+  // Archived dogs (passed away, moved on) are never offered, from either
+  // source. The choice of source is made on the full list, so a customer
+  // whose dogs are all archived gets an empty picker rather than falling
+  // back to the row's copy of the same dogs.
   const bookingPaneDogs = useMemo(
     () => (customerContext?.dogs?.length
-      ? customerContext.dogs
-      : selectedConversation?.humans?.dogs || []),
+      ? customerContext.dogs.filter((dog) => !dog.archivedAt)
+      : (selectedConversation?.humans?.dogs || []).filter((dog) => !dog.archived_at)),
     [customerContext?.dogs, selectedConversation],
   );
+
+  // Book from Inbox: the pane's dogs, services and one drop-off time open the
+  // shared New booking drawer already filled in. The drawer owns the real
+  // write — capacity gates, deposits, overrides — so nothing is duplicated
+  // here. WhatsApp is preselected as the confirmation because the request
+  // came in on WhatsApp (owner decision, 3 Dec 2026); staff can change it and
+  // the server still applies the contact and STOP rules when sending.
+  const [bookedSignal, setBookedSignal] = useState(0);
+  const humanId = selectedConversation?.human_id ?? null;
+  const handleBookFromInbox = useMemo(() => {
+    if (!onNewBooking || !humanId || isAppThreadId(selectedId)) return undefined;
+    const conversationId = selectedId;
+    const refetch = customerContext.refetch;
+    return (handoff) => {
+      // On tablet and phone the Booking panel is an overlay with its own
+      // focus trap; step it aside so New booking gets focus, and staff land
+      // back on the chat when it closes. Selections are kept.
+      if (!isRailDocked()) workspaceActions.closeContext();
+      // New booking reads the staff calendar's week-scoped day settings and
+      // bookings. The inbox diary loads its own dates, so move the calendar
+      // to the chosen week first — otherwise a date outside the loaded week
+      // (an opened Thursday, say) looks closed and its capacity looks empty.
+      const [year, month, day] = String(handoff.dateStr).split("-").map(Number);
+      onShowCalendarDate?.(new Date(year, month - 1, day));
+      onNewBooking({
+        dateStr: handoff.dateStr,
+        slot: handoff.slot,
+        initialHumanId: humanId,
+        initialDogs: handoff.dogs.map(({ dog, service }) => ({ dogId: dog.id, service })),
+        initialConfirmationChannel: "whatsapp",
+        sourceConversationId: conversationId,
+        onBooked: () => {
+          refetch();
+          setBookedSignal((count) => count + 1);
+        },
+      });
+    };
+  }, [onNewBooking, onShowCalendarDate, humanId, selectedId, customerContext.refetch, workspaceActions]);
 
   const actions = useInboxActionHandlers({
     inbox,
@@ -209,6 +261,14 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
     toast,
     clearDraft: workspaceActions.clearDraft,
     refetchCustomerContext: customerContext.refetch,
+    actionInFlight,
+    setActionInFlight,
+    sendSms: ({ text }) => dispatchSmsRetry(
+      selectedConversation,
+      selectedId,
+      text,
+      sendOutboundSMS,
+    ),
   });
 
   const { replyChannel, replyNote, sendAppReply } = appInbox;
@@ -224,11 +284,18 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
       }
       return res;
     }
+    // Only an SMS thread leaves whatsapp-send. WhatsApp, app (above), a
+    // missing channel and email keep the existing reply. Email is unchanged
+    // on purpose: which sender an email thread should use is still open.
+    if (selectedConversation?.channel === "sms") {
+      return actions.sendSmsDraft(opts);
+    }
     return actions.sendDraft(opts);
   }, [
     actions,
     replyChannel,
     replyNote,
+    selectedConversation,
     sendAppReply,
     selectedId,
     toast,
@@ -340,6 +407,14 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
     />
   );
 
+  // WhatsApp templates are Meta payloads, not SMS copy. Hiding the picker is
+  // safer than texting a template body: staff write the SMS themselves, and
+  // a leftover picker callback cannot call whatsapp-send.
+  const sendThreadTemplate = useCallback((template, paramValues) => {
+    if (selectedConversation?.channel === "sms") return undefined;
+    return sendTemplate(template, paramValues);
+  }, [selectedConversation, sendTemplate]);
+
   const threadPane = (
     <ThreadPane
       selectedId={selectedId}
@@ -359,7 +434,7 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
       onDraftChange={(value) => workspaceActions.setDraft(selectedId, value)}
       onSend={sendReply}
       onRetryMessage={actions.retryMessage}
-      onSendTemplate={sendTemplate}
+      onSendTemplate={sendThreadTemplate}
       onGenerateReply={actions.generateReply}
       onRetryLoad={() => {
         appInbox.refresh();
@@ -422,6 +497,8 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
           requestedDates={requestedDates}
           onViewBooking={(booking) => openRecordedBooking(booking, false)}
           onReschedule={(booking) => openRecordedBooking(booking, true)}
+          onBookFromInbox={handleBookFromInbox}
+          bookedSignal={bookedSignal}
         />
       }
       customerPane={
@@ -430,6 +507,7 @@ export function InboxView({ onOpenHuman, onOpenDog, onWhatsappReenabled } = {}) 
           conversation={selectedConversation}
           onOpenHuman={onOpenHuman}
           onOpenDog={onOpenDog}
+          onOpenBooking={(booking) => openRecordedBooking(booking, false)}
           onUpdateNotes={actions.updateNotes}
         />
       }

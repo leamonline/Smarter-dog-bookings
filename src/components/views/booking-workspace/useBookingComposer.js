@@ -17,6 +17,7 @@ import {
   buildOfferText,
   defaultServiceFor,
   isDogSelectable,
+  toggleBookSlot,
   toggleOfferSlot,
 } from "./bookingComposerModel.js";
 
@@ -107,9 +108,13 @@ export function useBookingComposer({ conversationId, dogs, lastServiceByDogId })
     }));
   }, []);
 
+  // Offer mode collects up to three times; book mode holds exactly one
+  // drop-off time, so a second pick replaces the first.
   const toggleSlot = useCallback((choice) => {
     setState((prev) => {
-      const slotChoices = toggleOfferSlot(prev.slotChoices, choice);
+      const slotChoices = prev.mode === "book"
+        ? toggleBookSlot(prev.slotChoices, choice)
+        : toggleOfferSlot(prev.slotChoices, choice);
       return slotChoices === prev.slotChoices ? prev : { ...prev, slotChoices };
     });
   }, []);
@@ -135,6 +140,22 @@ export function useBookingComposer({ conversationId, dogs, lastServiceByDogId })
     [selectedDogs, state.slotChoices],
   );
 
+  // What New booking needs to open already filled in: the chosen dogs with
+  // their services, and the one drop-off time. Null until both are chosen.
+  const bookingHandoff = useMemo(() => {
+    if (state.mode !== "book" || selectedDogs.length === 0) return null;
+    const choice = state.slotChoices[0];
+    if (!choice) return null;
+    return {
+      dateStr: choice.dateStr,
+      slot: choice.slot,
+      dogs: selectedDogs.map((dog) => ({
+        dog,
+        service: state.servicesByDogId[dog.id] || defaultServiceFor(dog, lastServiceByDogId),
+      })),
+    };
+  }, [lastServiceByDogId, selectedDogs, state.mode, state.servicesByDogId, state.slotChoices]);
+
   return {
     mode: state.mode,
     stage: state.stage,
@@ -142,9 +163,10 @@ export function useBookingComposer({ conversationId, dogs, lastServiceByDogId })
     selectedDogs,
     servicesByDogId: state.servicesByDogId,
     slotChoices: state.slotChoices,
-    atSlotLimit: state.slotChoices.length >= MAX_OFFER_SLOTS,
+    atSlotLimit: state.mode !== "book" && state.slotChoices.length >= MAX_OFFER_SLOTS,
     canSubmitOffer: selectedDogs.length > 0 && state.slotChoices.length > 0,
     offerText,
+    bookingHandoff,
     actions: {
       setMode,
       goToStage,

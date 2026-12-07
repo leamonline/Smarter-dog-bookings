@@ -4,7 +4,7 @@
 **Authority:** What the native iPhone app may call. The website and the staff
 dashboard keep their current behaviour. This page describes the live backend
 the app should use, plus the push groundwork added for it.
-**Last verified:** 22 November 2026 against the booking app and
+**Last verified:** 1 December 2026 against the booking app and
 `supabase/functions/`.
 
 The iPhone app in [`ios/`](../ios/README.md) signs customers and staff in.
@@ -46,7 +46,10 @@ Being signed in is not enough to be staff: `is_staff()` is true only when
 5. No human record yet: `create_pending_customer`, then Join the Pack via
    `submit_customer_signup`. Staff approve with `approve_customer_signup` or
    reject with `reject_customer_signup`. Until `approved_at` is set, the app
-   shows the waiting screen and does not open booking.
+   shows the waiting screen and does not open booking. For a dog registered as
+   Cross Breed, supply at least two distinct catalogue breeds in `parents`, or
+   a JPEG data URL in `signup_photo` and an estimated `size` of `small`,
+   `medium` or `large`. Staff confirm the booking size during review.
 6. Setting or replacing a password is `auth.updateUser({ password })` on the
    signed-in session.
 
@@ -75,10 +78,11 @@ through the RPCs below. Do not insert into `bookings` from the app.
 | People who can drop off or collect | `list_customer_trusted_contacts`, `save_customer_trusted_contact`, `remove_customer_trusted_contact`, `list_customer_trusted_humans` | Customer-added people are not customer records and are not messaged |
 | Home / upcoming grooms | read `bookings` (and `dogs`) for this human | RLS. About 180 days back, then older pages, matching the website |
 | Pick a day and time | `get_open_days`, `get_slot_occupancy`, `get_occupancy_range`, `get_blocked_seats`, `get_immediate_slots`, `current_customer_booking_rules` | Same-day slots only when staff have flagged them, and only until 30 minutes before |
-| Confirm a booking | `create_customer_booking_group` | The only customer insert. 1–4 dogs. The database takes the dog's size and runs the calendar, capacity and pregnancy gates |
+| Confirm a booking | `create_customer_booking_group` | The only customer insert. 1–4 dogs. The database takes the dog's size and runs the calendar, capacity and pregnancy gates. Any `payment` in the payload is ignored and stored as `Due at Pick-up` |
 | Cancel | `cancel_customer_booking` | The customer sends the booking id and a reason. The database decides the group and the policy |
-| Reschedule | `reschedule_customer_booking` | Inside the normal window |
-| Ask to move a booking the rules would block | `request_customer_override_reschedule` | Staff decide with `decide_customer_override_reschedule_request` |
+| Reschedule | `reschedule_customer_booking` | Booked and Reconfirmed, inside the normal window. `SDC02` is too late (under 24 hours), `SDC03` is a status that cannot move, and a staff-override visit, including a Reconfirmed one, returns `SDR01` |
+| Confirm a reminder | `confirm_customer_booking(p_booking_id uuid)` returns text | Agreed, not deployed yet. One booking id confirms its whole visit: every Booked dog in that visit, dated London today or later, becomes Reconfirmed and `reminder_confirmed_at` is set. Already Reconfirmed returns `Reconfirmed` and changes nothing except bringing along any Booked dog of the same visit. A past Booked row, or any other status, is `SDK01` (`booking_not_confirmable`). Missing or not this customer's is `SDK02` (`booking_not_found_or_not_yours`). See [Reminder confirm](#reminder-confirm) |
+| Ask to move a booking the rules would block | `request_customer_override_reschedule` | Booked and Reconfirmed staff-override visits, to a date from London today. Staff approve or deny with `decide_customer_override_reschedule_request`, which accepts the same two statuses and refuses to approve a date that has passed (`22023`). Confirming the visit after asking does not stop approval. The request itself does not move the booking |
 | Why a slot was refused | `log_booking_denial` | Optional telemetry. The gate's `DETAIL` code is the reason |
 | Push registration | `POST /functions/v1/register-device-token` | See [Push](#push) |
 
@@ -91,11 +95,8 @@ Wrapping those writes in RPCs is a later change. The app should call the same
 tables and RPCs the website uses, not a private shortcut.
 
 **Built in the app so far** ([iPhone staff plan](plans/active/2026-11-23-iphone-staff.md)):
-Today, read only (phase S1). It reads `bookings` for one London date with an
-embedded `notification_log(trigger_type,status,sent_at,created_at,human_id)` (the last two decide a live failed reminder, as on the website), the `dogs` and `humans`
-on them (`humans`: `id,name,surname,phone`; the phone is only for the detail
-sheet's Call button, which opens the iPhone's dialler), and that date's `day_settings`. Every other row below is reached from
-the More tab, which opens the staff website.
+Today, Phase S2 status moves (issue #1327), Phase S3 check-out with payment (PR #1336), and Phase S4 native staff push opt-in/routing. It reads `bookings` for one London date with an
+embedded `notification_log(trigger_type,status,sent_at,created_at,human_id)` (the last two decide a live failed reminder, as on the website), the `dogs` (`custom_price`), `humans` (`id,name,surname,phone`) and `salon_config` (`pricing`), and that date's `day_settings`. Status moves (`Reconfirmed`, `Check in`, `Mark ready`, `Confirm booking`, `Unconfirm booking`, `Didn't show`, `They turned up`, plus one-tap Undo) and S3 check-out (`Cash`/`Card` + `Completed`, guarded by `staff_revision`) update only the changed columns on `bookings` under staff RLS (`is_staff()`), and subscribe to `bookings` Realtime updates. After `Mark ready`, staff can opt in to send `ready_for_collection_v2` via `whatsapp-send` or `ready_for_collection_sms` via `sms-send` after loading owner and `human_trusted_contacts` cards. **More** offers notification opt-in (`register-device-token` with `role = 'staff'`, set to `notifications_enabled: false` on Sign out) and links out to the staff website for every other row below.
 
 | Screen | Call | Notes |
 |---|---|---|
@@ -151,6 +152,16 @@ Header: `Authorization: Bearer <the signed-in user's access token>`
 
 The table is `device_tokens`: user id, role, APNs token, environment, bundle id, `last_seen_at`, `notifications_enabled`, `created_at`, `updated_at`.
 
+### Reminder confirm
+
+The customer app accepts one action on a reminder. The names are fixed. The RPC is not in the database yet, so a Release build does not register the category.
+
+- `aps.category` is `BOOKING_REMINDER`, present only when the reminder covers a single visit.
+- `booking_id` is a uuid string at the top level of the payload, not inside `aps`. A missing or invalid id is ignored.
+- The action identifier is `CONFIRM_BOOKING`, registered with `.authenticationRequired`, so the signed-in session is available without opening the app.
+- The app calls `confirm_customer_booking` and expects the text status back. It confirms every booked dog in that visit, not only the one the push named. Calling it again when the booking is already `Reconfirmed` is a success.
+- `SDK01` means the booking is not `Booked` or `Reconfirmed`, or is a `Booked` booking dated before today in London (a visit that has already happened is never advanced, matching the WhatsApp Confirm path). `SDK02` means it is not the caller's booking. Either one, or any other failure, posts a local notification: "Couldn't confirm, open the app". A success stays quiet.
+
 ### When a reminder uses push
 
 Only reminders (`notify-booking-reminder` and a staff WhatsApp send through
@@ -180,6 +191,18 @@ also send WhatsApp or a text.
 The log row uses `channel = 'apns'`. A staff Web Push (`webpush`) is a different
 thing and is unchanged.
 
+A reminder push (the nightly job and a staff send through `reminder-send`)
+sets `aps.category` to `BOOKING_REMINDER` and a top-level `booking_id` only
+when it goes to the dog's owner and every booking it covers is in one visit;
+a trusted contact on the booking gets a plain reminder, because the RPC
+authorises the owner alone, and only when at least one of those bookings is
+Booked or Reconfirmed. It then names the earliest such booking (never an
+Arrived or Completed one, which the RPC would refuse), and Confirm confirms
+that whole visit. A customer with two visits
+booked separately for the same day gets the same reminder with neither the
+category nor `booking_id`, so it shows no Confirm action and they confirm in
+the app. Staff alerts do not use that category.
+
 `reminder-send` accepts `channel: "apns"` for a later staff or app caller. While
 the switch is off, that request is refused and nothing is sent. A staff WhatsApp
 reminder is unchanged while the switch is off. When the switch is on, a WhatsApp
@@ -197,6 +220,7 @@ them. Never prefix them with `VITE_`.
 | `APNS_PRIVATE_KEY` | The contents of the downloaded `.p8` file. If the secret is stored on one line, write the line breaks as `\n` |
 | `APNS_BUNDLE_ID` | `uk.co.smarterdog.app`, unless the Xcode bundle id was changed. It must match the app exactly |
 | `IOS_PUSH_ENABLED` | Leave unset until a TestFlight build can register a token and you want a reminder to try push. `true` turns it on |
+| `STAFF_APNS_ENABLED` | Leave unset until a TestFlight build registers a staff token and APNs secrets are set. `true` enables generic staff APNs alerts from `notify-staff` (independent of `STAFF_PUSH_ENABLED` Web Push) |
 
 `register-device-token` and `apns-send` also use `SUPABASE_URL`,
 `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `SEND_INTERNAL_SECRET`,
@@ -213,13 +237,16 @@ to `api.sandbox.push.apple.com`. TestFlight and App Store builds talk to
 
 ## Gaps (not this change)
 
+The calls in the current Swift sources are [Calls the app makes](#calls-the-app-makes).
+Some lines below describe an earlier build.
+
 - Sign-in is in the app: `customer-phone-on-file`, password and SMS code, `link_customer_to_human`, and `staff_profiles`. Customer Home reads the customer's own `dogs` and `bookings` (today onwards) under RLS. The booking flow reads the availability calls and the customer's own `dogs`; its booking write, `create_customer_booking_group`, is sent only from the Debug-only live mode (`-liveBooking`), which refuses to run against anything but the staging project. That call is sent as a plain web request, not through the Supabase library, so its answer can be read by `BookingWire` against recorded real answers (a single reviewed exception, enforced by `src/security/iosProjectIsolation.test.ts`). Cancelling, `cancel_customer_booking`, is sent only from the same Debug-only live mode ("My bookings"), through the same single plain web request; its answer is read by `CancelWire`. Dog and contact edits and `register-device-token` are not called yet.
 - No messenger tables and no unified inbox beyond the website's WhatsApp / SMS / email thread.
 - No Square deposit charging.
 - Staff booking edits are still direct table writes under RLS.
 - Since ADR 015, a customer's cancel on the appointment's own day is saved as a No-show, and two no-shows in 12 months set `deposit_required`. The app adds no rule for this.
 - Confirmations, cancellations and collection notices are not APNs.
-- Staff operational alerts stay on Web Push (`notify-staff`), not APNs.
+- Staff operational alerts on Web Push (`STAFF_PUSH_ENABLED`) and iPhone APNs (`STAFF_APNS_ENABLED`, generic lock-screen copy without customer or dog names) are independently gated inside `notify-staff`; `register-device-token` registers staff tokens from the More tab and disables them on Sign out.
 - The visit-policy commands stay off.
 
 ## Database
@@ -231,3 +258,82 @@ it to production until you mean to. The website does not need the table while
 safe either way: with the switch off they do not read the table on the reminder
 path, and registering a token before the migration exists will fail that one
 call without affecting sign-in or booking.
+
+## Calls the app makes
+
+Checked on 2 December 2026 against `ios/SmarterDog`.
+[`iosApiContract.test.ts`](../src/security/iosApiContract.test.ts) reads those
+Swift sources and fails when this list drifts. A table or RPC has to be in
+[`database.types.ts`](../src/supabase/database.types.ts). An Edge Function has
+to be a directory under `supabase/functions`. Auth (`signIn`, SMS code,
+`updateUser`) is Supabase Auth, so it is not in this list. The private storage
+bucket `dog-photos` is not a table; `DogPhotoClient.swift` uploads there and
+then calls `set_customer_dog_photo`.
+
+The screen tables above also name calls the app is allowed to add later. This
+section is the calls in the current Swift sources. Parameters are the RPC
+arguments, the Edge Function body fields, or the table columns the Swift reads,
+filters or writes. An embedded `notification_log(...)` select is written
+`notification_log.column`.
+
+### Remote procedure calls
+
+| Call | Swift file | Parameters |
+|---|---|---|
+| `cancel_customer_booking` | `ios/SmarterDog/SupabaseBookingClient.swift` | `p_booking_id`, `p_reason` |
+| `confirm_customer_booking` | `ios/SmarterDog/SupabaseBookingClient.swift` | `p_booking_id` |
+| `create_customer_booking_group` | `ios/SmarterDog/SupabaseBookingClient.swift` | `p_booking_date`, `p_bookings` |
+| `create_customer_dog` | `ios/SmarterDog/SupabaseDogsClient.swift` | `p_breed`, `p_human_id`, `p_name`, `p_size` |
+| `current_customer_booking_rules` | `ios/SmarterDog/SupabaseBookingClient.swift` | — |
+| `get_blocked_seats` | `ios/SmarterDog/SupabaseBookingClient.swift` | `p_end`, `p_start` |
+| `get_immediate_slots` | `ios/SmarterDog/SupabaseBookingClient.swift` | — |
+| `get_occupancy_range` | `ios/SmarterDog/SupabaseBookingClient.swift` | `p_from`, `p_to` |
+| `get_open_days` | `ios/SmarterDog/SupabaseBookingClient.swift` | `p_end`, `p_start` |
+| `link_customer_to_human` | `ios/SmarterDog/SupabaseSessionClient.swift` | — |
+| `mark_app_messages_read` | `ios/SmarterDog/MessengerClient.swift` | `p_conversation_id` |
+| `reschedule_customer_booking` | `ios/SmarterDog/SupabaseBookingClient.swift` | `p_booking_date`, `p_booking_id`, `p_bookings`, `p_reason` |
+| `send_app_message` | `ios/SmarterDog/MessengerClient.swift` | `p_body` |
+| `set_customer_dog_groom_preferences` | `ios/SmarterDog/SupabaseDogsClient.swift` | `p_dog_id`, `p_text` |
+| `set_customer_dog_photo` | `ios/SmarterDog/DogPhotoClient.swift` | `p_dog_id`, `p_photo_path` |
+| `update_customer_dog` | `ios/SmarterDog/SupabaseDogsClient.swift` | `p_breed`, `p_dob`, `p_dog_id`, `p_name`, `p_size` |
+
+### Tables
+
+| Call | Swift file | Parameters |
+|---|---|---|
+| `app_conversations` | `ios/SmarterDog/MessengerClient.swift` | `id` |
+| `app_messages` | `ios/SmarterDog/MessengerClient.swift` | `body`, `conversation_id`, `created_at`, `id`, `sender` |
+| `bookings` | `ios/SmarterDog/SupabaseBookingClient.swift` | `booking_date`, `deposit_amount`, `deposit_required`, `dog_id`, `group_id`, `id`, `service`, `slot`, `status` |
+| `bookings` | `ios/SmarterDog/SupabaseHomeClient.swift` | `booking_date`, `dog_id`, `group_id`, `id`, `service`, `slot`, `status` |
+| `bookings` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `addons`, `booking_date`, `breed_snapshot`, `cancel_reason`, `checked_in_at`, `completed_at`, `confirmation_channel`, `deposit_amount`, `dog_id`, `dog_name_snapshot`, `group_id`, `id`, `notes`, `notification_log.created_at`, `notification_log.human_id`, `notification_log.sent_at`, `notification_log.status`, `notification_log.trigger_type`, `owner_name_snapshot`, `paid_amount`, `payment`, `payment_method`, `price_override`, `ready_at`, `reminder_confirmed_at`, `reminder_confirmed_source`, `service`, `size`, `slot`, `staff_revision`, `status` |
+| `day_settings` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `is_open`, `setting_date` |
+| `dogs` | `ios/SmarterDog/SupabaseBookingClient.swift` | `breed`, `id`, `is_pregnant`, `name`, `photo_path`, `size` |
+| `dogs` | `ios/SmarterDog/SupabaseDogsClient.swift` | `breed`, `customer_groom_preferences`, `dob`, `human_id`, `id`, `last_groomed_date`, `name`, `photo_path`, `reported_size`, `sex`, `size` |
+| `dogs` | `ios/SmarterDog/SupabaseHomeClient.swift` | `breed`, `id`, `name`, `photo_path`, `size` |
+| `dogs` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `alerts`, `breed`, `custom_price`, `human_id`, `id`, `is_pregnant`, `name` |
+| `human_trusted_contacts` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `human_id`, `relationship`, `trusted_id` |
+| `humans` | `ios/SmarterDog/SupabaseDogsClient.swift` | `id` |
+| `humans` | `ios/SmarterDog/SupabaseSessionClient.swift` | `approved_at`, `claims_human_id`, `id`, `signup_submitted_at` |
+| `humans` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `id`, `name`, `phone`, `sms_opted_out`, `surname`, `whatsapp`, `whatsapp_opted_out` |
+| `notification_log` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `booking_id`, `channel`, `created_at`, `error_message`, `human_id`, `provider_message_id`, `status`, `trigger_type` |
+| `salon_config` | `ios/SmarterDog/SupabaseHomeClient.swift` | `default_pickup_offset` |
+| `salon_config` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `pricing` |
+| `staff_profiles` | `ios/SmarterDog/SupabaseSessionClient.swift` | `display_name`, `role`, `user_id` |
+
+### Edge Functions
+
+| Call | Swift file | Parameters |
+|---|---|---|
+| `customer-phone-on-file` | `ios/SmarterDog/SupabaseSessionClient.swift` | `phone` |
+| `register-device-token` | `ios/SmarterDog/SupabasePushClient.swift` | `apns_token`, `bundle_id`, `environment`, `notifications_enabled` |
+| `sms-send` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `booking_id`, `human_id`, `mode`, `template_name`, `text`, `to` |
+| `whatsapp-send` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `booking_id`, `human_id`, `language`, `mode`, `params`, `template_name`, `to` |
+
+### Known gaps
+
+These are in the Swift sources and absent from
+[`database.types.ts`](../src/supabase/database.types.ts). The test allowlist
+names each one. Removing an entry there makes the absence fail CI.
+
+- `set_customer_dog_groom_preferences` — `SupabaseDogsClient.saveGroomPreferences` sends `p_dog_id` and `p_text`. `CustomerFeature.groomPreferencesEnabled` is false in every build, and the Swift source says the RPC is not in the database yet.
+- `dogs.customer_groom_preferences` — `SupabaseDogsClient.loadDogs` selects this column only when that same switch is on. `dogs.Row` has no such column.

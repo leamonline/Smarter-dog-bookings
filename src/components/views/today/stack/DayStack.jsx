@@ -83,6 +83,8 @@ export function DayStack({
   onSetPrice,
   onOpenInvoice,
   busyIds = null,
+  /** The salon is closed on this date: live bookings are flagged to rearrange. */
+  dayClosed = false,
   emptyMessage = "No bookings on this date",
   /**
    * `{ id, key }` — bring that dog's strip into view, without lifting it. A
@@ -356,6 +358,7 @@ export function DayStack({
               lastVisit={formatLastVisit(lastVisitFor(row.booking))}
               photoPath={photoPathFor?.(row.booking) ?? null}
               onTheWay={!!onTheWaySignals?.[row.id]}
+              dayClosed={dayClosed}
               // Highlighting dims the rest rather than hiding it. A member of staff
               // asking "which two are late?" still needs to see that the other nine
               // exist, or the list stops being the day.

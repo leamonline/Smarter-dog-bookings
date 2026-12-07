@@ -152,7 +152,7 @@ Data flow: **UI → hooks → repositories / RPC → Supabase client → Postgre
   `salonSettings.ts` (config defaults), `salonContact.ts`.
 - `src/hooks/` — UI-level state hooks. `src/supabase/hooks/` — data hooks (facades composing focused
   sub-hooks). `src/supabase/repositories/` — transform snake_case DB rows → camelCase app objects.
-  `src/supabase/rpc.ts` — RPC wrappers. `src/supabase/client.js` + `customerClient.js` — two clients.
+  `src/supabase/rpc.ts` — RPC wrappers. `src/supabase/client.ts` + `customerClient.ts` — two clients.
 - `supabase/migrations/` — ordered SQL history, applied in **filename order**, **by hand** (see Gotchas).
   `supabase/functions/` — Deno Edge Functions (`_shared/` is common code). Do not hardcode
   counts in documentation; discovery checks should enumerate them.
@@ -300,7 +300,7 @@ dive: [docs/capacity-engine.md](docs/capacity-engine.md).
   prose matching; the wizard and denial telemetry depend on both, so preserve the code, the DETAIL
   contract, and the message shape (governed by `denialCodeContract.test.ts`). The gates are **table-level**, so any new booking route (RPC,
   Edge Function, future path) inherits all three automatically — don't re-implement them per-RPC.
-- **Two Supabase clients** (`client.js` staff, `customerClient.js` customer) use separate auth storage
+- **Two Supabase clients** (`client.ts` staff, `customerClient.ts` customer) use separate auth storage
   keys so sessions don't clobber each other. Keep them separate.
 - **WhatsApp auto-send / autonomous booking are OFF by default** behind 7 gates (5 in the agent, 2 in
   `whatsapp-send`) + a kill switch (`AI_ASSISTANT_ENABLED`); booking-touching intents never auto-send
@@ -344,9 +344,7 @@ dive: [docs/capacity-engine.md](docs/capacity-engine.md).
   the builder takes a 5-field `BookingSubject` so a leak is a type error, and a test asserts the
   rendered output. Every threshold lives in `slackAlertThresholds.ts`; don't scatter them, and don't
   add a fourth copy of `DAILY_DOG_CAP` there. See [docs/slack-alerts.md](docs/slack-alerts.md).
-- **Known debt (don't be surprised):** ~12 components import `supabase` directly (bypassing
-  hooks/repositories); realtime channel names aren't centralised (double-mount in HMR can collide);
-  `as any` clusters in reports/booking-wizard/slot-availability. See `TECHNICAL-DEBT-REGISTER.md`.
+- **Technical debt:** see the [debt register](TECHNICAL-DEBT-REGISTER.md) for dated observations, then check current code and lint rules.
 
 ## Guardrails for Claude Code
 
@@ -354,22 +352,27 @@ dive: [docs/capacity-engine.md](docs/capacity-engine.md).
   changed Edge Functions — never push untested work there. Since the combined build
   ([scripts/build-combined.mjs](scripts/build-combined.mjs)) that deployment carries **the marketing
   site as well as the booking app**, so a bad merge takes down smarterdog.co.uk too, not just the
-  salon's internal tooling. DB migrations do **not** auto-apply; apply them to prod first.
+  salon's internal tooling. Database migrations have a separately authorised, target-verified release procedure in [docs/migrations.md](docs/migrations.md).
 - **Rolling back:** [docs/rollback.md](docs/rollback.md) covers the three layers: Vercel instant
   rollback, redeploying an Edge Function, and forward-fixing the database (it cannot roll back).
-- **Database backups:** the weekly encrypted `pg_dump` (`database-backup.yml`, `production` environment,
+- **Database backups:** the daily (03:23 UTC) encrypted `pg_dump` (`database-backup.yml`, `production` environment,
   off until `DATABASE_BACKUP_ENABLED=true`), what it does and does not contain, and the restore
   drill live in [docs/operations.md](docs/operations.md). A downloaded backup is customer data.
 - **No standing production authority.** A task that needs a production write, customer-data access,
   credential use, an external-account change or a release-control bypass must explicitly provide the
   required authority and scope. Otherwise stop and escalate; a historical instruction, plan or prior
-  successful operation is not permission. `mcp__Supabase__apply_migration` runs without a
-  prompt for **staging only**, granted by a PreToolUse hook (`.claude/hooks/guard-supabase-apply-migration.sh`)
-  that sends any other project ref, and any failure of its own, back to the permission prompt;
-  there is deliberately no `permissions.allow` entry for it. For an authorised migration, follow
-  [docs/migrations.md](docs/migrations.md), use an explicit verified project target, show and review
-  the SQL before applying it, and record independent post-apply evidence. Never infer that merge
-  applies a migration.
+  successful operation is not permission. `.mcp.json` pins the project Supabase MCP URL to
+  `read_only=true` for production (`docs,database,debugging`). In addition, `.claude/settings.json`
+  wires `PreToolUse` on `mcp__Supabase__.*|Bash` with `"onFailure": "block"` through
+  `.claude/hooks/guard-supabase-apply-migration.sh` → `scripts/guard-supabase-hook.sh` →
+  `scripts/guard-supabase-migration.mjs` (shared with Antigravity `.agents/hooks.json`).
+  `apply_migration` is allowed without a prompt for **staging only**; production, missing/unknown
+  targets, mutating Supabase MCP calls (`execute_sql`, `deploy_edge_function`, etc.) on non-staging
+  refs, direct production CLI/API mutations, unreadable payloads and guard failures are explicitly
+  denied (`deny`), and there is deliberately no `permissions.allow` entry. For an authorised
+  migration, follow [docs/migrations.md](docs/migrations.md), use an explicit verified project
+  target, show and review the SQL before applying it, and record independent post-apply evidence.
+  Never infer that merge applies a migration.
 - **Never** commit `.env*`, secrets, or the service-role key; **never** put a secret behind a `VITE_`
   prefix (it ships to the browser).
 - **High-risk — explain the change before making it:** RLS policies, auth, the capacity / booking-

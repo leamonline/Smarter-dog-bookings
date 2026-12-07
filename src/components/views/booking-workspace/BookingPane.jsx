@@ -171,6 +171,9 @@ export function BookingPane({
   onInsertIntoReply,
   showInsertAction = false,
   requestedDates = [],
+  diaryTitle = "Suggest appointment times",
+  diaryHint = "Choose up to 3 options to include in your reply.",
+  sameSlotOnly = false,
 }) {
   void offerActionLabel;
   const currentDate = parseDate(currentDateStr);
@@ -213,8 +216,9 @@ export function BookingPane({
       activeSlots,
       dailyDogCap,
       overrides: settings.overrides || {},
+      sameSlotOnly,
     }),
-    [activeSlots, capacityDogs, dailyDogCap, dayBookings, settings.overrides],
+    [activeSlots, capacityDogs, dailyDogCap, dayBookings, sameSlotOnly, settings.overrides],
   );
 
   const nextAvailable = useMemo(
@@ -224,8 +228,9 @@ export function BookingPane({
       bookingsByDate,
       dogs: capacityDogs,
       dailyDogCap,
+      sameSlotOnly,
     }),
-    [bookingsByDate, capacityDogs, currentDateStr, dailyDogCap, daySettings],
+    [bookingsByDate, capacityDogs, currentDateStr, dailyDogCap, daySettings, sameSlotOnly],
   );
 
   const bookableSlots = useMemo(() => {
@@ -250,8 +255,8 @@ export function BookingPane({
           {/* Title, date and arrows stack on a phone so the heading is not clipped. */}
           <div className="flex shrink-0 flex-col gap-2 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <h2 id="booking-desk-diary" className="font-display text-base font-extrabold text-brand-ink sm:text-lg">Suggest appointment times</h2>
-              <p className="text-caption font-semibold text-ink-muted">Choose up to 3 options to include in your reply.</p>
+              <h2 id="booking-desk-diary" className="font-display text-base font-extrabold text-brand-ink sm:text-lg">{diaryTitle}</h2>
+              <p className="text-caption font-semibold text-ink-muted">{diaryHint}</p>
             </div>
             <div className="flex w-full items-center justify-between gap-1 sm:w-auto sm:shrink-0 sm:justify-end">
               <button type="button" onClick={() => moveDay(-1)} aria-label="Previous day" className="inline-flex size-11 shrink-0 items-center justify-center rounded-control border border-slate-200 text-brand-ink hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-ink">

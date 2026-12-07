@@ -812,7 +812,7 @@ describe("the actions a card offers", () => {
     });
     const labels = actionsIn("arriving");
     expect(labels).not.toContain("Confirm booking");
-    expect(labels).not.toContain("Reconfirmed");
+    expect(labels).not.toContain("Mark reconfirmed");
     expect(labels).not.toContain("Unconfirm booking");
     expect(labels).toContain("Check in");
   });

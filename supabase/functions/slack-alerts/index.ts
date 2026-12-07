@@ -91,6 +91,7 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const WEBHOOK_SECRET = Deno.env.get("WEBHOOK_SECRET");
 
 const BOOKING_STATUS_BOOKED = "Booked";
+const BOOKING_STATUS_RECONFIRMED = "Reconfirmed";
 const BOOKING_STATUS_READY = "Ready for collection";
 
 function json(body: unknown, status = 200): Response {
@@ -483,14 +484,14 @@ async function handleSweep(
   const queue = await flushQueue(supabase, now);
   const outcomes: PostOutcome[] = [];
 
-  // 1. No-show: still "Booked" more than 15 minutes after the slot started.
+  // 1. No-show: still "Booked" or "Reconfirmed" more than 15 minutes after the slot started.
   //    The slot is a London wall-clock string, so the comparison has to go
   //    through visitStartInstant rather than naive date arithmetic.
   const { data: booked } = await supabase
     .from("bookings")
     .select(BOOKING_SELECT)
     .eq("booking_date", today)
-    .eq("status", BOOKING_STATUS_BOOKED);
+    .in("status", [BOOKING_STATUS_BOOKED, BOOKING_STATUS_RECONFIRMED]);
 
   for (const row of (booked ?? []) as unknown as BookingRow[]) {
     const startedMs = visitStartInstant(today, row.slot).getTime();
@@ -687,21 +688,22 @@ async function handlePipelineHealth(
 
 serve(async (req) => {
   try {
-    // 0. Kill switch. One env var turns the whole feature off, with no
-    //    deploy, no migration and no revert — the triggers and crons keep
-    //    firing into a function that does nothing, which is what makes
-    //    turning it back on equally cheap.
-    if (!SLACK_ALERTS_ENABLED) {
-      return json({ skipped: true, reason: "SLACK_ALERTS_ENABLED is off" }, 200);
-    }
-
-    // 1. Auth. Callers are pg_net triggers and pg_cron, both sending the
-    //    webhook Bearer secret. Nothing here is reachable from a browser.
+    // 0. Auth BEFORE kill switch so unauthenticated callers always get 401
+    //    and cannot probe configuration state. Callers are pg_net triggers
+    //    and pg_cron, both sending the webhook Bearer secret.
     if (
       !WEBHOOK_SECRET ||
       !isAuthorizedWebhook(req.headers.get("Authorization"), WEBHOOK_SECRET)
     ) {
       return json({ error: "unauthorized" }, 401);
+    }
+
+    // 1. Kill switch. One env var turns the whole feature off, with no
+    //    deploy, no migration and no revert — the triggers and crons keep
+    //    firing into a function that does nothing, which is what makes
+    //    turning it back on equally cheap.
+    if (!SLACK_ALERTS_ENABLED) {
+      return json({ skipped: true, reason: "SLACK_ALERTS_ENABLED is off" }, 200);
     }
 
     const payload = (await req.json().catch(() => null)) ?? {};

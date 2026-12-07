@@ -8,13 +8,17 @@
 //   • narrow — a staged flow (dogs → times → review) so an iPhone isn't asked
 //              to render a compressed desktop pane
 //
-// Phase 1 implements the OFFER action only. It writes nothing and sends
-// nothing: the composed message is inserted into the existing composer, which
-// keeps ownership of the WhatsApp 24-hour window and template rules.
+// OFFER writes nothing and sends nothing: the composed message is inserted
+// into the existing composer, which keeps ownership of the WhatsApp 24-hour
+// window and template rules.
+//
+// BOOK also writes nothing here. Staff choose dogs, services and one drop-off
+// time, and the pane hands those to the shared New booking drawer, which owns
+// the real write (capacity gates, deposits, confirmation choice, overrides).
 // See docs/booking-pane-actions-spec.md.
 // ============================================================
 
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { CalendarPlus, CornerUpLeft, MessageSquareText } from "lucide-react";
 
 import { useMediaQuery } from "../../../hooks/useMediaQuery";
@@ -44,12 +48,22 @@ const BOOK_BTN =
 // The header above this pane already carries the "Booking suggested" badge
 // (BookingCustomerPane, fed independently from the same signal) — that's the
 // one place this gets said. Nothing here repeats it.
+function formatChoice(choice) {
+  const [year, month, day] = String(choice.dateStr).split("-").map(Number);
+  const date = new Date(year, month - 1, day).toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+  return `${date} at ${choice.slot}`;
+}
+
 function replyActionLabel(count) {
   if (!count) return "Add times to reply";
   return `Add ${count} ${count === 1 ? "time" : "times"} to reply`;
 }
 
-function EntryChoice({ upcomingCount, onChoose }) {
+function EntryChoice({ upcomingCount, onChoose, canBook }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col justify-center gap-2.5 px-4 py-6">
       {upcomingCount === 0 ? (
@@ -62,18 +76,22 @@ function EntryChoice({ upcomingCount, onChoose }) {
       <p className="text-center text-xs font-semibold text-ink-muted">
         Choose up to 3 options to include in your reply. Nothing is sent until you press Send.
       </p>
-      <button
-        type="button"
-        disabled
-        aria-describedby="inbox-booking-unavailable"
-        className={`${BOOK_BTN} cursor-not-allowed border-slate-200 text-ink-muted opacity-70`}
-      >
-        <CalendarPlus aria-hidden="true" size={17} />
-        Book from Inbox (not available)
-      </button>
-      <p id="inbox-booking-unavailable" className="-mt-1 text-center text-xs font-semibold text-ink-muted">
-        Booking straight from the Inbox is not available yet. Use Bookings to make a booking.
-      </p>
+      {canBook ? (
+        <>
+          <button
+            type="button"
+            onClick={() => onChoose("book")}
+            aria-describedby="inbox-booking-help"
+            className={BOOK_BTN}
+          >
+            <CalendarPlus aria-hidden="true" size={17} />
+            Book from Inbox
+          </button>
+          <p id="inbox-booking-help" className="-mt-1 text-center text-xs font-semibold text-ink-muted">
+            Choose dogs and one time, then check and confirm it in New booking.
+          </p>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -94,11 +112,23 @@ export function BookingActionsPane({
   onViewBooking,
   onReschedule,
   requestedDates = [],
+  onBookFromInbox,
+  // Bumped by the caller when a booking started here is saved. Clears the
+  // half-made selection so the pane is ready for the next request.
+  bookedSignal = 0,
 }) {
   const narrow = useMediaQuery(NARROW_QUERY);
   const headingRef = useRef(null);
   const composer = useBookingComposer({ conversationId, dogs, lastServiceByDogId });
   const { actions, mode, stage, selectedDogs, slotChoices } = composer;
+  const booking = mode === "book";
+
+  const lastBookedSignal = useRef(bookedSignal);
+  useEffect(() => {
+    if (lastBookedSignal.current === bookedSignal) return;
+    lastBookedSignal.current = bookedSignal;
+    actions.cancel();
+  }, [actions, bookedSignal]);
 
   const handleInsert = useCallback(() => {
     const text = composer.offerText(customerName);
@@ -107,25 +137,47 @@ export function BookingActionsPane({
     actions.cancel();
   }, [actions, composer, customerName, onInsertIntoReply]);
 
+  // Hand the choices to New booking, which owns the real write (capacity,
+  // deposits, confirmation). Nothing is booked from this pane. Selections are
+  // kept so closing New booking without booking returns staff to them.
+  const handleContinueToBooking = useCallback(() => {
+    if (!composer.bookingHandoff || !onBookFromInbox) return;
+    onBookFromInbox(composer.bookingHandoff);
+  }, [composer.bookingHandoff, onBookFromInbox]);
+
   const selectionSummary = useMemo(() => {
     if (selectedDogs.length === 0) return "No dogs chosen yet";
     const names = selectedDogs.map((dog) => dog.name).join(", ");
+    if (booking) {
+      const choice = slotChoices[0];
+      return choice
+        ? `${names} · ${formatChoice(choice)}`
+        : `${names} · no time chosen`;
+    }
     const times = slotChoices.length;
     return `${names} · ${times} of ${MAX_OFFER_SLOTS} times chosen`;
-  }, [selectedDogs, slotChoices.length]);
+  }, [booking, selectedDogs, slotChoices]);
 
   const diaryDogs = selectedDogs.map((dog) => ({
     ...dog,
     service: composer.servicesByDogId[dog.id] || null,
   }));
   const offerDisabledReason = selectedDogs.length === 0
-    ? "Choose at least one dog before adding times."
+    ? booking
+      ? "Choose at least one dog before choosing a time."
+      : "Choose at least one dog before adding times."
     : slotChoices.length === 0
-      ? "Choose at least one time to include in your reply."
+      ? booking
+        ? "Choose the drop-off time to book."
+        : "Choose at least one time to include in your reply."
       : null;
 
   const home = !mode ? (
-    <EntryChoice upcomingCount={upcomingBookings.length} onChoose={actions.setMode} />
+    <EntryChoice
+      upcomingCount={upcomingBookings.length}
+      onChoose={actions.setMode}
+      canBook={Boolean(onBookFromInbox)}
+    />
   ) : null;
 
   // Narrow layouts show one stage at a time; wide shows the lot in one scroller.
@@ -148,7 +200,7 @@ export function BookingActionsPane({
           scarce phone height for no new information. */}
       <div className="flex shrink-0 items-baseline gap-2 border-b border-slate-200 px-3 py-1.5 sm:block sm:py-2">
         <h2 ref={headingRef} tabIndex={-1} className="shrink-0 text-sm font-extrabold text-brand-ink">
-          {narrow && stage === "slots" ? "Choose times" : "Choose dogs"}
+          {narrow && stage === "slots" ? (booking ? "Choose a time" : "Choose times") : "Choose dogs"}
         </h2>
         <p className="min-w-0 truncate text-micro text-slate-500 sm:mt-0.5">{customerName}</p>
       </div>
@@ -171,7 +223,15 @@ export function BookingActionsPane({
             dogs={diaryDogs}
             emptyStateTitle="Choose a dog to see availability"
             emptyStateBody="Bookings checks capacity against each dog's recorded size."
-            offerActionLabel="Offer this time"
+            offerActionLabel={booking ? "Book this time" : "Offer this time"}
+            {...(booking
+              ? {
+                diaryTitle: "Choose a drop-off time",
+                diaryHint: "Choose one time to book.",
+                // New booking puts every dog in the one slot handed over.
+                sameSlotOnly: true,
+              }
+              : {})}
             requestedDates={requestedDates}
             dates={dates}
             currentDateStr={currentDateStr}
@@ -216,18 +276,22 @@ export function BookingActionsPane({
               onClick={() => actions.goToStage("slots")}
               className={PRIMARY_BTN}
             >
-              Choose times
+              {booking ? "Choose a time" : "Choose times"}
             </button>
           ) : (
             <button
               type="button"
-              disabled={!composer.canSubmitOffer}
-              onClick={handleInsert}
+              disabled={booking ? !composer.bookingHandoff : !composer.canSubmitOffer}
+              onClick={booking ? handleContinueToBooking : handleInsert}
               aria-describedby={offerDisabledReason ? "offer-disabled-reason" : undefined}
               className={PRIMARY_BTN}
             >
-              <CornerUpLeft aria-hidden="true" size={15} />
-              {replyActionLabel(slotChoices.length)}
+              {booking ? (
+                <CalendarPlus aria-hidden="true" size={15} />
+              ) : (
+                <CornerUpLeft aria-hidden="true" size={15} />
+              )}
+              {booking ? "Continue to booking" : replyActionLabel(slotChoices.length)}
             </button>
           )}
         </div>
@@ -238,7 +302,9 @@ export function BookingActionsPane({
         ) : null}
         {!(narrow && stage === "dogs") && !offerDisabledReason ? (
           <p className="mt-2 text-xs font-semibold text-ink-muted">
-            Adds the times to your reply. It does not send the message or confirm a booking.
+            {booking
+              ? "Opens New booking to check and confirm. Nothing is booked until you press Book there."
+              : "Adds the times to your reply. It does not send the message or confirm a booking."}
           </p>
         ) : null}
       </div>

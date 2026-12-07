@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "../client";
+import { BOOKING_STATUS } from "../../constants/salon";
 import type { Database } from "../database.types";
 
 type BookingRow = Database["public"]["Tables"]["bookings"]["Row"];
@@ -15,6 +16,7 @@ export type CancelBookingsResult = { success: true } | { success: false; error?:
 export interface UseGroupBookingsResult {
   chainBookings: ChainBooking[];
   loading: boolean;
+  error: string | null;
   cancelBookings: (ids: string[]) => Promise<CancelBookingsResult>;
 }
 
@@ -25,9 +27,12 @@ export interface UseGroupBookingsResult {
 export function useGroupBookings(groupId: string | null | undefined): UseGroupBookingsResult {
   const [chainBookings, setChainBookings] = useState<ChainBooking[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!supabase || !groupId) {
+      setChainBookings([]);
+      setError(null);
       setLoading(false);
       return;
     }
@@ -40,7 +45,8 @@ export function useGroupBookings(groupId: string | null | undefined): UseGroupBo
 
     async function fetchChain() {
       setLoading(true);
-      const { data, error } = await client
+      setError(null);
+      const { data, error: fetchError } = await client
         .from("bookings")
         .select("id, booking_date, slot, service, size, status")
         .eq("group_id", id)
@@ -49,7 +55,12 @@ export function useGroupBookings(groupId: string | null | undefined): UseGroupBo
         .abortSignal(controller.signal);
 
       if (controller.signal.aborted) return;
-      if (!error && data) setChainBookings(data);
+      if (fetchError) {
+        setError(fetchError.message);
+        setChainBookings([]);
+      } else {
+        setChainBookings(data ?? []);
+      }
       setLoading(false);
     }
 
@@ -60,14 +71,27 @@ export function useGroupBookings(groupId: string | null | undefined): UseGroupBo
   const cancelBookings = useCallback(async (ids: string[]): Promise<CancelBookingsResult> => {
     if (!supabase || ids.length === 0) return { success: false };
 
-    const { error } = await supabase
+    const { data, error: cancelError } = await supabase
       .from("bookings")
-      .delete()
-      .in("id", ids);
+      .update({
+        status: BOOKING_STATUS.CANCELLED,
+        cancellation_cause: "staff",
+        cancel_reason: "Recurring series cancelled",
+      })
+      .in("id", ids)
+      .select("id, status");
 
-    if (error) return { success: false, error: error.message };
+    if (cancelError) return { success: false, error: cancelError.message };
+    const cancelledIds = new Set((data ?? []).map((row) => row.id));
+    if (cancelledIds.size > 0) {
+      setChainBookings((prev) =>
+        prev.map((row) =>
+          cancelledIds.has(row.id) ? { ...row, status: BOOKING_STATUS.CANCELLED } : row,
+        ),
+      );
+    }
     return { success: true };
   }, []);
 
-  return { chainBookings, loading, cancelBookings };
+  return { chainBookings, loading, error, cancelBookings };
 }

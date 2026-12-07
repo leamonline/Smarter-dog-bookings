@@ -47,19 +47,27 @@ export function normaliseUkMobile(raw) {
 
 // Normalise a phone number to international digits-only form (no leading +).
 // Used to build tel: and wa.me links from however the phone was typed.
-//   "07510053019"        → "447510053019"
-//   "+447510053019"      → "447510053019"
-//   "+44 (0)7510 053019" → "447510053019"
-//   "0044 7510 053019"   → "447510053019"
-//   "+1 415 555 0100"    → "14155550100"
+//   "07510053019"         → "447510053019"
+//   "+447510053019"       → "447510053019"
+//   "+44 (0)7510 053019"  → "447510053019"
+//   "+44 (0)20 7946 0958" → "442079460958"
+//   "020 7946 0958"       → "442079460958"
+//   "0044 7510 053019"    → "447510053019"
+//   "44012345"            → "44012345"  (too short to be a UK number)
+//   "+1 415 555 0100"     → "14155550100"
 // Returns "" when the input has no usable digits.
+// Same rules as `PhoneNumber.normalisePhoneDigits` in the iPhone app.
 export function normalisePhoneDigits(phone) {
   if (!phone) return "";
   let digits = String(phone).replace(/\D/g, "");
   if (!digits) return "";
   digits = digits.replace(/^00/, "");
-  digits = digits.replace(/^440(7\d{9})$/, "44$1");
-  if (/^07\d{9}$/.test(digits)) digits = "44" + digits.slice(1);
+  // +44 (0)… keeps a trunk 0. Drop it only when the national number is a
+  // UK length: 9 digits (10 with the trunk 0) or 10 (11 with the trunk 0).
+  // Anything shorter, longer, or not UK-shaped stays as dialled.
+  if (/^440\d{9,10}$/.test(digits)) digits = "44" + digits.slice(3);
+  // National form, mobiles and landlines: 0 followed by 9 or 10 digits.
+  if (/^0\d{9,10}$/.test(digits)) digits = "44" + digits.slice(1);
   return digits;
 }
 

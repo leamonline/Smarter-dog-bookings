@@ -374,6 +374,23 @@ final class StaffTodayModelTests: XCTestCase {
         XCTAssertEqual(client.asked, ["2026-11-24", "2026-11-25", "2026-11-24", "2026-11-23"])
     }
 
+    func testJumpingToAPickedDateLoadsItAndTodayBringsYouBack() async {
+        let client = StubDayClient()
+        client.reply("2026-11-24", .success(read(["today"])))
+        client.reply("2026-12-02", .success(read(["picked"], date: "2026-12-02")))
+        let now = tuesday10am
+        let model = StaffTodayModel(client: client, clock: { now })
+        await model.load()
+        await model.showDate("2026-12-02")
+        XCTAssertEqual(model.date, "2026-12-02")
+        XCTAssertEqual(ids(model), ["picked"])
+        XCTAssertFalse(model.isShowingToday)
+        await model.showToday()
+        XCTAssertEqual(model.date, "2026-11-24")
+        XCTAssertTrue(model.isShowingToday)
+        XCTAssertEqual(client.asked, ["2026-11-24", "2026-12-02", "2026-11-24"])
+    }
+
     func testRefreshingKeepsTheDayOnScreen() async {
         let client = StubDayClient()
         client.reply("2026-11-24", .success(read(["a"])))

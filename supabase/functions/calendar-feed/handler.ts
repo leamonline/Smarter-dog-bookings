@@ -63,7 +63,7 @@ export async function handleCalendarFeed(req: Request): Promise<Response> {
       slot: string;
       dog_id: string;
       service: string;
-      status: string;
+      status: string | null;
       updated_at: string;
     }>;
 
@@ -90,36 +90,47 @@ export async function handleCalendarFeed(req: Request): Promise<Response> {
         .in("dog_id", dogIds)
         .gte("booking_date", startDate)
         .lte("booking_date", endDate)
-        .order("booking_date", { ascending: true });
+        .order("booking_date", { ascending: true })
+        .order("id", { ascending: true });
 
       if (error) throw error;
       bookings = data ?? [];
     } else {
-      // Staff: all bookings in the window
-      const { data, error } = await supabase
-        .from("bookings")
-        .select("id, booking_date, slot, dog_id, service, status, updated_at")
-        .gte("booking_date", startDate)
-        .lte("booking_date", endDate)
-        .order("booking_date", { ascending: true });
+      // Staff: paginate all bookings in the window so >1,000 rows never truncate
+      const PAGE_SIZE = 1000;
+      bookings = [];
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data, error } = await supabase
+          .from("bookings")
+          .select("id, booking_date, slot, dog_id, service, status, updated_at")
+          .gte("booking_date", startDate)
+          .lte("booking_date", endDate)
+          .order("booking_date", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, from + PAGE_SIZE - 1);
 
-      if (error) throw error;
-      bookings = data ?? [];
+        if (error) throw error;
+        const page = data ?? [];
+        bookings.push(...page);
+        if (page.length < PAGE_SIZE) break;
+      }
     }
 
     // 4. Batch-fetch dog details and human names for all bookings
-    const dogIds = [...new Set(bookings.map((b) => b.dog_id))];
-
-    const { data: dogs } = await supabase
-      .from("dogs")
-      .select("id, name, breed, human_id")
-      .in("id", dogIds.length > 0 ? dogIds : ["__none__"]);
+    const dogIds = [...new Set(bookings.map((b) => b.dog_id).filter(Boolean))];
 
     const dogMap = new Map<string, { name: string; breed: string | null; humanId: string }>();
     const humanIds = new Set<string>();
-    for (const d of dogs ?? []) {
-      dogMap.set(d.id, { name: d.name, breed: d.breed, humanId: d.human_id });
-      if (d.human_id) humanIds.add(d.human_id);
+    if (dogIds.length > 0) {
+      const { data: dogs } = await supabase
+        .from("dogs")
+        .select("id, name, breed, human_id")
+        .in("id", dogIds);
+
+      for (const d of dogs ?? []) {
+        dogMap.set(d.id, { name: d.name, breed: d.breed, humanId: d.human_id });
+        if (d.human_id) humanIds.add(d.human_id);
+      }
     }
 
     // For staff feeds, include human names in the summary
@@ -131,7 +142,8 @@ export async function handleCalendarFeed(req: Request): Promise<Response> {
         .in("id", [...humanIds]);
 
       for (const h of humans ?? []) {
-        humanMap.set(h.id, `${h.name} ${h.surname}`.trim());
+        const fullName = [h.name, h.surname].filter(Boolean).join(" ").trim();
+        if (fullName) humanMap.set(h.id, fullName);
       }
     }
 

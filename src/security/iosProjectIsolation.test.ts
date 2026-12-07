@@ -1,4 +1,4 @@
-// ios/ is a SwiftUI skeleton for a later iPhone app. Linux CI cannot compile it,
+// ios/ is the separate iPhone app. Linux CI cannot compile its SwiftUI views,
 // and the web pipeline must not start treating it as part of the booking app.
 // This file locks that boundary and the project settings Xcode Cloud needs.
 // It does not, and cannot, run xcodebuild.
@@ -81,9 +81,10 @@ describe("the Xcode project is the committed skeleton", () => {
     expect(archive).toContain('buildConfiguration = "Release"');
     // Sources stay under ios/. The project file is at the repo root so Xcode
     // Cloud's saved name, SmarterDog.xcodeproj, resolves.
-    expect(project).toContain('path = "ios/SmarterDog";');
-    expect(project).toContain('path = "ios/Config";');
-    expect(project).toContain('path = "ios/README.md";');
+    // Xcode may omit quotes around these paths when it saves the project.
+    const paths = [...project.matchAll(/\bpath\s*=\s*(?:"([^"]+)"|([^;\s]+))\s*;/g)]
+      .map((match) => match[1] ?? match[2]);
+    expect(paths).toEqual(expect.arrayContaining(["ios/SmarterDog", "ios/Config", "ios/README.md"]));
   });
 
   it("targets iOS 18, iPhone, Swift 6, and the placeholder bundle id", () => {
@@ -95,8 +96,6 @@ describe("the Xcode project is the committed skeleton", () => {
     expect(project).not.toContain("UISupportedInterfaceOrientations_iPad");
     expect(project).toContain("PRODUCT_BUNDLE_IDENTIFIER = uk.co.smarterdog.app;");
     expect(project).toContain('INFOPLIST_KEY_CFBundleDisplayName = "Smarter Dog";');
-    expect(project).toContain("CODE_SIGN_STYLE = Automatic;");
-    expect(project).not.toContain("DEVELOPMENT_TEAM");
     expect(project).toContain("GENERATE_INFOPLIST_FILE = YES;");
     // A fonts-only plist is merged into the generated one. It must not replace
     // generation, and it must not be copied as a second resource.
@@ -110,10 +109,14 @@ describe("the Xcode project is the committed skeleton", () => {
       "Poppins-SemiBold.ttf",
       "Poppins-Black.ttf",
       "Caveat-Bold.ttf",
+      "Montserrat-Medium.ttf",
+      "Montserrat-SemiBold.ttf",
+      "Montserrat-Bold.ttf",
     ]);
     // Xcode ignores custom INFOPLIST_KEY_ entries, so the three connection keys
     // live in this plist as references to Config.xcconfig. Never literal values.
-    expect(fontsPlist.match(/<key>/g)).toHaveLength(5);
+    // The sixth key is the calendar write-only purpose string for Add to Calendar.
+    expect(fontsPlist.match(/<key>/g)).toHaveLength(6);
     // No dark mode (owner decision, 23 November 2026). The sanctioned way is this key.
     // Screens must not force a scheme in Swift (iosColourType.test.ts forbids that).
     expect(fontsPlist).toMatch(/<key>UIUserInterfaceStyle<\/key>\s*<string>Light<\/string>/);
@@ -122,6 +125,22 @@ describe("the Xcode project is the committed skeleton", () => {
     expect(fontsPlist).toContain("<string>$(TURNSTILE_SITE_KEY)</string>");
     expect(fontsPlist).not.toContain("supabase.co");
     expect(fontsPlist).not.toContain("sb_publishable_");
+  });
+
+  it("uses the salon's automatic signing team in Debug and Release", () => {
+    const project = read(projectPath);
+    const appConfigurations = [...project.matchAll(/isa = XCBuildConfiguration;([\s\S]*?)\n\t\t\};/g)]
+      .map((match) => match[1])
+      .filter((configuration) => configuration.includes("PRODUCT_BUNDLE_IDENTIFIER"));
+    expect(appConfigurations).toHaveLength(2);
+    expect(appConfigurations.map((configuration) => configuration.match(/\bname\s*=\s*(Debug|Release);/)?.[1]).sort())
+      .toEqual(["Debug", "Release"]);
+    for (const configuration of appConfigurations) {
+      expect(configuration).toMatch(/\bCODE_SIGN_STYLE\s*=\s*(?:"Automatic"|Automatic)\s*;/);
+      // A public team identifier, not a signing credential. Reject another
+      // developer's local team and require the same salon team in both builds.
+      expect(configuration).toMatch(/\bDEVELOPMENT_TEAM\s*=\s*(?:"ML5PLXXF9R"|ML5PLXXF9R)\s*;/);
+    }
   });
 
   it("links supabase-swift 2.x and signs in with that client", () => {
@@ -168,6 +187,8 @@ describe("the Xcode project is the committed skeleton", () => {
     }
     const swift = swiftFiles.map((file) => read(file)).join("\n");
     expect(swift).toContain("SupabaseClient(");
+    const salonClient = read("ios/SmarterDog/SalonClient.swift");
+    expect(salonClient).toContain("static let shared: SupabaseClient?");
     // All network traffic goes through the Supabase library, with ONE reviewed exception: the
     // two customer writes in SupabaseBookingClient.swift (making a booking and cancelling one).
     // Each must read the database's own error fields, which the pinned library's error type does
@@ -183,10 +204,13 @@ describe("the Xcode project is the committed skeleton", () => {
     expect(bookingClient).toContain("rest/v1/rpc/cancel_customer_booking");
     const rpcPaths = [...bookingClient.matchAll(/"rest\/v1\/rpc\/([a-z_]+)"/g)].map((match) => match[1]);
     expect(rpcPaths.sort()).toEqual(["cancel_customer_booking", "create_customer_booking_group"]);
+    const photoClient = read("ios/SmarterDog/DogPhotoClient.swift");
+    expect(photoClient).not.toContain("Result<String, String>");
+    expect(photoClient).toContain("struct DogPhotoFailure: Error");
     expect(swift).toContain('Text("Smarter Dog")');
     expect(swift).toContain("Continue");
-    expect(swift).toContain("Staff sign in");
-    expect(swift).toContain("Phone number");
+    expect(swift).toContain("Staff sign-in");
+    expect(swift).toContain("Mobile number");
     expect(swift).toContain("Sign out");
     expect(swift).toContain("link_customer_to_human");
     expect(swift).toContain('from("staff_profiles")');
@@ -244,11 +268,18 @@ describe("the Xcode project is the committed skeleton", () => {
   it("keeps secrets out of the committed config", () => {
     const config = read("ios/Config/Config.xcconfig");
     const placeholder = config.indexOf("SUPABASE_URL");
+    const publishable = config.indexOf("SUPABASE_PUBLISHABLE_KEY");
+    const turnstile = config.indexOf("TURNSTILE_SITE_KEY");
     const include = config.indexOf('#include? "Config.local.xcconfig"');
-    const infoKey = config.indexOf("INFOPLIST_KEY_SupabaseURL");
     expect(placeholder).toBeGreaterThanOrEqual(0);
     expect(placeholder).toBeLessThan(include);
-    expect(include).toBeLessThan(infoKey);
+    expect(publishable).toBeGreaterThanOrEqual(0);
+    expect(publishable).toBeLessThan(include);
+    expect(turnstile).toBeGreaterThanOrEqual(0);
+    expect(turnstile).toBeLessThan(include);
+    // Xcode ignores custom INFOPLIST_KEY_ entries; Info.plist references $(...) directly.
+    expect(config).not.toContain("INFOPLIST_KEY_Supabase");
+    expect(config).not.toContain("INFOPLIST_KEY_Turnstile");
     // The live project URL is public and is committed on purpose. No other
     // Supabase host belongs in this file.
     const hosts = [...config.matchAll(/[a-z0-9-]+\.supabase\.co/g)].map((match) => match[0]);

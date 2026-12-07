@@ -9,7 +9,7 @@ import Supabase
 ///   so a mistake in the configuration cannot point it at production.
 /// - The test customer's email and password come from environment variables set locally in the
 ///   Xcode scheme (`STAGING_TEST_EMAIL`, `STAGING_TEST_PASSWORD`), never from the repository.
-/// - Booking and cancelling are switched on here and nowhere else. "My bookings" lists the test
+/// - Real booking and cancellation are switched on here only. "My bookings" lists the test
 ///   customer's upcoming visits with a Cancel button (`UpcomingGroomsSection`).
 struct LiveBookingDebugView: View {
     private enum Phase {
@@ -42,11 +42,11 @@ struct LiveBookingDebugView: View {
                     .padding(.vertical, 6)
                     .background(Color.red)
                 NavigationStack {
-                    BookingFlowView(client: client, canBook: true)
+                    BookGroomView(client: client, canBook: true)
                         .toolbar {
                             ToolbarItem(placement: .topBarTrailing) {
                                 NavigationLink("My bookings") {
-                                    LiveBookingsDebugList(home: home, cancelClient: client)
+                                    DebugBookingsList(home: home, cancelClient: client)
                                 }
                             }
                         }
@@ -79,7 +79,7 @@ struct LiveBookingDebugView: View {
             phase = .blocked("Set STAGING_TEST_EMAIL and STAGING_TEST_PASSWORD as environment variables in the Xcode scheme (Product, Scheme, Edit Scheme, Run, Arguments). See ios/README.md.")
             return
         }
-        guard let supabase = SalonClient.make() else {
+        guard let supabase = SalonClient.shared else {
             phase = .blocked("The app has no Supabase configuration.")
             return
         }
@@ -91,12 +91,12 @@ struct LiveBookingDebugView: View {
         }
     }
 }
-/// The test customer's upcoming visits on staging, each with Cancel when the server would accept it.
-private struct LiveBookingsDebugList: View {
+/// The same upcoming visit and cancellation screens for staging and offline Debug runs.
+struct DebugBookingsList: View {
     @State private var model: HomeModel
     let cancelClient: SalonCancelClient
 
-    init(home: SupabaseHomeClient, cancelClient: SalonCancelClient) {
+    init(home: any SalonHomeClient, cancelClient: SalonCancelClient) {
         _model = State(initialValue: HomeModel(client: home))
         self.cancelClient = cancelClient
     }
@@ -121,6 +121,57 @@ private struct LiveBookingsDebugList: View {
         .navigationTitle("My bookings")
         .refreshable { await model.load() }
         .task { await model.load() }
+    }
+}
+
+/// Staff staging acceptance uses an explicit test identity and disables all
+/// provider calls, while letting the ordinary staff Today client write and read.
+struct LiveStaffTodayDebugView: View {
+    @State private var client: SupabaseStaffDayClient?
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let client {
+                Text("STAFF TODAY · STAGING · synthetic bookings only")
+                    .font(.caption.weight(.heavy))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, AppSpace.half)
+                    .foregroundStyle(.white)
+                    .background(Color.red)
+                StaffTodayView(client: client)
+            } else if let failure {
+                ErrorNote(message: failure)
+                    .padding(AppSpace.s2)
+            } else {
+                ProgressView("Signing in to staging…")
+                    .task { await signIn() }
+            }
+        }
+    }
+
+    private func signIn() async {
+        guard LiveBookingGuard.isStaging(SupabaseConfig.urlString), let supabase = SalonClient.shared else {
+            failure = "This mode requires the staging project. See ios/README.md."
+            return
+        }
+        let email = "ios-staging-staff@example.com"
+        guard let password = ProcessInfo.processInfo.environment["STAGING_STAFF_PASSWORD"], !password.isEmpty else {
+            failure = "Set STAGING_STAFF_PASSWORD in your local Xcode scheme."
+            return
+        }
+        do {
+            let session = try await supabase.auth.signIn(email: email, password: password)
+            let auth = SupabaseSessionClient(supabase: supabase)
+            guard try await auth.staffProfile(userId: session.user.id.uuidString) != nil else {
+                await auth.signOut()
+                failure = "The synthetic account does not have a staging staff profile."
+                return
+            }
+            client = SupabaseStaffDayClient(supabase: supabase, supportsMessaging: false)
+        } catch {
+            failure = "Could not sign in to staging with the synthetic staff account."
+        }
     }
 }
 #endif

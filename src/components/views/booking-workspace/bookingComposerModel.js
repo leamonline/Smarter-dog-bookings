@@ -102,6 +102,16 @@ export function toggleOfferSlot(choices, choice) {
   return [...choices, choice];
 }
 
+/**
+ * Book mode holds exactly one drop-off time: picking the chosen time again
+ * clears it, picking any other time replaces it.
+ */
+export function toggleBookSlot(choices, choice) {
+  const key = offerSlotKey(choice);
+  if (choices.length === 1 && offerSlotKey(choices[0]) === key) return [];
+  return [choice];
+}
+
 function parseDate(dateStr) {
   const [year, month, day] = String(dateStr).split("-").map(Number);
   return new Date(year, month - 1, day);

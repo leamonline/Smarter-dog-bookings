@@ -6,34 +6,38 @@
 // the unit tests don't need to mock the hook.
 // ============================================================
 
-import { serviceLabel } from "../helpers.js";
-
 // One-line summary used as the panel's at-a-glance line. Returns
 // "" when there isn't enough data to say anything useful — the
-// caller hides the line entirely in that case.
+// caller hides the line entirely in that case. Dates are left to the
+// groom list just below it, so nothing is said twice.
+//
+// Only active dogs are counted, matching the dog cards: an archived dog
+// (passed away, moved on) must not be described as still on the books.
 //
 // Examples:
-//   "Returning client — 2 dogs. Last groom: Tue 6 May, full groom."
-//   "First-time visitor — Rex booked but no past grooms yet."
+//   "Returning client — 2 dogs."
+//   "First-time visitor — Rex on file, no past grooms yet."
+//   "Returning client — no active dogs." (every dog archived)
 //   "" (when human is missing or we know nothing)
-export function buildCustomerSummary({ human, dogs, lastBooking }) {
+export function buildCustomerSummary({ human, dogs, hasPastGroom }) {
   if (!human) return "";
 
-  const dogCount = Array.isArray(dogs) ? dogs.length : 0;
+  const allDogs = Array.isArray(dogs) ? dogs : [];
+  const activeDogs = allDogs.filter((dog) => !dog.archivedAt);
+  const onlyArchived = activeDogs.length === 0 && allDogs.length > 0;
   const dogPhrase =
-    dogCount === 0
+    activeDogs.length === 0
       ? null
-      : dogCount === 1
-        ? `${dogs[0].name || "1 dog"}`
-        : `${dogCount} dogs`;
+      : activeDogs.length === 1
+        ? `${activeDogs[0].name || "1 dog"}`
+        : `${activeDogs.length} dogs`;
 
-  if (lastBooking) {
-    const datePhrase = formatBookingDate(lastBooking.date);
-    const servicePhrase = serviceLabel(lastBooking.service);
-    const lead = dogPhrase
-      ? `Returning client — ${dogPhrase}.`
-      : `Returning client.`;
-    return `${lead} Last groom: ${datePhrase}, ${servicePhrase.toLowerCase()}.`;
+  if (onlyArchived) {
+    return hasPastGroom ? "Returning client — no active dogs." : "No active dogs on file.";
+  }
+
+  if (hasPastGroom) {
+    return dogPhrase ? `Returning client — ${dogPhrase}.` : "Returning client.";
   }
 
   if (dogPhrase) {

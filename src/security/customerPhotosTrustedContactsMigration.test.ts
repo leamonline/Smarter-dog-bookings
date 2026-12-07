@@ -116,8 +116,14 @@ describe("customer trusted contacts migration (20261115120100)", () => {
     expect(at).toBeLessThan(after.indexOf("delete from public.humans where id = p_loser;"));
   });
 
-  it("is the last migration defining merge_humans", () => {
-    expect(lastDefiner("merge_humans")).toBe(CONTACTS_FILE);
+  it("keeps customer_trusted_contacts preserved in the latest merge_humans migration", () => {
+    const latestFile = "20261129120500_merge_humans_visits_app_conversations_deposits.sql";
+    expect(lastDefiner("merge_humans")).toBe(latestFile);
+    const latestMerge = extractFunction(read(latestFile), MERGE_HEADER);
+    const moveIdx = latestMerge.indexOf("update public.customer_trusted_contacts");
+    expect(moveIdx).toBeGreaterThanOrEqual(0);
+    expect(latestMerge).toContain("set owner_human_id = p_winner");
+    expect(moveIdx).toBeLessThan(latestMerge.indexOf("delete from public.humans where id = p_loser;"));
   });
 
   it("drops nothing", () => {

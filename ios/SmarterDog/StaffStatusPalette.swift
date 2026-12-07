@@ -30,6 +30,11 @@ enum StaffStatusPalette {
         case unconfirmed, reminderFailed, confirmed
     }
 
+    /// How faded a cancelled card is. At 0.6 its text measured 3.5:1 and 2.9:1 on the
+    /// tint, under the 4.5:1 small text needs. 0.85 keeps both lines above 5:1 in light
+    /// and dark and still reads as set aside. `StaffDayParityTests` holds the floor.
+    static let cancelledCardOpacity: Double = 0.85
+
     static let tones: [String: StaffStatusTone] = [
         "expected": StaffStatusTone(key: "expected", label: "Expected", tint: "#F1E9DC", ink: "#3B3226", meta: "#5E5242", edge: "#B8A68A"),
         "unconfirmed": StaffStatusTone(key: "unconfirmed", label: "Unconfirmed", tint: "#FFDDC9", ink: "#5C2408", meta: "#7A3410", edge: "#E0662B"),

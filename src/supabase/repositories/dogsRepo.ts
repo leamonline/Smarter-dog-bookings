@@ -178,7 +178,7 @@ export async function getDogPhotoPath(
 export function listCustomerContextDogs(client: SupabaseClient, humanId: string, signal?: AbortSignal) {
   const q = client
     .from("dogs")
-    .select("id, name, breed, age, size, alerts, groom_notes")
+    .select("id, name, breed, age, size, alerts, groom_notes, archived_at")
     .eq("human_id", humanId)
     .order("name");
   return signal ? q.abortSignal(signal) : q;

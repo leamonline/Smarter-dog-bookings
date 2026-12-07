@@ -27,6 +27,8 @@ export interface InboxHumanDog {
   name: string;
   breed: string | null;
   size: string | null;
+  /** Set when the dog is archived (passed away, moved on); never offered for booking. */
+  archived_at?: string | null;
 }
 
 /** The joined humans projection; `dogs` only arrives with includeBookingWorkspaceData. */

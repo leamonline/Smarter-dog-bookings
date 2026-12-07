@@ -35,24 +35,6 @@ export type Database = {
         }
         Relationships: []
       }
-      app_settings: {
-        Row: {
-          key: string
-          updated_at: string
-          value: string
-        }
-        Insert: {
-          key: string
-          updated_at?: string
-          value: string
-        }
-        Update: {
-          key?: string
-          updated_at?: string
-          value?: string
-        }
-        Relationships: []
-      }
       app_conversations: {
         Row: {
           created_at: string
@@ -137,6 +119,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      app_settings: {
+        Row: {
+          key: string
+          updated_at: string
+          value: string
+        }
+        Insert: {
+          key: string
+          updated_at?: string
+          value: string
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: string
+        }
+        Relationships: []
       }
       booking_capacity_audit: {
         Row: {
@@ -2159,6 +2159,7 @@ export type Database = {
           staff_capacity_override: boolean
           staff_capacity_override_at: string | null
           staff_capacity_override_by: string | null
+          staff_revision: number
           status: string
           updated_at: string | null
           visit_id: string | null
@@ -2209,6 +2210,7 @@ export type Database = {
           staff_capacity_override?: boolean
           staff_capacity_override_at?: string | null
           staff_capacity_override_by?: string | null
+          staff_revision?: number
           status?: string
           updated_at?: string | null
           visit_id?: string | null
@@ -2259,6 +2261,7 @@ export type Database = {
           staff_capacity_override?: boolean
           staff_capacity_override_at?: string | null
           staff_capacity_override_by?: string | null
+          staff_revision?: number
           status?: string
           updated_at?: string | null
           visit_id?: string | null
@@ -2503,6 +2506,47 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_trusted_contacts: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          owner_human_id: string
+          phone: string
+          relationship: string | null
+          surname: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          owner_human_id: string
+          phone: string
+          relationship?: string | null
+          surname?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          owner_human_id?: string
+          phone?: string
+          relationship?: string | null
+          surname?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_trusted_contacts_owner_human_id_fkey"
+            columns: ["owner_human_id"]
+            isOneToOne: false
+            referencedRelation: "humans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       dashboard_summary_cache: {
         Row: {
           awaiting_count: number
@@ -2590,6 +2634,45 @@ export type Database = {
         }
         Relationships: []
       }
+      device_tokens: {
+        Row: {
+          apns_token: string
+          bundle_id: string
+          created_at: string
+          environment: string
+          id: string
+          last_seen_at: string
+          notifications_enabled: boolean
+          role: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          apns_token: string
+          bundle_id: string
+          created_at?: string
+          environment: string
+          id?: string
+          last_seen_at?: string
+          notifications_enabled?: boolean
+          role: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          apns_token?: string
+          bundle_id?: string
+          created_at?: string
+          environment?: string
+          id?: string
+          last_seen_at?: string
+          notifications_enabled?: boolean
+          role?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       dogs: {
         Row: {
           age: string | null
@@ -2608,6 +2691,7 @@ export type Database = {
           microchip: string | null
           name: string
           neutered: boolean | null
+          photo_path: string | null
           reported_size: string | null
           sex: string | null
           size: string | null
@@ -2631,6 +2715,7 @@ export type Database = {
           microchip?: string | null
           name: string
           neutered?: boolean | null
+          photo_path?: string | null
           reported_size?: string | null
           sex?: string | null
           size?: string | null
@@ -2654,6 +2739,7 @@ export type Database = {
           microchip?: string | null
           name?: string
           neutered?: boolean | null
+          photo_path?: string | null
           reported_size?: string | null
           sex?: string | null
           size?: string | null
@@ -3174,6 +3260,29 @@ export type Database = {
           },
         ]
       }
+      signup_dog_photos: {
+        Row: {
+          dog_id: string
+          photo: string
+        }
+        Insert: {
+          dog_id: string
+          photo: string
+        }
+        Update: {
+          dog_id?: string
+          photo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "signup_dog_photos_dog_id_fkey"
+            columns: ["dog_id"]
+            isOneToOne: true
+            referencedRelation: "dogs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       slack_alerts: {
         Row: {
           alert_key: string
@@ -3264,6 +3373,45 @@ export type Database = {
           updated_at?: string
           user_id?: string
           waitlist?: boolean
+        }
+        Relationships: []
+      }
+      staff_collection_notice_claims: {
+        Row: {
+          attempt_id: string
+          booking_date: string
+          channel: string
+          owner_id: string
+          provider_id: string | null
+          recipient_id: string
+          reconciliation_ref: string | null
+          recorded: boolean
+          state: string
+          updated_at: string
+        }
+        Insert: {
+          attempt_id?: string
+          booking_date: string
+          channel: string
+          owner_id: string
+          provider_id?: string | null
+          recipient_id: string
+          reconciliation_ref?: string | null
+          recorded?: boolean
+          state: string
+          updated_at?: string
+        }
+        Update: {
+          attempt_id?: string
+          booking_date?: string
+          channel?: string
+          owner_id?: string
+          provider_id?: string | null
+          recipient_id?: string
+          reconciliation_ref?: string | null
+          recorded?: boolean
+          state?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -3960,6 +4108,32 @@ export type Database = {
         }
         Relationships: []
       }
+      whatsapp_stop_applications: {
+        Row: {
+          applied_at: string
+          conversation_id: string
+          meta_message_id: string
+        }
+        Insert: {
+          applied_at?: string
+          conversation_id: string
+          meta_message_id: string
+        }
+        Update: {
+          applied_at?: string
+          conversation_id?: string
+          meta_message_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_stop_applications_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       whatsapp_templates: {
         Row: {
           category: string
@@ -4128,6 +4302,10 @@ export type Database = {
         Args: { p_action_id: string }
         Returns: string
       }
+      apply_whatsapp_stop: {
+        Args: { p_conversation_id: string; p_meta_message_id: string }
+        Returns: Json
+      }
       approve_booking_visit: {
         Args: {
           p_expected_visit_revision: number
@@ -4261,6 +4439,15 @@ export type Database = {
         }
         Returns: string
       }
+      claim_staff_collection_notice: {
+        Args: {
+          p_booking_id: string
+          p_channel: string
+          p_phone: string
+          p_recipient_id: string
+        }
+        Returns: Json
+      }
       close_day_with_rearrangement_tasks: {
         Args: { p_date: string }
         Returns: Json
@@ -4298,6 +4485,10 @@ export type Database = {
           postcode: string
           surname: string
         }[]
+      }
+      confirm_customer_booking: {
+        Args: { p_booking_id: string }
+        Returns: string
       }
       create_customer_booking_group: {
         Args: { p_booking_date: string; p_bookings: Json }
@@ -4376,6 +4567,7 @@ export type Database = {
           staff_capacity_override: boolean
           staff_capacity_override_at: string | null
           staff_capacity_override_by: string | null
+          staff_revision: number
           status: string
           updated_at: string | null
           visit_id: string | null
@@ -4418,6 +4610,10 @@ export type Database = {
         Returns: Json
       }
       customer_credit_balance: { Args: { p_human_id: string }; Returns: Json }
+      customer_owns_dog_photo_path: {
+        Args: { p_name: string }
+        Returns: boolean
+      }
       customer_phone_login_state: {
         Args: { p_phone: string }
         Returns: {
@@ -4701,6 +4897,16 @@ export type Database = {
         Args: { p_include_history?: boolean }
         Returns: Json
       }
+      list_customer_trusted_contacts: {
+        Args: never
+        Returns: {
+          id: string
+          name: string
+          phone: string
+          relationship: string
+          surname: string
+        }[]
+      }
       list_customer_trusted_humans: {
         Args: never
         Returns: {
@@ -4716,42 +4922,39 @@ export type Database = {
       list_staff_unified_inbox: {
         Args: never
         Returns: {
-          app_conversation_id: string | null
+          app_conversation_id: string
+          app_unread_count: number
           channels: string[]
-          customer_name: string | null
-          customer_surname: string | null
-          human_id: string | null
-          last_channel: string | null
-          last_message_at: string | null
-          last_message_direction: string | null
-          last_message_text: string | null
-          phone_e164: string | null
+          customer_name: string
+          customer_surname: string
+          human_id: string
+          last_channel: string
+          last_message_at: string
+          last_message_direction: string
+          last_message_text: string
+          phone_e164: string
           staff_unread_count: number
           thread_key: string
-          whatsapp_conversation_id: string | null
-          app_unread_count: number
+          whatsapp_conversation_id: string
         }[]
       }
       list_staff_unified_thread: {
-        Args: {
-          p_human_id?: string
-          p_whatsapp_conversation_id?: string
-        }
+        Args: { p_human_id?: string; p_whatsapp_conversation_id?: string }
         Returns: {
-          body: string | null
+          body: string
           channel: string
           direction: string
-          error_message: string | null
+          error_message: string
           id: string
-          in_reply_to_meta_id: string | null
-          media_mime: string | null
-          media_path: string | null
-          meta_message_id: string | null
-          reaction_emoji: string | null
+          in_reply_to_meta_id: string
+          media_mime: string
+          media_path: string
+          meta_message_id: string
+          reaction_emoji: string
           sender: string
           sent_at: string
-          staff_user_id: string | null
-          status: string | null
+          staff_user_id: string
+          status: string
         }[]
       }
       log_booking_denial: {
@@ -4812,6 +5015,14 @@ export type Database = {
         Args: { p_loser: string; p_winner: string }
         Returns: undefined
       }
+      normalise_trusted_contact_phone: {
+        Args: { p_raw: string }
+        Returns: string
+      }
+      pipeline_health_counts: {
+        Args: { p_pending_after_minutes: number; p_window_hours: number }
+        Returns: Json
+      }
       policy_for_confirmation: {
         Args: { p_confirmed_at: string }
         Returns: string
@@ -4844,6 +5055,15 @@ export type Database = {
       recompute_legacy_booking_visit: {
         Args: { p_visit_id: string }
         Returns: undefined
+      }
+      reconcile_staff_collection_notice: {
+        Args: {
+          p_attempt_id: string
+          p_evidence: string
+          p_provider_id: string
+          p_state: string
+        }
+        Returns: boolean
       }
       record_booking_incident: {
         Args: {
@@ -4909,6 +5129,10 @@ export type Database = {
       reject_customer_signup: {
         Args: { p_human_id: string; p_reason?: string }
         Returns: undefined
+      }
+      remove_customer_trusted_contact: {
+        Args: { p_id: string }
+        Returns: boolean
       }
       replace_trusted_contacts: {
         Args: { p_contacts?: Json; p_human_id: string }
@@ -5030,6 +5254,22 @@ export type Database = {
         Returns: undefined
       }
       run_legacy_deposit_auto_release: { Args: never; Returns: number }
+      save_customer_trusted_contact: {
+        Args: {
+          p_id: string
+          p_name: string
+          p_phone: string
+          p_relationship: string
+          p_surname: string
+        }
+        Returns: {
+          id: string
+          name: string
+          phone: string
+          relationship: string
+          surname: string
+        }[]
+      }
       save_salon_holiday: {
         Args: {
           p_closed_from: string
@@ -5111,6 +5351,13 @@ export type Database = {
         }
         Returns: Json
       }
+      set_customer_dog_photo: {
+        Args: { p_dog_id: string; p_photo_path: string }
+        Returns: {
+          photo_path: string
+          previous_photo_path: string
+        }[]
+      }
       settle_booking_refund_due: {
         Args: {
           p_actual_paid_at: string
@@ -5121,8 +5368,21 @@ export type Database = {
         }
         Returns: Json
       }
+      settle_staff_collection_notice: {
+        Args: {
+          p_attempt_id: string
+          p_provider_id: string
+          p_recorded: boolean
+          p_state: string
+        }
+        Returns: boolean
+      }
       slots_are_hhmm: { Args: { p_slots: string[] }; Returns: boolean }
       staff_customer_cancellation_history: {
+        Args: { p_human_id: string }
+        Returns: Json
+      }
+      staff_customer_no_show_history: {
         Args: { p_human_id: string }
         Returns: Json
       }
@@ -5261,6 +5521,7 @@ export type Database = {
           staff_capacity_override: boolean
           staff_capacity_override_at: string | null
           staff_capacity_override_by: string | null
+          staff_revision: number
           status: string
           updated_at: string | null
           visit_id: string | null
@@ -5294,6 +5555,11 @@ export type Database = {
         Returns: string
       }
       whatsapp_phone_key: { Args: { p_phone: string }; Returns: string }
+      whatsapp_stop_attempt_started_at: { Args: never; Returns: string }
+      whatsapp_stop_marker_applied_at: {
+        Args: { p_meta_message_id: string }
+        Returns: string
+      }
       withdraw_customer_booking_change_request: {
         Args: { p_idempotency_key: string; p_request_id: string }
         Returns: Json
@@ -5438,4 +5704,3 @@ export const Constants = {
     Enums: {},
   },
 } as const
-

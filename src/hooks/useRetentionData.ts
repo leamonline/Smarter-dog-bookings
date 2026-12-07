@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../supabase/client";
+import { fetchAllPostgrestPages } from "../supabase/pagination";
 import { getDogGroomingIntervals } from "../supabase/rpc";
 import {
   computeRetentionCandidates,
@@ -50,25 +51,65 @@ export function useRetentionData(): UseRetentionData {
       const sinceContact = new Date();
       sinceContact.setDate(sinceContact.getDate() - RECENT_CONTACT_DAYS);
 
+      const client = supabase;
       try {
         const [iv, dg, hm, mk, nl] = await Promise.all([
-          getDogGroomingIntervals(supabase).abortSignal(controller.signal),
-          supabase.from("dogs").select("id, name, size, human_id, archived_at").abortSignal(controller.signal),
-          supabase
-            .from("humans")
-            .select("id, name, archived_at, sms_opted_out, whatsapp_opted_out, email_opted_out")
-            .abortSignal(controller.signal),
-          supabase.from("retention_marks").select("dog_id, kind, until, created_at").order("created_at", { ascending: true }).abortSignal(controller.signal),
-          supabase
-            .from("notification_log")
-            .select("human_id, sent_at")
-            .eq("status", "sent")
-            .gte("sent_at", sinceContact.toISOString())
-            .abortSignal(controller.signal),
+          getDogGroomingIntervals(client).abortSignal(controller.signal),
+          fetchAllPostgrestPages(
+            (from, to) =>
+              client
+                .from("dogs")
+                .select("id, name, size, human_id, archived_at")
+                .order("id", { ascending: true })
+                .range(from, to)
+                .abortSignal(controller.signal),
+            { signal: controller.signal },
+          ),
+          fetchAllPostgrestPages(
+            (from, to) =>
+              client
+                .from("humans")
+                .select("id, name, archived_at, sms_opted_out, whatsapp_opted_out, email_opted_out")
+                .order("id", { ascending: true })
+                .range(from, to)
+                .abortSignal(controller.signal),
+            { signal: controller.signal },
+          ),
+          fetchAllPostgrestPages(
+            (from, to) =>
+              client
+                .from("retention_marks")
+                .select("dog_id, kind, until, created_at")
+                .order("created_at", { ascending: true })
+                .order("id", { ascending: true })
+                .range(from, to)
+                .abortSignal(controller.signal),
+            { signal: controller.signal },
+          ),
+          fetchAllPostgrestPages(
+            (from, to) =>
+              client
+                .from("notification_log")
+                .select("human_id, sent_at")
+                .eq("status", "sent")
+                .gte("sent_at", sinceContact.toISOString())
+                .order("sent_at", { ascending: true })
+                .order("id", { ascending: true })
+                .range(from, to)
+                .abortSignal(controller.signal),
+            { signal: controller.signal },
+          ),
         ]);
 
         if (controller.signal.aborted) return;
         if (iv.error) throw new Error(iv.error.message);
+        if (dg.error || hm.error || mk.error || nl.error) {
+          throw new Error(
+            [dg.error?.message, hm.error?.message, mk.error?.message, nl.error?.message]
+              .filter(Boolean)
+              .join(" | "),
+          );
+        }
 
         const intervals: Record<string, RetentionInterval> = {};
         ((iv.data || []) as Array<{

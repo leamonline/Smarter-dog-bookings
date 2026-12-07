@@ -19,11 +19,12 @@
 // for the same customer.
 // ============================================================
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { formatWhen, formatDayToken, formatTime } from "../helpers.js";
 import { parseMessageContent, presentTemplate, isReminderConfirm } from "./messageContent";
 import { ReactionLine } from "./ReactionLine.jsx";
-import { InboundMediaImage } from "./InboundMediaImage.jsx";
+import { StoredInboundMedia, isShowableMime } from "./StoredInboundMedia.jsx";
+import { UnstoredInboundMedia } from "./UnstoredInboundMedia.jsx";
 
 const CHANNEL_LABEL = {
   whatsapp: "WhatsApp",
@@ -33,6 +34,9 @@ const CHANNEL_LABEL = {
 
 export function MessageBubble({ message, onRetry }) {
   const [retryState, setRetryState] = useState("idle");
+  // Set before the "sending" render, so a second click in the same turn
+  // cannot start another text. The disabled button covers later clicks.
+  const retryLock = useRef(false);
   const parsed = parseMessageContent(message.content);
 
   // Reactions aren't real messages — render a lightweight line, not a bubble.
@@ -74,12 +78,18 @@ export function MessageBubble({ message, onRetry }) {
 
   const failedColor = "bg-rose-50 border border-rose-200 text-rose-950 rounded-br-sm";
 
-  // A stored customer photo (downloaded from Meta into the whatsapp-media
-  // bucket at ingest). When present it replaces the "📷 Photo" chip; any
-  // caption the customer typed is the message content and renders below.
-  const storedImage =
-    isInbound && message.media_path && (message.media_mime ?? "").startsWith("image/")
-      ? { path: message.media_path, mediaType: parsed.kind === "media" ? parsed.mediaType : "image" }
+  // A stored customer photo, video or voice note (downloaded from Meta
+  // into the whatsapp-media bucket). When present it replaces the
+  // "📷 Photo" / "🎬 Video" / "🎙️ Voice message" chip; any caption the
+  // customer typed is the message content and renders below. The stored
+  // mime decides which player.
+  const storedMedia =
+    isInbound && message.media_path && isShowableMime(message.media_mime)
+      ? {
+          path: message.media_path,
+          mime: message.media_mime,
+          mediaType: parsed.kind === "media" ? parsed.mediaType : undefined,
+        }
       : null;
 
   const template =
@@ -105,12 +115,16 @@ export function MessageBubble({ message, onRetry }) {
         : "bg-green-100 text-slate-800 rounded-br-sm";
 
   async function handleConfirmedRetry() {
+    if (retryLock.current) return;
+    retryLock.current = true;
     setRetryState("sending");
     try {
       const result = await onRetry(message);
       setRetryState(result?.ok ? "succeeded" : "failed");
     } catch {
       setRetryState("failed");
+    } finally {
+      retryLock.current = false;
     }
   }
 
@@ -169,16 +183,18 @@ export function MessageBubble({ message, onRetry }) {
             </div>
             {system.body}
           </>
-        ) : storedImage ? (
+        ) : storedMedia ? (
           <>
-            <InboundMediaImage path={storedImage.path} mediaType={storedImage.mediaType} />
+            <StoredInboundMedia
+              path={storedMedia.path}
+              mime={storedMedia.mime}
+              mediaType={storedMedia.mediaType}
+            />
             {parsed.kind === "text" && parsed.text ? parsed.text : null}
           </>
         ) : parsed.kind === "media" ? (
-          <span className="inline-flex items-center gap-1.5 text-slate-600 italic">
-            <span aria-hidden="true" className="not-italic text-[15px]">{parsed.icon}</span>
-            {parsed.label}
-          </span>
+          // Not stored yet: the chip, with a Load button while Meta still has it.
+          <UnstoredInboundMedia message={message} parsed={parsed} />
         ) : (
           message.content ?? <span className="italic text-slate-500">(non-text message)</span>
         )}
@@ -211,21 +227,23 @@ export function MessageBubble({ message, onRetry }) {
               <span className="font-bold">Message failed</span>
               {message.error_message ? `: ${message.error_message}` : ". Check provider logs before relying on this reply."}
             </div>
-            {onRetry && retryState === "confirm" ? (
+            {onRetry && (retryState === "confirm" || retryState === "sending") ? (
               <div className="mt-2">
                 <p>This message may already have arrived. Send it again?</p>
                 <div className="mt-1.5 flex flex-wrap gap-2">
                   <button
                     type="button"
+                    disabled={retryState === "sending"}
                     onClick={handleConfirmedRetry}
                     className="min-h-9 rounded-full bg-rose-700 px-3 font-bold text-white disabled:opacity-50"
                   >
-                    Send again
+                    {retryState === "sending" ? "Sending…" : "Send again"}
                   </button>
                   <button
                     type="button"
+                    disabled={retryState === "sending"}
                     onClick={() => setRetryState("idle")}
-                    className="min-h-9 rounded-full border border-rose-300 bg-white px-3 font-bold text-rose-800"
+                    className="min-h-9 rounded-full border border-rose-300 bg-white px-3 font-bold text-rose-800 disabled:opacity-50"
                   >
                     Cancel
                   </button>

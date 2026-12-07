@@ -36,7 +36,7 @@ describe("useNextOpenDayBrief (hook)", () => {
   it("aborts the in-flight fetch on unmount (no state update after)", async () => {
     let capturedSignal = null;
     const builder = {};
-    for (const m of ["select", "gt", "gte", "lt", "lte", "eq", "neq", "order"]) {
+    for (const m of ["select", "gt", "gte", "lt", "lte", "eq", "or", "neq", "order"]) {
       builder[m] = vi.fn().mockReturnValue(builder);
     }
     builder.abortSignal = vi.fn((signal) => {

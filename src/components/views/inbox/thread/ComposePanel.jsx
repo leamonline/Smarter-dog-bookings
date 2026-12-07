@@ -4,7 +4,8 @@
 // Compose box for free-form staff replies. Always visible when a
 // conversation is selected. Inside the Meta 24h window, this is a
 // plain textarea. Outside the window, this defers to TemplatePicker
-// so staff can reopen the conversation with an approved template.
+// so staff can reopen a WhatsApp conversation with an approved template.
+// SMS has no 24-hour window, so an SMS thread is always a free-text box.
 //
 // Enter = send, Shift+Enter = newline. Matches WhatsApp.
 // ============================================================
@@ -99,8 +100,13 @@ export function ComposePanel({
     return () => cancelAnimationFrame(raf);
   }, [autoFocusSignal]);
 
-  const windowOpen = forceFreeText || isWindowOpen(lastInboundAt, nowMs);
-  const countdown = !forceFreeText && windowOpen ? windowCountdown(lastInboundAt, nowMs) : null;
+  // SMS is not a Meta conversation. A missing or recent last_inbound_at must
+  // not swap the box for a WhatsApp template, and must not show the 24-hour
+  // countdown.
+  const smsThread = conversation?.channel === "sms";
+  const freeText = forceFreeText || smsThread;
+  const windowOpen = freeText || isWindowOpen(lastInboundAt, nowMs);
+  const countdown = !freeText && windowOpen ? windowCountdown(lastInboundAt, nowMs) : null;
 
   async function handleSend() {
     const trimmed = value.trim();

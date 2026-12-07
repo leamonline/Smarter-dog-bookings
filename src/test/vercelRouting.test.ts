@@ -177,16 +177,22 @@ describe("vercel routing table", () => {
     }
   });
 
-  it("keeps the strict CSP on the booking app only", () => {
+  it("keeps the strict enforcing CSP on the booking app and report-only CSP on marketing routes", () => {
     const csp = config.headers.filter((h: { headers: { key: string }[] }) =>
       h.headers.some((x) => x.key === "Content-Security-Policy"));
     expect(csp).toHaveLength(1);
-    // The marketing site is served without a CSP today (Bluehost sets none) and
-    // loads Google Fonts, GA and EmailJS, which this policy would block.
+    // The marketing site is served without an enforcing CSP today; report-only
+    // observes fonts/analytics/bank-holiday calls without breaking them.
     expect(csp[0].source).not.toBe("/(.*)");
     for (const prefix of ["book", "staff", "stafflogin", "reset-password", "app"]) {
       expect(csp[0].source, prefix).toContain(prefix);
     }
+
+    const reportOnly = config.headers.filter((h: { headers: { key: string }[] }) =>
+      h.headers.some((x) => x.key === "Content-Security-Policy-Report-Only"));
+    expect(reportOnly).toHaveLength(1);
+    expect(reportOnly[0].headers[0].value).toContain("https://www.gov.uk");
+    expect(reportOnly[0].headers[0].value).toContain("frame-ancestors 'none'");
   });
 
   it("lets the booking app reach the default PostHog host", () => {

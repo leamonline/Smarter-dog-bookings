@@ -118,6 +118,9 @@ struct BookedSummary: Equatable, Sendable {
     var whenText: String
     var deposit: DepositNote
     var bookingIds: [String]
+    var bookingDateISO: String? = nil
+    var dropOffSlot: String? = nil
+    var photoPath: String? = nil
 }
 
 /// How a tap on confirm ended.
@@ -215,6 +218,18 @@ enum BookingWire {
             return true
         default:
             return false
+        }
+    }
+}
+
+/// The customer write URL (`rest/v1/rpc/<name>`).
+///
+/// `URL.appendingPathComponent` percent-encodes `/`, so handing it the whole path produces
+/// `rest%2Fv1%2Frpc%2F…` and PostgREST answers 404. Components are appended one at a time.
+enum SupabaseRPCURL {
+    static func endpoint(base: URL, path: String) -> URL {
+        path.split(separator: "/").reduce(base) { url, component in
+            url.appendingPathComponent(String(component))
         }
     }
 }

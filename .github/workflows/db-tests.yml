@@ -18,7 +18,9 @@ on:
       - 'supabase/migrations/**'
       - 'supabase/tests/**'
       - 'supabase/config.toml'
+      - 'src/supabase/database.types.ts'
       - 'package.json'
+      - 'scripts/check-database-types.mjs'
       - 'scripts/prepare-db-test-project.mjs'
       - 'scripts/verify-db-concurrency.sh'
       - 'scripts/verify-capacity-concurrency.sh'
@@ -33,7 +35,9 @@ on:
       - 'supabase/migrations/**'
       - 'supabase/tests/**'
       - 'supabase/config.toml'
+      - 'src/supabase/database.types.ts'
       - 'package.json'
+      - 'scripts/check-database-types.mjs'
       - 'scripts/prepare-db-test-project.mjs'
       - 'scripts/verify-db-concurrency.sh'
       - 'scripts/verify-capacity-concurrency.sh'
@@ -99,6 +103,9 @@ jobs:
         with:
           name: migrated-database-types
           path: migrated-database.types.ts
+
+      - name: Verify committed database types match migrated schema
+        run: node scripts/check-database-types.mjs migrated-database.types.ts
 
       - name: Dump diagnostics on failure
         if: failure()

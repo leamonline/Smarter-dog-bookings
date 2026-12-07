@@ -12,6 +12,12 @@ import { listCustomerAddedContacts } from "../repositories/trustedContactsRepo";
 
 type Client = NonNullable<typeof supabase>;
 
+/**
+ * Cap on the upcoming-bookings read. A result this long may be cut short, so
+ * the panel must not infer from it that a missing dog has nothing booked.
+ */
+export const UPCOMING_FOR_OWNER_LIMIT = 20;
+
 function requireClient(): Client {
   if (!supabase) throw new Error("Not connected");
   return supabase;
@@ -20,15 +26,15 @@ function requireClient(): Client {
 /** Everything the customer-context panel reads for one owner, in parallel. */
 export function loadCustomerContext(
   humanId: string,
-  { before, signal }: { before: string; signal?: AbortSignal },
+  { today, signal }: { today: string; signal?: AbortSignal },
 ) {
   const client = requireClient();
   return Promise.all([
     getCustomerContextProfile(client, humanId, signal),
     listCustomerContextDogs(client, humanId, signal),
-    listRecentPastForOwner(client, { humanId, before }, signal),
+    listRecentPastForOwner(client, { humanId, through: today }, signal),
     listTrustedContactsWithNames(client, humanId, signal),
-    listUpcomingForOwner(client, { humanId, from: before }, signal),
+    listUpcomingForOwner(client, { humanId, from: today, limit: UPCOMING_FOR_OWNER_LIMIT }, signal),
     // Trusted humans the customer added in the portal (20261115120100). Staff
     // check collection against these too, so the panel shows them.
     listCustomerAddedContacts(client, humanId, signal),

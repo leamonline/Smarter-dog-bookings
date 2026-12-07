@@ -1,7 +1,7 @@
 name: iPhone auth
 
-# The sign-in decisions have no UIKit dependency, so Linux can run them.
-# This does not compile the iPhone app. Xcode Cloud still does that.
+# `auth-core` runs the pure-Swift decision tests on Linux.
+# Xcode Cloud (`SmarterDog | Default | Build - iOS`) compiles the full iPhone app on PRs.
 on:
   push:
     branches: [main]
@@ -18,8 +18,21 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - name: Install GPG for Swiftly toolchain verification
+        run: sudo apt-get update && sudo apt-get install -y gnupg
+      # setup-swift v3 verifies the Swiftly archive before Swiftly imports keys.
+      - name: Import Swift release signing keys
+        run: |
+          curl --fail --silent --show-error --location --compressed https://www.swift.org/keys/all-keys.asc --output "$RUNNER_TEMP/swift-signing-keys.asc"
+          file "$RUNNER_TEMP/swift-signing-keys.asc"
+          if gzip --test "$RUNNER_TEMP/swift-signing-keys.asc" 2>/dev/null; then
+            mv "$RUNNER_TEMP/swift-signing-keys.asc" "$RUNNER_TEMP/swift-signing-keys.asc.gz"
+            gzip --decompress "$RUNNER_TEMP/swift-signing-keys.asc.gz"
+          fi
+          gpg --batch --import "$RUNNER_TEMP/swift-signing-keys.asc"
       - uses: swift-actions/setup-swift@v3
         with:
           swift-version: "6.0.3"
+          skip-verify-signature: false
       - name: Test sign-in decisions
         run: swift test --package-path ios

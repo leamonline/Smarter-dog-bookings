@@ -17,6 +17,8 @@
 import { useMemo, useState } from "react";
 import { money, ownerSurname, stackConfirmation } from "../../../../engine/dayStack";
 import { bookedLine } from "../../../../engine/bookingCreator";
+import { needsRearranging, REARRANGE_LABEL } from "../../../../engine/closedDay";
+import { STATUS_TONES } from "../../../../constants/statusPalette";
 import { tokenActions } from "../../../../engine/salonBoard";
 import { orderSafetyFacts } from "../../../../engine/safetyOrder";
 import { DayCard, resolveDayStatus } from "../../../ui";
@@ -74,6 +76,8 @@ export function StackCard({
   photoPath = null,
   onTheWay = false,
   dimmed = false,
+  /** The salon is closed on this date. A live booking is then flagged red. */
+  dayClosed = false,
   lifted = false,
   inPile = false,
   clip = null,
@@ -105,6 +109,14 @@ export function StackCard({
   // the card's colour and the attention strip's "to confirm" count agree.
   const confirmation = stackConfirmation(token?.entry ?? null);
   const tone = resolveDayStatus(booking.status, booking.cancelReason, confirmation);
+  // On a closed day a live booking is still in the diary: it is not moved or
+  // cancelled for staff. Paint the card the palette's red and say why. `tone`
+  // keeps the booking's real status for every decision below; only the card's
+  // colours and pill change.
+  const rearrange = needsRearranging(booking, !dayClosed);
+  const cardTone = rearrange
+    ? { key: "rearrange", ...STATUS_TONES.noShow, label: REARRANGE_LABEL, needsAttention: true }
+    : tone;
   const dogName = titleCase(display.dogMissing ? "Unnamed booking" : display.dogName);
   const ownerName = display.ownerMissing ? "" : titleCase(display.owner);
   const booked = bookedLine(booking);
@@ -180,7 +192,8 @@ export function StackCard({
   return (
     <DayCard
       id={row.id}
-      tone={tone}
+      tone={cardTone}
+      flag={rearrange ? REARRANGE_LABEL : null}
       status={booking.status}
       cancelReason={booking.cancelReason}
       time={row.time}

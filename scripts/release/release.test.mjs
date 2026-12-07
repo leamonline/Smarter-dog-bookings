@@ -176,3 +176,26 @@ test('new Actions evidence binds exact run attempt, repository, workflow and com
   await assert.rejects(verifyLocalReleases([row],env,async()=>{throw Error('unreadable');}));
   await assert.rejects(verifyLocalReleases([{...row,local_release:row.local_release.replace('attempt 2','attempt unknown')}],env,response(good)));
 });
+
+test('a failed applying attempt counts only when a later attempt of the same run succeeded', async () => {
+  const row={recorded_sql:'select 1;',provenance:'present',local_release:`-- applied to production from pull request #1 head ${source} by operator, run https://github.com/leamonline/Smarter-dog-bookings/actions/runs/123 verification-actions-v1 attempt 1 (file 20261015000000_test.sql)`};
+  const env={GH_TOKEN:'synthetic'};
+  const base={id:123,repository:{full_name:'leamonline/Smarter-dog-bookings'},path:'.github/workflows/production-apply-migrations.yml',event:'workflow_dispatch',status:'completed'};
+  const failed={...base,run_attempt:1,conclusion:'failure'};
+  const later={...base,run_attempt:2,conclusion:'success'};
+  const respond=(attempt,latest)=>async url=>{
+    if (url.endsWith('/actions/runs/123/attempts/1')) return {ok:true,json:async()=>attempt};
+    if (url.endsWith('/actions/runs/123')) return latest ? {ok:true,json:async()=>latest} : {ok:false};
+    throw Error(`unexpected ${url}`);
+  };
+  await verifyLocalReleases([row],env,respond(failed,later));
+  await verifyLocalReleases([row],env,respond({...failed,conclusion:'cancelled'},later));
+  for (const patch of [{run_attempt:1},{conclusion:'failure'},{conclusion:null},{status:'in_progress'},{id:124},{path:'.github/workflows/staging-apply-migrations.yml'},{event:'push'},{repository:{full_name:'foreign/repo'}},{run_attempt:'2'}]) {
+    await assert.rejects(verifyLocalReleases([row],env,respond(failed,{...later,...patch})));
+  }
+  await assert.rejects(verifyLocalReleases([row],env,respond(failed,null)));
+  // The named attempt itself must still be this run's finished production attempt.
+  await assert.rejects(verifyLocalReleases([row],env,respond({...failed,status:'in_progress'},later)));
+  await assert.rejects(verifyLocalReleases([row],env,respond({...failed,path:'.github/workflows/staging-apply-migrations.yml'},later)));
+  await assert.rejects(verifyLocalReleases([row],env,respond({...failed,run_attempt:2},later)));
+});

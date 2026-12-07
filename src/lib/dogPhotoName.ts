@@ -5,7 +5,7 @@
 // A version-4 UUID. set_customer_dog_photo accepts only a canonical 8-4-4-4-12
 // lowercase hex name, so every branch must produce exactly that.
 // crypto.randomUUID is missing on iOS before 15.4; getRandomValues is not.
-function randomUuid(): string {
+export function randomUuid(): string {
   const webCrypto = typeof crypto !== "undefined" ? crypto : undefined;
   if (typeof webCrypto?.randomUUID === "function") return webCrypto.randomUUID();
   const bytes = new Uint8Array(16);

@@ -11,6 +11,11 @@ only when its entry conditions are true and exits only with the named proof.
 GitHub issues own live status, assignees and blockers; this file owns the durable
 order and STOP/GO boundary.
 
+> **Architecture Evolution Programme (from 30 November 2026):** the wider
+> programme (AE-00 to AE-09, epic [#1344](https://github.com/leamonline/Smarter-dog-bookings/issues/1344))
+> is sequenced in its [programme plan](docs/plans/active/2026-11-30-architecture-evolution-programme.md).
+> It extends this roadmap and does not reopen the Tranche B `STOP` below.
+
 ## At a glance
 
 | Horizon | Work | Decision |

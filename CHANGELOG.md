@@ -5,6 +5,24 @@
 - A customer who has been asked for a deposit can pay the £10 in the iPhone app by Apple Pay or card, through Square. The app is not using an App Store purchase. The switch is off until `IOS_DEPOSITS_ENABLED` is set to true, and no Square secret is stored in the repository.
 - Cancel with the salon's usual notice (24 hours, unless that number has been changed) and the £10 is refunded. Cancel after that, or not show up, and the salon keeps it. Move the appointment and the same £10 stays on the new booking. Staff can waive a deposit that has not been paid, or refund one that has, including one the rules had kept.
 - Needs migration `20261122143000` applied before the switch is turned on. Do not turn the switch on until the Square sandbox secrets are set. See [docs/ios-deposits.md](docs/ios-deposits.md).
+
+## Unreleased — staff website: no polling from a hidden tab
+
+- A staff tab nobody can see (a background tab, a minimised window or a locked screen) no longer checks the booking rules or the inbox's opening days every minute. It checks again the moment someone looks at it, so nothing on screen is older than before. On 4 December an Inbox tab left open on a Mac overnight made about 2,100 such requests between midnight and 06:00, while the database was already struggling and shortly before it stopped answering.
+- The Inbox no longer starts a second copy of the booking-rules check. It takes the daily dog cap from the salon settings the staff website has already loaded, and `bookingPolicyPollerMounts.test.ts` keeps the settings loading in one place.
+- CLAUDE.md, `docs/README.md` and `docs/rollback.md` now say the encrypted database backup is daily (03:23 UTC), as `database-backup.yml` and `docs/operations.md` already did.
+
+## Unreleased — iPhone staff Today: a calmer, safer screen
+
+- The top of Today is one row: **back**, a **calendar tile** showing the day you're on (yellow on today), and **forward**. Tap the tile for a month view with a big **Today** button at the top, and tap any date to jump there. "Back to today", the big date heading and the date line are gone, because the tile already says the day, so the header is the same height on every day. The totals ("8 dogs · 1 gone home · £46 taken") sit under the tile with the full width.
+- The salon's **dog mark** now sits at the left of the colour stripe at the top of Today and More, and the stripe shortens to fill the rest of the row. The customer screens keep the plain stripe.
+- **"Didn't show" asks first.** The alert says two no-shows in 12 months put an owner on deposit and that Undo does not take them off it. Undo reverses the status but nothing switches the deposit tag back off except staff. It applies from the card's menu, from VoiceOver and from the detail sheet.
+- The detail sheet opens to just under the calendar tile with everything on it: Done sits in the top row, the dog's name appears once, and the website link is a quiet footer. When an owner has no phone number it says so instead of leaving the Call button out silently.
+- **Collected** dogs are a flat, quiet band instead of a raised white card, so the dogs still to do lead, and a tap opens a read-only receipt (what was taken, and how). Money still owed keeps its warning colour.
+- **Cancelled** cards are less faded: their text measured 3.5:1 and 2.9:1 against 4.5:1 needed, and now clears 5:1. A test holds that floor.
+- A closed or empty day no longer says the same thing four times.
+- The **"Reconfirmed" button is now "Mark reconfirmed"**, on the iPhone and the website, because it read like a status, not something to press. The parity file is regenerated: four action labels changed and no status words.
+
 ## Unreleased — CI: browser tests run in the Playwright image
 
 - The two browser-test jobs (`pr-production-smoke` on pull requests, `e2e` on `main`) now run inside Microsoft's official Playwright image instead of installing Playwright's system libraries from Ubuntu's package mirror on every run. On 24 November that mirror slowed to about 65 kB/s for an hour and a half, and the install step took 33 minutes instead of under one. A small `playwright-version` job reads the locked Playwright version so the image always matches it, including after a Dependabot upgrade. The browser cache steps are gone, as the image carries the browsers. If the version job fails, the browser jobs fail too rather than being skipped (`src/security/playwrightContainerCi.test.ts`).

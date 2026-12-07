@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   normaliseUkMobile,
+  normalisePhoneDigits,
+  telLink,
   formatPhoneForDisplay,
   stripFormatChars,
   validateContactPhone,
@@ -44,6 +46,26 @@ describe("normaliseUkMobile", () => {
     expect(normaliseUkMobile(null)).toBe("");
     expect(normaliseUkMobile(undefined)).toBe("");
     expect(normaliseUkMobile(447700900123)).toBe("");
+  });
+});
+
+describe("normalisePhoneDigits", () => {
+  it("matches the iPhone app for UK and non-UK numbers", () => {
+    expect(normalisePhoneDigits("+44 (0)7700 900123")).toBe("447700900123");
+    expect(normalisePhoneDigits("+44 (0)20 7946 0958")).toBe("442079460958");
+    expect(normalisePhoneDigits("440123456789")).toBe("44123456789");
+    expect(normalisePhoneDigits("020 7946 0958")).toBe("442079460958");
+    expect(normalisePhoneDigits("07700900123")).toBe("447700900123");
+    expect(normalisePhoneDigits("447700900123")).toBe("447700900123");
+    expect(normalisePhoneDigits("442079460958")).toBe("442079460958");
+    expect(normalisePhoneDigits("44012345")).toBe("44012345");
+    expect(normalisePhoneDigits("4401234567890123")).toBe("4401234567890123");
+    expect(normalisePhoneDigits("+1 415 555 0100")).toBe("14155550100");
+    expect(normalisePhoneDigits("")).toBe("");
+  });
+
+  it("builds a tel: link for a +44 (0) London landline without the trunk 0", () => {
+    expect(telLink("+44 (0)20 7946 0958")).toBe("tel:+442079460958");
   });
 });
 

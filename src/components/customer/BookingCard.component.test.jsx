@@ -302,14 +302,19 @@ describe("upcoming appointment visibility", () => {
 describe("Cancel is offered only when the server would accept it", () => {
   const sibling = { ...booking, id: "booking-2", dog: { name: "Mabel" }, slot: "09:30" };
 
-  it("hides Cancel for a Reconfirmed booking but keeps Reschedule", () => {
+  it("offers Cancel and Reschedule for a Reconfirmed booking", () => {
     renderCard(undefined, [{ ...booking, status: "Reconfirmed" }]);
-    expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reschedule" })).toBeInTheDocument();
   });
 
-  it("hides Cancel when any dog in the visit is no longer just Booked", () => {
+  it("offers Cancel for mixed Booked and Reconfirmed dogs, and hides Cancel when any dog has Arrived", () => {
     renderCard(undefined, [booking, { ...sibling, status: "Reconfirmed" }]);
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+  });
+
+  it("hides Cancel when any dog in the visit has a non-cancellable status", () => {
+    renderCard(undefined, [booking, { ...sibling, status: "Arrived" }]);
     expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
   });
 

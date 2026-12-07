@@ -78,15 +78,15 @@ export interface VEventInput {
   humanName?: string;   // included in staff feed
   feedType?: "customer" | "staff"; // defaults to customer presentation
   service: string;      // service ID like "full-groom"
-  status: string;       // booking status
+  status: string | null | undefined; // booking status (NULL = active Booked)
   pickupOffsetMins: number;
   updatedAt?: string;   // ISO timestamp
 }
 
 /** Map app booking status to ICS STATUS */
-function mapStatus(appStatus: string): string {
-  const lower = appStatus.toLowerCase();
-  if (lower === "cancelled") return "CANCELLED";
+export function mapStatus(appStatus: string | null | undefined): string {
+  const lower = (appStatus ?? "").trim().toLowerCase();
+  if (lower === "cancelled" || lower === "no-show") return "CANCELLED";
   return "CONFIRMED";
 }
 

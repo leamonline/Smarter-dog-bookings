@@ -1,5 +1,54 @@
 # Migration history
 
+## Partly cancelled group stays editable (#1416) — production applied 7 December 2026
+
+`20261206100000_cancelled_sibling_guard_joins_only.sql`: when staff cancel one
+dog of a customer's grouped booking, the remaining dog could not be edited,
+confirmed by the customer or confirmed over WhatsApp, because
+`validate_booking_capacity()` raised `SDC03 booking_visit_already_cancelled`
+for any update of a row with a Cancelled sibling. The sibling test now applies
+only to a row joining the group on that date (an insert, or a `group_id` or
+`booking_date` change); reviving a cancelled row is still refused. The body is
+otherwise `20260919115000`'s, and a precondition refuses to replace any other.
+pgTAP `278` covers the fix and the cases still refused; `115` and `227` are
+unchanged and pass. Visits booked through `create_staff_booking_group` carry no
+`group_id` and were never affected.
+
+**Staging:** applied 7 December 2026 (staging-apply-migrations run 47727958843).
+**Production:** applied 7 December 2026 (production-apply-migrations run
+47876590586; receipt `applied`, ledger verified, postcondition true). It is listed
+under `outOfOrder` because `20261206154954_cross_breed_signup.sql` merged first.
+
+## Staging and production ledgers diverged (#1384) — production applied 7 December 2026 (#1415)
+
+Reported 5 December 2026: production has `20261128120000_staff_collection_notice_claims.sql`
+and `20261130210000_no_show_window_through_london_today.sql`, and staging does not. Staging has
+pull request #1384's `20261201160000_ios_customer_confirm_payment_reschedule.sql`, and
+production does not. A read-only staging ledger and catalog read later that day confirmed
+both, showed staging ran #1384 at head `3008712e`, and found four more production
+migrations staging lacks (`20261008120000`, `20261010210000`, `20261113120000`,
+`20261121120000`). Production was not read. The
+[reconciliation runbook](runbooks/migration-ledger-reconciliation.md) holds the matrix, the
+canonical order and the ordered operator steps.
+
+`20261205120000_ios_confirm_visit_and_approval_dates.sql` corrects #1384 forward, because
+`20261201160000` is reported as recorded on staging and must not be edited. Owner decisions,
+5 December 2026: `confirm_customer_booking` confirms the whole visit and never one dated before
+London today; a customer's confirm no longer makes their pending override request unapprovable;
+staff cannot approve a move onto a date that has passed; requests compare dates in London time.
+After review the confirm copes with both lock orders on a visit: ordinary booking writes
+(cancellation, the reschedule, the WhatsApp Confirm, staff edits) take bookings then the visit,
+while the visit commands (override request and approval, visit cancel and withdraw) take the
+visit then bookings, and the WhatsApp Confirm updates a visit's bookings in no fixed order. The
+confirm takes every row it needs without waiting; if any is held, it gives the rest back and
+waits for each row in turn holding nothing, then retries. A transaction that waits holding
+nothing cannot be part of a deadlock (pgTAP 277, independent backends). The pre-existing inversion between ordinary writes and visit commands is not changed
+here. It
+refuses to run where the approval function predates #1384's Reconfirmed fix. `20261201160000` is acknowledged as
+out of order in [`supabase/migration-ledger-exceptions.json`](../supabase/migration-ledger-exceptions.json).
+`check:migrations` now refuses any other migration added behind `main`'s newest one, and
+`scripts/migration-ledger.mjs` compares exported ledgers across both environments.
+
 ## Same-day customer cancellation is a no-show (#1300) — production applied 24 November 2026
 
 `20261124200000_same_day_cancellation_is_no_show.sql` ([ADR 015](architecture/decisions/015-same-day-cancellation-is-a-no-show.md)):
@@ -156,7 +205,7 @@ The owner explicitly approved production application and confirmed every staff
 device refreshed before dispatch. The #1060-or-later rollback minimum now applies:
 see the [rollback runbook](rollback.md#minimum-compatible-frontend-after-the-1000-column-drop).
 Dropped values cannot be recovered by recreating the column. The
-[contract rollout plan](plans/active/2026-10-24-drop-large-dog-slots.md) records
+[contract rollout plan](plans/completed/2026-10-24-drop-large-dog-slots.md) records
 validation and remaining PR completion separately from the database release.
 
 ## Daily pipeline health line (#1007) — applied 20 October 2026
@@ -998,6 +1047,13 @@ stopped on that missing rule before they checked out any code. One owner
 approving a run they started is the same person twice. The typed project ref
 is the check that the run is aimed at production.
 
+**Update, 7 December 2026:** the repository is now public, and the `Production`
+environment has `leamonline` as a required reviewer. Every production apply run
+waits for that approval before its job starts (runs 47812121770 and 47876590586
+were approved this way). The workflow still does not check for the rule itself, so
+it keeps working if the rule goes away. If the repository goes private again,
+GitHub stops enforcing required reviewers on this plan.
+
 Revisit the local tool only if a second person starts operating production
 releases. The steps you run are [How to apply a migration](#how-to-apply-a-migration).
 
@@ -1066,10 +1122,11 @@ does not receive the token.
 10. Save the rule.
 11. If any other branch or tag rule is listed, delete it.
 
-Do not add a required reviewer. GitHub will not keep one on this private
-repository. The account can store environment secrets and deployment branch
-rules here (that is what a Pro plan allows on a private repository). Required
-reviewers stay limited to public repositories on Free, Pro and Team.
+The repository is public, so `Production` can and does keep a required
+reviewer (`leamonline`): approve each run under **Review deployments**. On Free,
+Pro and Team, required reviewers exist only on public repositories. If the repository goes
+private again the rule stops applying, and the typed project ref is then the only
+confirmation. The workflow does not depend on the rule either way.
 
 The production token stays an environment secret named
 `PRODUCTION_SUPABASE_ACCESS_TOKEN` on **Production**. If a run says that
@@ -1219,9 +1276,11 @@ What stayed:
 - One production run at a time. A second run waits. It does not cancel the first.
 - Staging first, on the staging project that already exists.
 
-A backup you start by hand still looks for a required reviewer, and it will
-still refuse. The Sunday scheduled backup uses a different environment and
-does not look for a reviewer. That workflow was left as it is.
+A backup you start by hand still looks for a required reviewer. Since the
+repository became public, `Production` has one, so a manual backup should wait
+for the owner's approval and then run (not yet exercised). The scheduled backup
+uses a different environment and does not look for a reviewer. That workflow was
+left as it is.
 
 ## Applying migrations to production: the production workflow
 
@@ -1235,7 +1294,7 @@ reach:
 | | Staging workflow | Production workflow |
 |---|---|---|
 | Trigger | Manual dispatch only | Manual dispatch only; never push, pull request or schedule |
-| Environment | `staging`; deployment branch rule exactly `main` | `production`; deployment branch rule exactly `main`; no required reviewer |
+| Environment | `staging`; deployment branch rule exactly `main` | `production`; deployment branch rule exactly `main`; the owner approves each run (an environment rule, not a workflow step) |
 | Confirmation | Type the staging ref | Type the production ref; the script demands it again as `CONFIRM_PRODUCTION_REF` |
 | Target | Links staging; refuses production | Links production only after the exact-ref check; fails closed on any other ref |
 | Concurrency | One staging run at a time | One production run at a time; a second dispatch queues and never cancels the first |
@@ -1269,6 +1328,18 @@ bot's pull request, the check passes only if nothing touched a migration and
 the pull request is one the production workflow could never have applied
 from; a same-repository pull request by a person without the token fails,
 because what was applied from it cannot be looked up.
+
+**When a run applies but ends red.** Each ledger row this workflow writes names
+the run and the attempt that applied it, and `migrations-applied` accepts that
+evidence only when that run finished successfully. If a step after the apply
+fails (on 7 December 2026 the after-apply ledger snapshot hit a Supabase
+`login role status 500`), the SQL is applied but the run is red, so the merge stays
+refused. Do not dispatch a new run. Re-run the failed job of the **same** run
+(*Re-run failed jobs*). The new attempt has the same inputs. It skips every file
+already recorded, verifies the ledger and checks the postcondition again.
+`scripts/release/merge-gate.mjs` accepts a red applying attempt only when a
+later attempt of that same production run completed successfully. Then re-run
+`migrations-applied` on the pull request.
 
 **Before the first run.** The one-time branch rule and the environment secret
 are in [How to apply a migration](#how-to-apply-a-migration). The environment
@@ -1401,19 +1472,16 @@ succeeded; correct it and dispatch again with the same inputs, and every
 recorded file is skipped) or the migration was (fix forward with a new,
 later migration).
 
-## The Supabase MCP tool and the Claude permission
+## The Supabase MCP tool and agent migration guards
 
-The PreToolUse hook `.claude/hooks/guard-supabase-apply-migration.sh`
-(wired in `.claude/settings.json`) reads each `mcp__Supabase__apply_migration`
-call's project ref and allows the call without a prompt for **staging** only;
-anything else (the production ref, an unknown ref, unreadable input) goes back
-to the permission prompt, so production is still confirmed by a person, per
-call, and the MCP server's own destructive-statement confirmation is
-unchanged. There is deliberately no `permissions.allow` entry for the tool: a
-hook that fails to run is non-blocking in Claude Code, and an allow rule would
-then have stood for every project, production included, whereas with the hook
-as the only grant a failure falls back to the prompt. Production migrations go
-through the workflow above, not through the MCP tool.
+The shared launcher [`scripts/guard-supabase-hook.sh`](../scripts/guard-supabase-hook.sh) and Node guard [`scripts/guard-supabase-migration.mjs`](../scripts/guard-supabase-migration.mjs) enforce the repository's hosted project boundary (`btjnxvgkpdbfrrqxvkfj` staging vs `nlzhllhkigmsvrzduefz` production) across agent hook configurations without duplicating target-classification logic:
+
+- **MCP gateway restriction (`.mcp.json`):** The repository `.mcp.json` connects Claude Code's `supabase` server to `nlzhllhkigmsvrzduefz` with `read_only=true` and `features=docs,database,debugging`, preventing production writes at the Supabase MCP gateway even if hooks are skipped (for example under `claude --bare`). Antigravity's `supabase_mcp` plugin is user-global outside `.mcp.json`, so its server URL is not repo-controlled and relies on user OAuth scope plus `.agents/hooks.json`.
+- **Claude Code:** `.claude/settings.json` wires `PreToolUse` on `mcp__Supabase__.*|Bash` with `"onFailure": "block"` through `.claude/hooks/guard-supabase-apply-migration.sh` → `scripts/guard-supabase-hook.sh claude`. It permits `apply_migration` on **staging** only (`allow`), hard-blocks (`deny`) production, missing/unknown refs, mutating non-staging Supabase MCP tools (`execute_sql`, `deploy_edge_function`, branch/project mutations), direct hosted CLI/Management API mutations (`supabase db push`, `migration up/repair`, production `functions deploy`/`secrets set`), malformed payloads and Node/guard failures. Read-only Supabase tools prompt (`ask`), and `permissions.allow` intentionally omits Supabase tools.
+- **Antigravity:** `.agents/hooks.json` wires `PreToolUse` on `call_mcp_tool|.*apply_migration.*` to `../scripts/guard-supabase-hook.sh antigravity`. It permits `apply_migration` on **staging** only (`allow`), hard-blocks (`deny`) production, missing/unknown refs, mutating non-staging `supabase_mcp` tools (`execute_sql`, `deploy_edge_function`, etc.), malformed payloads and missing-Node/script failures inside the launcher, requires per-call confirmation ignoring Always-Allow cache (`force_ask`) for read-only non-staging `supabase_mcp` calls, and defers unrelated MCP calls (`ask`). Note: Antigravity's `hooks.md` does not expose a Claude-style `onFailure: "block"` setting if the launcher itself fails to spawn or times out, and `run_command` is not intercepted in `.agents/hooks.json` because Antigravity requires an explicit `decision` on every matched call; CLI target safety relies on [`scripts/check-hosted-supabase-targets.mjs`](../scripts/check-hosted-supabase-targets.mjs) and credential isolation.
+- **Codex:** OpenAI Codex documents `.codex/hooks.json` (`PreToolUse` on `Bash|mcp__.*` requiring `[features] hooks = true` and directory trust), and `scripts/guard-supabase-migration.mjs --agent codex` supports its Claude-compatible JSON contract. This repository does not enable hosted Supabase MCP for Codex, and Codex CLI was unavailable for runtime verification in this environment; Codex enforcement therefore currently rests on [`AGENTS.md`](../AGENTS.md), sandbox/approval gates, [`scripts/check-hosted-supabase-targets.mjs`](../scripts/check-hosted-supabase-targets.mjs) and [`scripts/apply-hosted-migrations.sh`](../scripts/apply-hosted-migrations.sh).
+
+Production migrations go through the manual workflow above, not through an MCP tool or agent shell.
 
 ## Automation credential isolation
 

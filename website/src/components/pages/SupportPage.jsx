@@ -5,9 +5,29 @@ import useDocumentTitle from '../../hooks/useDocumentTitle';
 import Navigation from '../sections/Navigation';
 import FooterSection from '../sections/FooterSection';
 import { useSalonFacts } from '../../hooks/useSalonFacts';
-import { whatsAppUrl } from '../../constants/salonFacts';
+import { formatTime12h, whatsAppUrl } from '../../constants/salonFacts';
 
 const SUPPORT_TITLE = 'App support — Smarter Dog Grooming';
+const DAY_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+const formatDaySpan = (days) => (
+    days.length > 1 ? `${days[0]} to ${days[days.length - 1]}` : days[0]
+);
+
+const formatTypicalHoursSentence = (businessHours) => {
+    const openDays = DAY_ORDER.filter((day) => businessHours?.[day] && !businessHours[day].closed);
+    if (openDays.length === 0) {
+        return 'We are currently closed.';
+    }
+    const closedDays = DAY_ORDER.filter((day) => !businessHours?.[day] || businessHours[day].closed);
+    const first = businessHours[openDays[0]];
+    const last = businessHours[openDays[openDays.length - 1]];
+    const hoursRange = `${formatTime12h(first.open)} to ${formatTime12h(last.close)}`;
+    const closedSuffix = closedDays.length > 0
+        ? ` We are usually closed ${formatDaySpan(closedDays)}.`
+        : '';
+    return `${formatDaySpan(openDays)}, ${hoursRange}.${closedSuffix}`;
+};
 
 const toNationalDisplay = (e164) => {
     const digits = String(e164 || '').replace(/[^0-9]/g, '');
@@ -111,7 +131,7 @@ const SupportPage = ({ onBookClick }) => {
                                 Typical salon hours
                             </h2>
                             <p className="body-font text-lg leading-relaxed" style={{ color: colors.inkMuted }}>
-                                Monday to Wednesday, 8:30am to 3:00pm. We are usually closed Thursday to Sunday. We close on bank holidays and often open the Thursday after instead. If you are unsure, please check{' '}
+                                {formatTypicalHoursSentence(facts.businessHours)} We close on bank holidays and often open the Thursday after instead. If you are unsure, please check{' '}
                                 <Link to="/" className="underline hover:opacity-70" style={{ color: colors.inkMuted }}>
                                     smarterdog.co.uk
                                 </Link>
@@ -125,7 +145,12 @@ const SupportPage = ({ onBookClick }) => {
                                 The app
                             </h2>
                             <p className="body-font text-lg leading-relaxed mb-4" style={{ color: colors.inkMuted }}>
-                                With the app you can book a groom, keep your dogs’ details and appointments, message us, and get an optional reminder before you visit. If we have asked for a deposit after a missed appointment, you can pay it in the app with Apple Pay or a card.
+                                With the app you can sign in to view your upcoming appointments and keep your dogs’ details up to date. Booking new appointments, managing changes, and messaging us continue on{' '}
+                                <Link to="/" className="underline hover:opacity-70" style={{ color: colors.inkMuted }}>
+                                    smarterdog.co.uk
+                                </Link>
+                                {' '}
+                                or WhatsApp.
                             </p>
                             <p className="body-font text-lg leading-relaxed" style={{ color: colors.inkMuted }}>
                                 If something in the app is not working, please tell us which iPhone and which version of the app you are using, and what you were trying to do. We will help as quickly as we can.

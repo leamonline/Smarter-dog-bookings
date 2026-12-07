@@ -34,6 +34,9 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isAuthorizedWebhook } from "../_shared/webhook-auth.ts";
+import { createLogger, isRequestId, resolveRequestId } from "../_shared/log.ts";
+import { isDayClosed } from "../_shared/closedDay.ts";
+import { fetchWithTimeout } from "../_shared/http.ts";
 import { channelAvailableFor, HUMAN_CONTACT_COLUMNS, type RecipientHuman } from "../_shared/recipients.ts";
 import {
   failedSendMayHaveGone,
@@ -69,10 +72,15 @@ export const CHASED_TRIGGERS: Readonly<Record<string, string>> = {
  * so each booking keeps its own SMS: grouping two cancelled dogs would claim
  * both and text only the first dog's name.
  */
-export function smsGroupKey(row: { human_id: string | null; trigger_type: string; booking_id: string | null }): string {
+export function smsGroupKey(row: {
+  human_id: string | null;
+  trigger_type: string;
+  booking_id: string | null;
+  booking_date?: string | null;
+}): string {
   return row.trigger_type === "cancelled"
     ? `${row.human_id}|${row.trigger_type}|${row.booking_id}`
-    : `${row.human_id}|${row.trigger_type}`;
+    : `${row.human_id}|${row.trigger_type}|${row.booking_date ?? ""}`;
 }
 
 /**
@@ -112,15 +120,18 @@ interface ReminderRow {
 async function invokeInternal(
   fn: string,
   payload: unknown,
+  requestId?: string,
 ): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
   let res: Response;
   try {
-    res = await fetch(`${SUPABASE_URL}/functions/v1/${fn}`, {
+    res = await fetchWithTimeout(`${SUPABASE_URL}/functions/v1/${fn}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "x-internal-secret": SEND_INTERNAL_SECRET,
         Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+        // AE-06: sent only if it is a UUID, so sms-send's lines join this run's.
+        ...(isRequestId(requestId) ? { "x-request-id": requestId.trim().toLowerCase() } : {}),
       },
       body: JSON.stringify(payload),
     });
@@ -146,6 +157,8 @@ function json(body: unknown, status = 200): Response {
 }
 
 export async function handleSmsFallback(req: Request): Promise<Response> {
+  // AE-06: structured, allowlisted logging for this run.
+  const log = createLogger("reminder-sms-fallback", resolveRequestId(req.headers.get("x-request-id")));
   if (req.method !== "POST") {
     return new Response("method not allowed", { status: 405 });
   }
@@ -175,7 +188,7 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
       .gt("created_at", newerThan26h);
 
     if (error) {
-      console.error("reminder-sms-fallback: candidate query failed:", error.message);
+      log.error("candidate_query_failed", { code: error.code }, { err: error });
       return new Response("query failed", { status: 500 });
     }
 
@@ -209,14 +222,26 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
       ...new Set(candidates.map((r) => r.booking_id).filter(Boolean)),
     ] as string[];
     const bookingStatus = new Map<string, string>();
+    const bookingDateById = new Map<string, string | null>();
     if (bookingIds.length) {
       const { data: bks } = await supabase
         .from("bookings")
-        .select("id, status")
+        .select("id, status, booking_date")
         .in("id", bookingIds);
-      for (const b of (bks ?? []) as { id: string; status: string }[]) {
+      for (const b of (bks ?? []) as { id: string; status: string; booking_date?: string | null }[]) {
         bookingStatus.set(b.id, b.status);
+        bookingDateById.set(b.id, b.booking_date ?? null);
       }
+    }
+
+    // A closed day moves nothing, so its bookings are still live and a failed
+    // day-before reminder is still a "see you tomorrow". Texting it would send
+    // the customer to a closed salon. Only reminders are held back: a booking
+    // confirmation or a cancellation notice is still true and still worth
+    // delivering on a closed day.
+    const closedDates = new Set<string>();
+    for (const date of new Set(bookingDateById.values())) {
+      if (date && (await isDayClosed(supabase, date))) closedDates.add(date);
     }
 
     // 4. Which sends still need an SMS chase? Soften the "not delivered"
@@ -230,6 +255,7 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
     const needsSms = candidates.filter((r) => {
       if (!r.message_text) return false; // nothing to resend
       if (!r.booking_id || !noticeStillRelevant(r.trigger_type, bookingStatus.get(r.booking_id))) return false;
+      if (r.trigger_type === "reminder" && closedDates.has(bookingDateById.get(r.booking_id) ?? "")) return false;
       // The WhatsApp send may have gone out but was never confirmed. It has no
       // message id, so no delivery receipt can ever clear it, and texting now
       // could be a second copy. Staff see the row as failed and decide.
@@ -259,7 +285,8 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
     const byGroup = new Map<string, ReminderRow[]>();
     for (const r of needsSms) {
       if (!r.human_id) continue;
-      const key = smsGroupKey(r);
+      const bookingDate = r.booking_id ? (bookingDateById.get(r.booking_id) ?? null) : null;
+      const key = smsGroupKey({ ...r, booking_date: bookingDate });
       if (!byGroup.has(key)) byGroup.set(key, []);
       byGroup.get(key)!.push(r);
     }
@@ -314,13 +341,14 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
       const { data: unconfirmed, error: unconfirmedErr } = await supabase
         .from("notification_log")
         .select("id")
+        .eq("human_id", humanId)
         .eq("trigger_type", fallbackTrigger)
         .like("error_message", `${UNKNOWN_OUTCOME_PREFIX}%`)
         .in("booking_id", bookingRows.map((r) => r.booking_id!))
         .limit(1);
       if (unconfirmedErr) {
         // Cannot rule out a duplicate: do not send this run.
-        console.error("reminder-sms-fallback: unconfirmed-chase lookup failed:", unconfirmedErr.message);
+        log.error("unconfirmed_chase_lookup_failed", { code: unconfirmedErr.code }, { err: unconfirmedErr });
         skipped++;
         continue;
       }
@@ -347,7 +375,7 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
           skipped++; // already chased this customer for this trigger
           continue;
         }
-        console.error("reminder-sms-fallback: pending insert failed:", insErr.message);
+        log.error("pending_log_insert_failed", { code: insErr.code, human_id: humanId }, { err: insErr });
         continue;
       }
 
@@ -390,18 +418,14 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
         text,
         template_name: CHASED_TRIGGERS[originalTrigger] ?? originalTrigger,
         human_id: humanId,
-      });
+      }, log.requestId);
       const ok = result.ok && result.body.ok === true;
       const outcomeUnknown = !ok && failedSendMayHaveGone(result);
       const sid = (result.body.twilio_sid as string | null) ?? null;
       if (ok) {
         smsSent++;
       } else {
-        console.error(
-          `reminder-sms-fallback: sms-send failed for ${humanId}:`,
-          result.status,
-          JSON.stringify(result.body),
-        );
+        log.error(outcomeUnknown ? "send_outcome_unknown" : "send_failed", { channel: "sms", status: result.status, human_id: humanId });
       }
 
       const ids = (pendingRows ?? []).map((r: { id: string }) => r.id);
@@ -427,7 +451,7 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
       skipped,
     });
   } catch (err) {
-    console.error("reminder-sms-fallback error:", err);
+    log.error("unhandled_error", {}, { err });
     return new Response("internal error", { status: 500 });
   }
 }

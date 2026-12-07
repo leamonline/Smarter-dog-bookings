@@ -37,10 +37,12 @@ import {
 import { buildCollectedRows, buildDayStack, selectCollected } from "../../engine/dayStack";
 import { DAY_CAPACITY } from "../../engine/utilisation";
 import { buildDailyBriefBoard } from "../../engine/dailyBrief";
+import { bookingsNeedingRearranging, rearrangeSummary } from "../../engine/closedDay";
 import { applyChatConfirmations } from "../../engine/replyConfirmation";
 import { applyReminderFailures, failedReminderBookingIds } from "../../engine/reminderFailure";
 import { useLiveFailuresByBooking } from "../../supabase/hooks/useDeliveryFailures";
 import { BOOKING_STATUS } from "../../constants/index";
+import { STATUS_TONES } from "../../constants/statusPalette";
 import { useToast } from "../../contexts/ToastContext.jsx";
 import { useOnTheWaySignals } from "../../hooks/useOnTheWaySignals.ts";
 import { useReplyConfirmations } from "../../hooks/useReplyConfirmations.ts";
@@ -511,6 +513,8 @@ export function TodayView({
       && board.excludedCount === 0
       && stackRows.length === 0);
   const isRefreshing = bookingsLoading && selectedBookings.length > 0;
+  // Closing a day moves nothing: its live bookings stay on the stack, flagged.
+  const rearrangeCount = bookingsNeedingRearranging(selectedBookings, isDayOpen).length;
 
   /**
    * Selecting a segment also brings the first dog it names forward in the
@@ -606,9 +610,24 @@ export function TodayView({
               resolve={resolve}
               onOpenBooking={onOpenBooking}
             />
+            {rearrangeCount > 0 && (
+              <div
+                role="status"
+                data-testid="today-rearrange-banner"
+                className="rounded-tile border-2 px-4 py-3 text-body font-bold"
+                style={{
+                  borderColor: STATUS_TONES.noShow.edge,
+                  backgroundColor: STATUS_TONES.noShow.tint,
+                  color: STATUS_TONES.noShow.ink,
+                }}
+              >
+                Salon closed — {rearrangeSummary(rearrangeCount)}
+              </div>
+            )}
             <div className={isRefreshing ? "opacity-70 motion-safe:transition-opacity" : "motion-safe:transition-opacity"}>
               <DayStack
                 key={dateStr}
+                dayClosed={!isDayOpen}
                 rows={stackRows}
                 resolve={resolve}
                 getWelfare={getWelfare}

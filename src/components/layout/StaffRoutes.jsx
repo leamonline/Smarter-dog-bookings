@@ -262,7 +262,10 @@ export function StaffRoutes({ data, nav, ui }) {
         <InboxView
           onOpenHuman={onOpenHuman}
           onOpenDog={onOpenDog}
+          onNewBooking={requestNewBooking}
+          onShowCalendarDate={handleDatePick}
           onWhatsappReenabled={humansApi.markWhatsappReenabled}
+          dailyDogCap={salonConfig?.dailyDogCap}
         />
       } />
       <Route path="/whatsapp" element={<Navigate to="/inbox" replace />} />

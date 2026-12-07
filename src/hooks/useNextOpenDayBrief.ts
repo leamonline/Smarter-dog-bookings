@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../supabase/client";
-import { BOOKING_STATUS } from "../constants/salon";
+import { BOOKING_STATUS, keepingNullStatusOr } from "../constants/salon";
 import { getDefaultOpenForDate } from "../engine/utils";
 import { logger } from "../lib/logger";
 import { addDaysStr } from "./useUnpaidFortnight";
@@ -114,7 +114,7 @@ export async function fetchNextOpenDayBrief(
     .from("bookings")
     .select(BRIEF_COLUMNS)
     .eq("booking_date", dateStr)
-    .neq("status", BOOKING_STATUS.CANCELLED)
+    .or(keepingNullStatusOr([BOOKING_STATUS.CANCELLED]))
     .order("slot")
     .abortSignal(signal);
   if (error) throw new Error(error.message);

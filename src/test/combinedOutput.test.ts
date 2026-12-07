@@ -53,13 +53,20 @@ describe("merged robots.txt", () => {
     );
   });
 
-  it("does not leave the disallows attached to the last bot block", () => {
-    // Appending to the end of the file would put them under PerplexityBot and
-    // leave every ordinary crawler unrestricted — the subtle way to get this
-    // wrong while the file still "looks right".
+  it("disallows the booking surfaces inside every User-agent group (including AI crawlers)", () => {
     const merged = mergeRobots(websiteRobots);
-    const lastBlock = merged.slice(merged.indexOf("User-agent: PerplexityBot"));
-    expect(lastBlock).not.toContain("Disallow: /book");
+    const matches = [...merged.matchAll(/^User-agent:\s*(\S+)$/gm)];
+    expect(matches.length).toBeGreaterThanOrEqual(10);
+
+    for (let i = 0; i < matches.length; i++) {
+      const start = matches[i].index!;
+      const end = i + 1 < matches.length ? matches[i + 1].index! : merged.length;
+      const block = merged.slice(start, end);
+      for (const prefix of BOOKING_DISALLOW_PREFIXES) {
+        expect(block, `${matches[i][1]} ${prefix}`).toContain(`Disallow: ${prefix}`);
+      }
+    }
+    expect(merged).toMatch(/# Sitemaps\nSitemap: https:\/\/smarterdog\.co\.uk\/sitemap\.xml/);
   });
 });
 
