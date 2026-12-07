@@ -76,22 +76,57 @@ Set with `supabase secrets set NAME=value`. **Never** put these in
 | `AI_AUTO_SEND_LOW_RISK` | `false` | Global gate for auto-send. Even when `true`, all the per-draft gates below must also pass. |
 | `WHATSAPP_SEND_URL` | `${SUPABASE_URL}/functions/v1/whatsapp-send` | Where the agent posts approved-for-auto-send drafts. Override only if you've moved the function. |
 | `SEND_INTERNAL_SECRET` | _required for auto-send_ | Used by the agent to authenticate against `whatsapp-send` for auto-dispatch. Same value `whatsapp-send` already expects. |
-| `META_ACCESS_TOKEN` | _optional for media_ | Also read by the agent (and `whatsapp-media`) to download inbound photos/stickers from the Graph API at ingest. When unset, media messages still ingest — the inbox just shows the "📷 Photo" chip instead of the picture. |
+| `META_ACCESS_TOKEN` | _optional for media_ | Also read by the agent (and `whatsapp-media`) to download inbound photos, stickers, videos and voice notes from the Graph API at ingest. When unset, media messages still ingest — the inbox just shows the "📷 Photo" / "🎬 Video" / "🎙️ Voice message" chip instead of the picture or player. |
 
-## Inbound photos & stickers
+## Inbound photos, stickers, videos & voice notes
 
-Meta's webhook delivers only a *media id* for an attachment; the bytes stay on
-the Graph API for ~30 days. At ingest the agent downloads images and stickers
-(`_shared/whatsappMedia.ts`) into the private `whatsapp-media` Storage bucket
-and stamps `whatsapp_messages.media_path` / `media_mime`; the staff thread
-then renders the photo inline via a staff-only signed URL, with any caption as
-the message text. The download is strictly best-effort — a failure never
-blocks ingestion or drafting. To backfill or retry (e.g. a message that
-predates this pipeline, while its media id is still alive on Meta), POST
-`{ "message_id": "<uuid>" }` to the `whatsapp-media` function authenticated
-with the webhook Bearer secret (`get_webhook_secret()` from SQL) or
-`x-internal-secret`. Video, voice notes and documents are not downloaded
-(chip only) — extend `extractInboundMedia` if that changes.
+Meta's webhook delivers only a *media id* for an attachment; a webhook's media
+id stays downloadable from the Graph API for **7 days**. At ingest the agent
+downloads images, stickers, videos and voice notes (`_shared/whatsappMedia.ts`)
+into the private `whatsapp-media` Storage bucket and stamps
+`whatsapp_messages.media_path` / `media_mime`; the staff thread then shows the
+photo inline, or plays the video or voice note with the browser's controls, via
+a staff-only signed URL, with any caption as the message text. A thread fetches
+only each video's or voice note's header until staff press play.
+
+The download is strictly best-effort — a failure never blocks ingestion or
+drafting. Files over 25 MB (`MAX_STORED_MEDIA_BYTES` in
+`_shared/inboundMessage.ts`) are not stored and keep their chip: Meta accepts
+inbound media up to 100 MB, but the agent holds the whole file in memory while
+it copies it.
+
+Playback limits: Meta only accepts H.264/AAC video in MP4 or 3GPP. MP4 plays in
+every current browser; a 3GPP file may not play in Chrome. Voice notes are
+Ogg/Opus, which Safari is reported to play from iOS/iPadOS 18.4 (unconfirmed
+by Apple's notes); an older device can't. Whatever won't play falls back to its
+chip.
+
+### Loading media that wasn't stored
+
+An inbound photo, sticker, video or voice note with no stored file (it predates
+this pipeline, its download failed, or `META_ACCESS_TOKEN` was unset) shows a
+**Load …** button on its chip while Meta still has it — 7 days from the
+message. The button calls `whatsapp-media` as the signed-in staff member, and
+the attachment appears in place once fetched. If it can't be, the bubble says
+why in plain words (too large, expired on WhatsApp, try again) and keeps the
+button only when another try could help. Past 7 days there is no button. Nor
+is there for the first 2 minutes (`INGEST_GRACE_MS` in
+[mediaLoad.ts](../src/components/views/inbox/thread/mediaLoad.ts)): the webhook
+usually stores the file within seconds, and a button in that gap would only
+flash up before the player replaced it. The bubble re-renders itself when the
+2 minutes end. Both windows count from WhatsApp's own timestamp, so a webhook
+Meta delivers late can still show the button briefly. A captioned attachment
+that wasn't stored is saved as its caption alone, so it can't be offered.
+
+`whatsapp-media` accepts three callers: the webhook Bearer secret
+(`get_webhook_secret()` from SQL), `x-internal-secret`, or a staff session JWT
+(verified via `auth.getUser()` + `is_staff()`; browser calls limited to
+`WHATSAPP_MEDIA_ALLOWED_ORIGINS`, default the production origins). POST
+`{ "message_id": "<uuid>" }`. An already-stored file is returned rather than
+re-fetched; `"force": true` re-downloads it, for service callers only.
+Failures carry a `reason` of `too_large`, `unavailable`, `storage_failed`,
+`no_media` or `failed`. Documents are not downloaded (chip only) — extend
+`extractInboundMedia` if that changes.
 
 ## Intent vocabulary
 

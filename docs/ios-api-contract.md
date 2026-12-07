@@ -46,7 +46,10 @@ Being signed in is not enough to be staff: `is_staff()` is true only when
 5. No human record yet: `create_pending_customer`, then Join the Pack via
    `submit_customer_signup`. Staff approve with `approve_customer_signup` or
    reject with `reject_customer_signup`. Until `approved_at` is set, the app
-   shows the waiting screen and does not open booking.
+   shows the waiting screen and does not open booking. For a dog registered as
+   Cross Breed, supply at least two distinct catalogue breeds in `parents`, or
+   a JPEG data URL in `signup_photo` and an estimated `size` of `small`,
+   `medium` or `large`. Staff confirm the booking size during review.
 6. Setting or replacing a password is `auth.updateUser({ password })` on the
    signed-in session.
 

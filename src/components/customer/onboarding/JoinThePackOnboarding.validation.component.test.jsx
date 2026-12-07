@@ -113,6 +113,30 @@ describe("signup validation and address recovery", () => {
     expect(dogs[0].dob).toBeNull();
   });
 
+  it("requires two breeds or both a photograph and estimated size for a cross breed", () => {
+    renderForm();
+    fillOwner();
+    attemptContinue();
+    change("Dog's name", "Dog A");
+    change("Sex", "female");
+    change("Birth year", "unknown");
+    change("Breed", "Cross Breed");
+    const finish = screen.getByRole("button", { name: "Finish sign-up" });
+    change("Add a breed to the mix", "Maltese");
+    expect(finish).toBeDisabled();
+    change("Add a breed to the mix", "Pomeranian");
+    expect(finish).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Maltese" }));
+    change("Estimated size", "small");
+    expect(finish).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Dog photograph"), {
+      target: { files: [new File(["photo"], "dog.jpg", { type: "image/jpeg" })] },
+    });
+    expect(finish).toBeEnabled();
+    change("Estimated size", "");
+    expect(finish).toBeDisabled();
+  });
+
   it("explains the conditional Other referral field", () => {
     renderForm();
     fillOwner();

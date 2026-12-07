@@ -13,8 +13,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const migrationsDir = join(process.cwd(), "supabase/migrations");
-const FN = "submit_customer_signup\\s*\\(\\s*jsonb\\s*,\\s*jsonb\\s*\\)";
-
 function latestDefiningMigration(): string {
   const matches = readdirSync(migrationsDir)
     .filter((file) => file.endsWith(".sql"))
@@ -26,14 +24,8 @@ function latestDefiningMigration(): string {
 }
 
 describe("submit_customer_signup claim path", () => {
-  it("keeps the authenticated-only grant and the anon/public revokes", () => {
-    const sql = latestDefiningMigration();
-    expect(sql).toMatch(new RegExp(`grant execute on function public\\.${FN}\\s+to authenticated`, "i"));
-    expect(sql).toMatch(new RegExp(`revoke all on function public\\.${FN}\\s+from public`, "i"));
-    expect(sql).toMatch(new RegExp(`revoke all on function public\\.${FN}\\s+from anon`, "i"));
-    expect(sql).not.toMatch(/grant execute[^;]+to anon/i);
-  });
-
+  // Effective grants, including inherited PUBLIC privileges, are checked against
+  // the fully migrated database in 275_cross_breed_signup.test.sql.
   it("finds the colliding record by lookup, never by catching a constraint prod lacks", () => {
     const sql = latestDefiningMigration();
     expect(sql).not.toMatch(/exception when unique_violation/i);
