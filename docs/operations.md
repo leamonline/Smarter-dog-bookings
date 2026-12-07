@@ -71,8 +71,10 @@ the next newly scheduled Sunday execution remains an observation gate.
 **How it proves its target.** It is the read-only twin of
 *Apply named migrations to production*. A run started **by hand** still looks
 for a required reviewer on the `production` environment. That check was left
-in place here when the migration workflow dropped it on 3 November 2026, so a
-backup you start by hand will still refuse while the repository is private.
+in place here when the migration workflow dropped it on 3 November 2026. The
+repository is public and `production` has a required reviewer (checked 7 December
+2026), so a backup you start by hand should wait for the owner's approval and then
+run. It would refuse again if the repository went private.
 The migration steps are in [migrations.md](migrations.md#how-to-apply-a-migration).
 A run started **by hand** runs under the `production` GitHub environment.
 The **scheduled** run runs under `production-scheduled-backup`, which

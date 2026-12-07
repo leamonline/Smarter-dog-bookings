@@ -3,10 +3,11 @@ name: Apply named migrations to production
 # Production only, by hand. Nothing here runs on push, pull request or
 # schedule. The operator dispatches it from main and types the exact production
 # project ref. That typed ref is the confirmation that this run is aimed at
-# production. There is no required-reviewer step: GitHub Free, Pro and Team
-# only offer required reviewers on a public repository, and this repository is
-# private, so that rule cannot exist and a check for it always stops the run.
-# One owner approving their own run would not be a second person anyway.
+# production. This workflow does not check for required reviewers: GitHub Free,
+# Pro and Team enforce them only on a public repository, so a check for the rule
+# would stop every run if the repository went private. The repository is public
+# now and the production environment requires the owner's approval for each run
+# (docs/migrations.md); that gate lives in the environment, not here.
 #
 # The access token is read from PRODUCTION_SUPABASE_ACCESS_TOKEN, a secret that
 # must exist ONLY on the `production` environment (never at repository level):
