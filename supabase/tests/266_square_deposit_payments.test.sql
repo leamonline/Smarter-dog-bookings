@@ -21,7 +21,7 @@ select is(
     'Cancelled', 'customer', date '2026-12-01', '09:00',
     timestamp '2026-11-28 09:00:00' at time zone 'Europe/London'),
   'refund_due',
-  'a customer cancellation more than 24 hours before is refunded');
+  'a customer cancellation the day before is refunded');
 
 select is(
   smarter_dog_private.square_deposit_outcome(
@@ -34,8 +34,8 @@ select is(
   smarter_dog_private.square_deposit_outcome(
     'Cancelled', 'customer', date '2026-12-01', '09:00',
     timestamp '2026-11-30 09:00:01' at time zone 'Europe/London'),
-  'forfeited',
-  'one second after the deadline the salon keeps the deposit');
+  'refund_due',
+  'inside 24 hours is still refunded: same-day cancels arrive as No-show (ADR 015)');
 
 select is(
   smarter_dog_private.square_deposit_outcome(
@@ -48,8 +48,8 @@ select is(
   smarter_dog_private.square_deposit_outcome(
     'Cancelled', 'customer', date '2026-07-15', '09:00',
     timestamp '2026-07-14 09:00:01' at time zone 'Europe/London'),
-  'forfeited',
-  'British Summer Time: one second later is a late cancellation');
+  'refund_due',
+  'British Summer Time: the notice window no longer decides the money');
 
 select is(
   smarter_dog_private.square_deposit_outcome(
@@ -99,8 +99,8 @@ select is(
   smarter_dog_private.square_deposit_outcome(
     'Cancelled', 'customer', date '2026-12-01', '09:00',
     timestamp '2026-11-30 09:00:00' at time zone 'Europe/London'),
-  'forfeited',
-  'a 48-hour notice window keeps a cancellation that is only 24 hours ahead');
+  'refund_due',
+  'a longer notice setting does not make a cancellation forfeit the deposit');
 
 select is(
   smarter_dog_private.square_deposit_outcome(

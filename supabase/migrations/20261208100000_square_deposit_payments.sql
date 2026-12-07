@@ -132,9 +132,11 @@ create policy deposit_payments_select on public.deposit_payments
   );
 
 -- ── 3. The rule ─────────────────────────────────────────────
--- Keep this in step with src/engine/depositOutcome.ts. Exactly on the
--- notice deadline is still in time (refund), matching record_late_cancellation,
--- which does not count the deadline itself as a late cancellation.
+-- Keep this in step with src/engine/depositOutcome.ts. No-show keeps the £10,
+-- a reschedule carries it, every other cancellation refunds it. Same-day
+-- customer cancellations arrive here as No-show (ADR 015), so the old 24-hour
+-- notice test is gone. p_date, p_slot and p_at stay in the signature so the
+-- callers do not change.
 
 create or replace function smarter_dog_private.square_deposit_outcome(
   p_status text,
@@ -148,10 +150,6 @@ stable
 security definer
 set search_path = public, pg_temp
 as $$
-declare
-  v_hours numeric;
-  v_start timestamp without time zone;
-  v_now_london timestamp without time zone;
 begin
   if p_status = 'No-show' then
     return 'forfeited';
@@ -165,35 +163,16 @@ begin
     return 'carry_pending';
   end if;
 
-  -- Salon, system, or no cause (including "deposit not received"): the
-  -- customer did not cancel late, so a payment already taken is returned.
-  if p_cause is distinct from 'customer' then
-    return 'refund_due';
-  end if;
-
-  if p_date is null or nullif(trim(coalesce(p_slot, '')), '') is null then
-    return 'refund_due';
-  end if;
-
-  begin
-    v_hours := smarter_dog_private.cancellation_notice_hours();
-    v_start := p_date + p_slot::time;
-    v_now_london := p_at at time zone 'Europe/London';
-  exception
-    when others then
-      return 'refund_due';
-  end;
-
-  if v_now_london > v_start - (v_hours * interval '1 hour') then
-    return 'forfeited';
-  end if;
-
+  -- Any other cancellation is refunded. The notice window no longer decides
+  -- penalties (ADR 015, owner decision 24 Nov 2026): a customer who cancels on
+  -- the appointment's own London date is recorded as No-show by the booking
+  -- trigger and keeps nothing back; an earlier-day cancellation is refunded.
   return 'refund_due';
 end;
 $$;
 
 comment on function smarter_dog_private.square_deposit_outcome(text, text, date, text, timestamptz) is
-  'refund_due, forfeited, carry_pending, or null. Notice window is cancellation_notice_hours() (default 24). Exactly on the deadline refunds. Mirrors src/engine/depositOutcome.ts.';
+  'refund_due, forfeited, carry_pending, or null. No-show forfeits, reschedule carries, any other cancellation refunds; same-day customer cancellations are already No-show (ADR 015). Mirrors src/engine/depositOutcome.ts.';
 
 revoke all on function smarter_dog_private.square_deposit_outcome(text, text, date, text, timestamptz)
   from public, anon, authenticated, service_role;

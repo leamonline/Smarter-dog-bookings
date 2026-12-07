@@ -16,14 +16,14 @@ until someone turns it on.
 
 ## What happens to the £10
 
-The salon's existing cancellation notice is the line. That is 24 hours before
-the appointment unless staff have changed **Minimum cancellation notice** in
-settings. Exactly on that deadline still counts as enough notice.
+The line is the no-show rule the owner set on 24 November 2026 (ADR 015), not
+the cancellation notice window. A customer who cancels on the appointment's own
+day is recorded as a no-show. A cancellation on any earlier day is not.
 
 | What happened | The £10 |
 | --- | --- |
-| Customer cancels with the full notice | Refunded |
-| Customer cancels after the deadline | Kept |
+| Customer cancels on an earlier day | Refunded |
+| Customer cancels on the day of the appointment (recorded as a no-show) | Kept |
 | Customer does not show up | Kept |
 | Appointment is moved | Kept, and it stays on the new appointment |
 | Salon cancels, or the cancellation has no customer cause | Refunded |
