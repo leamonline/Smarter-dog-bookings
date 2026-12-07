@@ -3,9 +3,9 @@
 **Status:** Prepared, not applied. Owner decision 1A recorded 30 November 2026 on the programme thread; applying to production needs a separate, explicit authorisation.
 **Issue:** [#1346](https://github.com/leamonline/Smarter-dog-bookings/issues/1346)
 **Evidence:** [AE-01 classification](../../research/2026-11-30-ae-01-privilege-classification.md) (finding F1)
-**Migration:** `supabase/migrations/20261130120000_revoke_unneeded_table_privileges.sql`
+**Migration:** `supabase/migrations/20261207200000_revoke_unneeded_table_privileges.sql`
 **Tests:** `supabase/tests/272_table_privilege_removal.test.sql`; `020_rls_isolation.test.sql` changed (see below)
-**Last verified:** 30 November 2026 (repository and a scratch PostgreSQL 16 only; nothing run against Supabase)
+**Last verified:** 30 November 2026 (repository and a scratch PostgreSQL 16 only; nothing run against Supabase). Migration re-stamped to `20261207200000` on 7 December 2026 so it sorts after every merged migration; the SQL is unchanged.
 
 ## Goal
 

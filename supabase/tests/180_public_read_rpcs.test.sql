@@ -87,15 +87,15 @@ set local role anon;
 
 select throws_ok(
   $$ select count(*) from public.salon_config $$, '42501', null,
-  'anon cannot read salon_config directly (no table privilege, 20261130120000)'
+  'anon cannot read salon_config directly (no table privilege, 20261207200000)'
 );
 select throws_ok(
   $$ select count(*) from public.day_settings $$, '42501', null,
-  'anon cannot read day_settings directly (no table privilege, 20261130120000)'
+  'anon cannot read day_settings directly (no table privilege, 20261207200000)'
 );
 select throws_ok(
   $$ select count(*) from public.bookings $$, '42501', null,
-  'anon cannot read bookings directly (no table privilege, 20261130120000)'
+  'anon cannot read bookings directly (no table privilege, 20261207200000)'
 );
 select is(
   (select business_name from public.get_public_salon_facts()),

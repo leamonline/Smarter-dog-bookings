@@ -56,7 +56,7 @@ select ok(
   'B sees their own booking, not A''s'
 );
 
--- Anon (no JWT) holds no table privilege at all (20261130120000), on top of
+-- Anon (no JWT) holds no table privilege at all (20261207200000), on top of
 -- having no applicable policy, so the read is refused outright.
 reset role;
 set local request.jwt.claims = '';

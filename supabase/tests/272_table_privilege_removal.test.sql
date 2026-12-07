@@ -1,4 +1,4 @@
--- AE-01 (#1346) F1: 20261130120000_revoke_unneeded_table_privileges.sql.
+-- AE-01 (#1346) F1: 20261207200000_revoke_unneeded_table_privileges.sql.
 -- anon holds no table privilege; authenticated holds no TRUNCATE, TRIGGER or
 -- REFERENCES; everything the app relies on is untouched.
 
