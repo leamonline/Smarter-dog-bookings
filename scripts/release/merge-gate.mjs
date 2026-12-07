@@ -33,12 +33,25 @@ export async function verifyActionsReleases(rows, env = process.env, request = f
     if (!match) throw Error('Unreadable Actions verification provenance');
     evidence.set(`${match[1]}/${match[2]}`, {id: Number(match[1]), attempt: Number(match[2])});
   }
+  const readRun = async path => {
+    const response = await request(`https://api.github.com/repos/leamonline/Smarter-dog-bookings/actions/runs/${path}`, {headers:{Authorization:`Bearer ${env.GH_TOKEN}`,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}});
+    if (!response.ok) throw Error('Cannot read Actions release evidence');
+    return response.json();
+  };
+  // The same production run, from this repository's dispatched production workflow.
+  const sameRun = (run, id) => run.id === id && run.repository?.full_name === 'leamonline/Smarter-dog-bookings' && run.path === '.github/workflows/production-apply-migrations.yml' && run.event === 'workflow_dispatch';
   for (const [key, expected] of evidence) {
     if (!env.GH_TOKEN) throw Error('Missing Actions read credential');
-    const response = await request(`https://api.github.com/repos/leamonline/Smarter-dog-bookings/actions/runs/${key.replace('/', '/attempts/')}`, {headers:{Authorization:`Bearer ${env.GH_TOKEN}`,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}});
-    if (!response.ok) throw Error('Cannot read Actions release evidence');
-    const run = await response.json();
-    if (run.id !== expected.id || run.run_attempt !== expected.attempt || run.repository?.full_name !== 'leamonline/Smarter-dog-bookings' || run.path !== '.github/workflows/production-apply-migrations.yml' || run.event !== 'workflow_dispatch' || run.status !== 'completed' || run.conclusion !== 'success') throw Error('Actions release has not completed successfully');
+    const run = await readRun(key.replace('/', '/attempts/'));
+    if (!sameRun(run, expected.id) || run.run_attempt !== expected.attempt || run.status !== 'completed') throw Error('Actions release has not completed successfully');
+    if (run.conclusion === 'success') continue;
+    // The attempt that wrote the ledger row did not finish green (for example a
+    // step after the apply failed). A later attempt of the SAME run re-runs the
+    // whole job with the same inputs: it skips files already recorded, verifies
+    // the ledger and re-checks the postcondition. Only its completed success
+    // counts; the ledger row still names the attempt that applied the SQL.
+    const latest = await readRun(String(expected.id));
+    if (!sameRun(latest, expected.id) || !Number.isInteger(latest.run_attempt) || latest.run_attempt <= expected.attempt || latest.status !== 'completed' || latest.conclusion !== 'success') throw Error('Actions release has not completed successfully');
   }
 }
 export async function verifyLocalReleases(rows, env = process.env, request = fetch) {

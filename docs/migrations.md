@@ -1270,6 +1270,18 @@ the pull request is one the production workflow could never have applied
 from; a same-repository pull request by a person without the token fails,
 because what was applied from it cannot be looked up.
 
+**When a run applies but ends red.** Each ledger row this workflow writes names
+the run and the attempt that applied it, and `migrations-applied` accepts that
+evidence only when that run finished successfully. If a step after the apply
+fails (on 7 December 2026 the after-apply ledger snapshot hit a Supabase
+`login role status 500`), the SQL is applied but the run is red, so the merge stays
+refused. Do not dispatch a new run. Re-run the failed job of the **same** run
+(*Re-run failed jobs*). The new attempt has the same inputs. It skips every file
+already recorded, verifies the ledger and checks the postcondition again.
+`scripts/release/merge-gate.mjs` accepts a red applying attempt only when a
+later attempt of that same production run completed successfully. Then re-run
+`migrations-applied` on the pull request.
+
 **Before the first run.** The one-time branch rule and the environment secret
 are in [How to apply a migration](#how-to-apply-a-migration). The environment
 already exists. `PRODUCTION_SUPABASE_ACCESS_TOKEN` stays an environment secret
