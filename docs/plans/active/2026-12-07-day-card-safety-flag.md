@@ -1,5 +1,5 @@
-Status: Draft (proposal: needs a product decision before any code)
-Issue: None yet. Open one if the decision below is accepted.
+Status: Active (decision accepted 2026-12-07; not yet implemented)
+Issue: [#1429](https://github.com/leamonline/Smarter-dog-bookings/issues/1429)
 Base: `claude/laughing-ride-yexqnv` at `500b978`
 Last verified: 2026-12-07
 Owners: `src/components/ui/DayCard.jsx`, `src/components/views/today/stack/StackCard.jsx`
@@ -136,7 +136,7 @@ brick tint: it still passes, but it stands out less there.
 
 ## Dependencies
 
-A product decision (below). There are no open pull requests touching `DayCard`
+The product decision was accepted on 2026-12-07 (see Open questions). There are no open pull requests touching `DayCard`
 or the stack at the time of writing.
 
 ## Risks
@@ -195,8 +195,9 @@ None needed: no data or behaviour change.
 
 ## Open questions
 
-1. **Accept a red safety flag as an exception to "no change to the safety
-   colours"?** This is the decision that unblocks the work. Owner: the salon.
+1. ~~Accept a red safety flag as an exception to "no change to the safety
+   colours"?~~ **Decided 2026-12-07: accepted** by the salon, for this day-card
+   flag only. `SafetyAlertChip` and other safety colours are unchanged.
 2. Is the flag worth it if most dogs on a typical day carry a note? Check a few
    real days first.
 3. Should "Pregnant" get its own glyph rather than sharing the flag? Not
