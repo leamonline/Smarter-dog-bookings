@@ -11,6 +11,7 @@ import { isRecipientUnsubscribed, recordSmsStop } from "../_shared/smsStop.ts";
 import { isAuthorizedWebhook } from "../_shared/webhook-auth.ts";
 import { sendEmailDetailed } from "../_shared/email.ts";
 import { sanitise, formatDateShort as formatDate, formatTime } from "../_shared/format.ts";
+import { GREETING_FALLBACK, greetingName } from "../_shared/customerName.ts";
 import {
   recipientIdsForBooking,
   fetchHumansByIds,
@@ -308,7 +309,7 @@ export async function handleBookingCancelled(req: Request): Promise<Response> {
         continue;
       }
 
-      const firstName = sanitise(human.name.split(" ")[0]);
+      const firstName = sanitise(greetingName(human.name)) || GREETING_FALLBACK;
       // SMS and email keep this short sentence, including when WhatsApp is
       // rejected and we fall back. The template has its own approved body;
       // only {{3}} carries the longer date and time.

@@ -7,6 +7,7 @@ import { isAuthorizedWebhook } from "../_shared/webhook-auth.ts";
 import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
 import { sendEmail } from "../_shared/email.ts";
 import { sanitise, formatDateShort as formatDate, formatTime, joinNames } from "../_shared/format.ts";
+import { GREETING_FALLBACK, greetingName } from "../_shared/customerName.ts";
 import { recipientIdsForBooking, fetchHumansByIds, pickChannel } from "../_shared/recipients.ts";
 import { failedSendMayHaveGone, unknownOutcomeLogMessage } from "../_shared/sendOutcome.ts";
 import { iosPushEnabled } from "../_shared/apnsChannel.ts";
@@ -406,7 +407,7 @@ serve(async (req) => {
         }
 
         // 5. Build this recipient's message from their bookings only.
-        const firstName = sanitise(human.name.split(" ")[0]);
+        const firstName = sanitise(greetingName(human.name)) || GREETING_FALLBACK;
         const { message, appointmentWhen, dogNames, isPlural } = buildReminder(
           rows,
           firstName,

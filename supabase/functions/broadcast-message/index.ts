@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { createInternalInvoker } from "../_shared/internalInvoker.ts";
 import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
 import { sanitise } from "../_shared/format.ts";
+import { GREETING_FALLBACK, greetingName } from "../_shared/customerName.ts";
 import { fetchHumansByIds } from "../_shared/recipients.ts";
 import { failedSendMayHaveGone, unknownOutcomeLogMessage } from "../_shared/sendOutcome.ts";
 import {
@@ -133,7 +134,7 @@ serve(async (req) => {
         continue;
       }
 
-      const firstName = sanitise((human.name || "").split(" ")[0]) || "there";
+      const firstName = sanitise(greetingName(human.name)) || GREETING_FALLBACK;
       const messageText = renderMessage(firstName, reason);
 
       if (dryRun) {

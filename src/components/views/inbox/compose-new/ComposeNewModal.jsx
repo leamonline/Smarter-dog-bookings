@@ -29,6 +29,7 @@ import { findOpenWindowConversation, windowCountdown } from "../helpers.js";
 import { smsSegmentInfo } from "../../../../lib/sms/segments.js";
 import { ModalShell } from "../../../ui";
 import { useComposeViewport } from "./useComposeViewport.js";
+import { realFirstName } from "../../../../../supabase/functions/_shared/customerName";
 
 function SMSComposer({ customerFirstName, dogNames, value, onChange, onSend, sending }) {
   const info = smsSegmentInfo(value);
@@ -226,7 +227,7 @@ export function ComposeNewModal({
   const compose = useMemo(() => {
     if (!selectedHuman) return null;
     return {
-      customerFirstName: selectedHuman.name ?? "",
+      customerFirstName: realFirstName(selectedHuman.name),
       contextKey: `human:${selectedHuman.id}`,
     };
   }, [selectedHuman]);

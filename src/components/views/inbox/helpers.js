@@ -7,6 +7,7 @@
 
 import { titleCase } from "../../../utils/text";
 import { formatPhoneForDisplay } from "../../../utils/phone.js";
+import { isPlaceholderName } from "../../../../supabase/functions/_shared/customerName";
 
 // "09:30" if today, "Yesterday" if yesterday, "12 May" otherwise.
 export function formatWhen(iso) {
@@ -25,9 +26,11 @@ export function formatWhen(iso) {
 
 // Display name for a conversation row: customer's full name if matched
 // to a humans record, otherwise the phone in 07… form. "Unknown contact"
-// only when both are missing (degenerate data).
+// only when both are missing (degenerate data). A signup that still carries
+// the "New member / Pending 07…" placeholder shows as its phone number too —
+// the placeholder is not a name.
 export function displayName(conv) {
-  if (conv?.humans?.name) {
+  if (conv?.humans?.name && !isPlaceholderName(conv.humans.name)) {
     const name = titleCase(conv.humans.name);
     const surname = conv.humans.surname ? " " + titleCase(conv.humans.surname) : "";
     return `${name}${surname}`;
