@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D05B00000000000000000004 /* DepositPaymentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05F00000000000000000004 /* DepositPaymentView.swift */; };
+		D05B00000000000000000003 /* DepositCardForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05F00000000000000000003 /* DepositCardForm.swift */; };
+		D05B00000000000000000002 /* SupabaseDepositClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05F00000000000000000002 /* SupabaseDepositClient.swift */; };
+		D05B00000000000000000001 /* DepositPayment.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05F00000000000000000001 /* DepositPayment.swift */; };
 		5DA100000000000000000011 /* StaffDayStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000001 /* StaffDayStack.swift */; };
 		5DA100000000000000000012 /* StaffStatusPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000002 /* StaffStatusPalette.swift */; };
 		5DA100000000000000000013 /* StaffDayModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000003 /* StaffDayModels.swift */; };
@@ -86,6 +90,10 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		D05F00000000000000000004 /* DepositPaymentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DepositPaymentView.swift; sourceTree = "<group>"; };
+		D05F00000000000000000003 /* DepositCardForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DepositCardForm.swift; sourceTree = "<group>"; };
+		D05F00000000000000000002 /* SupabaseDepositClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseDepositClient.swift; sourceTree = "<group>"; };
+		D05F00000000000000000001 /* DepositPayment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DepositPayment.swift; sourceTree = "<group>"; };
 		5DA100000000000000000001 /* StaffDayStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffDayStack.swift; sourceTree = "<group>"; };
 		5DA100000000000000000002 /* StaffStatusPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffStatusPalette.swift; sourceTree = "<group>"; };
 		5DA100000000000000000003 /* StaffDayModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffDayModels.swift; sourceTree = "<group>"; };
@@ -256,6 +264,10 @@
 				5DA100000000000000000002 /* StaffStatusPalette.swift */,
 				5DA100000000000000000003 /* StaffDayModels.swift */,
 				5DA100000000000000000004 /* StaffTodayModel.swift */,
+				D05F00000000000000000004 /* DepositPaymentView.swift */,
+				D05F00000000000000000003 /* DepositCardForm.swift */,
+				D05F00000000000000000002 /* SupabaseDepositClient.swift */,
+				D05F00000000000000000001 /* DepositPayment.swift */,
 				5DA100000000000000000005 /* SupabaseStaffDayClient.swift */,
 				5DA100000000000000000006 /* StaffRootView.swift */,
 				5DA100000000000000000007 /* StaffTodayView.swift */,
@@ -436,6 +448,10 @@
 				5DA100000000000000000012 /* StaffStatusPalette.swift in Sources */,
 				5DA100000000000000000013 /* StaffDayModels.swift in Sources */,
 				5DA100000000000000000014 /* StaffTodayModel.swift in Sources */,
+				D05B00000000000000000004 /* DepositPaymentView.swift in Sources */,
+				D05B00000000000000000003 /* DepositCardForm.swift in Sources */,
+				D05B00000000000000000002 /* SupabaseDepositClient.swift in Sources */,
+				D05B00000000000000000001 /* DepositPayment.swift in Sources */,
 				5DA100000000000000000015 /* SupabaseStaffDayClient.swift in Sources */,
 				5DA100000000000000000016 /* StaffRootView.swift in Sources */,
 				5DA100000000000000000017 /* StaffTodayView.swift in Sources */,

@@ -10,7 +10,8 @@ app with Apple Pay or a card, through Square.
 
 It is a payment for a grooming appointment. It is not an App Store purchase.
 
-The iPhone app does not call this yet. The switch ships off, so deploying the
+The iPhone app has the deposit screen, but only a Debug build started with
+`-sandboxDeposits` shows it (see "The iPhone screen" below). The switch ships off, so deploying the
 code changes nothing for customers or for the existing bank-transfer deposit
 until someone turns it on.
 
@@ -100,10 +101,44 @@ is the nonce. The amount is always £10; the app cannot choose it.
 Staff waive and refund: `POST /functions/v1/square-deposit-staff` with a staff
 token and `{ "action": "waive" | "refund", "bookingId", "reason" }`.
 
+## The iPhone screen
+
+`DepositPaymentView` is opened from the "You're booked" screen when a deposit is
+due. One tap sends `{ bookingId, sourceId }` to `square-deposit-charge` through
+the signed-in Supabase session. The amount is never sent. All decisions are in
+`DepositPaymentModel` and `DepositWire` (`ios/SmarterDog/DepositPayment.swift`),
+which Linux CI tests.
+
+- A declined card (HTTP 402): nothing was taken, the next try asks for a new token.
+- A reply that never arrives, or a server error: shown as "couldn't confirm",
+  never as failed. The next tap re-sends the **same** token, so the server
+  replays the earlier attempt instead of charging twice.
+- A second tap while a request is in flight does nothing.
+- Square has the payment but has not confirmed it (`pending`): shown as on its way.
+
+**Who sees it today.** Only a Debug build launched with `-sandboxDeposits`. It uses
+Square's sandbox test tokens (`cnon:card-nonce-ok`, or the declined one when
+launched with `-sandboxDeclined` too), so no card is typed. A customer build
+never offers the screen. This is what makes the sandbox test possible before the
+real card form exists: point the server at the Square sandbox (steps above), make
+a booking for a customer with `deposit_required` in the staging app, and tap
+"Pay £10 deposit".
+
+## What is still to do
+
+- The real card form and Apple Pay sheet. Square's In-App Payments SDK is added
+  through CocoaPods and a build-phase script, which does not fit this project's
+  Swift Package setup without a Mac to try it on. It also needs a Square
+  application id and an Apple Pay merchant id from the owner's accounts. The
+  seam is `CardTokenProvider` (`DepositCardForm.swift`): the SDK form becomes
+  one more provider, and the screen and tests do not change.
+- A group booking has one deposit per booking. The screen offers one button per
+  booking; a single combined payment is not built.
+- Showing "deposit paid" on the booking itself needs a read of
+  `deposit_payments`, which the customer app does not do yet.
+
 ## What is deliberately not here
 
-- The iPhone screen that shows Apple Pay or the card form. The app still stops
-  at sign-in.
 - Changing who is asked for a deposit. A no-show still does not, by itself,
   tick `deposit_required`.
 - An App Store in-app purchase. Grooming is a service the customer receives in
