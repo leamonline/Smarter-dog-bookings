@@ -25,6 +25,7 @@ import { SmsComposer } from "./SmsComposer.jsx";
 import { computeAvailability } from "./channelAvailability.js";
 import { EmailComposer } from "./EmailComposer.jsx";
 import { ModalShell } from "../../ui";
+import { realFirstName } from "../../../../supabase/functions/_shared/customerName";
 
 const CHANNEL_LABEL = { whatsapp: "WhatsApp", sms: "SMS", email: "Email" };
 
@@ -100,7 +101,7 @@ export function SendReminderModal({ row, targetDate, onClose, onSent }) {
   }, [loading, isSent, selectedChannel, availability]);
 
   const firstName =
-    human?.name?.trim()?.split(/\s+/)[0] || row?.customerName?.split(/\s+/)[0] || "";
+    realFirstName(human?.name) || realFirstName(row?.customerName);
   const slot = row?.slot || (row?.slots ?? [])[0] || "";
   const dogNames = row?.dogNames ?? [];
   const serviceForTemplate = serviceIds.length === 1 ? serviceName(serviceIds[0]) : null;

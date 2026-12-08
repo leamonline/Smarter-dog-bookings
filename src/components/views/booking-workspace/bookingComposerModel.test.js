@@ -170,6 +170,16 @@ describe("buildOfferText", () => {
     expect(text).toContain("Let us know which works best.");
   });
 
+  it("opens without a name when the customer is still a signup placeholder", () => {
+    const text = buildOfferText({
+      customerName: "New member Pending 7791105686",
+      dogs: [SMALL],
+      choices: [choices[0]],
+    });
+    expect(text).not.toContain("Hi New");
+    expect(text.startsWith("We have availability for Alfie on:")).toBe(true);
+  });
+
   it("joins two dogs naturally", () => {
     const text = buildOfferText({
       customerName: "Steve",

@@ -71,6 +71,7 @@
 // ============================================================
 
 import { bookingEntryInteractive } from "../_shared/bookingEntry.ts";
+import { realFirstName } from "../_shared/customerName.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { withStaffCollectionClaim } from "../_shared/staffCollectionClaim.ts";
 import { timingSafeEqualHeader } from "../_shared/webhook-auth.ts";
@@ -1276,7 +1277,7 @@ async function handleFlowMode(
     let name = "";
     if (body.human_id) {
       const { data } = await supabase.from("humans").select("name").eq("id", body.human_id).maybeSingle();
-      name = (data as { name?: string } | null)?.name ?? "";
+      name = realFirstName((data as { name?: string } | null)?.name);
     }
     initialData = {
       greeting: name ? `Hi ${name}! 🐾` : "Hi there! 🐾",
@@ -1384,7 +1385,7 @@ async function handleBookEntryMode(
   let name = "";
   if (body.human_id) {
     const { data } = await supabase.from("humans").select("name").eq("id", body.human_id).maybeSingle();
-    name = (data as { name?: string } | null)?.name ?? "";
+    name = realFirstName((data as { name?: string } | null)?.name);
   }
 
   const interactive = bookingEntryInteractive(name);

@@ -29,6 +29,7 @@
 // ============================================================
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { realFirstName } from "../_shared/customerName.ts";
 import {
   decryptFlowRequest,
   type DecryptedFlowRequest,
@@ -170,7 +171,7 @@ async function renderWelcome(session: FlowSessionRow, supabase: SupabaseClient):
   let name = "";
   if (session.human_id) {
     const { data } = await supabase.from("humans").select("name").eq("id", session.human_id).maybeSingle();
-    name = (data as { name?: string } | null)?.name ?? "";
+    name = realFirstName((data as { name?: string } | null)?.name);
   }
   return screenResponse("WELCOME", {
     greeting: name ? `Hi ${name}! 🐾` : "Hi there! 🐾",

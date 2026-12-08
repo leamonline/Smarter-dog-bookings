@@ -1,6 +1,9 @@
+import { realFirstName } from "./customerName.ts";
+
 /** Customer-initiated booking invitation; IDs also support older messages. */
 export function bookingEntryInteractive(name: string) {
-  const greeting = name.trim() ? `Hi ${name.trim()} 🐾` : "Hi there 🐾";
+  const first = realFirstName(name);
+  const greeting = first ? `Hi ${first} 🐾` : "Hi there 🐾";
   return {
     type: "button",
     body: {
