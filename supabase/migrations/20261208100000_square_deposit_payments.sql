@@ -6,12 +6,11 @@
 -- figure as DEFAULT_DEPOSIT_AMOUNT / DEPOSIT_PER_DOG_PENCE) and decides what
 -- happens to the money:
 --
---   * cancelled with the salon's notice (minCancellationHours, default 24),
---     including exactly on the deadline: refund
---   * cancelled after that deadline, or marked No-show: the salon keeps it
+--   * marked No-show (a customer's same-day cancellation is recorded as a
+--     No-show, ADR 015): the salon keeps it
 --   * cancelled because the appointment was rescheduled: the same payment
 --     moves onto the replacement booking
---   * cancelled by the salon, or with no customer cause: refund
+--   * any other cancellation, on an earlier day: refund
 --
 -- The decision is made here, in the same transaction as the booking change,
 -- including cancel_customer_booking and reschedule (both of which set status
