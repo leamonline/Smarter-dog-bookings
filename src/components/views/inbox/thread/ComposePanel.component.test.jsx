@@ -119,6 +119,29 @@ describe("ComposePanel", () => {
     expect(onSend).not.toHaveBeenCalled();
   });
 
+  it("keeps a manual draft typed while a generated reply is pending", async () => {
+    let finish;
+    const onGenerateReply = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    render(<ControlledComposePanel onSend={vi.fn()} hasInbound onGenerateReply={onGenerateReply} />);
+    fireEvent.click(screen.getByRole("button", { name: "Generate reply" }));
+    const field = screen.getByRole("textbox", { name: "Write a reply" });
+    fireEvent.change(field, { target: { value: "My manual draft" } });
+    await act(async () => { finish({ ok: true, replyText: "Should not replace the draft" }); });
+    expect(field).toHaveValue("My manual draft");
+    expect(screen.getByRole("button", { name: "Generate reply" })).toBeDisabled();
+  });
+
+  it("does not send or alter the draft when choosing a channel", () => {
+    const onChooseChannel = vi.fn();
+    const onSend = vi.fn();
+    render(<ComposePanel conversation={openWindowConversation()} value="Keep this text"
+      onSend={onSend} channelLabel="WhatsApp" onChooseChannel={onChooseChannel} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Reply via" }), { target: { value: "sms" } });
+    expect(onChooseChannel).toHaveBeenCalledWith("sms");
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Write a reply" })).toHaveValue("Keep this text");
+  });
+
   it("hides Generate reply when a draft is pending or there is no inbound yet", () => {
     const { rerender } = render(
       <ComposePanel

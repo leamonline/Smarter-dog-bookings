@@ -34,7 +34,7 @@ function closureNote(conversation) {
   return CLOSURE_REASON_LABEL[conversation.closure_reason];
 }
 
-export function MarkCompleteButton({ conversation, onResolve, onReopen, disabled }) {
+export function MarkCompleteButton({ conversation, onResolve, onReopen, disabled, compact = false }) {
   const isClosed = !!conversation?.closed_at;
   const buttonRef = useRef(null);
   const closedNote = isClosed ? closureNote(conversation) : null;
@@ -74,6 +74,7 @@ export function MarkCompleteButton({ conversation, onResolve, onReopen, disabled
       disabled={disabled}
       aria-label={isClosed ? "Reopen conversation" : "Mark conversation complete"}
       title={
+        compact && "min-w-11 justify-center",
         isClosed
           ? `Bring this conversation back into the active queue${
               closedNote ? ` (was closed ${closedNote})` : ""
@@ -97,14 +98,14 @@ export function MarkCompleteButton({ conversation, onResolve, onReopen, disabled
             <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
             <path d="M21 3v5h-5" />
           </svg>
-          <span>Reopen</span>
+          <span className={compact ? "hidden md:inline" : undefined}>Reopen</span>
         </>
       ) : (
         <>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <polyline points="20 6 9 17 4 12" />
           </svg>
-          <span>Mark complete</span>
+          <span className={compact ? "hidden md:inline" : undefined}>Mark complete</span>
         </>
       )}
     </button>

@@ -96,7 +96,7 @@ describe("ConversationListItem", () => {
     );
 
     expect(screen.getByText("Draft pending")).toBeInTheDocument();
-    expect(screen.getByText("Unread")).toHaveAttribute("aria-label", "3 unread messages");
+    expect(screen.getByLabelText("3 unread messages")).toHaveTextContent("Unread");
     expect(screen.getByText(/left/)).toBeInTheDocument();
   });
 

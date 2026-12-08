@@ -308,14 +308,14 @@ describe("replyChannelForMessages", () => {
 });
 
 describe("toInboxMessage", () => {
-  it("keeps the channel on the bubble's message", () => {
+  it("keeps the channel on the bubble and does not infer a send without status", () => {
     expect(toInboxMessage({
       id: "m1",
       channel: "app",
       direction: "inbound",
       body: "Hello from the app",
       sent_at: "2026-11-22T10:00:00.000Z",
-      status: "sent",
+      status: null,
       sender: "customer",
       staff_user_id: null,
       error_message: null,
@@ -324,7 +324,7 @@ describe("toInboxMessage", () => {
       media_mime: null,
       meta_message_id: null,
       in_reply_to_meta_id: null,
-    }).channel).toBe("app");
+    })).toMatchObject({ channel: "app", status: "unknown" });
   });
 });
 

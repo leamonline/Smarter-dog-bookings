@@ -63,7 +63,7 @@ function safeAreaInsetBottom() {
   return Number.isFinite(inset) ? inset : 0;
 }
 
-export function useFillViewportHeight(ref) {
+export function useFillViewportHeight(ref, { bottomGapPx = SHELL_BOTTOM_GAP } = {}) {
   const [height, setHeight] = useState(null);
 
   useLayoutEffect(() => {
@@ -75,7 +75,7 @@ export function useFillViewportHeight(ref) {
 
     const compute = () => {
       const top = el.getBoundingClientRect().top;
-      const bottomGap = SHELL_BOTTOM_GAP + safeAreaInsetBottom();
+      const bottomGap = bottomGapPx + safeAreaInsetBottom();
       const viewportBottom = visualViewport
         ? visualViewport.offsetTop + visualViewport.height
         : window.innerHeight;
@@ -158,7 +158,7 @@ export function useFillViewportHeight(ref) {
         window.cancelAnimationFrame(animationFrameId);
       }
     };
-  }, [ref]);
+  }, [ref, bottomGapPx]);
 
   return height;
 }

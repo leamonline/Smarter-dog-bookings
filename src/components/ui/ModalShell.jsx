@@ -27,6 +27,8 @@ export function ModalShell({
   // modal opt into a marker class (e.g. `.bm-fields` for the iOS zoom fix)
   // without changing the shared chrome for the other entity modals.
   rootClassName = "",
+  overlayRef,
+  backdropLayoutClassName = "",
 }) {
   const mobileClass =
     mobilePresentation === "sheet"
@@ -44,7 +46,8 @@ export function ModalShell({
       dismissOnEscape={dismissOnEscape}
       zIndex={zIndex}
       backdropClass={backdropClass}
-      overlayClassName={overlayClassName}
+      overlayRef={overlayRef}
+      overlayClassName={`${overlayClassName} ${backdropLayoutClassName}`}
       className={`bg-[var(--color-brand-paper)] flex flex-col overflow-hidden animate-shell-in rounded-modal shadow-modal-shell ${widthClass} ${maxHeightClass} ${mobileClass} ${rootClassName}`}
     >
       {accent ? (

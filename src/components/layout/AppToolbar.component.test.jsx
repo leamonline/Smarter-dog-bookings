@@ -40,6 +40,17 @@ function renderStrip({ route = "/today" } = {}) {
 }
 
 describe("AppToolbar", () => {
+  it("only labels the intended sample preview, keeping both wordmarks", () => {
+    const standard = renderToolbar();
+    expect(screen.queryByText("Demo")).not.toBeInTheDocument();
+    standard.unmount();
+
+    renderToolbar({ showSamplePreviewLabel: true });
+    expect(screen.getAllByText("Demo")).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: "Smarter Dog home" })).toHaveLength(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("renders every primary section as a labelled link in the Primary nav", () => {
     renderToolbar();
     const nav = screen.getByRole("navigation", { name: "Primary" });

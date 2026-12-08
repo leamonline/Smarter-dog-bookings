@@ -244,6 +244,7 @@ function AuthedApp({
   passwordCompromised = false,
   onDismissPasswordWarning,
 }) {
+  const showSamplePreviewLabel = !isOnline && import.meta.env.VITE_STAFF_SAMPLE_PREVIEW === true;
   const location = useLocation();
   const navigate = useNavigate();
   // <main> is the app's scroll container now that the frame owns the viewport.
@@ -473,7 +474,7 @@ function AuthedApp({
           configPricing={salonConfig?.pricing}
         >
         <AppFrame
-          className="text-slate-800"
+          className="staff-responsive-frame text-slate-800"
           mainRef={mainRef}
           mainProps={{ id: "main-content", className: sectionSurfaceClass(location.pathname) }}
           scroll={sectionScrollsInShell(location.pathname)}
@@ -485,7 +486,7 @@ function AuthedApp({
               >
                 Skip to content
               </a>
-              <OfflineDemoBanner isOnline={isOnline} />
+              {!showSamplePreviewLabel && <OfflineDemoBanner isOnline={isOnline} />}
               <NetworkOfflineBanner />
               {data.dataError && !data.errorDismissed && (
                 <ErrorBanner title="Couldn't load salon data" message={data.dataError} onClose={data.dismissError} />
@@ -498,6 +499,7 @@ function AuthedApp({
                 />
               )}
             <AppToolbar
+              showSamplePreviewLabel={showSamplePreviewLabel}
               onSignOut={signOut}
               isOnline={isOnline}
               user={user}

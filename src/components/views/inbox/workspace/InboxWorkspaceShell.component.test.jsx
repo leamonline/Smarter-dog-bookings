@@ -22,7 +22,7 @@ function renderShell(overrides = {}) {
 }
 
 describe("InboxWorkspaceShell", () => {
-  it("keeps three named scrolling regions mounted across pane changes", () => {
+  it("keeps three named regions mounted without adding a second scroll container", () => {
     const { props, rerender } = renderShell();
     const conversations = screen.getByRole("region", { name: "Conversations" });
     const thread = screen.getByRole("region", { name: "Message thread" });
@@ -32,7 +32,8 @@ describe("InboxWorkspaceShell", () => {
       expect(region.className).toContain("min-h-0");
       expect(region.className).toContain("overscroll-contain");
     }
-    expect(conversations.className).toContain("overflow-y-auto");
+    // The list owns its inner scroll area so the search and filters stay still.
+    expect(conversations.className).toContain("overflow-hidden");
     // The thread owns its message and draft scrollers; its frame must not scroll.
     expect(thread.className).toContain("overflow-hidden");
     // The context frame does not: its pane pins section headers and scrolls
@@ -44,6 +45,20 @@ describe("InboxWorkspaceShell", () => {
     expect(screen.getByRole("region", { name: "Conversations" })).toBe(conversations);
     expect(screen.getByRole("region", { name: "Message thread" })).toBe(thread);
     expect(screen.getByRole("region", { name: "Booking and customer context" })).toBe(context);
+  });
+
+  it("restores the inner list scroll offset when returning from a conversation", () => {
+    const { props, rerender } = renderShell({
+      conversationPane: <div data-inbox-list-scroll data-testid="list-scroll" />,
+    });
+    const scroller = screen.getByTestId("list-scroll");
+    Object.defineProperty(scroller, "clientHeight", { value: 150 });
+    scroller.scrollTop = 75;
+    fireEvent.scroll(scroller);
+    rerender(<InboxWorkspaceShell {...props} mobilePane="thread" />);
+    scroller.scrollTop = 0;
+    rerender(<InboxWorkspaceShell {...props} mobilePane="list" />);
+    expect(scroller.scrollTop).toBe(75);
   });
 
   it("applies the approved height, grid, overlay widths and reduced-motion contract", () => {

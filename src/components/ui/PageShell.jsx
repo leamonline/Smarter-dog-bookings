@@ -60,7 +60,7 @@ export function AppFrame({
           .join(" ")}
       >
         <div
-          className={`${TRACK} py-5 ${
+          className={`staff-main-track ${TRACK} py-5 ${
             // A workspace view fills the shell rather than flowing, so the
             // track becomes a flex column: anything above the view (the
             // context row) keeps its natural height and the view takes the

@@ -48,7 +48,7 @@ function Harness() {
 }
 
 describe("ComposeNewModal", () => {
-  it("closes on Escape and restores focus to the opener", async () => {
+  it("keeps the keyboard closed on open and restores focus on Escape", async () => {
     render(<Harness />);
 
     const opener = screen.getByRole("button", { name: "New message" });
@@ -57,8 +57,9 @@ describe("ComposeNewModal", () => {
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(
-      screen.getByPlaceholderText("Search by name, surname, phone, or dog name…"),
-    ).toHaveFocus();
+      screen.getByRole("searchbox", { name: "Search customers by name, phone or dog" }),
+    ).not.toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("dialog")).toContainElement(document.activeElement));
 
     fireEvent.keyDown(document, { key: "Escape" });
 
@@ -79,7 +80,7 @@ describe("ComposeNewModal", () => {
     render(<ComposeNewModal onClose={vi.fn()} onSent={vi.fn()} onSentSMS={vi.fn()} />);
 
     fireEvent.change(
-      screen.getByPlaceholderText("Search by name, surname, phone, or dog name…"),
+      screen.getByRole("searchbox", { name: "Search customers by name, phone or dog" }),
       { target: { value: "Ada" } },
     );
 
@@ -98,6 +99,6 @@ describe("ComposeNewModal", () => {
       <ComposeNewModal initialHumanId="h-missing" onClose={vi.fn()} onSent={vi.fn()} onSentSMS={vi.fn()} />,
     );
     await waitFor(() => expect(getHumanById).toHaveBeenCalledWith(expect.anything(), "h-missing"));
-    expect(screen.getByPlaceholderText("Search by name, surname, phone, or dog name…")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Search customers by name, phone or dog" })).toBeInTheDocument();
   });
 });
