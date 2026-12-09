@@ -49,6 +49,32 @@ out of order in [`supabase/migration-ledger-exceptions.json`](../supabase/migrat
 `check:migrations` now refuses any other migration added behind `main`'s newest one, and
 `scripts/migration-ledger.mjs` compares exported ledgers across both environments.
 
+## Book from Inbox links staff bookings to the chat (#1412) — production applied 9 December 2026
+
+`20261209070000_staff_booking_group_conversation_link.sql` lets
+`create_staff_booking_group` take an optional `whatsapp_conversation_id` per
+row, so a booking made through Book from Inbox records the chat it came from
+and the thread can show a staff-only "Booked … by …" note. The chat must
+exist (`42704`) and belong to the dog's owner (`22023`); rows without it
+insert exactly as before. Rollback: re-run the function block from
+`20260726144000_booking_visit_foundation.sql`. Owner approved applying it in
+the project thread on 7 December 2026.
+
+**Staging:** not applied. Proven on CI's disposable database instead: pgTAP
+`279` and the full suite passed on PR head `8d479146`.
+
+**Production** (`nlzhllhkigmsvrzduefz`): the **Apply named migrations to
+production** workflow,
+[run 48249153174](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/48249153174),
+dispatched from main and approved by the owner, applied it at 07:13 GMT on
+9 December from PR #1412 head `8d479146f04772c7b892f8f66442437ff32ebe59`.
+Receipt: `outcome: applied`, `before.rows: 0`, `ledgerVerified: true`,
+`postcondition: true` (the function source names `whatsapp_conversation_id`).
+File SHA-256
+`4a4d0d944294d11a99732737ad6065617fd03ed7b30e936e8f2fa3081653ba84`, matching
+the committed file. An earlier approved run (47725232258) stopped before
+applying anything because main changed the workflow after dispatch.
+
 ## Same-day customer cancellation is a no-show (#1300) — production applied 24 November 2026
 
 `20261124200000_same_day_cancellation_is_no_show.sql` ([ADR 015](architecture/decisions/015-same-day-cancellation-is-a-no-show.md)):
