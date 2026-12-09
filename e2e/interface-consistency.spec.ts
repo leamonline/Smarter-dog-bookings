@@ -33,7 +33,7 @@ for (const directory of ["dogs", "humans"]) {
   });
 }
 
-test("Daily Brief keeps recovery ahead of unchanged cards and groups quieter totals", async ({ page, isMobile }) => {
+test("Today keeps recovery ahead of appointments and availability in the header", async ({ page, isMobile }) => {
   await page.clock.setFixedTime(new Date("2026-07-14T09:15:00+01:00"));
   await page.goto("/today?date=2026-07-13");
   const first = page.locator("[data-stack-card]").first();
@@ -43,16 +43,15 @@ test("Daily Brief keeps recovery ahead of unchanged cards and groups quieter tot
   const card = await first.boundingBox();
   const warning = await recovery.boundingBox();
   expect(warning!.y + warning!.height).toBeLessThanOrEqual(card!.y);
-  await expect(page.getByRole("group", { name: "Day totals" })).toContainText("Salon open");
+  await expect(page.getByRole("region", { name: "Day status" })).toContainText("Salon open");
   // The selected Monday is yesterday relative to the frozen Tuesday clock.
-  await expect(page.getByRole("group", { name: "Day totals" })).toContainText("No online slots on this day");
+  await expect(page.getByRole("region", { name: "Day status" })).toContainText("No online slots on this day");
   await expect(page.getByRole("group", { name: "Needs attention" })).toBeVisible();
-  // The wallet strip: every card shows the same fixed 72px, whatever it holds.
-  await expect(first.locator("[data-stack-head]")).toHaveCSS("height", "72px");
+  expect((await first.locator("[data-stack-head]").boundingBox())!.height).toBeGreaterThanOrEqual(72);
   if (isMobile) {
     const header = await page.getByTestId("page-header").boundingBox();
-    // Exclude the sample-data banner: header-to-first-dog was 319px, now 271px.
-    expect(card!.y - header!.y).toBeLessThan(280);
+    // Measure the two sub-header rows independently of recovery and alert content.
+    expect(header!.height).toBeLessThanOrEqual(122);
   }
   await page.getByRole("button", { name: /Manage availability/ }).click();
   await expect(page.getByRole("heading", { name: "Manage availability", exact: true })).toBeVisible();
@@ -67,7 +66,7 @@ test("Daily Brief availability describes the selected date", async ({ page }) =>
     ["2026-07-15", "No online slots on this day"],
   ]) {
     await page.goto(`/today?date=${date}`);
-    await expect(page.getByRole("group", { name: "Day totals" })).toContainText(availability);
+    await expect(page.getByRole("region", { name: "Day status" })).toContainText(availability);
     await expect(page.getByRole("button", { name: `Manage availability — ${availability}`, exact: true })).toBeVisible();
   }
 });

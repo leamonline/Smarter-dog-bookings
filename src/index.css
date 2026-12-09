@@ -1761,3 +1761,7 @@ button.human-empty-pack:hover {
   .compose-new-dialog :is([role="radio"], input[type="search"]) { min-height: 44px; }
   .compose-new-dialog input[type="search"] { font-size: 1rem; }
 }
+
+.staff-app-chrome {
+  padding-top: var(--staff-safe-top, env(safe-area-inset-top, 0px));
+}

@@ -1,42 +1,13 @@
-// The day, top to bottom, in appointment order, as a wallet.
-//
-// At rest every card shows the same 72px strip and the last card shows in full
-// (stackLayout.ts). Tapping a strip LIFTS that card out: it moves to the top of
-// what is visible and opens, and every other card collapses into a shallow pile
-// directly below it, behind a labelled way back. That replaced the in-place
-// expand, which pushed the rest of the day down the page and hid the bottom
-// line of every card it covered.
-//
-// One card lifted at a time, and four ways back, each the same close:
-//
-//   • the card's Close button, or its strip again
-//   • a tap on the pile ("Back to the day")
-//   • Escape
-//   • the browser's Back button — lifting pushes one history entry, so on a
-//     phone the gesture people already use for "go back" does go back
-//
-// That entry names the dog it opened, so it is never a dead step. Leave
-// /today from a lifted card (WhatsApp the owner, open the dog's file) and Back
-// brings you to that dog's lifted card, the place you left; the next Back
-// closes it. Forward onto the entry lifts it again. A browser cannot delete an
-// entry from the middle of its history, so giving it a meaning is the only way
-// to stop it being an extra Back press. If the dog has left the day, the entry
-// is quietly cleared instead.
-//
-// Closing puts the page's scroll position back where it was and returns focus
-// to the strip that opened the card. Under prefers-reduced-motion the state
-// simply switches: no lift, no pile animation, no smooth scroll.
-//
-// This component only owns presentation. All appointment actions still go
-// through `tokenActions` and the existing booking write path.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePullToRefresh } from "../../../shared/PullToRefresh.jsx";
 import { StackPile } from "../../../ui";
-import { stackLayout, STACK_CARD_HEIGHT, STACK_STRIP_HEIGHT } from "./stackLayout";
-import { measureLiftFrame, useLiftedHeight } from "./useStackGeometry.js";
+import { stackLayout, STACK_OVERLAP, STACK_STRIP_HEIGHT, PILE_TAP_MIN } from "./stackLayout";
+import { measureLiftFrame, useStripHeights } from "./useStackGeometry.js";
 import { useReducedMotion } from "./useReducedMotion.js";
 import "./dayStack.css";
 import { StackCard } from "./StackCard.jsx";
+import { HouseholdCard } from "./HouseholdCard.jsx";
+import { groupArrivals } from "./householdArrivals";
 
 /**
  * Marks the history entry a lift pushed, holding the lifted dog's booking id, so
@@ -70,6 +41,9 @@ function scrollportOf(list) {
 
 export function DayStack({
   rows,
+  dateLabel,
+  onSaveHouseholdPayment,
+  onCheckInHousehold,
   resolve,
   getWelfare,
   paymentOf,
@@ -106,6 +80,7 @@ export function DayStack({
   // once that Back has landed, not on top of the entry being left.
   const deferredPushRef = useRef(null);
   const revealIdRef = useRef(null);
+  const groups = useMemo(() => groupArrivals(rows), [rows]);
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
   // Arriving on an entry a lift pushed (Back from the inbox, a reload): the
@@ -116,18 +91,29 @@ export function DayStack({
   const reducedMotion = useReducedMotion();
   const refresh = usePullToRefresh();
 
-  // A lifted dog can leave the stack under us: collected, or moved by a
-  // colleague on another till. The card it named is gone, so is the lift.
-  const liftedIndex = liftedId ? rows.findIndex((row) => row.id === liftedId) : -1;
-  const lifted = liftedIndex >= 0 ? liftedId : null;
-  const liftedHeight = useLiftedHeight(listRef, lifted);
+  const liftedIndex = liftedId ? groups.findIndex((group) => group.rows.some((row) => row.id === liftedId)) : -1;
+  const lifted = liftedIndex >= 0 ? groups[liftedIndex].id : null;
+  const heights = useStripHeights(listRef, groups);
   const layout = stackLayout({
-    count: rows.length,
+    heights: groups.map((group) => heights[group.id]?.resting || STACK_STRIP_HEIGHT),
     liftedIndex,
-    liftedHeight,
     frame,
     pullProgress: lifted ? 0 : refresh.progress,
   });
+
+  useLayoutEffect(() => {
+    if (!lifted) return undefined;
+    const list = listRef.current;
+    const main = scrollportOf(list);
+    const measure = () => setFrame(measureLiftFrame(list));
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    if (main) observer?.observe(main);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [lifted]);
 
   /**
    * Lift a card. `fromHistory` means the browser is already on an entry that
@@ -199,11 +185,9 @@ export function DayStack({
   const focusedLiftRef = useRef(null);
   useLayoutEffect(() => {
     if (lifted) {
-      if (!liftedHeight || focusedLiftRef.current === lifted) return;
+      if (focusedLiftRef.current === lifted) return;
       focusedLiftRef.current = lifted;
-      // The first render has no measured height yet. Compacting the stack
-      // can clamp the scrollport then, so restore it once the full card fits,
-      // before paint. Later content resizes must not reset the user's scroll.
+      // Keep the scrollport at the lift origin before paint.
       const main = scrollportOf(listRef.current);
       if (main) main.scrollTop = savedScrollRef.current;
       // Focus moves into the lifted card. Its full view is a labelled region
@@ -212,13 +196,14 @@ export function DayStack({
       return;
     }
     if (!focusedLiftRef.current) return;
+    const focusedGroup = focusedLiftRef.current;
     focusedLiftRef.current = null;
     const main = scrollportOf(listRef.current);
     if (main) main.scrollTop = savedScrollRef.current;
     const id = returnFocusRef.current;
     returnFocusRef.current = null;
-    if (id) headRefs.current.get(id)?.focus({ preventScroll: true });
-  }, [lifted, liftedHeight]);
+    if (id) (headRefs.current.get(id) ?? headRefs.current.get(focusedGroup))?.focus({ preventScroll: true });
+  }, [lifted]);
 
   // Escape closes — unless a dialog opened from the card (the invoice, a
   // confirmation) has it, because that Escape belongs to the dialog.
@@ -290,11 +275,11 @@ export function DayStack({
     if (!main) { revealIdRef.current = null; return undefined; }
     const frameId = requestAnimationFrame(() => {
       revealIdRef.current = null;
-      const index = rows.findIndex((row) => row.id === id);
+      const index = groups.findIndex((group) => group.rows.some((row) => row.id === id));
       if (index < 0) return;
       const offset = list.getBoundingClientRect().top - main.getBoundingClientRect().top
         + layout.positions[index];
-      if (offset >= 0 && offset + STACK_STRIP_HEIGHT <= main.clientHeight) return;
+      if (offset >= 0 && offset + (heights[groups[index].id]?.resting || STACK_STRIP_HEIGHT) <= main.clientHeight) return;
       main.scrollTo({ top: Math.max(0, main.scrollTop + offset - 12), behavior: reducedMotion ? "instant" : "smooth" });
     });
     return () => cancelAnimationFrame(frameId);
@@ -316,6 +301,11 @@ export function DayStack({
   const motion = reducedMotion ? "reduced" : "full";
   const transition = reducedMotion ? "none" : undefined;
 
+  const liftedHeight = frame ? frame.bottom - frame.top : null;
+  const detailsLimit = liftedHeight == null ? null : Math.max(
+    44, liftedHeight - (heights[lifted]?.height || STACK_STRIP_HEIGHT) - (layout.pile ? layout.pile.height + 8 : 0),
+  );
+
   return (
     <div className="day-wallet-frame" data-lifted={lifted ? "true" : "false"}>
       <ul
@@ -324,55 +314,54 @@ export function DayStack({
         data-motion={motion}
         data-dragging={refresh.dragging ? "true" : "false"}
         className="day-wallet-stack m-0 list-none p-0"
-        style={{
-          height: layout.height,
-          "--stack-strip-height": `${STACK_STRIP_HEIGHT}px`,
-          "--stack-face-height": `${STACK_CARD_HEIGHT - STACK_STRIP_HEIGHT}px`,
-        }}
+        style={{ height: layout.height, "--wallet-overlap": `${STACK_OVERLAP}px` }}
       >
-        {rows.map((row, index) => {
-          const isLifted = row.id === lifted;
-          return (
-            <StackCard
-              key={row.id}
-              row={row}
-              stackStyle={{
-                transform: `translate3d(0, ${layout.positions[index]}px, 0)`,
-                zIndex: isLifted ? rows.length + 2 : index + 1,
-                transition,
-              }}
-              clip={layout.clips[index]}
-              lifted={isLifted}
-              inPile={!!lifted && !isLifted}
-              headRef={(node) => {
-                if (node) headRefs.current.set(row.id, node);
-                else headRefs.current.delete(row.id);
-              }}
-              detailsRef={(node) => {
-                if (node) detailsRefs.current.set(row.id, node);
-                else detailsRefs.current.delete(row.id);
-              }}
-              display={resolve(row.booking)}
-              welfare={getWelfare(row.booking)}
-              payment={paymentOf(row.booking)}
-              lastVisit={formatLastVisit(lastVisitFor(row.booking))}
-              photoPath={photoPathFor?.(row.booking) ?? null}
-              onTheWay={!!onTheWaySignals?.[row.id]}
-              dayClosed={dayClosed}
-              // Highlighting dims the rest rather than hiding it. A member of staff
-              // asking "which two are late?" still needs to see that the other nine
-              // exist, or the list stops being the day.
-              dimmed={!!highlightIds && !highlightIds.has(row.id)}
-              token={tokensById?.get(row.id) ?? null}
-              onAction={onAction}
-              onCollectWithPayment={onCollectWithPayment}
-              onSetPrice={onSetPrice}
-              onOpenInvoice={onOpenInvoice}
-              busy={!!busyIds?.has(row.id)}
-              onToggle={() => toggle(row.id)}
-              onClose={() => close()}
-            />
-          );
+        {groups.map((group, index) => {
+          const isLifted = group.id === lifted;
+          const inPile = !!lifted && !isLifted;
+          const cardProps = {
+            stackStyle: {
+              "--wallet-y": `${layout.positions[index]}px`,
+              "--wallet-details-limit": isLifted && liftedHeight > 0 ? `${detailsLimit}px` : undefined,
+              zIndex: isLifted ? groups.length + 2 : index + 1,
+              transition,
+            },
+            clip: inPile ? PILE_TAP_MIN : null,
+            lifted: isLifted,
+            inPile,
+            dateLabel,
+            headRef: (node) => {
+              if (node) headRefs.current.set(group.id, node);
+              else headRefs.current.delete(group.id);
+            },
+            detailsRef: (node) => {
+              if (node) detailsRefs.current.set(group.id, node);
+              else detailsRefs.current.delete(group.id);
+            },
+            dayClosed,
+            dimmed: !!highlightIds && !group.rows.some((row) => highlightIds.has(row.id)),
+            onToggle: () => toggle(group.id),
+            onClose: () => close(),
+          };
+          const dogs = group.rows.map((row) => ({
+            row,
+            display: resolve(row.booking),
+            welfare: getWelfare(row.booking),
+            payment: paymentOf(row.booking),
+            lastVisit: formatLastVisit(lastVisitFor(row.booking)),
+            photoPath: photoPathFor?.(row.booking) ?? null,
+            onTheWay: !!onTheWaySignals?.[row.id],
+            token: tokensById?.get(row.id) ?? null,
+            onAction,
+            onCollectWithPayment,
+            onSetPrice,
+            onOpenInvoice,
+            busy: !!busyIds?.has(row.id),
+          }));
+          return dogs.length > 1
+            ? <HouseholdCard key={group.id} dogs={dogs} {...cardProps}
+                onSavePayment={onSaveHouseholdPayment} onCheckIn={onCheckInHousehold} />
+            : <StackCard key={group.id} {...dogs[0]} {...cardProps} />;
         })}
       </ul>
       {lifted && layout.pile ? (

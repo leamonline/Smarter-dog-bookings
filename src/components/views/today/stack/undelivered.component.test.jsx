@@ -49,13 +49,14 @@ describe("undelivered notifications on the Today card", () => {
     expect(card("told").querySelector("[data-undelivered]")).toBeNull();
   });
 
-  it("opens to a sentence that says what to do, with the number to call", () => {
+  it("opens to a sentence that says what to do, without duplicating the phone number as a link", () => {
     failures.set("missed", [{ trigger_type: "reminder", human_id: "h2" }]);
     renderStack();
     fireEvent.click(card("missed").querySelector("[data-undelivered]"));
     const detail = card("missed").querySelector("[data-undelivered-detail]");
     expect(detail.textContent).toMatch(/didn't reach them\. Give them a ring/);
-    expect(screen.getByRole("link", { name: "Call 07700 900377" }).getAttribute("href")).toBe("tel:07700900377");
+    expect(card("missed").querySelector("[data-stack-contact]")).toHaveTextContent("07700 900377");
+    expect(detail.querySelector('a[href^="tel:"]')).toBeNull();
   });
 
   it("names it in the card's spoken label, not by colour alone", () => {

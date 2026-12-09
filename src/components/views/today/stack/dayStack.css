@@ -1,11 +1,12 @@
-/* Card motion must not make browser scroll anchoring move the viewport too. */
 main:has([data-day-stack]) { overflow-anchor: none; }
+main:has(.day-wallet-frame[data-lifted="true"]) { overflow: hidden; }
+main:has(.day-wallet-frame[data-lifted="true"]) [data-wallet-background] { visibility: hidden; }
 .day-wallet-frame { position: relative; isolation: isolate; }
 .day-wallet-stack {
   position: relative;
   z-index: 0;
   isolation: isolate;
-  /* Native vertical scrolling outside an eligible refresh gesture. */
+  scroll-padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   touch-action: pan-y;
 }
 .wallet-appointment {
@@ -13,28 +14,23 @@ main:has([data-day-stack]) { overflow-anchor: none; }
   top: 0;
   left: 0;
   width: 100%;
-  box-shadow: 0 -1px 0 rgb(255 255 255 / 60%), 0 -2px 6px rgb(30 20 40 / 6%);
-  transition:
-    transform 360ms cubic-bezier(.2, .85, .25, 1.04),
-    clip-path 360ms cubic-bezier(.2, .85, .25, 1.04);
+  transform: translate3d(0, calc(var(--wallet-y, 0px) + var(--wallet-drag, 0px)), 0);
+  box-shadow: 0 -1px 0 rgb(255 255 255 / 65%), 0 -2px 6px rgb(30 20 40 / 7%);
+  transition: transform 340ms cubic-bezier(.2, .8, .24, 1);
+}
+.wallet-appointment:not(:last-child)[data-lifted="false"][data-in-pile="false"] {
+  padding-bottom: var(--wallet-overlap, 0px);
 }
 .wallet-appointment[data-lifted="true"] { box-shadow: 0 6px 18px rgb(30 20 40 / 14%); }
-.wallet-pile {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  transition: transform 360ms cubic-bezier(.2, .85, .25, 1.04);
-}
-/* Dim the ink, never the opaque card: transparent layers leak hidden text. */
+.wallet-appointment[data-in-pile="true"] { height: var(--wallet-peek); }
+.wallet-appointment[data-in-pile="true"] > * { visibility: hidden; }
+.wallet-pile { position: absolute; top: 0; left: 0; width: 100%; }
 .wallet-appointment.opacity-50 { opacity: 1; }
 .wallet-appointment.opacity-50 > * { opacity: .5; }
-.day-wallet-stack[data-dragging="true"] .wallet-appointment { transition: none; }
-/* Reduced motion: the state switches, nothing travels. The JS hook sets
-   data-motion as well, for scroll behaviour and so tests can see it. */
+.day-wallet-stack[data-dragging="true"] .wallet-appointment,
+.wallet-appointment:has(.wallet-strip:active) { transition: none; }
 .day-wallet-stack[data-motion="reduced"] .wallet-appointment,
-.day-wallet-stack[data-motion="reduced"] .wallet-drawer,
-.day-wallet-frame:has([data-motion="reduced"]) .wallet-pile { transition: none; }
+.day-wallet-stack[data-motion="reduced"] .wallet-drawer { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  .wallet-appointment, .wallet-pile { transition: none; }
+  .wallet-appointment { transition: none; }
 }

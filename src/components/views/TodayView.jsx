@@ -1,18 +1,3 @@
-// The day stack — the staff landing screen.
-//
-// One dog, one card, in strict appointment order: the card states its status
-// as a word, carries one elapsed-time line, and expands in place for details
-// and that dog's actions. The question staff actually ask ("how long has Teddy
-// been here?") is answered by reading down the list, and the answer to "does
-// anything need me?" is one sentence at the top.
-//
-// This file composes; it does not decide. Time order lives in
-// `engine/dayStack.ts`, the zone vocabulary and which actions are legal in
-// `engine/salonBoard.ts`, and every write in `useBookingActions`. The viewport
-// never moves by itself, and the date never leaves the screen — it is the only
-// guard against doing today's work on Thursday's bookings.
-//
-// The four-zone salon board this replaced was deleted in October 2026 (#995).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { resolveBookingDisplay, getDogByIdOrName } from "../../engine/bookingRules";
@@ -32,7 +17,6 @@ import {
   BOARD_ZONE_META,
   buildAttentionSummary,
   buildBoardTokens,
-  buildZoneCounts,
 } from "../../engine/salonBoard";
 import { buildCollectedRows, buildDayStack, selectCollected } from "../../engine/dayStack";
 import { DAY_CAPACITY } from "../../engine/utilisation";
@@ -48,11 +32,11 @@ import { useOnTheWaySignals } from "../../hooks/useOnTheWaySignals.ts";
 import { useReplyConfirmations } from "../../hooks/useReplyConfirmations.ts";
 import { PullToRefresh } from "../shared/PullToRefresh.jsx";
 import { ConfirmDialog } from "../modals/ConfirmDialog.jsx";
+import { NeedsAttentionSummary, NEEDS_ATTENTION_DEFINITION } from "./today/NeedsAttentionSummary.jsx";
 import { TodayHeader } from "./today/TodayHeader.jsx";
 import { MiniInvoiceModal } from "./today/MiniInvoiceModal.jsx";
 import { AwaitingDepositsCard } from "./today/AwaitingDepositsCard.jsx";
 import { AvailabilityModal } from "./today/AvailabilityModal.jsx";
-import { TodayBriefNotes } from "./today/TodayBriefNotes.jsx";
 import { TodayEmptyState } from "./today/TodayEmptyState.jsx";
 import { addDaysStr } from "../../hooks/useUnpaidFortnight";
 import { MissingSizeNotice } from "./today/MissingSizeNotice.jsx";
@@ -263,14 +247,14 @@ export function TodayView({
   const breedById = useMemo(() => {
     const map = {};
     for (const booking of selectedBookings) {
-      const dog = getDogByIdOrName(dogs, booking._dogId || booking.dogName);
-      if (dog?.breed) map[String(booking.id)] = dog.breed;
+      const { breed } = resolve(booking);
+      if (breed) map[String(booking.id)] = breed;
     }
     return map;
-  }, [selectedBookings, dogs]);
+  }, [selectedBookings, resolve]);
 
   const stackRows = useMemo(
-    () => buildDayStack({ bookings: selectedBookings, dateStr, now, breedById }),
+    () => buildDayStack({ bookings: selectedBookings, dateStr, now, breedById, includeCollected: true }),
     [selectedBookings, dateStr, now, breedById],
   );
 
@@ -301,7 +285,6 @@ export function TodayView({
     return dog?.photoPath || null;
   }, [dogs]);
   const attention = useMemo(() => buildAttentionSummary(tokens, isToday), [tokens, isToday]);
-  const zoneCounts = useMemo(() => buildZoneCounts(tokens), [tokens]);
 
   const opportunities = useMemo(
     () => buildSlotOpportunities({
@@ -329,16 +312,6 @@ export function TodayView({
     [stackRows],
   );
   const onTheWaySignals = useOnTheWaySignals(readyBookings);
-
-  const unpaidTotal = useMemo(() => {
-    let total = 0;
-    for (const zone of ["due", "withUs", "ready", "home"]) {
-      for (const token of tokens[zone]) {
-        if (token.entry.owes) total += paymentOf(token.booking).amountDue ?? 0;
-      }
-    }
-    return total;
-  }, [tokens, paymentOf]);
 
   // The actionable balance — money on dogs from Ready onward, where taking it
   // is what unblocks the door. This is the strip's £ figure; the whole-day
@@ -459,11 +432,6 @@ export function TodayView({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reacts to arrangement changes only; `actions` is a stable bag of callbacks
   }, [dateStr, tokens, selectedBookings, toast]);
 
-  // Warm notes mount after first paint so their queries never delay the page.
-  const [notesReady, setNotesReady] = useState(false);
-  useEffect(() => setNotesReady(true), []);
-  const onOpenReports = useCallback((path = "/reports") => navigate(path), [navigate]);
-
   // Day stepping. Noon, not midnight, so a clock change can never tip the
   // picked Date into the neighbouring day (same convention as the calendar).
   const goToDate = useCallback(
@@ -535,48 +503,56 @@ export function TodayView({
     // sectionSurfaceClass), so it runs to the same edges as the header and to
     // the bottom of the screen instead of stopping inside the gutter.
     <PullToRefresh onRefresh={onRefresh}>
-      <TodayHeader
-        dateLabel={dateLabel}
-        dateLabelShort={dateLabelShort}
-        dateLabelNarrow={dateLabelNarrow}
-        dogsBooked={summary.dogsBooked}
-        capacityTotal={DAY_CAPACITY}
-        attention={attention}
-        zoneCounts={zoneCounts}
-        collectedTotal={takings?.total ?? 0}
-        dueNow={dueNow}
-        unpaidTotal={unpaidTotal}
-        isDayOpen={isDayOpen}
-        isToday={isToday}
-        isEmptyDay={!bookingsLoading && !bookingsError && isEmptyDay}
-        nextOnlineSlot={availabilityView.nextOnlineSlot}
-        onOpenDatePicker={onOpenDatePicker}
-        onPreviousDay={onSelectDate ? goToPreviousDay : undefined}
-        onNextDay={onSelectDate ? goToNextDay : undefined}
-        onToday={onSelectDate ? goToToday : undefined}
-        onManageAvailability={() => setShowAvailability(true)}
-        attentionReason={attentionReason}
-        onSelectAttentionReason={selectAttentionReason}
-      />
+      <div data-wallet-background>
+        <TodayHeader
+          dateLabel={dateLabel}
+          dateLabelShort={dateLabelShort}
+          dateLabelNarrow={dateLabelNarrow}
+          dogsBooked={summary.dogsBooked}
+          capacityTotal={DAY_CAPACITY}
+          isDayOpen={isDayOpen}
+          isToday={isToday}
+          nextOnlineSlot={availabilityView.nextOnlineSlot}
+          onOpenDatePicker={onOpenDatePicker}
+          onPreviousDay={onSelectDate ? goToPreviousDay : undefined}
+          onNextDay={onSelectDate ? goToNextDay : undefined}
+          onToday={onSelectDate ? goToToday : undefined}
+          onManageAvailability={() => setShowAvailability(true)}
+        />
+      </div>
 
-      <div className="mx-auto flex w-full max-w-[80rem] flex-col gap-5 pb-10">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 pb-10">
         <p className="sr-only" aria-live="polite" aria-atomic="true">{boardAnnouncement}</p>
 
         {isRefreshing ? (
-          <div role="status" aria-label="Refreshing bookings" className="-mt-3 h-0.5 overflow-hidden rounded-full bg-brand-ink/10">
+          <div data-wallet-background role="status" aria-label="Refreshing bookings" className="-mt-3 h-0.5 overflow-hidden rounded-full bg-brand-ink/10">
             <span className="block h-full w-1/3 rounded-full bg-brand-ink/40 motion-safe:animate-[refresh-slide_1.2s_ease-in-out_infinite]" />
           </div>
         ) : null}
 
+        {!isEmptyDay && (attention.reasons.late.length > 0 || attention.reasons.waiting.length > 0 || dueNow > 0) ? (
+          <div data-wallet-background className="-mb-3">
+            <NeedsAttentionSummary
+              summary={attention}
+              dueNow={dueNow}
+              isToday={isToday}
+              activeReason={attentionReason}
+              onSelectReason={selectAttentionReason}
+              hideConfirmation
+            />
+            <span id="needs-attention-definition" className="sr-only">{NEEDS_ATTENTION_DEFINITION}</span>
+          </div>
+        ) : null}
+
         {attentionReason ? (
-          <p role="status" className="-mb-2 px-1 text-xs font-semibold text-brand-ink">
+          <p data-wallet-background role="status" className="-mb-2 px-1 text-xs font-semibold text-brand-ink">
             Highlighting {highlightedCount}{" "}
             {ATTENTION_STATUS_COPY[attentionReason][highlightedCount === 1 ? 0 : 1]} — every other dog is dimmed, not hidden.
           </p>
         ) : null}
 
         {bookingsError && (
-          <div className="flex items-center justify-between gap-3 rounded-tile border border-brand-coral/30 bg-brand-coral/[0.06] px-4 py-3 text-body text-brand-coral-dark">
+          <div data-wallet-background className="flex items-center justify-between gap-3 rounded-tile border border-brand-coral/30 bg-brand-coral/[0.06] px-4 py-3 text-body text-brand-coral-dark">
             <span>Couldn&apos;t load bookings for this date.</span>
             {onRefresh && <button type="button" onClick={onRefresh} className="min-h-11 font-bold underline">Retry</button>}
           </div>
@@ -591,42 +567,43 @@ export function TodayView({
             isDayOpen={isDayOpen}
             hasFreeSlots={availabilityView.rows.length > 0}
             isOnline={isOnline}
-            notesReady={notesReady}
             onGoToDate={onSelectDate ? goToDate : undefined}
             onManageAvailability={() => setShowAvailability(true)}
-            onOpenReports={onOpenReports}
           />
         ) : (
           <>
-            {isToday && (
-              <AwaitingDepositsCard
-                bookings={selectedBookings}
-                now={now}
-                onOpenBooking={(booking) => onOpenBooking?.(booking.id)}
+            <div data-wallet-background className="contents">
+              {isToday && (
+                <AwaitingDepositsCard
+                  bookings={selectedBookings}
+                  now={now}
+                  onOpenBooking={(booking) => onOpenBooking?.(booking.id)}
+                />
+              )}
+              <UnknownStatusRecovery
+                bookings={board.excludedBookings || []}
+                resolve={resolve}
+                onOpenBooking={onOpenBooking}
               />
-            )}
-            <UnknownStatusRecovery
-              bookings={board.excludedBookings || []}
-              resolve={resolve}
-              onOpenBooking={onOpenBooking}
-            />
-            {rearrangeCount > 0 && (
-              <div
-                role="status"
-                data-testid="today-rearrange-banner"
-                className="rounded-tile border-2 px-4 py-3 text-body font-bold"
-                style={{
-                  borderColor: STATUS_TONES.noShow.edge,
-                  backgroundColor: STATUS_TONES.noShow.tint,
-                  color: STATUS_TONES.noShow.ink,
-                }}
-              >
-                Salon closed — {rearrangeSummary(rearrangeCount)}
-              </div>
-            )}
+              {rearrangeCount > 0 && (
+                <div
+                  role="status"
+                  data-testid="today-rearrange-banner"
+                  className="rounded-tile border-2 px-4 py-3 text-body font-bold"
+                  style={{
+                    borderColor: STATUS_TONES.noShow.edge,
+                    backgroundColor: STATUS_TONES.noShow.tint,
+                    color: STATUS_TONES.noShow.ink,
+                  }}
+                >
+                  Salon closed — {rearrangeSummary(rearrangeCount)}
+                </div>
+              )}
+            </div>
             <div className={isRefreshing ? "opacity-70 motion-safe:transition-opacity" : "motion-safe:transition-opacity"}>
               <DayStack
                 key={dateStr}
+                dateLabel={dateLabelShort}
                 dayClosed={!isDayOpen}
                 rows={stackRows}
                 resolve={resolve}
@@ -638,6 +615,8 @@ export function TodayView({
                 highlightIds={highlightIds}
                 tokensById={tokensById}
                 onAction={actions.runTokenAction}
+                onCheckInHousehold={actions.checkInHousehold}
+                onSaveHouseholdPayment={actions.saveHouseholdPayment}
                 onCollectWithPayment={collectWithPayment}
                 onSetPrice={actions.setPrice}
                 onOpenInvoice={actions.setInvoiceBooking}
@@ -645,15 +624,16 @@ export function TodayView({
                 focusRequest={stackFocus}
               />
             </div>
-            <section aria-label="Day summary" className="rounded-card border border-brand-paper-line bg-white/65">
+            <section data-wallet-background aria-label="Day summary" className="rounded-card border border-brand-paper-line bg-white/65">
               <CollectedSummary takings={collectedTakings} rows={collectedRows} resolve={resolve} />
               <EndOfDayFacts summary={summary} takings={takings} capacityTotal={DAY_CAPACITY} />
             </section>
-            <MissingSizeNotice dogs={dogsMissingSize} onOpenDog={onOpenDog} />
-            {notesReady && <TodayBriefNotes todayStr={dateStr} onOpenReports={onOpenReports} />}
-            {!isOnline && (
-              <p className="text-center text-xs text-ink-muted">Sample data preview — changes won&apos;t save.</p>
-            )}
+            <div data-wallet-background className="contents">
+              <MissingSizeNotice dogs={dogsMissingSize} onOpenDog={onOpenDog} />
+              {!isOnline && (
+                <p className="text-center text-xs text-ink-muted">Sample data preview — changes won&apos;t save.</p>
+              )}
+            </div>
           </>
         )}
 

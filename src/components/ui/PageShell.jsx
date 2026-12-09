@@ -40,11 +40,8 @@ export function AppFrame({
 
   return (
     <div className={[SHELL, className].filter(Boolean).join(" ")}>
-      {/* While a phone keyboard hides the toolbar (see useKeyboardOpen) the
-          status-bar inset it carried must stay, or the workspace slides up
-          under the Dynamic Island. */}
       {chrome && (
-        <div className={`${TRACK} shrink-0 max-md:keyboard:pt-[env(safe-area-inset-top)]`}>
+        <div className={`${TRACK} staff-app-chrome shrink-0`}>
           {chrome}
         </div>
       )}

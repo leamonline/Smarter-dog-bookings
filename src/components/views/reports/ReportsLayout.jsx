@@ -1,4 +1,7 @@
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { londonDateStr } from "../../../engine/today";
+import { ReportsBacklog } from "./ReportsBacklog.jsx";
+import { useRetentionData } from "../../../hooks/useRetentionData";
 import { PageHeader } from "../../ui/index.js";
 
 const REPORT_SECTIONS = [
@@ -8,6 +11,8 @@ const REPORT_SECTIONS = [
 
 export function ReportsLayout() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const retention = useRetentionData();
 
   return (
     <div className="flex flex-col">
@@ -26,7 +31,10 @@ export function ReportsLayout() {
           ))}
         </nav>
       </PageHeader>
-      <Outlet />
+      <Outlet context={retention} />
+      <ReportsBacklog todayStr={londonDateStr(new Date())} retention={retention}
+        onOpenReports={(pathname) => navigate({ pathname, search: location.search })}
+      />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { Section } from "./ReportWidgets.jsx";
 import { useRetentionData } from "../../../hooks/useRetentionData.ts";
 import { fmtLabel } from "../../../hooks/useReportsData.ts";
@@ -13,9 +13,19 @@ function statusChip(c) {
   return <span className="text-micro font-bold text-feedback-warning-ink bg-feedback-warning-tint rounded-full px-1.5 py-0.5">due in {c.dueInDays}d</span>;
 }
 
+function StandaloneRetentionReport() {
+  const retention = useRetentionData();
+  return <RetentionSection retention={retention} />;
+}
+
 export function RetentionReport() {
+  const retention = useOutletContext();
+  return retention ? <RetentionSection retention={retention} /> : <StandaloneRetentionReport />;
+}
+
+function RetentionSection({ retention }) {
   const navigate = useNavigate();
-  const { loading, available, candidates, excludedCount, overdueCount, mark } = useRetentionData();
+  const { loading, available, candidates, excludedCount, overdueCount, mark } = retention;
   const [busyDog, setBusyDog] = useState(null);
 
   // The report is about who to bring back — show overdue + due-soon only.

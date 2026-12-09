@@ -7,6 +7,7 @@
 // disclosure contract in stack/dayStack.component.test.jsx. This file is about
 // the page: that the right handler runs with the right payload, and that the
 // safeguards hold.
+import { useState } from "react";
 import { act, render, screen, fireEvent, within, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { MemoryRouter, useLocation } from "react-router-dom";
@@ -14,6 +15,7 @@ import { ToastProvider } from "../../../contexts/ToastContext.jsx";
 import { TodayHeader } from "./TodayHeader.jsx";
 import { AvailabilityModal } from "./AvailabilityModal.jsx";
 import { TodayView } from "../TodayView.jsx";
+import { BOOKING_STATUS } from "../../../constants/index";
 
 // The delivery-failure store, controllable per test. Empty by default, which is
 // what the real store holds under test (it never fetches offline).
@@ -120,6 +122,107 @@ function openDog(id = "b-selected") {
 function action(label, dogName = "Jack") {
   return screen.getByLabelText(`${label} — ${dogName}`);
 }
+
+describe("household arrivals", () => {
+  const first = { ...selectedBooking, priceOverride: 42.35, payment: "Deposit Paid", depositAmount: 10 };
+  const second = { ...selectedBooking, id: "b-second", _dogId: "d2", dogName: "Fern", priceOverride: 37.2 };
+  const paid = {
+    ...selectedBooking, id: "b-paid", dogName: "Moss", _dogId: "d3",
+    status: BOOKING_STATUS.COMPLETED, payment: "Paid in Full", paymentMethod: "cash", paidAmount: 35,
+  };
+  const later = { ...second, id: "b-later", slot: "10:00" };
+  const other = { ...second, id: "b-other", _ownerId: "h2", dogName: "River", _dogId: "d4" };
+
+  function renderHousehold({ bookings = [first, second, paid, other, later], rejectId } = {}) {
+    const rows = new Map(bookings.map((booking) => [booking.id, booking]));
+    function StoredDay() {
+      const [day, setDay] = useState(bookings);
+      return <TodayView {...selectedViewProps}
+        bookingsByDate={{ "2026-07-16": day }}
+        dayOpenState={{ "2026-07-16": true }}
+        dogs={{
+          d1: { ...selectedViewProps.dogs.d1, breed: "Cockapoo", alerts: ["Bites / Nips"] },
+          d2: { id: "d2", name: "Fern", breed: "Whippet", _humanId: "h1", alerts: ["Sensitive paws"] },
+        }}
+        humans={{ h1: { id: "h1", fullName: "David Law", phone: "07700 900123" } }}
+        onUpdateBooking={async (booking) => {
+          if (booking.id === rejectId) return false;
+          // Apply only the fields sent to the row writer, just as the app does.
+          const updated = { ...rows.get(booking.id) };
+          for (const field of booking._changedFields) updated[field] = booking[field];
+          rows.set(booking.id, updated);
+          setDay([...rows.values()]);
+          return updated;
+        }}
+      />;
+    }
+    render(<MemoryRouter><ToastProvider><StoredDay /></ToastProvider></MemoryRouter>);
+    return rows;
+  }
+
+  it("groups only the same owner and slot, with per-dog safety and individual check-in", async () => {
+    const rows = renderHousehold({ bookings: [first, second, other, later] });
+    expect(head()).toHaveTextContent("09:00 Jack & Fern");
+    expect(head()).toHaveTextContent("Jack · Cockapoo · Full Groom");
+    expect(head()).toHaveTextContent("Fern · Whippet · Full Groom");
+    expect(head()).toHaveTextContent("Sensitive paws");
+    expect(head()).toHaveTextContent("Bites / Nips");
+    expect(document.querySelectorAll("[data-stack-card]")).toHaveLength(3);
+    expect(card("b-other")).toBeInTheDocument();
+    expect(card("b-later")).toBeInTheDocument();
+    openDog();
+    expect(head()).not.toHaveTextContent("Bites / Nips");
+    expect(screen.getByText("Safety note for Jack:")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Fern's file" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Check in Fern" }));
+    await waitFor(() => expect(rows.get("b-second").status).toBe(BOOKING_STATUS.ARRIVED));
+    expect(rows.get(first.id).status).toBe(BOOKING_STATUS.BOOKED);
+    expect(rows.get(later.id).status).toBe(BOOKING_STATUS.BOOKED);
+  });
+
+  it("checks in both eligible dogs and can undo both without moving their card", async () => {
+    const rows = renderHousehold();
+    const order = () => Array.from(document.querySelectorAll("[data-stack-card]"), (el) => el.dataset.bookingId);
+    const before = order();
+    openDog();
+    fireEvent.click(screen.getByRole("button", { name: "Check in both" }));
+    await screen.findByText("2 dogs checked in");
+    expect(rows.get(first.id).status).toBe(BOOKING_STATUS.ARRIVED);
+    expect(rows.get(second.id).status).toBe(BOOKING_STATUS.ARRIVED);
+    expect(rows.get(paid.id).status).toBe(BOOKING_STATUS.COMPLETED);
+    expect(order()).toEqual(before);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await screen.findByText("Household check-in undone");
+    expect(rows.get(first.id).status).toBe(BOOKING_STATUS.BOOKED);
+    expect(rows.get(second.id).status).toBe(BOOKING_STATUS.BOOKED);
+    expect(order()).toEqual(before);
+  });
+
+  it.each([undefined, second.id])("records the exact outstanding balances and handles a failed line (%s)", async (rejectId) => {
+    const rows = renderHousehold({ rejectId });
+    openDog();
+    fireEvent.click(screen.getByRole("button", { name: "Take £69.55 payment" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("£32.35")).toBeVisible();
+    expect(dialog.getByText("£37.20")).toBeVisible();
+    expect(dialog.queryByText("Moss")).not.toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: "Card" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Record £69.55 payment" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(rows.get(first.id)).toMatchObject({
+      payment: "Paid in Full", paymentMethod: "card", paidAmount: 32.35, depositAmount: 10,
+      status: BOOKING_STATUS.BOOKED,
+    });
+    expect(rows.get(paid.id)).toEqual(paid);
+    if (rejectId) {
+      expect(rows.get(second.id)).toEqual(second);
+      expect(screen.getByText(/Payment could not be recorded for Fern\./, { selector: "p" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Take £37.20 payment" })).not.toBeInTheDocument();
+    } else {
+      expect(rows.get(second.id)).toMatchObject({ payment: "Paid in Full", paymentMethod: "card", paidAmount: 37.2 });
+    }
+  });
+});
 
 describe("the day stack page — a closed day with bookings", () => {
   it("keeps a live booking on the stack, red and flagged, with a banner counting it", () => {
@@ -461,7 +564,7 @@ describe("the day stack page — selected-date operations", () => {
     }
   });
 
-  it("colours a dog by where it stands on confirmation, and counts the same dogs to confirm", () => {
+  it("colours a dog by confirmation without adding a confirmation count to the header", () => {
     const awaitingReply = {
       ...selectedBooking, id: "b-asked", dogName: "Asked", slot: "09:00",
       reminderState: "sent", confirmationChannel: "whatsapp",
@@ -493,12 +596,7 @@ describe("the day stack page — selected-date operations", () => {
     expect(card("b-quiet")).toHaveAttribute("data-status-key", "expected");
     expect(within(card("b-asked")).getByText("Unconfirmed")).toBeInTheDocument();
 
-    // The attention strip counts exactly the two the cards call unconfirmed.
-    fireEvent.click(screen.getByRole("button", { name: /^Highlight 2 to confirm/ }));
-    expect(card("b-asked").className).toMatch(/opacity-100/);
-    expect(card("b-failed").className).toMatch(/opacity-100/);
-    expect(card("b-replied").className).toMatch(/opacity-50/);
-    expect(card("b-quiet").className).toMatch(/opacity-50/);
+    expect(screen.getByRole("region", { name: "Day status" })).not.toHaveTextContent(/to confirm/i);
   });
 
   it("uses one configured guide price for the header money, the card and the invoice", () => {
@@ -787,41 +885,16 @@ describe("the day stack page — selected-date operations", () => {
 });
 
 describe("TodayHeader", () => {
-  const attention = (over = {}) => ({
-    count: 0,
-    headline: "Everything's on track",
-    ids: [],
-    reasons: { late: [], toConfirm: [], waiting: [], unpaid: [] },
-    ...over,
-  });
-  const zoneCounts = [
-    { zone: "due", label: "arriving", count: 3 },
-    { zone: "withUs", label: "with us", count: 6 },
-    { zone: "ready", label: "ready", count: 2 },
-  ];
-
-  it("keeps the page heading accessible and itemises the attention strip", () => {
+  it("keeps the date picker and availability together above the salon status", () => {
     const onOpenDatePicker = vi.fn();
-    const onSelectAttentionReason = vi.fn();
     render(
       <TodayHeader
         dateLabel="Tuesday 14 July"
         dogsBooked={11}
-        attention={attention({
-          count: 2,
-          headline: "2 things need you",
-          ids: ["a", "b"],
-          reasons: { late: ["a"], toConfirm: [], waiting: ["b"], unpaid: ["b"] },
-        })}
-        zoneCounts={zoneCounts}
-        collectedTotal={286}
-        dueNow={88}
-        unpaidTotal={152}
         isDayOpen
         isToday
         onOpenDatePicker={onOpenDatePicker}
         onManageAvailability={vi.fn()}
-        onSelectAttentionReason={onSelectAttentionReason}
       />,
     );
 
@@ -829,102 +902,10 @@ describe("TodayHeader", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tuesday 14 July — choose a different date" }));
     expect(onOpenDatePicker).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Manage availability — No online slots today" })).toBeInTheDocument();
-
     const status = screen.getByRole("region", { name: "Day status" });
-    // The strip itemises — the opaque "N things need you" total is gone.
-    expect(status).not.toHaveTextContent("things need you");
-    expect(status).toHaveTextContent("1 late");
-    expect(status).toHaveTextContent("1 waiting");
-    expect(status).toHaveTextContent("£88 due");
-    expect(status).toHaveTextContent("3 arriving");
-    expect(status).toHaveTextContent("6 with us");
-    expect(status).toHaveTextContent("2 ready");
-    // One financial voice here: the till. Due-now lives in the strip; the day
-    // total lives in the end-of-day facts.
-    expect(status).toHaveTextContent("£286 taken");
-    const totals = within(status).getByRole("group", { name: "Day totals" });
-    expect(totals).toHaveTextContent("£286 taken");
-    // "collected" is reserved for the dogs that have gone home, further down.
-    expect(status).not.toHaveTextContent("collected");
-    expect(totals).toHaveTextContent("3 arriving");
-    expect(totals).not.toHaveTextContent("1 late");
-    expect(within(status).getByRole("group", { name: "Needs attention" })).toBeInTheDocument();
-
-    expect(status).not.toHaveTextContent("to collect");
-
-    fireEvent.click(within(status).getByRole("button", { name: /Highlight 1 late/ }));
-    expect(onSelectAttentionReason).toHaveBeenCalledWith("late");
-  });
-
-  it("reassures in a whole sentence when nothing needs doing, with no attention control to press", () => {
-    render(
-      <TodayHeader
-        dateLabel="Thursday 2 July"
-        dogsBooked={3}
-        attention={attention()}
-        zoneCounts={zoneCounts}
-        unpaidTotal={0}
-        isDayOpen
-        isToday
-        onOpenDatePicker={noop}
-        onManageAvailability={noop}
-        onSelectAttentionReason={noop}
-      />,
-    );
-
-    const status = screen.getByRole("region", { name: "Day status" });
-    expect(status).toHaveTextContent("Everything's on track");
-    expect(status).toHaveTextContent("All paid");
-    expect(within(status).queryByRole("button", { name: /^(Highlight|Stop highlighting)/ })).not.toBeInTheDocument();
-  });
-
-  it("gives the active segment an explicit visible selected state", () => {
-    render(
-      <TodayHeader
-        dateLabel="Tuesday 14 July"
-        dogsBooked={11}
-        attention={attention({
-          count: 6,
-          headline: "6 things need you",
-          ids: ["a"],
-          reasons: { late: ["a", "b", "c"], toConfirm: [], waiting: [], unpaid: [] },
-        })}
-        zoneCounts={zoneCounts}
-        unpaidTotal={482}
-        isDayOpen
-        isToday
-        attentionReason="late"
-        onOpenDatePicker={noop}
-        onManageAvailability={noop}
-        onSelectAttentionReason={noop}
-      />,
-    );
-
-    const control = screen.getByRole("button", { name: "Stop highlighting 3 late" });
-    expect(control).toHaveAttribute("aria-pressed", "true");
-    expect(control.parentElement.closest("[data-attention-state]")).toHaveAttribute(
-      "data-attention-state",
-      "focused",
-    );
-  });
-
-  it("skips the reassurance on a browsed non-today date", () => {
-    render(
-      <TodayHeader
-        dateLabel="Thursday 2 July"
-        dogsBooked={3}
-        attention={attention({ headline: "Nothing outstanding" })}
-        zoneCounts={zoneCounts}
-        unpaidTotal={0}
-        isDayOpen
-        isToday={false}
-        onOpenDatePicker={noop}
-        onManageAvailability={noop}
-        onSelectAttentionReason={noop}
-      />,
-    );
-    expect(screen.queryByText("Everything's on track")).not.toBeInTheDocument();
-    expect(screen.queryByText("Nothing outstanding")).not.toBeInTheDocument();
+    expect(status).toHaveTextContent("Salon open");
+    expect(status).toHaveTextContent("No online slots today");
+    expect(within(status).queryByRole("group", { name: "Needs attention" })).not.toBeInTheDocument();
   });
 
   it("announces an over-cap day in coral — the only state where capacity is actionable", () => {
@@ -933,14 +914,10 @@ describe("TodayHeader", () => {
         dateLabel="Tuesday 14 July"
         dogsBooked={15}
         capacityTotal={14}
-        attention={attention()}
-        zoneCounts={zoneCounts}
-        unpaidTotal={0}
         isDayOpen
         isToday
         onOpenDatePicker={noop}
         onManageAvailability={noop}
-        onSelectAttentionReason={noop}
       />,
     );
 
@@ -959,12 +936,9 @@ describe("TodayHeader", () => {
         dateLabelShort="Wed 18 November"
         dateLabelNarrow="Wed 18 Nov"
         dogsBooked={0}
-        attention={attention()}
-        zoneCounts={[]}
         isDayOpen
         onOpenDatePicker={noop}
         onManageAvailability={noop}
-        onSelectAttentionReason={noop}
       />,
     );
     const dateButton = screen.getByRole("button", { name: "Wednesday 18 November — choose a different date" });
@@ -984,8 +958,6 @@ describe("TodayHeader", () => {
         dateLabelShort="Wed 18 November"
         dateLabelNarrow="Wed 18 Nov"
         dogsBooked={0}
-        attention={attention()}
-        zoneCounts={[]}
         isDayOpen
         isToday
         onOpenDatePicker={noop}
@@ -993,7 +965,6 @@ describe("TodayHeader", () => {
         onNextDay={onNextDay}
         onToday={noop}
         onManageAvailability={noop}
-        onSelectAttentionReason={noop}
       />,
     );
     expect(screen.getByText("Wed 18 Nov")).toHaveClass("sm:hidden");
@@ -1013,8 +984,6 @@ describe("TodayHeader", () => {
       <TodayHeader
         dateLabel="Thursday 2 July"
         dogsBooked={0}
-        attention={attention()}
-        zoneCounts={[]}
         isDayOpen
         isToday={false}
         onOpenDatePicker={noop}
@@ -1022,30 +991,10 @@ describe("TodayHeader", () => {
         onNextDay={noop}
         onToday={onToday}
         onManageAvailability={noop}
-        onSelectAttentionReason={noop}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Back to today" }));
     expect(onToday).toHaveBeenCalledTimes(1);
-  });
-
-  it("drops the reassurance on an empty day, where the empty state speaks instead", () => {
-    render(
-      <TodayHeader
-        dateLabel="Monday 13 July"
-        dogsBooked={0}
-        attention={attention()}
-        zoneCounts={[]}
-        isDayOpen
-        isToday
-        isEmptyDay
-        onOpenDatePicker={noop}
-        onManageAvailability={noop}
-        onSelectAttentionReason={noop}
-      />,
-    );
-    expect(screen.queryByText("Everything's on track")).not.toBeInTheDocument();
-    expect(screen.getByText("Salon open")).toBeInTheDocument();
   });
 
   it("keeps availability management visible when the salon is closed", () => {
@@ -1053,12 +1002,9 @@ describe("TodayHeader", () => {
       <TodayHeader
         dateLabel="Thursday 2 July"
         dogsBooked={0}
-        attention={attention()}
-        zoneCounts={[]}
         isDayOpen={false}
         onOpenDatePicker={noop}
         onManageAvailability={noop}
-        onSelectAttentionReason={noop}
       />,
     );
     expect(screen.getByText(/salon closed/i)).toBeInTheDocument();
@@ -1070,8 +1016,6 @@ describe("TodayHeader", () => {
       <TodayHeader
         dateLabel="Saturday 14 November"
         dogsBooked={0}
-        attention={attention()}
-        zoneCounts={[]}
         isDayOpen={false}
         isToday
         // A slot flagged before the day was closed: the database refuses it
@@ -1079,13 +1023,12 @@ describe("TodayHeader", () => {
         nextOnlineSlot="10:00"
         onOpenDatePicker={noop}
         onManageAvailability={noop}
-        onSelectAttentionReason={noop}
       />,
     );
     const closed = screen.getByText("Salon closed");
     expect(closed).toHaveClass("text-ink-muted");
     expect(closed).not.toHaveClass("text-brand-coral-text");
-    const totals = screen.getByRole("group", { name: "Day totals" });
+    const totals = screen.getByRole("region", { name: "Day status" });
     expect(totals).not.toHaveTextContent("Online booking closed");
     expect(totals).not.toHaveTextContent("Next online");
     expect(screen.getByRole("button", { name: "Manage availability — Online booking closed" })).toBeInTheDocument();

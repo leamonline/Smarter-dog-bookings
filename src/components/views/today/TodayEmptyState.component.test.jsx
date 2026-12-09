@@ -1,5 +1,5 @@
 // The empty day's job: the next open day on a closed day, what needs a person
-// regardless of the diary, and the Later notes opened. Data hooks are stubbed
+// regardless of the diary. Data hooks are stubbed
 // so each branch — loaded, failed, nothing open, nothing waiting — is pinned.
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -24,12 +24,6 @@ vi.mock("../../../supabase/hooks/useWhatsAppUnread", () => ({
 vi.mock("../../../supabase/hooks/usePendingSignupsCount", () => ({
   usePendingSignupsCount: () => ({ count: badges.pendingSignups, loading: false }),
 }));
-vi.mock("../../../hooks/useUnpaidFortnight", () => ({
-  useUnpaidFortnight: () => ({ available: true, count: 3 }),
-}));
-vi.mock("../../../hooks/useRetentionData", () => ({
-  useRetentionData: () => ({ available: false, overdueCount: 0 }),
-}));
 
 afterEach(() => {
   Object.assign(nextOpen, { loading: false, available: true, dateStr: "2026-11-16", bookings: [], noOpenDay: false });
@@ -47,10 +41,8 @@ function renderEmpty(props = {}) {
         isToday
         isDayOpen={false}
         isOnline
-        notesReady
         onGoToDate={vi.fn()}
         onManageAvailability={vi.fn()}
-        onOpenReports={vi.fn()}
         {...props}
       />
     </MemoryRouter>,
@@ -129,10 +121,10 @@ describe("TodayEmptyState — what needs you", () => {
     expect(screen.queryByRole("region", { name: "Needs you" })).not.toBeInTheDocument();
   });
 
-  it("opens the Later notes, since they are the day's remaining work", () => {
-    const { container } = renderEmpty();
-    expect(container.querySelector("details")).toHaveAttribute("open");
-    expect(screen.getByText("3 unpaid grooms")).toBeInTheDocument();
+  it("keeps the Reports backlog off empty days", () => {
+    renderEmpty();
+    expect(screen.queryByText("Later")).not.toBeInTheDocument();
+    expect(screen.queryByText("Catch up")).not.toBeInTheDocument();
   });
 });
 

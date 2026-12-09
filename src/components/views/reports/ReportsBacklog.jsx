@@ -1,17 +1,5 @@
-// The brief's warm notes — the two "worth knowing" lines under the diary.
-// Each note renders ONLY when its data source is genuinely available and
-// non-zero (offline or errored sources say nothing rather than guessing),
-// and taps through to the reports page where the full story lives. They sit
-// behind a quiet "Later" disclosure so a busy board doesn't compete with the
-// active lanes above it. The closed summary names what is inside ("3 unpaid
-// grooms · 4 dogs due back") rather than a bare count, so nobody has to open
-// it to learn whether it matters. Collapsed by default on a working day; an
-// empty day passes `defaultOpen`, because then these notes are the work.
-// Expanded state is local and never gates or delays the two queries that
-// decide whether it renders at all.
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useUnpaidFortnight } from "../../../hooks/useUnpaidFortnight";
-import { useRetentionData } from "../../../hooks/useRetentionData";
 
 function Note({ tone, onClick, children }) {
   const toneClass =
@@ -30,17 +18,11 @@ function Note({ tone, onClick, children }) {
   );
 }
 
-// `onOpenReports(path)` goes straight to the report that holds the list: the
-// cash-up sheet for unpaid grooms, Insights (which carries the retention report)
-// for dogs due back. `heading` is "Later" on a working day, when these notes
-// wait behind the diary; an empty day passes "Catch up", because then they are
-// the work to do now and "Later" would be wrong.
 const CASH_UP_PATH = "/reports/cash-up";
 const INSIGHTS_PATH = "/reports/insights";
 
-export function TodayBriefNotes({ todayStr, onOpenReports, defaultOpen = false, heading = "Later" }) {
+export function ReportsBacklog({ todayStr, retention, onOpenReports }) {
   const unpaid = useUnpaidFortnight(todayStr);
-  const retention = useRetentionData();
 
   const showUnpaid = unpaid.available && unpaid.count > 0;
   const showDueBack = retention.available && retention.overdueCount > 0;
@@ -51,16 +33,9 @@ export function TodayBriefNotes({ todayStr, onOpenReports, defaultOpen = false, 
   if (items.length === 0) return null;
 
   return (
-    <details
-      open={defaultOpen}
-      className={`group rounded-card border ${
-        // On an empty day this card sits beside two solid cards, so it matches
-        // them; on a busy day it stays the quiet, translucent one.
-        defaultOpen ? "border-brand-paper-line bg-white" : "border-slate-200/80 bg-white/65"
-      }`}
-    >
+    <details className="group mt-5 rounded-card border border-slate-200/80 bg-white/65">
       <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 px-3.5 py-2.5 text-body font-bold text-slate-700 marker:content-none [&::-webkit-details-marker]:hidden">
-        {heading}
+        Later
         {/* The summary names what is inside only while it is shut; open, the
             notes below say the same thing in full. */}
         <span className="min-w-0 text-caption font-medium text-ink-muted group-open:hidden">

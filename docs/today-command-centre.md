@@ -13,13 +13,14 @@ survives only as the name of the engine module and older design documents.
 Two staff-facing surfaces built on one pure engine:
 
 - **`/today`** — the default landing screen after staff login: a **time-ordered
-  status stack**, one card per dog in strict appointment order, answering *"how
+  status stack**, with same-slot household arrivals grouped in appointment order, answering *"how
   long has Teddy been here?"* and *"what needs me right now?"* with as little
   reading as possible. The weekly calendar (`/`) stays the scheduling tool and
   is one tap away. (This replaced the four-zone salon board in September 2026 —
   see [the reversal](#september-2026-the-zone-decision-was-reversed).)
 - **Reports** (`/reports`) — the existing cash-up + analytics page, extended
-  with six decision-focused reports (2A–2F) below the original KPIs.
+  with six decision-focused reports (2A–2F) below the original KPIs and the
+  Later disclosure for unpaid grooms and dogs due back.
 
 All the maths lives in **pure, unit-tested engine modules** (`src/engine/`) so
 logic stays out of components and can't drift between surfaces:
@@ -45,8 +46,9 @@ the Swift tests fail until the copy follows. A change to `dayStack.ts`,
 `today.ts`'s feed rules, `safetyOrder.ts`, `resolveDayStatus` or
 `statusPalette.ts` therefore needs the file regenerated
 (`UPDATE_IOS_STAFF_DAY_FIXTURES=1`) and the Swift copy updated in the same pull
-request. The iPhone does not yet fold in typed WhatsApp confirmations or failed
-reminder deliveries, and shows no money.
+request when the native fixture result changes. Household grouping and the option
+to keep collected cards in the web deck are web presentation choices. The iPhone
+continues to use the default feed and has no payment totals.
 
 ## Time is Europe/London
 
@@ -92,71 +94,33 @@ exactly as they did.
 
 ### The stack (`views/today/stack/`) — a wallet
 
-One card per dog, in appointment order. No grouping, and no re-sorting by
-status. Two dogs in the same slot are two cards, each showing its time.
+**At rest.** The web wallet is ordered by appointment time, including
+collected dogs. Every strip has a 72px minimum height. A short overlap joins
+the cards and the last strip ends with its own rounded corners. Long names
+and supporting details wrap. Cards for the same owner ID and scheduled slot
+share one time and show each dog's name, breed, service, status and warnings.
+Bookings without an owner ID or a scheduled slot stay on separate cards.
 
-**At rest (November 2026).** Every card is the same height (128px). Each one
-overlaps the one before it so exactly a 72px strip shows, later cards sit on
-top (DOM order), and the last card shows in full. No gaps and no dividers —
-cards only. The geometry is pure arithmetic in `stackLayout.ts`.
+**Tap to lift.** The chosen card animates to the top of the visible workspace,
+under the pinned staff navigation and its safe-area inset. The remaining
+cards tuck into a short, tappable stack above the bottom safe area. The
+focused card keeps the selected date and Close visible while details scroll.
+Tap **Close**, swipe down on the card header, or tap the tucked stack to return.
+Escape and browser Back also dismiss. Closing restores the diary's scroll
+position and returns focus to the original card. Reduced motion switches
+between states immediately.
 
-The stack this replaced exposed 96px of a 144px card, put the breed line at
-exactly 96px — the first pixel the next card covered — and reserved an empty
-44px warning row on most strips. That is why every covered card hid its bottom
-line, and why the timing had already been moved up into the heading row.
+Lifting adds a history entry that identifies the appointment. Back from the
+inbox or a dog file restores the lifted card. Back again closes it, and Forward
+reopens it. If the named appointment leaves the day, the lift is cleared.
 
-**The strip carries everything essential, in two lines:**
-
-    09:30  Nell ·························· £42 due  [Ready]
-    ⚠ Bites / Nips · Cocker spaniel · Full Groom · Raman ···· waiting 50 min
-
-- Line 1: time, dog name, the balance from Ready onward, and the status pill.
-- Line 2 (small): the safety note in words (the most important warning, "+N"
-  for the rest), an undelivered-message chip, then breed · service · owner
-  surname, truncating with an ellipsis from the end — so the surname gives way
-  before the warning does — and the timing at the right-hand end.
-- The face below the strip, which only the last card shows, is a read-only
-  preview of the visit notes. It is hidden from assistive technology because
-  the lifted view repeats it.
-
-**Tap = lift out, like a wallet.** The strip is the card's only tap target: a
-`<button aria-expanded>`. Tapping it lifts the card to the top of what is
-visible and opens its full view; every other card collapses into a shallow pile
-12px below the open card. Pile cards are `inert`, and one opaque `StackPile`
-button covers their clipped edges. It visibly says **Back to the day**, with
-the number of other dogs, and puts the day back. Keeping it with the card
-avoids a large blank gap on taller screens; a labelled control also avoids
-mistaking the clipped card edges for a rendering fault. This replaced the
-in-place expand; the full view still opens by
-animating `grid-template-rows` from `0fr` to `1fr`, so it fits its own content.
-
-When the customer has added a photo of the dog, it opens in the lifted view,
-never the strip, which must keep its 72px for time, name, status and warnings.
-A dog without a photo gets no empty frame. The photo is mounted only while that
-card is lifted, so a collapsed card does not sign or load it.
-
-Four ways back, one close: the card's **Close** button (or its strip again), a
-tap on the **pile**, **Escape** (left to a dialog opened from the card, such as
-the invoice), and the browser's **Back** button — lifting pushes one history
-entry, and closing any other way steps back over it. Closing restores the
-page's scroll position and returns focus to the strip that opened the card.
-Lifting moves focus into the card's full view, a labelled region ("Nell —
-details"). Under `prefers-reduced-motion` the state simply switches: no lift
-animation, no pile animation and no smooth scroll. A lifted dog that leaves the
-stack (collected on another till) puts the day back with it.
-
-The history entry a lift pushes names the dog. Leave `/today` from a lifted
-card — WhatsApp the owner, open the dog's file — and Back brings staff to that
-dog's lifted card, where they left; the next Back closes it. Forward onto the
-entry lifts it again. A browser cannot delete an entry from the middle of its
-history and the app's `BrowserRouter` has no navigation blocker, so this is how
-the entry stops being a dead Back press. An entry whose dog has since left the
-day is cleared rather than lifting anything.
+Dog photos load in the focused view when available. A dog without a photo
+has no empty frame.
 
 The full view holds the safety note in full, any delivery problem, the visit
 notes and the dog's usual-groom notes, the photo (never in the strip), the
 owner, phone, last visit, when and by whom the booking was made, and price,
-then three actions:
+then the available actions. The phone number is copyable, and the Call action dials it. A safety warning appears once in the focused view.
 
 | Action | Comes from |
 |---|---|
@@ -164,11 +128,18 @@ then three actions:
 | Check in → Mark ready → Check out | `checkIn`, then `ready`, then the check-out chain below: one slot that moves with the dog. A no-show shows **They turned up** here |
 | Take payment | `payment` → `MiniInvoiceModal` ("Take £42 payment", or "View payment" once paid). From Ready the chain takes the money instead |
 
-Everything else the engine allows sits underneath in a quiet **More** row:
-Booking details, the dog's and the owner's files, Didn't show, and Open full
-invoice. There is **no Confirm button**: confirmation comes from reminder
-replies. The engine still lists `reconfirm`, `confirm` and `unconfirm` as
-legal; the card does not present them (`NOT_ON_CARD` in `StackCard.jsx`).
+**More** contains Booking details, the dog's and owner's files, and Open full
+invoice. **Didn't show** sits in a red-tinted footer and requires confirmation.
+Reminder replies supply confirmation as before.
+
+A household can check in the eligible dogs together, with single-dog check-in
+and other actions available on each dog. The combined payment confirms an
+itemised sum of outstanding balances after deposits and skips settled and
+no-show rows. One selected method is recorded against each balance through the
+existing booking writer. An unknown balance sends staff to the individual
+booking controls. The existing row writes can partially succeed. If payment
+recording fails for a dog, Today names that dog so staff can reconcile its
+booking before taking more money.
 
 Pulling down at the top of the app still spreads the resting stack in
 proportion to finger movement and refreshes once on release; a
@@ -182,22 +153,22 @@ change ([rollback](rollback.md)).
 a pill, and every tone is dark ink on a light tint — checked against the WCAG AA
 ratio in `BookingStatusBadge`'s test, pills included. A Booked dog takes its
 colour from where it stands on confirmation (`stackConfirmation` in
-`engine/dayStack.ts`, read from the board token so it agrees with the
-attention strip):
+`engine/dayStack.ts`, read from the board token, including replies and delivery failures):
 
 | State | Word | Tint | Edge | When |
 |---|---|---|---|---|
-| Booked, nothing to wait for | Expected | `#E8ECF0` | `#97A6B5` | no reminder sent yet, or booked with confirmation off |
-| Booked, asked, no answer | **Unconfirmed** | `#FFD9BF` | `#C2500A` | reminder sent with no reply, **or the reminder failed to send** |
-| Booked, answered | Confirmed | `#DBEAFE` | `#3B82F6` | a recorded confirmation, or a typed reply found in the inbox |
-| Reconfirmed | Reconfirmed | `#DBEAFE` | `#3B82F6` | staff set the status |
-| Arrived | Arrived | `#D3EAE4` | `#2E8B76` | |
-| Ready for collection | Ready | `#F7E6BE` | `#B8860B` | |
-| No-show | No-show | `#F2D9D9` | `#B33A3A` | |
+| Booked, nothing to wait for | Expected | `#F1E9DC` | `#B8A68A` | no reminder sent yet, or booked with confirmation off |
+| Booked, asked, no answer | **Unconfirmed** | `#FFDDC9` | `#E0662B` | reminder sent with no reply, or the reminder failed to send |
+| Booked, answered | Confirmed | `#E4E4FB` | `#7C80DC` | a recorded confirmation or a typed reply found in the inbox |
+| Reconfirmed | Reconfirmed | `#E4E4FB` | `#7C80DC` | staff set the status |
+| Arrived | Arrived | `#D5EFE5` | `#2E9D78` | |
+| Ready for collection | Ready | `#FCEAB0` | `#D49A00` | |
+| No-show | No-show | `#F7D9D2` | `#C4442D` | |
+| Completed | Collected | `#ECEDEF` | `#8E939A` | |
 
 Unconfirmed needs chasing, so it is not grey: apricot, apart from Ready's gold
 and No-show's red, which share the list, and its pill inverts (ink fill, tint
-text). Completed leaves the stack.
+text). Collected dogs use the shared grey tone.
 
 **One palette everywhere (November 2026).** The tones live in
 `src/constants/statusPalette.ts`. The calendar's booking cards, the booking
@@ -380,27 +351,20 @@ history of its deleted directory, not here.
 
 ### The header
 
-One anatomy at every width. The date **is** the date-picker control and never
-leaves the screen — it is the only guard against doing today's work on
-Thursday's bookings. **Previous day** and **Next day** arrows sit either side of
-it and step one calendar day; while any other date is showing, **Back to today**
-appears on the attention line. Beside the date, the Manage-availability button
-carries its own state in its accessible name. Beneath: the attention sentence,
-then the quieter day totals — salon open/closed, the online status, the shape of
-the day (`3 arriving · 6 with us · 2 ready` — phrased in the zone vocabulary
-`salonBoard.ts` still owns, because the counts are the same selectors), and money
-kept secondary (`£286 taken`, or `All paid`), with an over-cap day in coral.
-Deliberately not a KPI row. The header's figure is every Paid-in-Full booking,
-including dogs that paid ahead and are still here, so it says **taken**, like the
-end-of-day summary's "Taken £286"; "Collected today" further down is a different
-number, the dogs that have gone home, and is the only thing called collected.
+The date-picker control is in the sub-header. The focused card also shows the
+selected date. **Previous day**
+and **Next day** arrows step one calendar day. **Back to today** appears on
+browsed dates. The date and Manage availability share the first row. The
+status line below shows salon and online booking status and any over-cap
+warning. Late, waiting and due-now actions sit with the schedule.
 
 At the foot of the stack, **Collected today** and the end-of-day facts share
 one quiet summary panel. The collected row has a visible disclosure chevron;
 opening it still lists every dog that has gone home, including unpaid dogs.
 On phones, arrivals and capacity share a row, followed by takings, payment
 methods and a full-width progress bar. Wider screens place those facts in
-three columns. **Later** remains a separate disclosure beneath the summary.
+three columns. **Later** is a separate disclosure below the report content in
+Reports, using the current London date for the unpaid fortnight.
 
 "Salon closed" is neutral ink, not red: closed is the salon's normal state four
 days a week, not a fault. On a closed day the online status is not repeated,
@@ -408,8 +372,7 @@ because `validate_booking_calendar` refuses every customer booking on a closed
 date (`calendar_closed`) before it looks at same-day slots, so "Online booking
 closed" always follows. For the same reason closed beats a flagged slot: the
 header never says "Next online 10:00" on a closed day. The button's name keeps
-"Online booking closed" for screen readers. An empty day drops "Everything's on
-track" — there is nothing on it to be on track — and lets the empty state speak.
+"Online booking closed" for screen readers.
 
 ### The empty day
 
@@ -427,18 +390,17 @@ this date":
   passed, because the dialog sets same-day online slots.
 - **Every empty day:** **Needs you** links unread messages (`/inbox`) and new
   customers awaiting approval (`/humans`) — the two counts already badged in the
-  navigation — and the Later notes open by default.
+  navigation.
 
-The Later disclosure itself names what it holds (`Later · 3 unpaid grooms · 4
-dogs due back`) instead of "2 things worth reviewing", and stays closed on a
-working day.
+In Reports, `Later · 3 unpaid grooms · 4 dogs due back` starts collapsed. The
+unpaid note opens Cash-up and the due-back note opens Insights. The backlog
+and retention report share the same retention result.
 
 ### Needs attention
 
-`buildAttentionSummary` — zero reads *"Everything's on track"*; non-zero renders
-an **itemised strip, one segment per reason**: `2 late · 1 to confirm · 3
-waiting · £88 due`. An opaque "11 things need you" sounded urgent but forced a
-second round of interpretation; the segments make the number define itself.
+When there are late arrivals, waiting dogs or a balance due now,
+`buildAttentionSummary` supplies an **itemised line** such as `2 late · 3 waiting · £88 due`. Confirmation status
+is shown on the cards.
 Pressing a segment **dims the other cards (to 50%, never lower — highlighting
 raises the important dogs, it must not make the application look disabled) and
 leaves exactly the dogs that segment names at full strength, where they already
@@ -447,8 +409,7 @@ needs attention would break the time order the stack exists to keep. Membership
 is exactly the existing `needsAction` union — the segments name reasons, they do
 not invent a second definition. The `£` segment carries the **due-now** amount
 (dogs from Ready onward, where taking it unblocks the door); the whole-day
-total lives in the end-of-day facts, and the header's money says only what is
-in the till — one financial voice per surface. Selecting a segment also puts
+total lives in the end-of-day facts. Selecting a segment also puts
 any lifted card back and scrolls the first dog it names into view **only if its
 strip is off screen** (`DayStack`'s `focusRequest`); that press is the one
 place the viewport is allowed to move. Every strip shows at rest, so nothing
@@ -456,7 +417,7 @@ needs bringing forward.
 
 ### Everything neither redesign replaced
 
-`AwaitingDepositsCard`, `MissingSizeNotice`, `TodayBriefNotes`, the
+`AwaitingDepositsCard`, `MissingSizeNotice`, the
 Manage-availability modal (still `buildSlotOpportunities` → `buildAvailabilityView`,
 which **never** forks the capacity engine; on a closed day it lists no slots
 and says the day can't be booked until it is reopened from the Bookings
@@ -502,7 +463,7 @@ left the dog a calm Expected while the owner had not been told at all.
 reminder — exactly what the delivery-failure store calls live
 (`useLiveFailuresByBooking`), resends and Meta's later verdicts included — into
 the same `confirmation` reason, before the chat fold. The card turns
-Unconfirmed and the attention strip counts it under "to confirm". It clears when
+Reminder failed. The flag clears when
 the owner taps Confirm or a resend succeeds; a successful resend also gives the
 booking a sent reminder, after which typed replies are read as usual. A typed
 "yes" after a reminder that only ever failed is deliberately not read: the

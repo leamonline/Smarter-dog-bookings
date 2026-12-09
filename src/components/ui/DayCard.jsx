@@ -1,28 +1,4 @@
-// src/components/ui/DayCard.jsx
-//
-// One dog on the day's list, drawn as a wallet card: a 72px strip that always
-// shows, a short read-only face, and the full view that opens when the card is
-// lifted out of the stack. Presentational only. It takes resolved data and
-// callbacks, and imports no data hook, no engine and no Supabase, so the design
-// system can render it in every state it must survive. `StackCard`
-// (views/today/stack) owns the hooks, asks the engine what actions are legal,
-// and supplies the full view's contents as `children`.
-//
-// The strip is the only tap target, and everything essential lives in it:
-//
-//   line 1   time · dog name ······· balance · status pill
-//   line 2   safety · delivery problem · breed · service · surname ··· timing
-//
-// None of it is colour alone. The status is a word in a pill; a state that
-// needs chasing inverts its pill. The safety note leads line 2 in words, so the
-// overlap can never hide it. Urgency is weight — a thicker left rule and a bold
-// timing line — never a new hue. Line 2 truncates with an ellipsis from the
-// end, so the surname gives way before the safety note does.
-//
-// Where the card sits (transform, clip, which card is lifted) is the stack's
-// concern: it arrives through `stackStyle` and `clip`, and dayStack.css moves
-// it. A card in the pile behind a lifted card is `inert` as a whole: the pile
-// has its own single button (StackPile).
+import { useRef } from "react";
 import { AlertTriangle, Car, Clock, PhoneOff, X } from "lucide-react";
 import { BookingStatusBadge } from "./BookingStatusBadge";
 import "./dayCard.css";
@@ -66,7 +42,8 @@ function balanceWords(balance) {
  *   balance?: DayCardBalance;
  *   safetyFacts?: string[];
  *   undelivered?: { chip: string; detail: string } | null;
- *   face?: string | null;
+ *   summary?: import("react").ReactNode;
+ *   dateLabel?: string;
  *   dimmed?: boolean;
  *   lifted?: boolean;
  *   inPile?: boolean;
@@ -100,7 +77,8 @@ export function DayCard({
   balance = null,
   safetyFacts = [],
   undelivered = null,
-  face = null,
+  summary = null,
+  dateLabel,
   dimmed = false,
   lifted = false,
   inPile = false,
@@ -112,6 +90,34 @@ export function DayCard({
   detailsRef,
   children,
 }) {
+  const gesture = useRef(null);
+  const ignoreClick = useRef(false);
+  const startSwipe = (event) => {
+    ignoreClick.current = false;
+    if (!lifted || event.pointerType !== "touch" || !event.isPrimary) return;
+    gesture.current = { x: event.clientX, y: event.clientY, pointer: event.pointerId };
+    if (event.isTrusted) event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+  const dragSwipe = (event) => {
+    const start = gesture.current;
+    if (start?.pointer !== event.pointerId) return;
+    const distance = event.clientY - start.y;
+    const horizontal = Math.abs(event.clientX - start.x);
+    event.currentTarget.closest("[data-stack-card]").style.setProperty(
+      "--wallet-drag", distance > horizontal ? `${Math.min(100, distance * 0.55)}px` : "0px",
+    );
+  };
+  const endSwipe = (event) => {
+    const start = gesture.current;
+    if (start?.pointer !== event.pointerId) return;
+    gesture.current = null;
+    event.currentTarget.closest("[data-stack-card]").style.removeProperty("--wallet-drag");
+    const distance = event.clientY - start.y;
+    const horizontal = Math.abs(event.clientX - start.x);
+    ignoreClick.current = event.type === "pointercancel" || Math.abs(distance) > 10 || horizontal > 10;
+    if (event.type === "pointerup" && distance >= 65 && distance > horizontal * 1.25) onClose?.();
+  };
+
   const ruleWidth = readyOverdue ? RULE_OVERDUE : urgent ? RULE_URGENT : RULE_CALM;
   const drawerId = `stack-drawer-${id}`;
   const money = balanceWords(balance);
@@ -129,13 +135,13 @@ export function DayCard({
     time || "--:--",
     dogName,
     money,
-    flag || tone.label,
-    safetyFacts.length ? `${safetyFacts[0]}${moreSafety}` : null,
+    flag || (status ? tone.label : null),
+    !lifted && safetyFacts.length ? `${safetyFacts[0]}${moreSafety}` : null,
     undelivered ? undelivered.chip : null,
     meta,
     timing,
     onTheWay ? "On the way" : null,
-    safetyFacts.length ? `Safety note: ${safetyFacts.join(". ")}` : null,
+    !lifted && safetyFacts.length ? `Safety note: ${safetyFacts.join(". ")}` : null,
     spokenTime && spokenTime !== time ? `Appointment time ${spokenTime}` : null,
     ownerName && ownerName !== ownerSurname ? `owner ${ownerName}` : null,
   ]
@@ -156,7 +162,7 @@ export function DayCard({
       }`}
       style={{
         ...stackStyle,
-        clipPath: clip == null ? undefined : `inset(0 0 calc(100% - ${clip}px) 0)`,
+        "--wallet-peek": clip == null ? undefined : `${clip}px`,
         backgroundColor: tone.tint,
         borderLeftStyle: "solid",
         borderLeftColor: tone.edge,
@@ -171,10 +177,17 @@ export function DayCard({
         ref={headRef}
         type="button"
         data-stack-head
-        aria-label={spoken}
+        aria-label={summary ? undefined : spoken}
         aria-expanded={lifted}
         aria-controls={drawerId}
-        onClick={onToggle}
+        onPointerDown={startSwipe}
+        onPointerMove={dragSwipe}
+        onPointerUp={endSwipe}
+        onPointerCancel={endSwipe}
+        onClick={() => {
+          if (!ignoreClick.current) onToggle();
+          ignoreClick.current = false;
+        }}
         className="wallet-strip w-full text-left outline-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-[3px]"
         style={{ outlineColor: tone.ink }}
       >
@@ -182,7 +195,7 @@ export function DayCard({
           <span className="wallet-time text-[19px] font-bold tabular-nums tracking-[-0.01em]">
             {time || "--:--"}
           </span>{" "}
-          <span className="wallet-name min-w-0 truncate text-[17px] font-medium">{dogName}</span>{" "}
+          <span className="wallet-name min-w-0 break-words text-[17px] font-medium">{dogName}</span>{" "}
           {money ? (
             <span
               data-stack-balance
@@ -204,20 +217,20 @@ export function DayCard({
             >
               {flag}
             </span>
-          ) : (
+          ) : status ? (
             <BookingStatusBadge
               status={status}
               cancelReason={cancelReason}
               confirmation={confirmation}
               variant="pill"
-              className="shrink-0"
+              className="max-w-full"
             />
-          )}
+          ) : null}
         </span>{" "}
-        <span className="wallet-line wallet-line-2 text-xs" style={{ color: "var(--card-meta)" }}>
-          <span data-stack-meta className="min-w-0 flex-1 truncate">
+        {summary || (meta || timing || onTheWay || undelivered || (!lifted && safetyFacts.length) ? <span className="wallet-line wallet-line-2 text-xs" style={{ color: "var(--card-meta)" }}>
+          <span data-stack-meta className="min-w-0 flex-1 break-words">
             {[
-              safetyFacts.length ? (
+              !lifted && safetyFacts.length ? (
                 <span key="safety" data-stack-safety className="font-bold" style={{ color: "var(--card-ink)" }}>
                   <AlertTriangle size={12} aria-hidden="true" className="mr-1 inline align-[-1px]" />
                   {safetyFacts[0]}{moreSafety}
@@ -251,29 +264,9 @@ export function DayCard({
               )}
             </span>
           ) : null}
-        </span>
+        </span> : null)}
       </button>
 
-      {/*
-        The face: what the last card in the stack shows below its strip, and
-        what every other card's face would show if the next card did not cover
-        it. Read-only and repeated in full in the lifted view, so it is hidden
-        from assistive technology rather than announced twice.
-      */}
-      {lifted ? null : (
-        <div data-stack-face aria-hidden="true" className="wallet-face text-body leading-[1.45]" style={{ color: "var(--card-meta)" }}>
-          {face ? <p className="m-0 line-clamp-2">{face}</p> : null}
-        </div>
-      )}
-
-      {/*
-        The full view. It animates its rows from 0fr to 1fr so it fits its own
-        content without anybody measuring it; the stack measures it separately
-        to place the pile. `inert` as well as the zero row, because 0fr plus
-        overflow-hidden only makes it invisible — it stays in the tab order and
-        is still announced (#878). Nothing in it is reachable until the card is
-        lifted out.
-      */}
       <div
         id={drawerId}
         className="wallet-drawer grid"
@@ -285,9 +278,10 @@ export function DayCard({
             data-stack-details
             aria-label={`${dogName} — details`}
             tabIndex={-1}
-            className="border-t border-black/[0.09] px-3.5 pb-3.5 outline-none"
+            className="wallet-details flex flex-col border-t border-black/[0.09] outline-none"
           >
-            <div className="flex justify-end pt-1.5">
+            <div className="flex shrink-0 items-center justify-between gap-2 px-3.5">
+              <span className="text-caption font-medium" style={{ color: "var(--card-meta)" }}>{dateLabel}</span>
               <button
                 type="button"
                 data-stack-close
@@ -300,7 +294,7 @@ export function DayCard({
                 Close
               </button>
             </div>
-            {children}
+            <div className="wallet-details-scroll px-3.5 pb-3.5">{children}</div>
           </section>
         </div>
       </div>

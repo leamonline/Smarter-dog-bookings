@@ -1,21 +1,18 @@
-/* The day card's own layout: a fixed 72px strip and a fixed face, so every
-   card is the same height and the stack can overlap them by exactly the strip.
-   Where the card sits in the stack (position, clip, dimming) stays in
-   views/today/stack/dayStack.css. */
 .wallet-strip {
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 4px;
-  height: var(--stack-strip-height, 72px);
-  padding: 0 12px;
+  min-height: var(--stack-strip-height, 72px);
+  padding: 10px 12px;
 }
-.wallet-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.wallet-line-1 { height: 28px; }
-.wallet-line-2 { height: 18px; }
+.wallet-line { display: flex; align-items: center; gap: 4px 8px; min-width: 0; width: 100%; flex-wrap: wrap; }
 .wallet-time, .wallet-name { line-height: 1.2; }
-.wallet-name { flex: 1 1 auto; }
-.wallet-face { height: var(--stack-face-height, 56px); padding: 0 12px 12px; overflow: hidden; }
+.wallet-name { flex: 1 1 7ch; overflow-wrap: anywhere; }
+.wallet-line-2 > * { max-width: 100%; }
+.wallet-appointment[data-lifted="true"] .wallet-strip { touch-action: none; }
+.wallet-details { max-height: var(--wallet-details-limit, none); }
+.wallet-details-scroll { overflow: auto; overscroll-behavior: contain; }
 .wallet-drawer { transition: grid-template-rows 300ms ease-out; }
 .wallet-appointment:has(:focus-visible) { outline: 2px solid var(--card-ink); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
