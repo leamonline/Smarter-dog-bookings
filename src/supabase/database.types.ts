@@ -3260,6 +3260,29 @@ export type Database = {
           },
         ]
       }
+      signup_dog_photos: {
+        Row: {
+          dog_id: string
+          photo: string
+        }
+        Insert: {
+          dog_id: string
+          photo: string
+        }
+        Update: {
+          dog_id?: string
+          photo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "signup_dog_photos_dog_id_fkey"
+            columns: ["dog_id"]
+            isOneToOne: true
+            referencedRelation: "dogs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       slack_alerts: {
         Row: {
           alert_key: string
@@ -4462,6 +4485,10 @@ export type Database = {
           postcode: string
           surname: string
         }[]
+      }
+      confirm_customer_booking: {
+        Args: { p_booking_id: string }
+        Returns: string
       }
       create_customer_booking_group: {
         Args: { p_booking_date: string; p_bookings: Json }

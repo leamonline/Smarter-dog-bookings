@@ -86,6 +86,16 @@
       "permanent": true
     },
     {
+      "source": "/privacy-policy",
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
+      "source": "/privacy-policy/",
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
       "source": "/privacy/",
       "destination": "/privacy",
       "permanent": true

@@ -2,9 +2,7 @@
 // src/components/views/inbox/thread/MessageBubble.jsx
 //
 // WhatsApp-style bubble. Inbound: white card with grey border, left-
-// aligned. Outbound: green-tinted card (WhatsApp) or sky-tinted card
-// (SMS), right-aligned, plus the Meta/Twilio delivery status when
-// it's not the plain "sent" default.
+// aligned. Outbound: a branded tint, right-aligned, with a provider status.
 //
 // Two "special" message shapes get richer treatment instead of leaking
 // their raw placeholder syntax (see messageContent.js):
@@ -12,18 +10,21 @@
 //     friendly template name, and the actual message the customer
 //     received as the body.
 //   • Reactions — not a real message, so rendered as a lightweight
-//     muted line (ReactionLine) rather than a bubble.
+//     muted line (ReactionLine) when the source is not loaded, or as a chip on the source message.
 //
-// The small channel chip in the bottom-right corner of every bubble
-// distinguishes WA / SMS at a glance when both channels are in play
-// for the same customer.
+// Channel and absolute timestamp are available to assistive technology.
 // ============================================================
 
-import { useRef, useState } from "react";
+import { Check, CheckCheck, Clock3, CircleHelp, TriangleAlert } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { describeSendFailure } from "../describeSendFailure";
+import { WINDOW_MS } from "../helpers.js";
+import { Button } from "../../../ui/Button.jsx";
 import { formatWhen, formatDayToken, formatTime } from "../helpers.js";
 import { parseMessageContent, presentTemplate, isReminderConfirm } from "./messageContent";
 import { ReactionLine } from "./ReactionLine.jsx";
-import { InboundMediaImage } from "./InboundMediaImage.jsx";
+import { StoredInboundMedia, isShowableMime } from "./StoredInboundMedia.jsx";
+import { UnstoredInboundMedia } from "./UnstoredInboundMedia.jsx";
 
 const CHANNEL_LABEL = {
   whatsapp: "WhatsApp",
@@ -31,12 +32,51 @@ const CHANNEL_LABEL = {
   app: "App",
 };
 
-export function MessageBubble({ message, onRetry }) {
+const DELIVERY = {
+  pending: [Clock3, "Pending"],
+  accepted: [Clock3, "Accepted by provider"],
+  sent: [Check, "Sent"],
+  delivered: [CheckCheck, "Delivered"],
+  read: [CheckCheck, "Read"],
+  failed: [TriangleAlert, "Failed"],
+  ambiguous: [CircleHelp, "Delivery unconfirmed"],
+  unknown: [CircleHelp, "Delivery unknown"],
+};
+
+function AttachedReactions({ reactions }) {
+  if (!reactions.length) return null;
+  return (
+    <ul aria-label="Message reactions" className="mt-1 flex flex-wrap gap-1">
+      {reactions.map((reaction) => {
+        const parsed = parseMessageContent(reaction.content);
+        const emoji = reaction.reaction_emoji ?? (parsed.kind === "reaction" ? parsed.emoji : null);
+        const author = reaction.direction === "inbound" ? "Customer" : "Staff";
+        const time = formatWhen(reaction.sent_at);
+        return <li key={reaction.id} className="rounded-full border border-brand-paper-line bg-white px-1.5 text-caption text-brand-ink" title={`${author} · ${time}`}>
+          <span aria-hidden="true">{emoji || "Reaction"}</span>
+          <span className="sr-only">{author} reacted{emoji ? ` with ${emoji}` : ""} · {time}</span>
+        </li>;
+      })}
+    </ul>
+  );
+}
+
+export function MessageBubble({ message, conversation, onRetry, onOpenTemplates, reactions = [] }) {
   const [retryState, setRetryState] = useState("idle");
   // Set before the "sending" render, so a second click in the same turn
   // cannot start another text. The disabled button covers later clicks.
   const retryLock = useRef(false);
   const parsed = parseMessageContent(message.content);
+
+  const deadline = Date.parse(conversation?.last_inbound_at) + WINDOW_MS;
+  const [, refreshWindow] = useState(0);
+  useEffect(() => {
+    if (message.status !== "failed" || !Number.isFinite(deadline)) return;
+    const delay = deadline - Date.now();
+    if (delay <= 0) return;
+    const timer = window.setTimeout(() => refreshWindow((version) => version + 1), delay);
+    return () => window.clearTimeout(timer);
+  }, [deadline, message.status]);
 
   // Reactions aren't real messages — render a lightweight line, not a bubble.
   // Prefer the structured reaction_emoji column (populated at ingestion +
@@ -53,6 +93,11 @@ export function MessageBubble({ message, onRetry }) {
   const isSMS = channel === "sms";
   const isApp = channel === "app";
   const isFailed = !isInbound && message.status === "failed";
+  const failure = isFailed && channel === "whatsapp"
+    ? describeSendFailure(message, conversation, Date.now())
+    : null;
+  const canRetry = onRetry && (!failure || failure.action === "retry");
+  const canChooseTemplate = onOpenTemplates && !message.retry_elsewhere && failure?.action === "template";
 
   // Reminder confirmation — the customer tapped "Confirm" on the
   // appointment-reminder. Show a celebratory sticker instead of a bare
@@ -60,7 +105,7 @@ export function MessageBubble({ message, onRetry }) {
   if (isInbound && isReminderConfirm(message.content)) {
     return (
       <div className="flex justify-start mb-2">
-        <div className="inline-flex items-center gap-2 max-w-[75%] rounded-card rounded-bl-sm px-3.5 py-2.5 bg-emerald-50 border border-emerald-300 shadow-sm">
+        <div className="inline-flex items-center gap-2 max-w-[90%] md:max-w-[75%] rounded-card rounded-bl-sm px-3.5 py-2.5 bg-emerald-50 border border-emerald-300 shadow-sm">
           <span aria-hidden="true" className="text-[20px] leading-none">🐾</span>
           <div className="min-w-0">
             <div className="text-sm font-bold text-emerald-900 leading-snug">
@@ -69,6 +114,7 @@ export function MessageBubble({ message, onRetry }) {
             <div className="text-micro text-emerald-800 font-semibold mt-0.5">
               Confirmed · {formatWhen(message.sent_at)}
             </div>
+            <AttachedReactions reactions={reactions} />
           </div>
         </div>
       </div>
@@ -77,12 +123,18 @@ export function MessageBubble({ message, onRetry }) {
 
   const failedColor = "bg-rose-50 border border-rose-200 text-rose-950 rounded-br-sm";
 
-  // A stored customer photo (downloaded from Meta into the whatsapp-media
-  // bucket at ingest). When present it replaces the "📷 Photo" chip; any
-  // caption the customer typed is the message content and renders below.
-  const storedImage =
-    isInbound && message.media_path && (message.media_mime ?? "").startsWith("image/")
-      ? { path: message.media_path, mediaType: parsed.kind === "media" ? parsed.mediaType : "image" }
+  // A stored customer photo, video or voice note (downloaded from Meta
+  // into the whatsapp-media bucket). When present it replaces the
+  // "📷 Photo" / "🎬 Video" / "🎙️ Voice message" chip; any caption the
+  // customer typed is the message content and renders below. The stored
+  // mime decides which player.
+  const storedMedia =
+    isInbound && message.media_path && isShowableMime(message.media_mime)
+      ? {
+          path: message.media_path,
+          mime: message.media_mime,
+          mediaType: parsed.kind === "media" ? parsed.mediaType : undefined,
+        }
       : null;
 
   const template =
@@ -98,17 +150,18 @@ export function MessageBubble({ message, onRetry }) {
   const clock = formatTime(message.sent_at);
   const absoluteWhen = message.sent_at ? new Date(message.sent_at).toLocaleString("en-GB") : "";
   const isAutomated = Boolean(template || system);
-  const visibleStatus = !isInbound && message.status && message.status !== "sent" ? message.status : null;
+  const delivery = !isInbound && message.status
+    ? (message.status === "read" && isSMS ? null : Object.hasOwn(DELIVERY, message.status) ? DELIVERY[message.status] : DELIVERY.unknown)
+    : null;
+  const DeliveryIcon = delivery?.[0];
   const outboundColor = isAutomated
-    ? "border border-brand-paper-line bg-brand-paper text-brand-ink rounded-br-sm"
+    ? "border border-brand-paper-line bg-white text-brand-ink rounded-br-sm"
     : isApp
       ? "bg-brand-yellow/50 text-brand-ink rounded-br-sm"
-      : isSMS
-        ? "bg-sky-100 text-slate-800 rounded-br-sm"
-        : "bg-green-100 text-slate-800 rounded-br-sm";
+      : "bg-sd-sky-tint text-brand-ink rounded-br-sm";
 
   async function handleConfirmedRetry() {
-    if (retryLock.current) return;
+    if (retryLock.current || !canRetry) return;
     retryLock.current = true;
     setRetryState("sending");
     try {
@@ -135,7 +188,7 @@ export function MessageBubble({ message, onRetry }) {
           a 40-character customer link pushed bubbles off a phone screen.
           min-w-0 is the belt to that brace. */}
       <div
-        className={`min-w-0 max-w-[75%] wrap-anywhere rounded-card px-3 py-2 text-sm whitespace-pre-wrap ${
+        className={`min-w-0 max-w-[90%] md:max-w-[75%] wrap-anywhere rounded-card px-3 py-2 text-sm whitespace-pre-wrap ${
           isInbound
             ? "bg-white border border-slate-200 text-slate-800 rounded-bl-sm"
             : isFailed
@@ -145,9 +198,9 @@ export function MessageBubble({ message, onRetry }) {
       >
         {template ? (
           <>
-            <div className="flex items-center gap-1.5 mb-1">
+            <div className="mb-1 flex flex-wrap items-center gap-x-1.5">
               <span
-                className="inline-flex items-center gap-1 px-1 rounded text-[9px] font-bold tracking-wide bg-brand-mustard-tint text-feedback-warning-ink"
+                className="inline-flex items-center gap-1 text-caption font-semibold text-ink-muted"
                 title="Automated message sent from a saved template"
               >
                 <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -163,7 +216,7 @@ export function MessageBubble({ message, onRetry }) {
           </>
         ) : system ? (
           <>
-            <div className="flex items-center gap-1.5 mb-1">
+            <div className="mb-1 flex flex-wrap items-center gap-x-1.5">
               <span
                 className="inline-flex items-center gap-1 px-1 rounded text-[9px] font-bold tracking-wide bg-brand-ink/15 text-brand-ink"
                 title="Automated interactive message"
@@ -176,16 +229,18 @@ export function MessageBubble({ message, onRetry }) {
             </div>
             {system.body}
           </>
-        ) : storedImage ? (
+        ) : storedMedia ? (
           <>
-            <InboundMediaImage path={storedImage.path} mediaType={storedImage.mediaType} />
+            <StoredInboundMedia
+              path={storedMedia.path}
+              mime={storedMedia.mime}
+              mediaType={storedMedia.mediaType}
+            />
             {parsed.kind === "text" && parsed.text ? parsed.text : null}
           </>
         ) : parsed.kind === "media" ? (
-          <span className="inline-flex items-center gap-1.5 text-slate-600 italic">
-            <span aria-hidden="true" className="not-italic text-[15px]">{parsed.icon}</span>
-            {parsed.label}
-          </span>
+          // Not stored yet: the chip, with a Load button while Meta still has it.
+          <UnstoredInboundMedia message={message} parsed={parsed} />
         ) : (
           message.content ?? <span className="italic text-slate-500">(non-text message)</span>
         )}
@@ -194,13 +249,14 @@ export function MessageBubble({ message, onRetry }) {
             {`${channelLabel}${dayToken ? `, ${dayToken}` : ""}${absoluteWhen ? `, ${absoluteWhen}` : ""}${isAutomated ? ", automated" : ""}`}
           </span>
           <span aria-hidden="true">{clock}</span>
-          {visibleStatus ? (
-            <span className={isFailed ? "font-bold text-rose-700" : "font-semibold text-ink-muted"} aria-hidden="true">
-              {" · "}{visibleStatus}
+          {DeliveryIcon && (
+            <span className={`ml-1 inline-flex items-center gap-1 align-middle ${isFailed ? "font-bold text-rose-700" : "text-ink-muted"}`} title={delivery[1]}>
+              <DeliveryIcon size={13} aria-hidden="true" />
+              <span className={["failed", "ambiguous", "unknown"].includes(message.status) ? undefined : "sr-only"}>{delivery[1]}</span>
             </span>
-          ) : null}
-          {visibleStatus ? <span className="sr-only">{visibleStatus}</span> : null}
+          )}
         </div>
+        <AttachedReactions reactions={reactions} />
         {isFailed && retryState === "succeeded" && (
           <div
             role="status"
@@ -215,10 +271,16 @@ export function MessageBubble({ message, onRetry }) {
             className="mt-2 rounded-lg border border-rose-200 bg-white/80 px-2 py-1.5 text-caption leading-snug text-rose-800"
           >
             <div>
-              <span className="font-bold">Message failed</span>
-              {message.error_message ? `: ${message.error_message}` : ". Check provider logs before relying on this reply."}
+              <span className="font-bold">{failure?.headline ?? "Message failed"}</span>
+              {failure?.detail && <p>{failure.detail}</p>}
             </div>
-            {onRetry && (retryState === "confirm" || retryState === "sending") ? (
+            {(failure?.rawDetail || message.error_message) && (
+              <details className="mt-1">
+                <summary className="cursor-pointer underline">Details</summary>
+                <p className="wrap-anywhere">{failure?.rawDetail ?? message.error_message}</p>
+              </details>
+            )}
+            {canRetry && (retryState === "confirm" || retryState === "sending") ? (
               <div className="mt-2">
                 <p>This message may already have arrived. Send it again?</p>
                 <div className="mt-1.5 flex flex-wrap gap-2">
@@ -240,7 +302,7 @@ export function MessageBubble({ message, onRetry }) {
                   </button>
                 </div>
               </div>
-            ) : onRetry ? (
+            ) : canRetry ? (
               <button
                 type="button"
                 disabled={retryState === "sending"}
@@ -249,6 +311,10 @@ export function MessageBubble({ message, onRetry }) {
               >
                 {retryState === "sending" ? "Sending…" : "Retry"}
               </button>
+            ) : canChooseTemplate ? (
+              <Button variant="ghost" size="sm" onClick={onOpenTemplates} className="mt-2">
+                Choose a template
+              </Button>
             ) : message.retry_elsewhere ? (
               <p className="mt-2">Sent from another of their conversations. Open that one in the list to send it again.</p>
             ) : null}

@@ -67,6 +67,7 @@ export function SignupReviewPanel({ humanId, onApprove, onClose, enabled }: Sign
                 <legend className="max-w-full break-words px-1 font-bold text-brand-ink">{dog.name}</legend>
                 <p className="break-words text-sm text-slate-600">{dog.breed || "Breed not provided"}</p>
                 <p className="mt-2 text-xs text-slate-600">{dog.size ? `Current booking size: ${dog.size}` : "Needs size confirmation"}</p>
+                {dog.signupPhoto && <img className="mt-2 max-h-64 rounded-tile" src={dog.signupPhoto} alt={`Signup photograph of ${dog.name}`} />}
                 {dog.reportedSize && <p className="mt-1 text-xs text-slate-500">Customer reported: {dog.reportedSize}</p>}
                 <div className="mt-4 grid grid-cols-3 gap-2">
                   {DOG_SIZES.map(size => <label key={size} className="relative cursor-pointer">

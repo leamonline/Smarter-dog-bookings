@@ -43,6 +43,7 @@ import {
 import { isAuthorizedWebhook, timingSafeEqualHeader } from "../_shared/webhook-auth.ts";
 import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
 import { sanitise } from "../_shared/format.ts";
+import { GREETING_FALLBACK, greetingName } from "../_shared/customerName.ts";
 import { operationalChannelAvailable } from "../_shared/channelPolicy.ts";
 
 // ── Environment variables ──────────────────────────────────────────────────
@@ -218,7 +219,7 @@ serve(async (req) => {
     }
     const h = human as HumanRow;
 
-    const firstName = sanitise((h.name ?? "").split(" ")[0]) || "there";
+    const firstName = sanitise(greetingName(h.name)) || GREETING_FALLBACK;
 
     // 2. Determine candidate initial channel before claiming a pending log row.
     const canWhatsApp = !!h.whatsapp && !!h.phone && !h.whatsapp_opted_out;

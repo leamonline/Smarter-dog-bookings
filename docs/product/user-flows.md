@@ -8,6 +8,20 @@
 These flows describe observable product behaviour. They do not authorise policy
 activation, production writes or customer contact.
 
+## Staff checks in a household
+
+In web Today, tap the card for dogs with the same owner and appointment time.
+Check the safety notes before taking the dogs in. Choose **Check in both** or
+**Check in all** for the arriving household, or use an individual dog's action
+when someone is missing. **Didn't show** requires confirmation on that dog's
+card. Staff can take the outstanding balances together by confirming the
+itemised amount and choosing a payment method.
+
+The dogs keep their place in the diary as their status changes. Close the
+focused card, swipe its header down or tap the tucked cards to return to the
+same place in the schedule. Find unpaid grooms and dogs due back in Reports
+under **Later**. See the [Today command centre](../today-command-centre.md#the-stack-viewstodaystack--a-wallet).
+
 ## Staff calendar subscription
 
 Staff can subscribe to the appointment feed from Settings. Each event is titled
@@ -189,6 +203,17 @@ with append-only attempts, and staff reschedule does not create that intent.
   convergence.
 
 **Requirements:** `REQ-AI-001`, `REQ-CAP-002`, `REQ-UX-001`.
+
+### Inbox triage
+
+Needs you opens first and prioritises failed sends, drafts needing human review
+and the oldest outstanding requests. All open includes stopped WhatsApp numbers.
+Use Filter for unread, awaiting reply, failed sends or drafts. The navigation
+badge counts open WhatsApp and SMS conversations with unread messages.
+
+Opening a row with a failed send focuses the failed message. When WhatsApp
+requires a template, staff can open the approved template picker. A stopped
+number shows Stopped and offers no WhatsApp send action.
 
 ### Completing a conversation
 
@@ -385,8 +410,7 @@ named object in that dog's folder in the private `dog-photos` bucket, and
 Removing a photo is in the dog's Edit form. Customers can only use the folders
 of their own non-archived dogs; staff can read and delete any photo. Staff see
 the photo, so they can match the dog at the door, beside the name on the dog
-card and inside a Today card's drawer (not its header, which the stack keeps to
-its top 96px; collapsed cards do not sign the photo). Staff can also add or
+card and inside a focused Today card. Collapsed cards do not sign the photo. Staff can also add or
 replace a photo on an owner's behalf, with the camera button in the dog card's
 header (the same resize and re-encode, a new random name in the dog's folder,
 `dogs.photo_path` set by an ordinary staff update, the previous file deleted

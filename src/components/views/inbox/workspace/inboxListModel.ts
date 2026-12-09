@@ -6,6 +6,8 @@
  * functions of the conversation rows, so they live here with unit tests and
  * the controller composes them through useInboxListState.
  */
+import { conversationWhatsappStop, type ConversationStopInput } from "../../../../engine/whatsappReenable";
+import { unansweredRequestSince, type RequestTail } from "../../../../lib/whatsapp/unansweredRequest";
 import { displayName, isAwaitingReply } from "../helpers.js";
 
 export const INBOX_LIST_FILTERS = [
@@ -22,7 +24,7 @@ export type InboxListFilter = (typeof INBOX_LIST_FILTERS)[number];
 
 /** Chip labels used by the summary line ("Filtered: unread · 3 of 12"). */
 export const INBOX_FILTER_LABELS: Record<InboxListFilter, string> = {
-  needs_attention: "needs attention",
+  needs_attention: "needs you",
   all: "active conversations",
   awaiting_reply: "awaiting reply",
   failed_sends: "failed sends",
@@ -33,7 +35,7 @@ export const INBOX_FILTER_LABELS: Record<InboxListFilter, string> = {
 
 /** The list-row fields the modes read (a structural subset of the
  *  useWhatsAppInbox conversation row). */
-export interface InboxListConversation {
+export interface InboxListConversation extends ConversationStopInput, Omit<RequestTail, "has_failed_message"> {
   id: string;
   closed_at?: string | null;
   unread_count?: number | null;
@@ -42,15 +44,15 @@ export interface InboxListConversation {
   has_pending_booking_action?: boolean | null;
   needs_human_review?: boolean | null;
   phone_e164?: string | null;
-  last_customer_text?: string | null;
+  last_message_at?: string | null;
   notes?: string | null;
 }
 
-/** The URL carries the mode as `?filter=`; anything unknown is "all". */
+/** The URL carries the mode as `?filter=`; absent or unknown defaults to Needs you. */
 export function parseInboxListFilter(value: string | null | undefined): InboxListFilter {
   return (INBOX_LIST_FILTERS as readonly string[]).includes(value ?? "")
     ? (value as InboxListFilter)
-    : "all";
+    : "needs_attention";
 }
 
 /** Split the active (open) and closed piles once so each counter doesn't
@@ -70,8 +72,12 @@ export function splitByClosed<T extends InboxListConversation>(
  * reply, still unread, holding a draft or booking proposal, flagged for
  * review, or carrying a failed send. Closed conversations are Done.
  */
+function awaitsAvailableReply(conversation: InboxListConversation): boolean {
+  return conversationWhatsappStop(conversation).kind === "none" && isAwaitingReply(conversation);
+}
+
 export function conversationNeedsAttention(conversation: InboxListConversation): boolean {
-  if (conversation.closed_at) return false;
+  if (conversation.closed_at || conversationWhatsappStop(conversation).kind !== "none") return false;
   return Boolean(
     isAwaitingReply(conversation)
     || (conversation.unread_count || 0) > 0
@@ -92,12 +98,30 @@ export function countInboxFilters<T extends InboxListConversation>(
   return {
     needs_attention: active.filter((c) => conversationNeedsAttention(c)).length,
     all: active.length,
-    awaiting_reply: active.filter((c) => isAwaitingReply(c)).length,
+    awaiting_reply: active.filter(awaitsAvailableReply).length,
     failed_sends: active.filter((c) => !!c.has_failed_message).length,
     unread: active.filter((c) => (c.unread_count || 0) > 0).length,
     drafts: active.filter((c) => !!c.has_pending_draft).length,
     done: closed.length,
   };
+}
+
+function triageRank(conversation: InboxListConversation): number {
+  if (conversation.has_failed_message) return 0;
+  if (conversation.needs_human_review) return 1;
+  return 2;
+}
+
+function triageWait(conversation: InboxListConversation): number {
+  const start = unansweredRequestSince({
+    ...conversation,
+    has_failed_message: conversation.has_failed_message ?? undefined,
+  });
+  return start ? Date.parse(start) : Infinity;
+}
+
+function triageRecency(conversation: InboxListConversation): number {
+  return Date.parse(conversation.last_message_at ?? conversation.last_inbound_at ?? conversation.last_outbound_at ?? "") || 0;
 }
 
 /** "all" shows every ACTIVE conversation (closed ones only appear under
@@ -109,9 +133,12 @@ export function filterInboxConversations<T extends InboxListConversation>(
 ): T[] {
   switch (filter) {
     case "needs_attention":
-      return active.filter((c) => conversationNeedsAttention(c));
+      return active.filter(conversationNeedsAttention).sort((a, b) =>
+        triageRank(a) - triageRank(b) ||
+        triageWait(a) - triageWait(b) ||
+        triageRecency(b) - triageRecency(a));
     case "awaiting_reply":
-      return active.filter((c) => isAwaitingReply(c));
+      return active.filter(awaitsAvailableReply);
     case "failed_sends":
       return active.filter((c) => !!c.has_failed_message);
     case "unread":

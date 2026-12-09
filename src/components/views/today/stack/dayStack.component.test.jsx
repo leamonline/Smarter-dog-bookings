@@ -175,11 +175,10 @@ describe("the 72px strip", () => {
     expect(pill.textContent).toBe("Arrived");
   });
 
-  it("says breed, service and the owner's surname on the second, truncating rather than wrapping", () => {
+  it("says breed, service and the owner's surname on the second", () => {
     renderStack();
     const subtitle = head("bathing").querySelector("[data-stack-subtitle]");
     expect(subtitle.textContent).toBe("Cocker spaniel · Full Groom · Raman");
-    expect(head("bathing").querySelector("[data-stack-meta]").className).toContain("truncate");
   });
 
   it("is the card's only tap target: one button, with aria-expanded", () => {
@@ -192,22 +191,21 @@ describe("the 72px strip", () => {
     expect(head("bathing").getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("gives two dogs in the same slot a card each, each with its time", () => {
+  it("keeps different households in the same slot on separate cards", () => {
     const pair = [
       { ...BOOKINGS[0], id: "first", dogName: "Pip" },
-      { ...BOOKINGS[0], id: "second", dogName: "Squeak" },
+      { ...BOOKINGS[0], id: "second", dogName: "Squeak", _ownerId: "other-human" },
     ];
     renderStack({ rows: buildDayStack({ bookings: pair, dateStr: TODAY, now: NOW }) });
     expect(head("first").querySelector(".wallet-time").textContent).toBe("11:00");
     expect(head("second").querySelector(".wallet-time").textContent).toBe("11:00");
   });
 
-  it("shows the face of the last card, read-only and out of the accessibility tree", () => {
+  it("keeps visit notes in the details", () => {
     renderStack();
-    const face = card("bathing").querySelector("[data-stack-face]");
-    expect(face.textContent).toBe("Check ears, she was sore last time.");
-    expect(face.getAttribute("aria-hidden")).toBe("true");
-    expect(face.querySelector("button, a, input")).toBeNull();
+    expect(head("bathing")).not.toHaveTextContent("Check ears");
+    fireEvent.click(head("bathing"));
+    expect(card("bathing").querySelector("[data-stack-details]")).toHaveTextContent("Check ears, she was sore last time.");
   });
 });
 
@@ -375,9 +373,8 @@ describe("lifting a card", () => {
       expect(card(id).hasAttribute("inert")).toBe(true);
     }
     expect(card("bathing").hasAttribute("inert")).toBe(false);
-    expect(pile().getAttribute("aria-label")).toBe("Back to the day — 3 other dogs");
-    expect(within(pile()).getByText("Back to the day")).toBeVisible();
-    expect(within(pile()).getByText("3 other dogs")).toBeVisible();
+    expect(pile()).toHaveAccessibleName("Return to the day — 3 other appointments");
+    expect(pile()).toHaveTextContent(/^$/);
   });
 
   it("moves focus into the lifted card", () => {
@@ -424,11 +421,12 @@ describe("lifting a card", () => {
     expect(within(card("waiting")).queryByText("Usual groom:")).toBeNull();
   });
 
-  it("links the phone number so it can be dialled one-handed", () => {
-    renderStack();
+  it("shows a copyable phone number next to a single Call link", () => {
+    renderWithActions();
     fireEvent.click(head("bathing"));
     const link = within(card("bathing").querySelector("[data-stack-details]")).getByText("07700 900377");
-    expect(link.getAttribute("href")).toBe("tel:07700900377");
+    expect(link).not.toHaveAttribute("href");
+    expect(within(card("bathing")).getByRole("link", { name: /^Call Priya/ })).toHaveAttribute("href", "tel:07700900377");
   });
 });
 
@@ -859,11 +857,21 @@ describe("the actions a card offers", () => {
     expect(actionsIn("waiting")).toContain("Booking details");
   });
 
-  it("offers a no-show only on a dog that has not arrived", () => {
-    renderWithActions();
-    expect(actionsIn("arriving")).toContain("Didn't show");
-    expect(actionsIn("bathing")).not.toContain("Didn't show");
-    expect(actionsIn("waiting")).not.toContain("Didn't show");
+  it("keeps no-show in a separate footer and confirms before dispatch", () => {
+    const { onAction } = renderWithActions();
+    fireEvent.click(head("arriving"));
+    const footer = card("arriving").querySelector("[data-stack-no-show]");
+    const mark = within(footer).getByRole("button", { name: /^Didn't show/ });
+    expect(actionsIn("arriving", "more")).not.toContain("Didn't show");
+    expect(card("bathing").querySelector("[data-stack-no-show]")).toBeNull();
+    fireEvent.click(mark);
+    expect(onAction).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onAction).not.toHaveBeenCalled();
+    fireEvent.click(mark);
+    fireEvent.click(screen.getByRole("button", { name: "Mark as no-show" }));
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onAction.mock.calls[0][1].id).toBe("didntShow");
   });
 });
 
@@ -872,7 +880,6 @@ describe("pressing an action", () => {
     ["arriving", "Check in", "checkIn"],
     ["bathing", "Mark ready", "ready"],
     ["arriving", "Take £42 payment", "payment"],
-    ["arriving", "Didn't show", "didntShow"],
   ])("%s → %s runs the %s action", (id, label, actionId) => {
     const { onAction } = renderWithActions();
     press(id, label);

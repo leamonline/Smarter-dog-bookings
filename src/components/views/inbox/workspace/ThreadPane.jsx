@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useRef } from "react";
-import { formatPhoneForDisplay } from "../../../../utils/phone.js";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { ArrowDown, CalendarDays, ChevronLeft, Ellipsis } from "lucide-react";
+import { groupThreadReactions } from "../thread/groupThreadReactions";
+import { SERVICES } from "../../../../constants/salon";
+import { Button } from "../../../ui/Button.jsx";
 import { ThreadSkeleton } from "../../../ui/Skeleton.jsx";
 import { displayName, formatDayToken } from "../helpers.js";
 import { InitialsAvatar } from "../InitialsAvatar.jsx";
@@ -23,7 +26,6 @@ export function ThreadPane({
   selectedId,
   hasConversations,
   conversation,
-  customerEmail,
   messages,
   draft,
   bookingActions,
@@ -44,6 +46,9 @@ export function ThreadPane({
   onBack,
   onResolve,
   onReopen,
+  upcomingBookings = [],
+  onOpenUpcomingBooking,
+  onNewBooking,
   onOpenBooking,
   onOpenCustomer,
   bookingSuggested = false,
@@ -61,15 +66,35 @@ export function ThreadPane({
   onWhatsappReenabled,
   onOpenHuman,
   replyInApp = false,
+  alternateSms = false,
+  onChooseReplyChannel,
+  smsChoiceAvailable,
   replyNote = null,
 }) {
   const threadScrollRef = useRef(null);
+  const composeRef = useRef(null);
+  const [templateRequest, setTemplateRequest] = useState(null);
+  const templatesRequested = templateRequest?.id === selectedId;
+  useEffect(() => {
+    if (!templatesRequested) return;
+    composeRef.current?.querySelector('select[aria-label="Template"]')?.focus();
+  }, [templateRequest, templatesRequested]);
   // Booking-form sessions for this number, re-read as the thread grows (the
   // form's completion reply arrives as a message just after the booking).
   const flowSessions = useWhatsAppFlowSessions(
     selectedId ? conversation?.phone_e164 : null,
     `${selectedId}:${messages.length}`,
   );
+  const actionsMenu = useRef(null);
+  const [showJump, setShowJump] = useState(false);
+  const [expandedReviewId, setExpandedReviewId] = useState(null);
+  const reviewPanelId = useId();
+  const pendingBookingActions = bookingActions.filter((action) => action.state === "pending");
+  const reviewCount = pendingBookingActions.length + Number(Boolean(draft));
+  const reviewIsOpen = expandedReviewId === selectedId;
+  const { visibleMessages, reactionsByTarget } = useMemo(() => groupThreadReactions(messages), [messages]);
+  const nextBooking = upcomingBookings[0];
+  const channelLabel = replyInApp ? "App" : ({ whatsapp: "WhatsApp", sms: "SMS", app: "App", email: "Email" }[conversation?.channel] ?? "WhatsApp");
   const isNearBottomRef = useRef(true);
   const lastConversationIdRef = useRef(null);
 
@@ -78,6 +103,7 @@ export function ThreadPane({
     if (!element) return;
     isNearBottomRef.current =
       element.scrollHeight - element.scrollTop - element.clientHeight <= BOTTOM_ANCHOR_PX;
+    setShowJump(!isNearBottomRef.current);
   }, []);
 
   useEffect(() => {
@@ -88,6 +114,7 @@ export function ThreadPane({
     if (isFreshConversation || isNearBottomRef.current) {
       element.scrollTop = element.scrollHeight;
       isNearBottomRef.current = true;
+      setShowJump(false);
     }
     lastConversationIdRef.current = selectedId;
     // A staff booking note arriving (Book from Inbox) grows the log too.
@@ -123,6 +150,7 @@ export function ThreadPane({
       if (isNearBottomRef.current) element.scrollTop = element.scrollHeight;
     });
     observer.observe(element);
+    if (element.firstElementChild) observer.observe(element.firstElementChild);
     return () => observer.disconnect();
   }, [selectedId]);
 
@@ -139,7 +167,7 @@ export function ThreadPane({
   }
 
   const items = [
-    ...messages.map((message) => ({
+    ...visibleMessages.map((message) => ({
       kind: "message",
       at: message.sent_at,
       key: `m-${message.id}`,
@@ -186,7 +214,12 @@ export function ThreadPane({
         <MessageBubble
           key={item.key}
           message={item.data}
+          reactions={reactionsByTarget.get(item.data.meta_message_id)}
+          conversation={conversation}
           onRetry={item.data?.retry_elsewhere ? undefined : onRetryMessage}
+          onOpenTemplates={onSendTemplate && !alternateSms && !replyInApp && (conversation?.channel ?? "whatsapp") === "whatsapp"
+            ? () => setTemplateRequest({ id: selectedId })
+            : undefined}
         />
       ) : item.kind === "flow_booking" ? (
         <FlowBookingCard key={item.key} summary={item.data} />
@@ -203,75 +236,106 @@ export function ThreadPane({
   }
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-      <div className="max-h-[35%] min-h-0 shrink-0 overflow-y-auto flex flex-col gap-1.5 border-b border-slate-100 bg-brand-paper px-2 py-1.5 sm:px-4 sm:py-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <button
-              type="button"
-              onClick={onBack}
-              className="h-11 w-11 shrink-0 rounded-full text-[18px] text-brand-ink transition-colors hover:bg-brand-ink/5 md:hidden"
-              aria-label="Back to inbox"
-            >
-              ←
-            </button>
-            <InitialsAvatar
-              name={displayName(conversation)}
-              seed={conversation?.human_id || conversation?.phone_e164 || selectedId}
-              size={36}
-            />
-            <div className="min-w-0">
-              <span className="block max-w-[260px] truncate font-display text-sm font-bold leading-tight text-brand-ink">
-                {displayName(conversation)}
-              </span>
-              <div className="truncate text-xs text-slate-600">
-                {formatPhoneForDisplay(conversation?.phone_e164)}
-                {customerEmail ? ` | ${customerEmail}` : ""}
-              </div>
+    <div className="thread-layout flex h-full min-h-0 min-w-0 flex-1 flex-col">
+      <header className="relative z-10 shrink-0 border-b border-brand-paper-line bg-brand-paper px-1 py-1 md:px-4 md:py-2">
+        <div className="flex min-w-0 items-center gap-1 md:flex-wrap md:gap-2">
+          <Button variant="quiet" size="sm"
+            type="button"
+            onClick={onBack}
+            className="flex size-11 shrink-0 p-0 items-center justify-center rounded-full text-brand-ink hover:bg-brand-ink/5 focus-visible:ring-2 focus-visible:ring-brand-ink md:hidden"
+            aria-label="Back to inbox"
+          >
+            <ChevronLeft size={20} aria-hidden="true" />
+          </Button>
+          <InitialsAvatar
+            name={displayName(conversation)}
+            seed={conversation?.human_id || conversation?.phone_e164 || selectedId}
+            size={32}
+          />
+          <div className="min-w-0 flex-1">
+            <h2 className="break-words font-display text-sm font-bold leading-tight text-brand-ink">
+              {displayName(conversation)}
+            </h2>
+            <p className="text-caption font-semibold text-ink-muted">
+              {channelLabel}{conversation?.closed_at ? " · Closed" : ""}
+            </p>
+          </div>
+          <MarkCompleteButton
+            conversation={conversation}
+            onResolve={onResolve}
+            onReopen={onReopen}
+            disabled={actionInFlight}
+            compact
+          />
+          <Button variant="quiet" size="sm"
+            type="button"
+            onClick={() => { if (contextTriggerRef) contextTriggerRef.current = document.activeElement; onOpenBooking?.(); }}
+            aria-label={bookingSuggested ? "Booking (suggested)" : undefined}
+            className="thread-toolbar-context min-h-11 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2 text-xs font-semibold text-brand-ink"
+          >
+            Booking
+            {bookingSuggested && <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-coral" />}
+          </Button>
+          <Button variant="quiet" size="sm"
+            type="button"
+            onClick={(event) => { if (contextTriggerRef) contextTriggerRef.current = event.currentTarget; onOpenCustomer?.(); }}
+            className="thread-toolbar-context min-h-11 items-center rounded-full border border-slate-200 bg-white px-2 text-xs font-semibold text-brand-ink"
+          >
+            Customer
+          </Button>
+          <details
+            key={selectedId}
+            ref={actionsMenu}
+            className="relative shrink-0 md:hidden"
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || !event.currentTarget.open) return;
+              event.stopPropagation();
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector("summary")?.focus();
+            }}
+          >
+            <summary aria-label="Conversation actions" className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-brand-ink hover:bg-brand-ink/5 focus-visible:ring-2 focus-visible:ring-brand-ink [&::-webkit-details-marker]:hidden">
+              <Ellipsis size={20} aria-hidden="true" />
+            </summary>
+            <div className="absolute right-0 top-full z-20 grid min-w-44 rounded-tile border border-brand-paper-line bg-white p-1 shadow-elevated">
+              {[
+                ["View customer", onOpenCustomer],
+                [bookingSuggested ? "View bookings (suggested)" : "View bookings", onOpenBooking],
+                ["New booking", onNewBooking],
+              ].filter(([, action]) => typeof action === "function").map(([label, action]) => (
+                <Button variant="quiet" size="sm" key={label} type="button" className="min-h-11 justify-start rounded-tile px-3 text-left text-sm font-semibold text-brand-ink hover:bg-brand-paper" onClick={() => {
+                  const trigger = actionsMenu.current?.querySelector("summary");
+                  if (contextTriggerRef) contextTriggerRef.current = trigger;
+                  if (actionsMenu.current) actionsMenu.current.open = false;
+                  trigger?.focus();
+                  action();
+                }}>
+                  {label}
+                </Button>
+              ))}
             </div>
-          </div>
-          <div className="flex w-full flex-wrap items-center gap-1 md:w-auto md:gap-2">
-            {conversation?.closed_at && (
-              <span
-                className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500"
-                title={`Closed ${new Date(conversation.closed_at).toLocaleString("en-GB")}${
-                  conversation.closure_reason && conversation.closure_reason !== "manual"
-                    ? ` · auto-reason: ${conversation.closure_reason}`
-                    : ""
-                }. A new customer message will reopen it automatically.`}
-              >
-                <span aria-hidden="true">✓</span>
-                Closed
-              </span>
-            )}
-            <MarkCompleteButton
-              conversation={conversation}
-              onResolve={onResolve}
-              onReopen={onReopen}
-              disabled={actionInFlight}
-            />
-            <button
-              type="button"
-              onClick={onOpenBooking}
-              aria-label={bookingSuggested ? "Booking (suggested)" : undefined}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2 text-xs font-semibold text-brand-ink transition-colors hover:border-brand-yellow/60 wide:hidden"
-            >
-              Booking
-              {bookingSuggested ? (
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-coral" />
-              ) : null}
-            </button>
-            <button
-              ref={contextTriggerRef}
-              type="button"
-              onClick={onOpenCustomer}
-              className="inline-flex min-h-11 items-center rounded-full border border-slate-200 bg-white px-2 text-xs font-semibold text-brand-ink transition-colors hover:border-brand-yellow/60 wide:hidden"
-            >
-              Customer
-            </button>
-          </div>
+          </details>
         </div>
-      </div>
+        {nextBooking && onOpenUpcomingBooking && (
+          <Button variant="quiet" size="sm"
+            type="button"
+            onClick={() => onOpenUpcomingBooking(nextBooking)}
+            className="thread-optional-compact mt-1 flex min-h-11 w-full items-center justify-start gap-2 whitespace-normal py-1 rounded-tile border border-brand-paper-line bg-white px-2 text-left text-xs text-brand-ink hover:bg-sd-sky-tint"
+          >
+            <CalendarDays size={16} aria-hidden="true" className="shrink-0" />
+            <span className="min-w-0">
+              <span className="block font-semibold">Upcoming appointment</span>
+              <span className="break-words">
+                {[nextBooking.dogName, new Date(`${nextBooking.date}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }), nextBooking.slot, SERVICES.find(({ id }) => id === nextBooking.service)?.name].filter(Boolean).join(" · ")}
+              </span>
+            </span>
+            {upcomingBookings.length > 1 && <span className="ml-auto shrink-0 font-semibold">+{upcomingBookings.length - 1} more</span>}
+          </Button>
+        )}
+      </header>
 
       <NumberStoppedBanner
         key={conversation?.id ?? "none"}
@@ -282,17 +346,18 @@ export function ThreadPane({
       {/* A refused number needs permission, not a template: no 24-hour banner.
           SMS has no Meta window either, so the banner would point staff at a
           WhatsApp template they must not send. */}
-      {!replyInApp && conversation?.channel !== "sms" && !isThreadWhatsappStopped(conversation) && <WindowClosedBanner conversation={conversation} />}
+      {!replyInApp && !alternateSms && conversation?.channel !== "sms" && !isThreadWhatsappStopped(conversation) && <WindowClosedBanner conversation={conversation} />}
 
       <div
         ref={threadScrollRef}
         onScroll={handleThreadScroll}
         role="log"
+        tabIndex={0}
         aria-label="Conversation messages"
         aria-live="polite"
-        className="min-h-0 min-w-0 grow shrink basis-20 overflow-y-auto bg-brand-paper overscroll-contain"
+        className="min-h-0 min-w-0 grow shrink basis-20 overflow-y-auto bg-brand-paper overscroll-contain focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-ink"
       >
-        <div className="px-4 py-3">
+        <div className="mx-auto w-full max-w-4xl px-2 py-2 md:px-4">
           {loadingDetail ? (
             <ThreadSkeleton bubbles={5} />
           ) : detailError ? (
@@ -312,7 +377,28 @@ export function ThreadPane({
         </div>
       </div>
 
-      <div className="flex max-h-[45%] min-h-0 shrink flex-col overflow-y-auto">
+      {showJump && (
+        <Button variant="quiet" size="sm" type="button" className="thread-optional-compact flex min-h-11 shrink-0 items-center gap-1 self-center rounded-full px-3 text-caption font-semibold text-brand-ink hover:bg-brand-paper"
+          onClick={() => {
+            const log = threadScrollRef.current;
+            if (log) log.scrollTop = log.scrollHeight;
+            isNearBottomRef.current = true;
+            setShowJump(false);
+          }}
+        >
+          <ArrowDown size={14} aria-hidden="true" /> Latest messages
+        </Button>
+      )}
+
+      {reviewCount > 0 && (
+        <Button variant="quiet" size="sm" type="button" aria-expanded={reviewIsOpen} aria-controls={reviewPanelId}
+          className="thread-optional-compact min-h-11 shrink-0 justify-start rounded-none border-t border-brand-paper-line bg-white px-2 text-left text-caption font-bold text-brand-ink md:hidden"
+          onClick={() => setExpandedReviewId(reviewIsOpen ? null : selectedId)}
+        >
+          {reviewIsOpen ? "Hide" : "Review"} {reviewCount === 1 && draft ? "AI draft" : `${reviewCount} pending items`}
+        </Button>
+      )}
+      <div id={reviewPanelId} className={`thread-optional-compact ${reviewIsOpen ? "flex" : "hidden md:flex"} max-h-[45%] min-h-0 shrink flex-col overflow-y-auto`}>
         {draft && (
           <DraftPanel
             draft={draft}
@@ -325,7 +411,7 @@ export function ThreadPane({
           />
         )}
         <BookingActionPanel
-          actions={bookingActions.filter((action) => action.state === "pending")}
+          actions={pendingBookingActions}
           onApply={onApplyBookingAction}
           onReject={onRejectBookingAction}
           inFlight={actionInFlight}
@@ -343,19 +429,25 @@ export function ThreadPane({
         hasPendingDraft={!!draft}
         hasInbound={messages.some((message) => message.direction === "inbound")}
         onGenerateReply={onGenerateReply}
+        forceTemplate={templatesRequested && !alternateSms && !replyInApp}
+        onDismissTemplate={() => setTemplateRequest(null)}
+        templatePanelRef={composeRef}
         hideTemplateBanner
         autoFocusSignal={autoFocusSignal}
         textareaRef={textareaRef}
-        forceFreeText={replyInApp || conversation?.channel === "sms"}
+        forceFreeText={replyInApp || alternateSms || conversation?.channel === "sms"}
         replyNote={
           // A mixed app+SMS thread can hand down "This reply goes on
           // WhatsApp." for a reply that is not going in the app. The open
           // row is still SMS, and that is where the text is sent.
-          !replyInApp && conversation?.channel === "sms"
+          !replyInApp && (alternateSms || conversation?.channel === "sms")
             ? "This reply goes by text message."
             : replyNote
         }
-        allowGenerate={!replyInApp}
+        channelLabel={alternateSms ? "SMS" : channelLabel}
+        onChooseChannel={onChooseReplyChannel}
+        smsChoiceAvailable={smsChoiceAvailable}
+        allowGenerate={!replyInApp && !alternateSms}
       />
     </div>
   );

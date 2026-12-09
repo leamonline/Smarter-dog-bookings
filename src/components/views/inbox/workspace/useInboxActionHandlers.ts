@@ -12,6 +12,7 @@
  * the WhatsApp reply.
  */
 import { useCallback, useRef } from "react";
+import { describeSendFailure, type FailureConversation } from "../describeSendFailure";
 import { textForSmsRetry } from "../thread/messageContent";
 
 /** The result shape the inbox actions share: `{ ok }` plus, per action, a
@@ -50,6 +51,7 @@ export interface Toast {
 export interface UseInboxActionHandlersOptions {
   inbox: InboxActions;
   selectedId: string | null;
+  selectedConversation?: FailureConversation | null;
   toast: Toast;
   /** Clears the per-conversation reply draft after a successful send. */
   clearDraft: (conversationId: string) => void;
@@ -60,6 +62,8 @@ export interface UseInboxActionHandlersOptions {
    * Absent, an SMS retry is refused rather than sent on WhatsApp.
    */
   sendSms?: (args: { text: string }) => Promise<Result>;
+  /** Optional explicit SMS reply route; never used for retries. */
+  sendSmsReply?: (args: { text: string }) => Promise<Result>;
   /** Shared inbox lock. A retry refuses while another action holds it. */
   actionInFlight?: boolean;
   setActionInFlight?: (inFlight: boolean) => void;
@@ -68,16 +72,19 @@ export interface UseInboxActionHandlersOptions {
 export function useInboxActionHandlers({
   inbox,
   selectedId,
+  selectedConversation,
   toast,
   clearDraft,
   refetchCustomerContext,
   sendSms,
+  sendSmsReply,
   actionInFlight = false,
   setActionInFlight,
 }: UseInboxActionHandlersOptions) {
   // actionInFlight updates on the next render. This ref blocks a second
   // SMS send — a typed reply or a retry — in the same turn, before that render.
   const smsSendLock = useRef(false);
+  const generatingConversations = useRef(new Set<string>());
   const {
     approveDraft,
     rejectDraft,
@@ -130,11 +137,12 @@ export function useInboxActionHandlers({
     if (actionInFlight) {
       return { ok: false, reason: "no conversation selected or action in flight" };
     }
-    if (!sendSms) return { ok: false, reason: "SMS reply is unavailable." };
+    const send = sendSmsReply ?? sendSms;
+    if (!send) return { ok: false, reason: "SMS reply is unavailable." };
     smsSendLock.current = true;
     setActionInFlight?.(true);
     try {
-      const res = await sendSms({ text });
+      const res = await send({ text });
       if (res?.ok) {
         toast.show("SMS sent", "success");
         if (selectedId) clearDraft(selectedId);
@@ -144,11 +152,16 @@ export function useInboxActionHandlers({
       smsSendLock.current = false;
       setActionInFlight?.(false);
     }
-  }, [actionInFlight, sendSms, setActionInFlight, toast, selectedId, clearDraft]);
+  }, [actionInFlight, sendSms, sendSmsReply, setActionInFlight, toast, selectedId, clearDraft]);
 
   const handleRetryMessage = useCallback(
-    async (message: { content?: string | null; channel?: string | null }) => {
+    async (message: { content?: string | null; channel?: string | null; error_message?: string | null }) => {
       if (message.channel !== "sms") {
+        if ((message.channel ?? "whatsapp") === "whatsapp" &&
+          describeSendFailure(message, selectedConversation, Date.now()).action !== "retry") {
+          toast.show("This message cannot be retried as a free WhatsApp reply.", "error");
+          return { ok: false };
+        }
         return handleSendManualReply({ text: message.content });
       }
       if (smsSendLock.current || actionInFlight) {
@@ -174,7 +187,7 @@ export function useInboxActionHandlers({
         setActionInFlight?.(false);
       }
     },
-    [handleSendManualReply, sendSms, toast, actionInFlight, setActionInFlight],
+    [handleSendManualReply, selectedConversation, sendSms, toast, actionInFlight, setActionInFlight],
   );
 
   const handleApplyBookingAction = useCallback(async (actionId: string, editedPayload?: unknown) => {
@@ -241,16 +254,20 @@ export function useInboxActionHandlers({
   // the box — nothing is sent. The result is returned so ComposePanel can
   // read replyText.
   const handleGenerateReply = useCallback(async () => {
-    if (!selectedId) return undefined;
-    const res = await generateReplyForConversation(selectedId);
-    if (res?.ok && res.replyText) {
-      toast.show("Suggested reply added — review and send when ready", "info");
-    } else if (res?.ok) {
-      toast.show("The AI didn't have a suggestion this time — give it another go", "info");
-    } else if (res?.reason) {
-      toast.show(`Could not generate: ${res.reason}`, "error");
+    if (!selectedId || generatingConversations.current.has(selectedId)) return undefined;
+    const pending = generatingConversations.current;
+    pending.add(selectedId);
+    try {
+      const res = await generateReplyForConversation(selectedId);
+      if (res?.ok && !res.replyText) {
+        toast.show("The AI didn't have a suggestion this time — give it another go", "info");
+      } else if (!res?.ok && res?.reason) {
+        toast.show(`Could not generate: ${res.reason}`, "error");
+      }
+      return res;
+    } finally {
+      pending.delete(selectedId);
     }
-    return res;
   }, [generateReplyForConversation, selectedId, toast]);
 
   // "Update notes" — AI reads the thread and appends durable customer notes

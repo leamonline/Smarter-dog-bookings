@@ -1,7 +1,7 @@
 import { NavLink } from "react-router-dom";
 import { useWhatsAppUnread } from "../../supabase/hooks/useWhatsAppUnread";
 import { usePendingSignupsCount } from "../../supabase/hooks/usePendingSignupsCount";
-import { MOBILE_NAV, navTargetFor } from "./navConfig.jsx";
+import { MOBILE_NAV, navLabelFor, navTargetFor } from "./navConfig.jsx";
 
 // ── Mobile/tablet primary nav (below lg) ──────────────────────────
 // A quiet strip of labelled tabs directly under the top bar. Every icon
@@ -20,16 +20,11 @@ export function MobileNavStrip({ currentDateStr }) {
 
   return (
     <nav
-      className="lg:hidden max-md:keyboard:hidden -mx-[var(--app-gutter)] px-1.5 sm:px-3 py-1.5 short:py-0.5 flex items-stretch gap-1 bg-white border-b border-slate-200"
+      className="staff-mobile-nav lg:hidden max-md:keyboard:hidden -mx-[var(--app-gutter)] px-1.5 sm:px-3 py-1.5 short:py-0.5 flex items-stretch gap-1 bg-white border-b border-slate-200"
       aria-label="Primary"
     >
       {MOBILE_NAV.map((item) => {
-        const ariaLabel =
-          item.to === "/inbox" && waUnread > 0
-            ? `${item.label} — ${waUnread > 99 ? "99 plus" : waUnread} unread ${waUnread === 1 ? "message" : "messages"}`
-            : item.to === "/humans" && pendingSignups > 0
-              ? `${item.label} — ${pendingSignups > 99 ? "99 plus" : pendingSignups} new ${pendingSignups === 1 ? "customer" : "customers"} awaiting approval`
-              : item.label;
+        const ariaLabel = navLabelFor(item, waUnread, pendingSignups);
         const badge =
           item.to === "/inbox" ? waBadge : item.to === "/humans" ? humansBadge : null;
         const badgeClass =

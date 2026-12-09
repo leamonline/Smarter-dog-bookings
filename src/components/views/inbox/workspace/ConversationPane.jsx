@@ -1,62 +1,26 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useInboxWaitingTimes } from "../../../../supabase/hooks/useInboxWaitingTimes";
-import { Plus, Search, X } from "lucide-react";
-import { PageHeaderAction } from "../../../ui/index.js";
+import { ChevronDown, Plus, Search, SquarePen, X } from "lucide-react";
+import { PageHeaderAction, PageHeaderSegmented, Select } from "../../../ui/index.js";
 import { LoadingSpinner } from "../../../ui/LoadingSpinner.jsx";
-import { InboxFilterChip } from "../InboxFilterChip.jsx";
 import { ConversationListItem } from "../conversation-list/ConversationListItem.jsx";
 
 const PRIMARY_FILTERS = [
-  {
-    key: "needs_attention",
-    label: "Needs attention",
-    color: "amber",
-    hint: "Active conversations waiting on a reply, a review, a draft, a booking decision, an unread message, or a failed send.",
-  },
-  {
-    key: "all",
-    label: "All",
-    color: "slate",
-    clearable: false,
-    hint: "Show every active conversation.",
-  },
-  {
-    key: "done",
-    label: "Done",
-    color: "slate",
-    hint: "Show conversations that have been marked complete. They reopen automatically if the customer messages again.",
-  },
+  { key: "needs_attention", label: "Needs you" },
+  { key: "all", label: "All open" },
+  { key: "done", label: "Done" },
 ];
 
 const SECONDARY_FILTERS = [
-  {
-    key: "drafts",
-    label: "Drafts",
-    color: "amber",
-    hint: "Show only conversations with a pending AI draft waiting for staff approval.",
-  },
-  {
-    key: "failed_sends",
-    label: "Failed sends",
-    color: "rose",
-    hint: "Show conversations where the latest outbound send attempt failed.",
-  },
-  {
-    key: "unread",
-    label: "Unread",
-    color: "purple",
-    hint: "Show only conversations with unread customer messages.",
-  },
-  {
-    key: "awaiting_reply",
-    label: "Awaiting reply",
-    color: "purple",
-    hint: "Show active conversations where the latest customer message is newer than the latest staff reply.",
-  },
+  { key: "unread", label: "Unread" },
+  { key: "awaiting_reply", label: "Awaiting reply" },
+  { key: "failed_sends", label: "Failed sends" },
+  { key: "drafts", label: "Drafts" },
 ];
 
 const FILTER_LABELS = {
-  needs_attention: "needs attention",
+  needs_attention: "needs you",
   all: "active conversations",
   awaiting_reply: "awaiting reply",
   failed_sends: "failed sends",
@@ -84,11 +48,21 @@ export function ConversationPane({
   selectedIds,
   onSelectConversation,
   onToggleSelect,
+  onClearSelection,
   onNewMessage,
   onShowFailed,
 }) {
-  const waitingTimes = useInboxWaitingTimes(conversations);
+  const { labels: waitingTimes, scheduleUnavailable } = useInboxWaitingTimes(conversations);
+  const secondaryFilter = SECONDARY_FILTERS.find(({ key }) => key === listFilter);
   const openButtonRefs = useRef([]);
+  const [compactActionSlot, setCompactActionSlot] = useState(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const showCompactChecks = selectMode || selectedIds.size > 0;
+  // The branded shell owns the physical toolbar position; the real compose
+  // action still belongs to this workspace and shares its existing modal.
+  useLayoutEffect(() => {
+    setCompactActionSlot(document.getElementById("staff-compact-inbox-action"));
+  }, []);
   const selectedIndex = displayedConversations.findIndex(
     (conversation) => conversation.id === selectedId,
   );
@@ -107,8 +81,20 @@ export function ConversationPane({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col bg-white">
-      <div className="shrink-0 border-b border-slate-200 px-2 py-2">
-        <div data-testid="page-header" className="mb-2 flex items-center justify-between gap-2">
+      {compactActionSlot && onNewMessage && createPortal(
+        <button
+          type="button"
+          aria-label="New message"
+          title="New message"
+          onClick={onNewMessage}
+          className="inline-flex h-11 min-w-11 items-center justify-center rounded-control bg-brand-yellow px-2 text-brand-ink hover:bg-brand-yellow-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+        >
+          <SquarePen size={19} aria-hidden="true" />
+        </button>,
+        compactActionSlot,
+      )}
+      <div className="inbox-list-controls shrink-0 border-b border-slate-200 px-2 py-2">
+        <div data-testid="page-header" className={`mb-2 flex items-center justify-between gap-2 ${compactActionSlot ? "inbox-list-desktop-heading" : ""}`}>
           <h1 className="font-display text-base font-extrabold text-brand-ink">Inbox</h1>
           {onNewMessage ? (
             <PageHeaderAction
@@ -122,56 +108,88 @@ export function ConversationPane({
             </PageHeaderAction>
           ) : null}
         </div>
-        <div className="relative">
-          <Search
-            aria-hidden="true"
-            size={16}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-          />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(event) => onSearchQueryChange(event.target.value)}
-            placeholder="Search all messages…"
-            aria-label="Search all messages"
-            className={`h-11 w-full rounded-control border border-slate-300 bg-white pl-9 text-sm font-semibold text-brand-ink shadow-sm outline-none placeholder:font-medium placeholder:text-slate-400 focus:border-brand-ink focus:ring-2 focus:ring-brand-ink/20 ${
-              searchQuery ? "pr-11" : "pr-3"
-            }`}
-          />
-          {searchQuery && (
+        <div className="flex min-w-0 gap-1.5">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              aria-hidden="true"
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => onSearchQueryChange(event.target.value)}
+              placeholder="Search…"
+              aria-label="Search all messages"
+              className={`inbox-list-search h-11 w-full rounded-control border border-slate-300 bg-white pl-9 text-sm font-semibold text-brand-ink shadow-sm outline-none placeholder:font-medium placeholder:text-slate-600 focus:border-brand-ink focus:ring-2 focus:ring-brand-ink/20 ${
+                searchQuery ? "pr-11" : "pr-3"
+              }`}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={onClearSearch}
+                aria-label="Clear search"
+                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-control text-slate-500 transition-colors hover:bg-slate-100 hover:text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-ink focus-visible:ring-offset-1"
+              >
+                <X aria-hidden="true" size={16} />
+              </button>
+            )}
+          </div>
+
+          <div className={`relative flex min-h-11 shrink-0 items-center gap-1 rounded-control border border-slate-300 px-2 text-sm font-semibold focus-within:ring-2 focus-within:ring-brand-ink ${secondaryFilter ? "bg-sd-sky-tint text-brand-cyan" : "text-brand-ink"}`}>
+            <span aria-hidden="true">Filter</span>
+            <ChevronDown size={14} aria-hidden="true" />
+            <Select
+              aria-label="Filter conversations"
+              title={secondaryFilter?.label ?? "Filter conversations"}
+              size="sm"
+              value={secondaryFilter?.key ?? ""}
+              onChange={(event) => onFilterChange(event.target.value || "needs_attention")}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            >
+              <option value="">No secondary filter</option>
+              {SECONDARY_FILTERS.map(({ key, label }) => (
+                <option key={key} value={key}>{label} · {filterCounts[key] ?? 0}</option>
+              ))}
+            </Select>
+          </div>
+          {onToggleSelect && (
             <button
               type="button"
-              onClick={onClearSearch}
-              aria-label="Clear search"
-              className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-control text-slate-500 transition-colors hover:bg-slate-100 hover:text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-ink focus-visible:ring-offset-1"
+              aria-label="Select conversations"
+              aria-pressed={showCompactChecks}
+              title={showCompactChecks ? "Exit selection" : "Select conversations"}
+              onClick={() => {
+                if (showCompactChecks) onClearSelection?.();
+                setSelectMode(!showCompactChecks);
+              }}
+              className="inbox-list-compact-select hidden h-11 min-w-11 shrink-0 items-center justify-center rounded-control border border-slate-300 px-1 text-caption font-semibold text-brand-ink aria-pressed:bg-sd-sky-tint focus-visible:outline-2 focus-visible:outline-brand-ink"
             >
-              <X aria-hidden="true" size={16} />
+              {showCompactChecks ? "Done" : "Select"}
             </button>
           )}
         </div>
 
-        <div className="mt-2 flex flex-col gap-1.5" role="group" aria-label="Filter conversations">
-          {[PRIMARY_FILTERS, SECONDARY_FILTERS].map((group, index) => (
-            <div key={index === 0 ? "primary" : "secondary"} className="flex flex-wrap gap-1.5">
-              {group.map((filter) => (
-                <InboxFilterChip
-                  key={filter.key}
-                  label={filter.label}
-                  count={filterCounts[filter.key] ?? 0}
-                  active={listFilter === filter.key}
-                  onClick={() => onFilterChange(filter.key)}
-                  color={filter.color}
-                  clearable={filter.clearable}
-                  hint={filter.hint}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
+        <PageHeaderSegmented
+          ariaLabel="Inbox views"
+          value={listFilter}
+          onChange={onFilterChange}
+          options={PRIMARY_FILTERS.map(({ key, label }) => ({
+            value: key,
+            label: `${label} ${filterCounts[key] ?? 0}`,
+          }))}
+          className="mt-1.5 w-full min-w-0 [&>button]:flex-1 [&>button]:px-1"
+        />
+        {scheduleUnavailable && (
+          <p role="status" className="mt-1.5 text-xs font-medium text-ink-muted">
+            Waiting times unavailable – opening hours didn&apos;t load
+          </p>
+        )}
         <span className="sr-only" role="status">{conversationSummary}</span>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {loadingList ? (
           <div className="p-4"><LoadingSpinner label="Loading messages…" /></div>
         ) : listError ? (
@@ -226,7 +244,7 @@ export function ConversationPane({
                   onClick={() => onFilterChange("all")}
                   className="font-semibold text-brand-ink underline hover:text-brand-purple-light"
                 >
-                  Show all conversations
+                  Show all open conversations
                 </button>
               </>
             )}
@@ -243,6 +261,7 @@ export function ConversationPane({
                   openButtonRef={(node) => { openButtonRefs.current[index] = node; }}
                   onOpenKeyDown={(event) => handleOpenKeyDown(event, index)}
                   isChecked={selectedIds.has(conversation.id)}
+                  showCompactCheckbox={showCompactChecks}
                   onToggleSelect={onToggleSelect}
                   onShowFailed={onShowFailed}
                 />

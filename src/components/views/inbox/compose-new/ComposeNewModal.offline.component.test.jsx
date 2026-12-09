@@ -19,6 +19,6 @@ describe("ComposeNewModal without a connection", () => {
       <ComposeNewModal initialHumanId="h10" onClose={vi.fn()} onSent={vi.fn()} onSentSMS={vi.fn()} />,
     )).not.toThrow();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Search by name, surname, phone, or dog name…")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Search customers by name, phone or dog" })).toBeInTheDocument();
   });
 });

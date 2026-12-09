@@ -57,6 +57,7 @@ test.describe("Viewport continuity", () => {
     // conversation open that made every other nav item unreachable.
     await page.setViewportSize(PHONE);
     await openSarahsThread(page);
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
 
     await page
       .getByRole("navigation", { name: "Primary" })
@@ -174,11 +175,11 @@ test.describe("Viewport continuity", () => {
     // most of its height. The thread's own Back control stays.
     await page.setViewportSize(PHONE);
     const composer = await openSarahsThread(page);
-    const nav = page.getByRole("navigation", { name: "Primary" });
+    const toolbar = page.getByRole("button", { name: "Menu", exact: true });
     const shell = page.locator('[style*="--fill-visible-height"]').first();
     const shellHeight = () =>
       shell.evaluate((el) => Number.parseFloat(el.style.getPropertyValue("--fill-visible-height")));
-    await expect(nav).toBeVisible();
+    await expect(toolbar).toBeVisible();
     await composer.click();
     await expect(composer).toBeFocused();
 
@@ -191,7 +192,7 @@ test.describe("Viewport continuity", () => {
       }, height);
 
     await setKeyboard(330);
-    await expect(nav).toBeHidden();
+    await expect(toolbar).toBeHidden();
     await expect(page.getByRole("button", { name: "Back to inbox" })).toBeVisible();
     // With the chrome in place a 330px viewport left the shell ~113px. The
     // toolbar and nav strip together are over 100px, so the shell must
@@ -217,9 +218,9 @@ test.describe("Viewport continuity", () => {
     // into the chrome must stay. Blur first, then shrink.
     await setKeyboard(PHONE.height);
     await composer.blur();
-    await expect(nav).toBeVisible();
+    await expect(toolbar).toBeVisible();
     await setKeyboard(330);
-    await expect(nav).toBeVisible();
+    await expect(toolbar).toBeVisible();
     await setKeyboard(PHONE.height);
     await expect(composer).toHaveValue("");
   });
@@ -327,13 +328,14 @@ test.describe("Viewport continuity", () => {
 test("phone inbox keeps draft decisions above the composer and filters inside the page", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/inbox");
-  const filters = page.getByRole("group", { name: "Filter conversations" });
-  await expect(filters).toBeVisible();
+  const filters = page.getByRole("combobox", { name: "Filter conversations" });
+  await expect(filters).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
-  await filters.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
-  await expect(filters.getByRole("button", { name: /^Done:/ })).toBeInViewport();
+  await expect(page.getByRole("group", { name: "Inbox views" }).getByRole("button", { name: /^Done / })).toBeVisible();
   await page.getByRole("button", { name: /Sarah Jones/ }).click();
   const actions = page.getByRole("group", { name: "AI draft actions" });
+  await expect(actions).toBeHidden();
+  await page.getByRole("button", { name: "Review AI draft" }).click();
   const composer = page.getByRole("textbox", { name: "Write a reply" });
   for (const height of [740, 640, 844]) {
     await page.setViewportSize({ width: 360, height });
@@ -354,4 +356,185 @@ test("phone inbox keeps draft decisions above the composer and filters inside th
   await actions.getByRole("button", { name: "Edit first" }).click();
   await expect(page.getByRole("textbox", { name: "Edit the suggested reply" })).toBeVisible();
   await expect(actions.getByRole("button", { name: "Cancel edit" })).toBeInViewport({ ratio: 1 });
+});
+
+test("the branded conversation fits the responsive matrix and respects side insets", async ({ page }) => {
+  await page.setViewportSize({ width: 466, height: 678 });
+  const draft = await openSarahsThread(page);
+  await draft.fill("A draft to keep when the screen changes.");
+  const logo = page.getByRole("link", { name: "Smarter Dog home" });
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  const log = page.getByRole("log", { name: "Conversation messages" });
+  const bounds = [[320, 568], [375, 667], [390, 844], [430, 932], [466, 678], [600, 800],
+    [768, 1024], [1024, 768], [1440, 900], [844, 390]] as const;
+  for (const [width, height] of bounds) {
+    await page.setViewportSize({ width, height });
+    await expect(logo).toBeVisible();
+    await expect(draft).toHaveValue("A draft to keep when the screen changes.");
+    await expect(send).toBeInViewport();
+    await expect.poll(() => log.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  }
+  await page.setViewportSize({ width: 466, height: 678 });
+  await expect(page.getByRole("navigation", { name: "Primary" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Customer", exact: true })).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Booking(?: \(suggested\))?$/ })).toBeHidden();
+  await page.locator(".staff-responsive-frame").evaluate((el) => {
+    (el as HTMLElement).style.setProperty("--staff-safe-left", "12px");
+    (el as HTMLElement).style.setProperty("--staff-safe-right", "34px");
+  });
+  await expect.poll(async () => {
+    const box = await send.boundingBox();
+    return box ? box.x + box.width : Infinity;
+  }).toBeLessThanOrEqual(432);
+  await page.getByLabel("Conversation actions").click();
+  await expect(page.getByRole("button", { name: "View customer" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "View customer" })).toBeHidden();
+  await expect(page.getByLabel("Conversation actions")).toBeFocused();
+});
+
+test("compact Inbox keeps five fixture rows in reach and all list actions available", async ({ page }) => {
+  await page.setViewportSize({ width: 466, height: 678 });
+  await page.goto("/inbox?filter=all");
+  const list = page.getByRole("list", { name: "Conversations" });
+  const rows = list.getByRole("listitem");
+  await expect(rows).toHaveCount(5);
+  // Simulate asymmetry without treating the phone's screenshot pixels as
+  // CSS pixels or claiming that the OS status strip is exposed by Safari.
+  await page.locator(".staff-responsive-frame").evaluate((element) => {
+    (element as HTMLElement).style.setProperty("--staff-safe-right", "84px");
+  });
+  for (const row of await rows.all()) await expect(row).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("navigation", { name: "Primary" })).toBeHidden();
+  await expect(page.getByRole("link", { name: "Smarter Dog home" })).toBeVisible();
+
+  const create = page.getByRole("button", { name: "New message", exact: true });
+  await expect(create).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.locator(".staff-responsive-frame").evaluate((element) => {
+    const style = (element as HTMLElement).style;
+    style.setProperty("--staff-safe-left", "12px");
+    style.setProperty("--staff-safe-right", "34px");
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  await expect(create).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 466, height: 678 });
+  await create.click();
+  const dialog = page.getByRole("dialog", { name: "New WhatsApp message" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await expect(nav.getByRole("link", { name: "Today" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New booking", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  const selectRows = page.getByRole("button", { name: "Select conversations" });
+  await expect(list.getByRole("checkbox")).toHaveCount(0);
+  await selectRows.click();
+  await expect(selectRows).toHaveAttribute("aria-pressed", "true");
+  await list.getByRole("checkbox", { name: /Sarah Jones/ }).check();
+  await expect(page.getByRole("region", { name: "Bulk actions" })).toBeVisible();
+  await selectRows.click();
+  await expect(list.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Bulk actions" })).toBeHidden();
+
+  const filter = page.getByRole("combobox", { name: "Filter conversations" });
+  await expect(filter.locator("option")).toHaveCount(5);
+  await filter.selectOption("failed_sends");
+  await expect(rows).toHaveCount(1);
+  await expect(list.getByRole("button", { name: /David Miller.*Not sent/ })).toBeVisible();
+  await page.getByRole("group", { name: "Inbox views" }).getByRole("button", { name: /^All open / }).click();
+  const search = page.getByRole("searchbox", { name: "Search all messages" });
+  await search.fill("Sarah");
+  await expect(rows).toHaveCount(1);
+  await page.getByRole("button", { name: /Sarah Jones/ }).click();
+  await page.getByRole("button", { name: "Back to inbox" }).click();
+  await expect(search).toHaveValue("Sarah");
+});
+
+test("New message respects reported side insets and a late keyboard on a folded viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 466, height: 678 });
+  await page.goto("/staff/inbox");
+  const create = page.getByRole("button", { name: "New message", exact: true });
+  await create.click();
+  const dialog = page.getByRole("dialog", { name: "New WhatsApp message" });
+  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  const search = dialog.getByRole("searchbox", { name: "Search customers by name, phone or dog" });
+  await expect(search).toBeVisible();
+  await expect(search).not.toBeFocused();
+  await page.locator(".compose-new-overlay").evaluate((el) => {
+    const style = (el as HTMLElement).style;
+    style.setProperty("--compose-safe-left", "12px");
+    style.setProperty("--compose-safe-right", "65px");
+    style.setProperty("--compose-safe-top", "20px");
+    style.setProperty("--compose-safe-bottom", "8px");
+  });
+
+  await search.fill("Sa");
+  await expect(search).toBeFocused();
+  const viewport = (height: number, notify: boolean) => page.evaluate(({ height, notify }) => {
+    const visual = window.visualViewport!;
+    Object.defineProperty(visual, "height", { configurable: true, get: () => height });
+    Object.defineProperty(visual, "offsetTop", { configurable: true, get: () => 22 });
+    if (notify) visual.dispatchEvent(new Event("resize"));
+  }, { height, notify });
+  await viewport(340, true);
+  await viewport(236, false);
+  await expect.poll(async () => {
+    const bounds = await dialog.boundingBox();
+    return bounds ? Math.round(bounds.height) : 0;
+  }).toBe(208);
+
+  const closeBox = (await close.boundingBox())!;
+  const searchBox = (await search.boundingBox())!;
+  expect(closeBox.x).toBeGreaterThanOrEqual(12);
+  expect(closeBox.x).toBeLessThan(70);
+  expect(closeBox.y).toBeGreaterThanOrEqual(42);
+  expect(closeBox.width).toBeGreaterThanOrEqual(44);
+  expect(closeBox.height).toBeGreaterThanOrEqual(44);
+  expect(searchBox.x + searchBox.width).toBeLessThanOrEqual(401);
+  expect(searchBox.y + searchBox.height).toBeLessThanOrEqual(250);
+  await expect(search).toHaveValue("Sa");
+
+  await close.click();
+  await expect(dialog).toBeHidden();
+  await expect(create).toBeFocused();
+});
+
+test("Inbox failure chip stays inside its row and timestamps line up", async ({ page }) => {
+  for (const width of [390, 626, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/staff/inbox?filter=all");
+    const list = page.getByRole("list", { name: "Conversations" });
+    const sarah = list.getByRole("button", { name: /Sarah Jones/ });
+    const david = list.getByRole("button", { name: /David Miller/ });
+    const chip = david.getByText("Not sent", { exact: true });
+    await expect(chip).toBeVisible();
+    await expect(david.getByText("Last message not sent", { exact: true })).toBeVisible();
+    const geometry = await chip.evaluate((node) => {
+      const row = node.closest("button")!.getBoundingClientRect();
+      const chip = node.getBoundingClientRect();
+      return chip.left >= row.left && chip.right <= row.right && chip.top >= row.top && chip.bottom <= row.bottom;
+    });
+    expect(geometry).toBe(true);
+
+    const rightEdge = (row: typeof sarah) => row.locator("[data-inbox-timestamp]").evaluate((node) => node.getBoundingClientRect().right);
+    expect(Math.abs(await rightEdge(sarah) - await rightEdge(david))).toBeLessThanOrEqual(1);
+    await expect(list.getByText("Stopped", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+
+    await david.click();
+    const thread = page.getByRole("region", { name: "Message thread" });
+    const failure = thread.locator("[data-delivery-failed='true']");
+    await expect(failure).toBeFocused();
+    await expect(failure.getByText("WhatsApp didn't deliver this", { exact: true })).toBeVisible();
+    await expect(failure.getByText(/131047/)).toBeHidden();
+    await expect(failure.getByRole("button", { name: "Retry" })).toHaveCount(0);
+    await failure.getByRole("button", { name: "Choose a template" }).click();
+    await expect(thread.getByRole("combobox", { name: "Template", exact: true })).toBeFocused();
+  }
 });

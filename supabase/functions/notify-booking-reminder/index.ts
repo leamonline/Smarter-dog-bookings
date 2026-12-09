@@ -7,11 +7,12 @@ import { isAuthorizedWebhook } from "../_shared/webhook-auth.ts";
 import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
 import { sendEmail } from "../_shared/email.ts";
 import { sanitise, formatDateShort as formatDate, formatTime, joinNames } from "../_shared/format.ts";
+import { GREETING_FALLBACK, greetingName } from "../_shared/customerName.ts";
 import { recipientIdsForBooking, fetchHumansByIds, pickChannel } from "../_shared/recipients.ts";
 import { failedSendMayHaveGone, unknownOutcomeLogMessage } from "../_shared/sendOutcome.ts";
 import { iosPushEnabled } from "../_shared/apnsChannel.ts";
 import { loadDeviceTokensForHuman, sendableDeviceTokens } from "../_shared/deviceTokens.ts";
-import { postApnsSend, reminderPushBody } from "../_shared/reminderPush.ts";
+import { postApnsSend, reminderPushBody, reminderPushConfirmTarget } from "../_shared/reminderPush.ts";
 import { HEARTBEAT_MONITORS, sendHeartbeat } from "../_shared/captureFault.ts";
 import { createLogger, resolveRequestId } from "../_shared/log.ts";
 
@@ -77,6 +78,8 @@ interface EnrichedBooking {
   dog_name: string;
   human_id: string;
   group_id: string | null;
+  visit_id: string | null;
+  status: string | null;
   notify_human_ids: string[] | null;
 }
 
@@ -89,6 +92,8 @@ interface RawBookingRow {
   service: string;
   dog_id: string;
   group_id: string | null;
+  visit_id?: string | null;
+  status?: string | null;
   notify_human_ids: string[] | null;
   dogs: { human_id: string; name: string } | { human_id: string; name: string }[] | null;
 }
@@ -107,6 +112,8 @@ function toEnriched(rows: RawBookingRow[]): EnrichedBooking[] {
       dog_name: dog.name,
       human_id: dog.human_id,
       group_id: r.group_id ?? null,
+      visit_id: r.visit_id ?? null,
+      status: r.status ?? null,
       notify_human_ids: r.notify_human_ids ?? null,
     });
   }
@@ -271,7 +278,7 @@ serve(async (req) => {
       // booking this customer has on the same day.
       const { data: anchor, error: anchorErr } = await supabase
         .from("bookings")
-        .select("id, booking_date, slot, service, group_id, status, dog_id, dogs(human_id, name)")
+        .select("id, booking_date, slot, service, group_id, visit_id, status, dog_id, dogs(human_id, name)")
         .eq("id", singleBookingId)
         .maybeSingle();
       if (anchorErr || !anchor) {
@@ -308,7 +315,7 @@ serve(async (req) => {
       // customer's bookings for the day, each row already carrying its dog name.
       const { data: rows, error: gatherErr } = await supabase
         .from("bookings")
-        .select("id, booking_date, slot, service, group_id, notify_human_ids, dog_id, dogs!inner(human_id, name)")
+        .select("id, booking_date, slot, service, group_id, visit_id, status, notify_human_ids, dog_id, dogs!inner(human_id, name)")
         .eq("booking_date", anchor.booking_date)
         .eq("dogs.human_id", anchorHumanId)
         .or(occupyingStatusOr());
@@ -334,7 +341,7 @@ serve(async (req) => {
       }
       const { data: rows, error: cronErr } = await supabase
         .from("bookings")
-        .select("id, booking_date, slot, service, group_id, notify_human_ids, dog_id, dogs!inner(human_id, name)")
+        .select("id, booking_date, slot, service, group_id, visit_id, status, notify_human_ids, dog_id, dogs!inner(human_id, name)")
         .eq("booking_date", tomorrow)
         .or(bookedOrNullStatusOr());
       if (cronErr) {
@@ -400,7 +407,7 @@ serve(async (req) => {
         }
 
         // 5. Build this recipient's message from their bookings only.
-        const firstName = sanitise(human.name.split(" ")[0]);
+        const firstName = sanitise(greetingName(human.name)) || GREETING_FALLBACK;
         const { message, appointmentWhen, dogNames, isPlural } = buildReminder(
           rows,
           firstName,
@@ -454,6 +461,10 @@ serve(async (req) => {
         let providerMessageId: string | null = null;
         if (channel === "apns") {
           const pushBody = reminderPushBody({ message });
+          // Confirm is offered only to the dog's owner (confirm_customer_booking
+          // authorises the owner alone, so a trusted contact's tap could only
+          // fail) and only when the reminder covers one visit.
+          const bookingId = humanId === ownerId ? reminderPushConfirmTarget(rows) : null;
           const push = pushBody
             ? await postApnsSend({
               supabaseUrl: SUPABASE_URL,
@@ -467,6 +478,7 @@ serve(async (req) => {
               })),
               body: pushBody,
               collapseId: `reminder-${human.id}-${bookingDate}`,
+              bookingId,
             })
             : { sent: false, providerId: null, outcomeUnknown: false, fallback: true };
           if (push.sent) {

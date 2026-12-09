@@ -13,7 +13,7 @@ import { Spinner } from "../../../ui/Spinner.jsx";
 export function BulkActionBar({ count, busy = false, onClose, onClear }) {
   if (!count) return null;
   return (
-    <div className="fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-3 pointer-events-none">
+    <div className="inbox-bulk-bar fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-3 pointer-events-none">
       <div
         role="region"
         aria-label="Bulk actions"

@@ -10,6 +10,7 @@
 
 import { useEffect, useState } from "react";
 import { WHATSAPP_PICKER_TEMPLATES } from "../../../../constants/whatsappTemplates.js";
+import { greetingName } from "../../../../../supabase/functions/_shared/customerName";
 
 // Accepts EITHER a conversation (existing-thread reply, the 24h-window
 // reopen flow) OR a customerFirstName + contextKey directly (outbound
@@ -32,7 +33,7 @@ export function TemplatePicker({ conversation, dogNames, onSend, customerFirstNa
   // outbound compose-new flow tell us "this is a different customer
   // now" without faking a conversation.id.
   const resolvedFirstName =
-    customerFirstName ?? conversation?.humans?.name ?? "";
+    greetingName(customerFirstName ?? conversation?.humans?.name);
   const resolvedContextKey = contextKey ?? conversation?.id ?? "";
   useEffect(() => {
     if (!template) {

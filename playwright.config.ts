@@ -120,7 +120,6 @@ export default defineConfig({
     command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,
     env: {
       VITE_FORCE_OFFLINE: "1",
-      VITE_E2E_WHATSAPP_UNREAD: "12",
       VITE_E2E_PENDING_SIGNUPS: "7",
       VITE_E2E_BOOKING_POLICY_RPC: "1",
     },

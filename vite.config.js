@@ -5,6 +5,7 @@ import { VitePWA } from "vite-plugin-pwa";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { resolveSentryBuild } from "./vite.sentry.js";
+import { isHostedSamplePreview } from "./scripts/lib/preview-guard.mjs";
 
 const sentry = resolveSentryBuild();
 
@@ -31,6 +32,7 @@ export default defineConfig({
   // so Sentry can pair an event with its source maps. Empty = untagged.
   define: {
     "import.meta.env.VITE_SENTRY_RELEASE": JSON.stringify(sentry.release),
+    "import.meta.env.VITE_STAFF_SAMPLE_PREVIEW": JSON.stringify(isHostedSamplePreview(process.env)),
   },
   plugins: [
     react(),

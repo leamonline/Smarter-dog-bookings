@@ -29,6 +29,7 @@ import {
 } from "../../constants/salonPolicies.ts";
 import { SALON_SLOGAN } from "../../constants/salonBrand";
 import { BrandStripe } from "../ui/BrandStripe.jsx";
+import { greetingName } from "../../../supabase/functions/_shared/customerName";
 
 const OVERDUE_DAYS = 42; // 6 weeks; the 'due for another?' threshold.
 
@@ -274,7 +275,7 @@ export function CustomerDashboard({ humanRecord, onSignOut }) {
     if (editing) { setShowSignOutConfirm(true); return; }
     onSignOut();
   };
-  const firstName = (savedProfile.name || humanName || "there").trim().split(" ")[0];
+  const firstName = greetingName(savedProfile.name || humanName);
   const handleBook = () => navigate("/new");
   const handleBookAgain = () =>
     navigate("/new?again=1", { state: { repeatFrom: repeatEntries } });

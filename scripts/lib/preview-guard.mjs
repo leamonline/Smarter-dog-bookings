@@ -34,6 +34,13 @@ export function previewDataGuard(env) {
 }
 
 
+// Only an intentionally isolated Vercel Preview uses compact demo chrome.
+export function isHostedSamplePreview(env) {
+  return env.VERCEL_ENV === "preview" &&
+    env.VITE_FORCE_OFFLINE === "1" &&
+    previewDataGuard(env) === null;
+}
+
 // Set empty values so Vite cannot pick up inherited bindings or .env values.
 // This covers the staff, customer and marketing clients in both builds.
 export function combinedBuildEnvironment(env) {

@@ -64,14 +64,13 @@ test("the stack lists the whole day in appointment order", async ({ page }) => {
   });
   await expect(dateControl).toBeVisible();
 
-  // Strict appointment order, with no grouping and no re-sorting by status.
-  // Daisy (Completed) has left the stack; Milo has no status and is recovered
-  // separately rather than being silently dropped.
+  // Status changes preserve appointment order, including collected dogs.
   const names = await page.locator("[data-stack-card] [data-stack-head]").allInnerTexts();
   const order = names.join(" | ");
   expect(order.indexOf("Bella")).toBeLessThan(order.indexOf("Luna"));
   expect(order.indexOf("Luna")).toBeLessThan(order.indexOf("Rex"));
-  expect(order).not.toContain("Daisy");
+  expect(order.indexOf("Luna")).toBeLessThan(order.indexOf("Daisy"));
+  expect(order.indexOf("Daisy")).toBeLessThan(order.indexOf("Rex"));
 });
 
 test("every card states its status as a word, never colour alone", async ({ page }) => {
@@ -137,7 +136,7 @@ test("a lifted card piles the rest, and the pile puts the day back", async ({ pa
   await expect(card(page, "Bella")).toContainText("Sarah Jones");
   // Every other dog is in the pile, out of reach, behind one way back.
   await expect(card(page, "Rex")).toHaveAttribute("data-in-pile", "true");
-  await page.getByRole("button", { name: /^Back to the day — \d+ other dogs$/ }).click();
+  await page.getByRole("button", { name: /^Return to the day — \d+ other appointments$/ }).click();
   await expect(head(page, "Bella")).toHaveAttribute("aria-expanded", "false");
   await expect(page.locator("[data-in-pile='true']")).toHaveCount(0);
 });
@@ -224,8 +223,8 @@ test("the check-out chain takes the money and hands the dog back in one go", asy
   await expect(confirm).toContainText("cash");
   await confirm.click();
 
-  // Only that last press writes, and the collected dog leaves the stack.
-  await expect(page.locator("[data-stack-card]").filter({ hasText: "Charlie" })).toHaveCount(0);
+  // Only the final press writes. The card stays in its appointment position.
+  await expect(charlie).toHaveAttribute("data-status-key", "collected");
 });
 
 test("a dog with nothing to pay skips the payment step entirely", async ({ page }) => {
@@ -241,7 +240,7 @@ test("a dog with nothing to pay skips the payment step entirely", async ({ page 
   await expect(chain.getByRole("button", { name: /^Cash £/ })).toHaveCount(0);
   await expect(chain.getByRole("button", { name: "Collected — Luna" })).toBeVisible();
   await chain.getByRole("button", { name: "Collected — Luna" }).click();
-  await expect(page.locator("[data-stack-card]").filter({ hasText: "Luna" })).toHaveCount(0);
+  await expect(luna).toHaveAttribute("data-status-key", "collected");
 });
 
 test("handing back an already-paid dog does not wipe what it paid", async ({ page }) => {
@@ -264,7 +263,9 @@ test("handing back an already-paid dog does not wipe what it paid", async ({ pag
   const chain = luna.locator("[data-checkout-chain]");
   await chain.getByRole("button", { name: /^Check out/ }).click();
   await chain.getByRole("button", { name: "Collected — Luna" }).click();
-  await expect(page.locator("[data-stack-card]").filter({ hasText: "Luna" })).toHaveCount(0);
+  await expect(luna).toHaveAttribute("data-status-key", "collected");
+
+  await luna.getByRole("button", { name: "Close Luna" }).click();
 
   // Luna's money is added, not erased. The bug drove this figure DOWN.
   await summary.locator("summary").click();
@@ -287,8 +288,7 @@ test("a dog that went home without paying is visible, and says what it owes", as
   await page.goto(MONDAY);
   await settle(page);
 
-  // Not in the stack — it has gone home, and the stack is work still to do.
-  await expect(page.locator("[data-stack-card]").filter({ hasText: "Ziggy" })).toHaveCount(0);
+  await expect(card(page, "Ziggy")).toHaveAttribute("data-status-key", "collected");
 
   // But stated on the closed summary, before anybody taps anything: nobody
   // opens a drawer to find out that money is missing.
@@ -493,7 +493,7 @@ test("a browsed date shows no live timing at all", async ({ page }) => {
   await expect(page.locator("[data-countdown]")).toHaveCount(0);
 });
 
-test("a collected dog leaves the stack for the takings summary", async ({ page }) => {
+test("a collected dog stays in the stack and appears in the takings summary", async ({ page }) => {
   await page.clock.install({ time: SAMPLE_NOW });
   await page.goto(MONDAY);
   await settle(page);
@@ -507,11 +507,11 @@ test("a collected dog leaves the stack for the takings summary", async ({ page }
   await luna.locator("[data-checkout-chain]").getByRole("button", { name: /^Check out/ }).click();
   await luna.locator("[data-checkout-chain]").getByRole("button", { name: "Collected — Luna" }).click();
 
-  await expect(page.locator("[data-stack-card]").filter({ hasText: "Luna" })).toHaveCount(0);
+  await expect(luna).toHaveAttribute("data-status-key", "collected");
   await expect(summary).toContainText("Luna");
 });
 
-test("the stack shows the four active statuses plus no-shows, and nothing else", async ({ page }) => {
+test("the stack includes active, collected and no-show bookings", async ({ page }) => {
   // The allow-list, proved in a real browser against the sample day. Monday
   // carries one dog in every state the fixtures can produce.
   await page.clock.setFixedTime(SAMPLE_NOW);
@@ -520,19 +520,11 @@ test("the stack shows the four active statuses plus no-shows, and nothing else",
 
   // Present: the four that are still work, and the no-show, which stays so
   // staff can correct it with "They turned up".
-  for (const name of ["Rex", "Nala", "Bella", "Luna", "Pepper"]) {
+  for (const name of ["Rex", "Nala", "Bella", "Luna", "Pepper", "Daisy", "Ziggy"]) {
     await expect(card(page, name), `${name} should be in the stack`).toHaveCount(1);
   }
 
-  // Absent: the one that has left the day.
-  for (const [name, why] of [
-    ["Daisy", "Completed — it is in the collected summary"],
-  ] as Array<[string, string]>) {
-    await expect(
-      page.locator("[data-stack-card]").filter({ hasText: name }),
-      `${name} should not be in the stack: ${why}`,
-    ).toHaveCount(0);
-  }
+  await expect(card(page, "Milo")).toHaveCount(0);
 });
 
 test("a reconfirmed dog says so, and is still expected rather than here", async ({ page }) => {
@@ -564,6 +556,7 @@ test("a no-show stays visible with a way back into the day", async ({ page }) =>
   await expect(pepper).toContainText("Expected");
   await expect(pepper.getByRole("button", { name: "Check in — Pepper" })).toBeVisible();
 
+  await pepper.getByRole("button", { name: "Close Pepper" }).click();
   // It is still not quietly counted as money in the collected summary.
   const summary = page.locator("[data-collected-summary]");
   await summary.locator("summary").click();
@@ -589,20 +582,15 @@ test("marking ready opens the prompt and sends nothing on its own", async ({ pag
   await expect(card(page, "Bella")).toContainText("Ready");
 });
 
-test("a safety note is words in the strip, and every card is the same height", async ({ page }) => {
+test("expanded details show the safety note once", async ({ page }) => {
   await page.clock.setFixedTime(SAMPLE_NOW);
   await page.goto(MONDAY);
   await settle(page);
 
-  const notes = page.locator("[data-stack-head] [data-stack-safety]");
-  await expect(notes.first()).toBeVisible();
-  for (const note of await notes.all()) {
-    // Words, not a bare icon.
-    await expect(note).toContainText(/\S{3}/);
-  }
-  // Same height with or without a safety note, so no state adds a row.
-  const heights = await page
-    .locator("[data-stack-card]")
-    .evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height)));
-  expect(new Set(heights).size).toBe(1);
+  const max = card(page, "Max");
+  await expect(max.locator("[data-stack-head]")).toContainText("Bites / Nips");
+  await openDog(page, "Max");
+  await expect(max.locator("[data-stack-head]")).not.toContainText("Bites / Nips");
+  await expect(max.getByText("Safety note:", { exact: false })).toBeVisible();
+  await expect(max.getByText(/Bites \/ Nips/)).toHaveCount(1);
 });

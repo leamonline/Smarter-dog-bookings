@@ -40,11 +40,8 @@ export function AppFrame({
 
   return (
     <div className={[SHELL, className].filter(Boolean).join(" ")}>
-      {/* While a phone keyboard hides the toolbar (see useKeyboardOpen) the
-          status-bar inset it carried must stay, or the workspace slides up
-          under the Dynamic Island. */}
       {chrome && (
-        <div className={`${TRACK} shrink-0 max-md:keyboard:pt-[env(safe-area-inset-top)]`}>
+        <div className={`${TRACK} staff-app-chrome shrink-0`}>
           {chrome}
         </div>
       )}
@@ -60,7 +57,7 @@ export function AppFrame({
           .join(" ")}
       >
         <div
-          className={`${TRACK} py-5 ${
+          className={`staff-main-track ${TRACK} py-5 ${
             // A workspace view fills the shell rather than flowing, so the
             // track becomes a flex column: anything above the view (the
             // context row) keeps its natural height and the view takes the

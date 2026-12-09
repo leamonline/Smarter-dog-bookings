@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased — staff Inbox triage
+
+- The Inbox opens on Needs you, with failed sends and drafts requiring review first. Failed sends explain the recovery available, stopped WhatsApp numbers stay in All open, and unread conversations are marked by a dot and bold name.
+- The staff navigation badge counts open unread conversations.
+
+## Unreleased — restore the legacy privacy-policy link
+
+- Legacy `/privacy-policy` links, with or without a trailing slash, permanently redirect to the current `/privacy` page ([#1437](https://github.com/leamonline/Smarter-dog-bookings/issues/1437)).
+
+## Unreleased — booking messages
+
+- When a customer moves an appointment, the old booking no longer triggers a standalone cancellation message. The replacement confirmation and genuine cancellation notices are unchanged.
+
+## Unreleased — staff website: no polling from a hidden tab
+
+- A staff tab nobody can see (a background tab, a minimised window or a locked screen) no longer checks the booking rules or the inbox's opening days every minute. It checks again the moment someone looks at it, so nothing on screen is older than before. On 4 December an Inbox tab left open on a Mac overnight made about 2,100 such requests between midnight and 06:00, while the database was already struggling and shortly before it stopped answering.
+- The Inbox no longer starts a second copy of the booking-rules check. It takes the daily dog cap from the salon settings the staff website has already loaded, and `bookingPolicyPollerMounts.test.ts` keeps the settings loading in one place.
+- CLAUDE.md, `docs/README.md` and `docs/rollback.md` now say the encrypted database backup is daily (03:23 UTC), as `database-backup.yml` and `docs/operations.md` already did.
+
 ## Unreleased — iPhone staff Today: a calmer, safer screen
 
 - The top of Today is one row: **back**, a **calendar tile** showing the day you're on (yellow on today), and **forward**. Tap the tile for a month view with a big **Today** button at the top, and tap any date to jump there. "Back to today", the big date heading and the date line are gone, because the tile already says the day, so the header is the same height on every day. The totals ("8 dogs · 1 gone home · £46 taken") sit under the tile with the full width.

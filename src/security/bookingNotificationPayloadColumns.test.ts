@@ -47,6 +47,7 @@ const RECORD_CONSUMERS = [
 const CONSUMED: Record<string, string> = {
   booking_date: "message body — the appointment date",
   cancel_reason: "cancellation message, and the reason line in recipients.ts",
+  cancellation_cause: "recipients.ts — typed reschedule suppresses the old booking’s cancellation notice",
   confirmation_channel: "recipients.ts — 'none' suppresses the send entirely",
   deposit_received_at: "recipients.ts — deposit-gated suppression",
   deposit_required: "recipients.ts — deposit-gated suppression",
@@ -64,7 +65,6 @@ const CONSUMED: Record<string, string> = {
 // Columns forwarded but read by nobody. Each states what it is, so that
 // "harmless" is a judgement on the record rather than an assumption.
 const FORWARDED_UNUSED: Record<string, string> = {
-  cancellation_cause: "operational — explicit customer/salon/reschedule cancellation attribution",
   addons: "operational — extras chosen for the groom",
   breed_snapshot: "operational — breed captured at booking time",
   chain_id: "operational — links a recurring chain",

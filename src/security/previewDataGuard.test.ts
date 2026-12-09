@@ -3,7 +3,7 @@
 // which is Vercel's buildCommand.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { combinedBuildEnvironment, previewDataGuard } from "../../scripts/lib/preview-guard.mjs";
+import { combinedBuildEnvironment, isHostedSamplePreview, previewDataGuard } from "../../scripts/lib/preview-guard.mjs";
 
 describe("previewDataGuard", () => {
   it("refuses a preview that would connect to production", () => {
@@ -52,6 +52,17 @@ describe("previewDataGuard", () => {
     expect(script).toContain('execFileSync(cmd, args, { cwd: root, stdio: "inherit", env: buildEnv })');
     expect(buildEnv).toBeLessThan(script.indexOf('run("npm", ["run", "website:build"])'));
     expect(buildEnv).toBeLessThan(script.indexOf('run("npm", ["run", "build"])'));
+  });
+});
+
+describe("compact sample-preview label", () => {
+  it("applies only to a fresh, intentional Vercel sample preview", () => {
+    const preview = { VERCEL_ENV: "preview", VITE_FORCE_OFFLINE: "1" };
+    expect(isHostedSamplePreview(preview)).toBe(true);
+    expect(isHostedSamplePreview({ ...preview, SKIP_BUILDS: "1" })).toBe(false);
+    expect(isHostedSamplePreview({ VERCEL_ENV: "preview" })).toBe(false);
+    expect(isHostedSamplePreview({ ...preview, VERCEL_ENV: "production" })).toBe(false);
+    expect(isHostedSamplePreview({ VITE_FORCE_OFFLINE: "1" })).toBe(false);
   });
 });
 

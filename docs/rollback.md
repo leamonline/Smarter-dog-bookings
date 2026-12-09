@@ -165,7 +165,7 @@ place. A bad migration is fixed **forward**:
 2. Write a new, idempotent, corrective migration. Never edit the applied one.
 3. Apply it to staging, then dispatch the production workflow for the owner to
    approve, following [`migrations.md`](migrations.md).
-4. If data was lost or corrupted, the encrypted weekly dump and the restore
+4. If data was lost or corrupted, the encrypted daily dump and the restore
    procedure are in [`operations.md`](operations.md). A restore goes into a
    **disposable** project first, never straight into production.
 

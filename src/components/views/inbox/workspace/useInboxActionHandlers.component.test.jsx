@@ -18,13 +18,14 @@ function inboxStub(sendManualReply = vi.fn(async () => ({ ok: true }))) {
   };
 }
 
-function setup({ sendManualReply, sendSms } = {}) {
+function setup({ sendManualReply, sendSms, selectedConversation = { last_inbound_at: new Date().toISOString() } } = {}) {
   const manual = sendManualReply ?? vi.fn(async () => ({ ok: true }));
   const sms = sendSms ?? vi.fn(async () => ({ ok: true }));
   const toast = { show: vi.fn() };
   const hook = renderHook(() => useInboxActionHandlers({
     inbox: inboxStub(manual),
     selectedId: "conv-sms",
+    selectedConversation,
     toast,
     clearDraft: vi.fn(),
     sendSms: sms,
@@ -193,6 +194,25 @@ describe("typed SMS reply", () => {
     expect(toast.show).toHaveBeenCalledWith("SMS sent", "success");
   });
 
+  it("uses the chosen SMS thread for a new reply, not for retries", async () => {
+    const original = vi.fn(async () => ({ ok: true }));
+    const explicit = vi.fn(async () => ({ ok: true }));
+    const { result } = renderHook(() => useInboxActionHandlers({
+      inbox: inboxStub(),
+      selectedId: "wa-thread",
+      toast: { show: vi.fn() },
+      clearDraft: vi.fn(),
+      sendSms: original,
+      sendSmsReply: explicit,
+    }));
+    await act(async () => {
+      await result.current.sendSmsDraft({ text: "New SMS" });
+      await result.current.retryMessage({ channel: "sms", content: "Retry old SMS" });
+    });
+    expect(explicit).toHaveBeenCalledExactlyOnceWith({ text: "New SMS" });
+    expect(original).toHaveBeenCalledExactlyOnceWith({ text: "Retry old SMS" });
+  });
+
   it("does not send a second SMS reply while the first is still in progress", async () => {
     let release;
     const sms = vi.fn(() => new Promise((resolve) => {
@@ -270,4 +290,12 @@ describe("typed SMS reply", () => {
     expect(manual).toHaveBeenCalledWith({ text: "See you at 9" });
     expect(sms).not.toHaveBeenCalled();
   });
+});
+
+it("checks the reply window again when a WhatsApp retry is confirmed", async () => {
+  const { result, manual } = setup({ selectedConversation: { last_inbound_at: "2026-01-01T00:00:00Z" } });
+  await act(async () => {
+    expect(await result.current.retryMessage({ channel: "whatsapp", content: "Hi" })).toEqual({ ok: false });
+  });
+  expect(manual).not.toHaveBeenCalled();
 });
