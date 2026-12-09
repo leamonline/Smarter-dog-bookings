@@ -3,6 +3,8 @@ import Foundation
 // The time step's decisions, with no screens and no network. Pure Foundation, so Linux CI
 // tests it. Mirrors the website's `SlotSelection.tsx`:
 //  - Only times this dog can be booked at are shown, split into morning and afternoon drop-offs.
+//  - With several dogs, each time is an arrangement (`findGroupedSlots`): which slot each dog
+//    takes. Today's last-minute arrangements must sit wholly on flagged slots (`allocationIsImmediate`).
 //  - Today's last-minute times must sit on slots staff flagged, and a failed read means no times
 //    rather than times the database would refuse.
 //  - Not ported yet: the owner's preferred and blocked times ("Your usual time"), and the
@@ -51,6 +53,42 @@ enum TimePlanner {
             activeSlots: BookingSlots.canonical,
             overrides: calendar.blockedSeats(on: date)
         )
+    }
+
+    /// The arrangements to offer a group of 1 to 4 dogs on a date, in time order. Mirrors the
+    /// website's `SlotSelection`: the standard grid on a normal day; on today's last-minute day,
+    /// the grid plus the flagged extra slots, keeping only arrangements whose every slot staff
+    /// flagged. A last-minute day with no flagged slots for that date offers nothing (fails closed).
+    static func arrangements(
+        date: String,
+        dogs: [GroupDog],
+        calendar: SalonCalendar,
+        lastMinuteRows: [ImmediateSlotRow],
+        isLastMinute: Bool
+    ) -> [SlotAllocation] {
+        guard let bookings = calendar.bookings(on: date) else { return [] }
+        if !isLastMinute, calendar.openDaysRead, !calendar.isOpen(date) { return [] }
+        let found: [SlotAllocation]
+        if isLastMinute {
+            let flagged = Set(DatePlanner.flaggedSlots(rows: lastMinuteRows, on: date))
+            guard !flagged.isEmpty else { return [] }
+            found = CapacityEngine.groupedAllocations(
+                dogs: dogs,
+                bookings: bookings,
+                activeSlots: BookingSlots.grid(extras: Array(flagged)),
+                overrides: calendar.blockedSeats(on: date)
+            ).filter { $0.assignments.allSatisfy { flagged.contains($0.slot) } }
+        } else {
+            found = CapacityEngine.groupedAllocations(
+                dogs: dogs,
+                bookings: bookings,
+                activeSlots: BookingSlots.canonical,
+                overrides: calendar.blockedSeats(on: date)
+            )
+        }
+        // The engine lists every "all in one slot" option before the split ones. Sort for display
+        // only, as the website does.
+        return found.sorted { $0.dropOffTime < $1.dropOffTime }
     }
 
     /// Morning (before 12:00) and afternoon drop-offs, each in time order. Empty groups are left out.
