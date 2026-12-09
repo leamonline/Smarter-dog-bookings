@@ -80,7 +80,7 @@ export function ConversationPane({
         onCancelSelecting?.();
       } : undefined}
     >
-      <div className="inbox-list-controls shrink-0 space-y-2 border-b border-slate-200 px-3 py-3">
+      <div className="inbox-list-controls shrink-0 space-y-2 max-md:space-y-1.5 border-b border-slate-200 px-3 py-3">
         {selecting ? (
           <div data-testid="page-header">
             <div className="flex min-w-0 items-center justify-between gap-2">
@@ -237,7 +237,7 @@ export function ConversationPane({
           <ul role="list" aria-label="Conversations" className="m-0 list-none p-0 pb-2">
             {dayGroups.map((group) => (
               <li key={group.key}>
-                <SectionLabel as="h2" id={`inbox-day-${group.key}`} className="px-4 pb-1 pt-3 max-md:pb-0.5 max-md:pt-1.5">
+                <SectionLabel as="h2" id={`inbox-day-${group.key}`} className="px-4 pb-1 pt-3 max-md:pb-0 max-md:pt-1.5">
                   {group.label}
                 </SectionLabel>
                 <ul role="list" aria-labelledby={`inbox-day-${group.key}`} className="m-0 list-none p-0">
