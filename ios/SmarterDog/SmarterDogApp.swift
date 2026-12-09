@@ -22,6 +22,25 @@ struct SmarterDogApp: App {
             } else if CommandLine.arguments.contains("-sampleBooking") {
                 // Debug only: the booking screens with made-up dogs, no sign-in and no network.
                 NavigationStack { BookingFlowView(client: SampleBookingClient()) }
+            } else if CommandLine.arguments.contains("-sampleBookGroom") {
+                // Debug only: the one-screen booking with several dogs to choose from. No sign-in,
+                // no network; Confirm "books" in memory. `-samplePreset pick|times|together`
+                // starts it with two dogs chosen, for screenshots.
+                BookGroomView(client: SampleGroupBookingClient(), canBook: true, pickupOffsetMinutes: 150)
+                    .samplePreset(SampleBookingPreset.named(Self.argument(after: "-samplePreset")))
+            } else if CommandLine.arguments.contains("-sampleBookedGroup") {
+                // Debug only: the booked screen for a two-dog visit. No network.
+                BookedView(
+                    booked: BookedSummary(
+                        dogName: "Biscuit and Rex", service: "Full Groom",
+                        whenText: "Tuesday 1 December 2026 at 9:30am",
+                        deposit: .due(amountPence: 2000), bookingIds: ["sample-1", "sample-2"],
+                        bookingDateISO: "2026-12-01", dropOffSlot: "09:30",
+                        dogs: [BookedDog(name: "Biscuit", service: "Full Groom"), BookedDog(name: "Rex", service: "Bath & Brush")]
+                    ),
+                    pickupOffsetMinutes: 150,
+                    onDone: {}
+                )
             } else if CommandLine.arguments.contains("-sampleCancellation") {
                 SampleCancellationView()
             } else if CommandLine.arguments.contains("-sampleBooked") {
@@ -59,6 +78,17 @@ struct SmarterDogApp: App {
     }
 }
 
+#if DEBUG
+extension SmarterDogApp {
+    /// The launch argument that follows `flag`, for example `pick` in `-samplePreset pick`.
+    static func argument(after flag: String) -> String? {
+        let arguments = CommandLine.arguments
+        guard let index = arguments.firstIndex(of: flag), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
+    }
+}
+#endif
+
 private struct ConnectedRootView: View {
     @State private var auth = AuthService.connected()
     var pushDelegate: AppPushDelegate
@@ -95,6 +125,9 @@ struct SampleHomeClient: SalonHomeClient {
 /// Made-up dogs for booking screenshots, covering every state of the dog step.
 /// Compiled into Debug builds only.
 struct SampleBookingClient: SalonBookingDataClient {
+    /// One small dog already booked at 8:30am on the first open day, for the group screenshots.
+    var firstDayOneSeatTaken = false
+
     func loadDogs() async throws -> [BookingDogRow] {
         [
             BookingDogRow(id: "d1", name: "Biscuit", breed: "Cockapoo", size: "medium", is_pregnant: false),
@@ -120,12 +153,46 @@ struct SampleBookingClient: SalonBookingDataClient {
         if open.count > 1 {
             bookings = (0..<14).map { OccupancyRow(booking_date: open[1], slot: BookingSlots.canonical[$0 % 10], size: "small") }
         }
+        if firstDayOneSeatTaken, let first = open.first {
+            bookings.append(OccupancyRow(booking_date: first, slot: "08:30", size: "small"))
+        }
         return SalonCalendar(openRows: closed, occupancyRows: bookings, blockedRows: [])
     }
 
     func loadLastMinuteSlots() async -> [ImmediateSlotRow] {
         let today = HomeSelector.londonDate(Date())
         return ["10:00", "10:30"].map { ImmediateSlotRow(setting_date: today, slot: $0) }
+    }
+}
+
+/// The sample dogs plus two more medium and small dogs, so a group can be picked, and a
+/// first open day with one seat already taken at 8:30am, so a pair dropped off then is split
+/// across 8:30 and 9:00. Confirm "books" in memory and reads back a £10 deposit per dog.
+/// Compiled into Debug builds only.
+struct SampleGroupBookingClient: SalonBookingDataClient {
+    private let base = SampleBookingClient(firstDayOneSeatTaken: true)
+
+    func loadDogs() async throws -> [BookingDogRow] {
+        try await base.loadDogs() + [
+            BookingDogRow(id: "d5", name: "Rex", breed: "Labradoodle", size: "medium", is_pregnant: false),
+            BookingDogRow(id: "d6", name: "Luna", breed: "Bichon Frise", size: "small", is_pregnant: false),
+        ]
+    }
+
+    func loadRules() async -> Data? { await base.loadRules() }
+
+    func loadCalendar(from: String, to: String) async -> SalonCalendar {
+        await base.loadCalendar(from: from, to: to)
+    }
+
+    func loadLastMinuteSlots() async -> [ImmediateSlotRow] { await base.loadLastMinuteSlots() }
+
+    func createBooking(_ request: BookingRequest) async -> BookingSendResult {
+        .created(ids: request.p_bookings.indices.map { "sample-\($0 + 1)" })
+    }
+
+    func loadBookings(ids: [String]) async -> [BookedRow]? {
+        ids.map { BookedRow(id: $0, deposit_required: true, deposit_amount: 10) }
     }
 }
 

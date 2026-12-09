@@ -95,6 +95,22 @@ enum DepositNote: Equatable, Sendable {
         return .due(amountPence: pence)
     }
 
+    /// The deposit for a whole visit, from every dog's row. `expected` is how many bookings were
+    /// made. If any row is missing or unreadable nothing can be said. Otherwise the amounts add up;
+    /// if a due row carries no amount, the total is not stated.
+    static func from(rows: [BookedRow]?, expected: Int) -> DepositNote {
+        guard let rows, !rows.isEmpty, rows.count == expected else { return .unknown }
+        let notes = rows.map { from($0) }
+        if notes.contains(.unknown) { return .unknown }
+        let due = notes.compactMap { note -> Int?? in
+            if case .due(let pence) = note { return .some(pence) }
+            return nil
+        }
+        if due.isEmpty { return .none }
+        if due.contains(where: { $0 == nil }) { return .due(amountPence: nil) }
+        return .due(amountPence: due.compactMap { $0 }.reduce(0, +))
+    }
+
     /// The line for the booked screen, or nil when there is nothing to say. The app takes no
     /// payment and shows no bank details: the salon gets in touch.
     var text: String? {
@@ -121,6 +137,24 @@ struct BookedSummary: Equatable, Sendable {
     var bookingDateISO: String? = nil
     var dropOffSlot: String? = nil
     var photoPath: String? = nil
+    /// Each dog and its service, in pick order. Empty on a summary made before groups existed.
+    var dogs: [BookedDog] = []
+
+    /// One line per dog for the booked screen, for example "Luna · Full Groom".
+    var dogLines: [String] {
+        dogs.isEmpty ? ["\(dogName) · \(service)"] : dogs.map { "\($0.name) · \($0.service)" }
+    }
+
+    /// The calendar event title: one dog's name and service, or every dog's name for a group.
+    var eventTitle: String {
+        dogs.count > 1 ? "\(dogName) · Groom" : "\(dogName) · \(service)"
+    }
+}
+
+/// One dog of a booked visit.
+struct BookedDog: Equatable, Sendable {
+    var name: String
+    var service: String
 }
 
 /// How a tap on confirm ended.
