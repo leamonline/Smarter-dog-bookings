@@ -131,6 +131,9 @@ export function InboxView({
     onSelectConversation: selectConversation,
   });
   const contextTriggerRef = useRef(null);
+  // Safari and iPad do not focus a button on click or tap, so the dialog
+  // cannot find its opener by itself; remember it here (#1444).
+  const composeOpenerRef = useRef(null);
   const composerTextareaRef = useRef(null);
   const selectedWork = workspaceState.workByConversation[selectedId] ?? {
     draft: "",
@@ -346,13 +349,20 @@ export function InboxView({
     toast,
   });
 
+  // A deep link has no opener button, so focus falls back to the default.
+  const { openCompose } = compose;
+  const composeForHuman = useCallback((humanId) => {
+    composeOpenerRef.current = null;
+    openCompose(humanId);
+  }, [openCompose]);
+
   useInboxDeepLinks({
     conversations,
     loadingList: loadingList || !appInbox.listReady,
     selectedId,
     selectConversation,
     onFocusComposer: compose.focusComposer,
-    onComposeForHuman: compose.openCompose,
+    onComposeForHuman: composeForHuman,
   });
 
   const list = useInboxListState({ conversations });
@@ -442,7 +452,10 @@ export function InboxView({
       onCancelSelecting={list.clearSelection}
       onBulkAction={handleBulkAction}
       bulkBusy={bulkBusy || actionInFlight}
-      onNewMessage={() => compose.openCompose()}
+      onNewMessage={(event) => {
+        composeOpenerRef.current = event?.currentTarget ?? null;
+        compose.openCompose();
+      }}
       onShowFailed={(conversation) => {
         workspaceActions.selectConversation(conversation.id);
         setFailedFocus({
@@ -604,6 +617,7 @@ export function InboxView({
       {compose.composeOpen && (
         <ComposeNewModal
           onClose={compose.closeCompose}
+          returnFocusRef={composeOpenerRef}
           onSent={compose.handleComposeSent}
           onSentSMS={compose.handleComposeSMSSent}
           conversations={conversations}
