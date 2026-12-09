@@ -13,6 +13,7 @@
 
 import { DOG_SIZE, PRICING, SERVICES } from "../../../constants/index";
 import { getMaxSeatsForSlot } from "../../../engine/capacity";
+import { realFirstName } from "../../../../supabase/functions/_shared/customerName";
 
 /** Offers are capped at three times — enough choice without reading as a list. */
 export const MAX_OFFER_SLOTS = 3;
@@ -133,10 +134,6 @@ export function joinNames(names) {
   return `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
 }
 
-function firstName(fullName) {
-  return String(fullName || "").trim().split(/\s+/)[0] || "";
-}
-
 /**
  * The draft offer message. Composed here rather than in the component so the
  * wording is testable and stays in the salon's warm house voice.
@@ -147,7 +144,7 @@ function firstName(fullName) {
 export function buildOfferText({ customerName, dogs, choices }) {
   if (!dogs?.length || !choices?.length) return "";
 
-  const greetingName = firstName(customerName);
+  const greetingName = realFirstName(customerName);
   const dogNames = joinNames(dogs.map((dog) => dog.name));
   // Without a name, open on the sentence itself rather than a dangling "Hi,".
   const opener = greetingName

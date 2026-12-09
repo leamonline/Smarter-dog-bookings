@@ -87,6 +87,11 @@ test("Inbox conversation controls are independently keyboard reachable", async (
   const failed = list.getByRole("button", { name: /Show the message that did not send/ });
   const thread = page.getByRole("region", { name: "Message thread" });
 
+  // The compact list hides the row checkboxes until selection is switched on.
+  await expect(sarah).toBeVisible();
+  const selectToggle = page.getByRole("button", { name: "Select conversations" });
+  if (await selectToggle.isVisible()) await selectToggle.click();
+
   await sarah.focus();
   await page.keyboard.press("ArrowDown");
   await expect(david).toBeFocused();
@@ -119,4 +124,28 @@ test("Inbox conversation controls are independently keyboard reachable", async (
   await expect(failed).toBeFocused();
   await page.keyboard.press("Space");
   await expect(thread.locator("[data-delivery-failed='true']")).toBeFocused();
+});
+
+test("compact Inbox thread has no WCAG AA axe violations", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "One browser drives the explicit compact viewport here.");
+  await page.setViewportSize({ width: 466, height: 678 });
+  await page.goto("/staff/inbox");
+  await page.getByRole("button", { name: /Sarah Jones/ }).click();
+  await expect(page.getByRole("textbox", { name: "Write a reply" })).toBeVisible();
+  const result = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map(({ target }) => target) }))).toEqual([]);
+});
+
+test("compact Inbox list has no WCAG AA axe violations", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "One browser drives the explicit compact viewport here.");
+  await page.setViewportSize({ width: 466, height: 678 });
+  await page.goto("/staff/inbox");
+  await expect(page.getByRole("combobox", { name: "Filter conversations" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New message", exact: true })).toBeVisible();
+  const result = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(result.violations.map(({ id, nodes }) => ({ id, elements: nodes.map(({ target }) => target) }))).toEqual([]);
 });

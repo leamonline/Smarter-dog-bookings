@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
+  displayName,
   findOpenWindowConversation,
   formatConversationalDate,
   formatDayToken,
@@ -103,5 +104,22 @@ describe("findOpenWindowConversation", () => {
     expect(findOpenWindowConversation(null, human, NOW)).toBeNull();
     expect(findOpenWindowConversation([], human, NOW)).toBeNull();
     expect(findOpenWindowConversation([{ id: "c1", human_id: "h1", last_inbound_at: recent }], null, NOW)).toBeNull();
+  });
+});
+
+describe("displayName", () => {
+  it("shows the customer's name when matched to a real record", () => {
+    expect(
+      displayName({ humans: { name: "victoria", surname: "preedy" }, phone_e164: "+447700900001" }),
+    ).toBe("Victoria Preedy");
+  });
+
+  it("shows the phone, not the placeholder, for an unfinished signup", () => {
+    const label = displayName({
+      humans: { name: "New member", surname: "Pending 7791105686" },
+      phone_e164: "+447791105686",
+    });
+    expect(label).not.toMatch(/new member|pending/i);
+    expect(label).toMatch(/07791/);
   });
 });

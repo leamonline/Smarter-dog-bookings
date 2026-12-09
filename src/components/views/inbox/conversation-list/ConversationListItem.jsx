@@ -6,6 +6,7 @@
 // it describes how staff may reply rather than what state the conversation is in.
 // ============================================================
 
+import { CircleAlert } from "lucide-react";
 import { Button } from "../../../ui";
 import {
   displayName,
@@ -32,6 +33,7 @@ export function ConversationListItem({
   openButtonRef,
   onOpenKeyDown,
   isChecked = false,
+  showCompactCheckbox = false,
   onToggleSelect,
   onShowFailed,
 }) {
@@ -65,12 +67,12 @@ export function ConversationListItem({
 
   return (
     <div
-      className={`relative flex min-h-16 items-stretch border-b border-slate-100 ${
+      className={`inbox-conversation-row relative flex min-h-16 items-stretch border-b border-slate-100 ${
         isChecked ? "bg-brand-yellow/30" : ""
       }`}
     >
       {onToggleSelect && (
-        <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center">
+        <label className={`${showCompactCheckbox ? "" : "inbox-row-check-inactive"} flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center`}>
           <input
             type="checkbox"
             checked={isChecked}
@@ -87,7 +89,7 @@ export function ConversationListItem({
         onClick={() => onSelect(conv.id)}
         onKeyDown={onOpenKeyDown}
         aria-current={isSelected ? "true" : undefined}
-        className={`relative min-w-0 flex-1 cursor-pointer border-l-[3px] px-3 py-2 text-left font-[inherit] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink ${
+        className={`inbox-row-open relative min-w-0 flex-1 cursor-pointer border-l-[3px] px-3 py-2 text-left font-[inherit] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink ${
           isSelected
             ? "border-l-brand-yellow bg-brand-yellow/45 shadow-[inset_0_0_0_1px_rgba(31,31,31,0.18)]"
             : isClosed
@@ -120,12 +122,12 @@ export function ConversationListItem({
           )}
         </div>
 
-        {waitingLabel && <p className={`mt-1 text-xs font-semibold ${waitingLabel === "Waiting time unavailable" ? "text-ink-muted" : "text-feedback-warning-ink"}`}>{waitingLabel}</p>}
+        {waitingLabel && <p className={`inbox-row-extra mt-1 text-xs font-semibold ${waitingLabel === "Waiting time unavailable" ? "text-ink-muted" : "text-feedback-warning-ink"}`}>{waitingLabel}</p>}
 
-        <div className="mt-1 flex min-w-0 items-center gap-1.5">
+        <div className="inbox-row-preview mt-1 flex min-w-0 items-center gap-1.5">
           {preview ? (
             <span
-              className={`min-w-0 flex-1 truncate text-xs ${
+              className={`inbox-row-excerpt min-w-0 flex-1 truncate text-xs ${
                 isOurs ? "text-left" : "text-right"
               } ${unread ? "text-slate-700" : "text-slate-600"}`}
             >
@@ -138,7 +140,7 @@ export function ConversationListItem({
           <div className="flex shrink-0 items-center gap-1">
             {channelMarker && (
               <span
-                className="inline-flex h-5 items-center whitespace-nowrap rounded-full border border-brand-ink/20 bg-brand-yellow/40 px-1.5 text-xs font-semibold text-brand-ink"
+                className="inbox-row-extra inline-flex h-5 items-center whitespace-nowrap rounded-full border border-brand-ink/20 bg-brand-yellow/40 px-1.5 text-xs font-semibold text-brand-ink"
                 title={channelMarker === "App"
                   ? "This conversation is in the app"
                   : "This customer has messages on WhatsApp and in the app"}
@@ -148,7 +150,7 @@ export function ConversationListItem({
             )}
             {rowStatus && (
               <span
-                className={`inline-flex h-5 items-center whitespace-nowrap rounded-full border px-1.5 text-xs font-semibold ${
+                className={`inbox-row-workflow inline-flex h-5 items-center whitespace-nowrap rounded-full border px-1.5 text-xs font-semibold ${
                   STATUS_TONES[rowStatus.tone] ?? STATUS_TONES.neutral
                 }`}
                 title={rowStatus.title}
@@ -159,15 +161,15 @@ export function ConversationListItem({
             )}
             {presentation.unread && (
               <span
-                className={`inline-flex h-5 items-center whitespace-nowrap rounded-full border px-1.5 text-xs font-semibold ${STATUS_TONES.info}`}
+                className={`inbox-row-unread inline-flex h-5 items-center whitespace-nowrap rounded-full border px-1.5 text-xs font-semibold ${STATUS_TONES.info}`}
                 aria-label={presentation.unread.ariaLabel}
               >
-                {presentation.unread.label}
+                <span className="inbox-row-unread-label">{presentation.unread.label}</span>
               </span>
             )}
             {presentation.booking && (
               <span
-                className={`inline-flex h-5 items-center whitespace-nowrap rounded-full border px-1.5 text-xs font-semibold ${STATUS_TONES.success}`}
+                className={`inbox-row-extra inline-flex h-5 items-center whitespace-nowrap rounded-full border px-1.5 text-xs font-semibold ${STATUS_TONES.success}`}
                 title={presentation.booking.title}
                 aria-label={presentation.booking.ariaLabel}
               >
@@ -176,7 +178,7 @@ export function ConversationListItem({
             )}
             {windowBadge && (
               <span
-                className={`inline-flex h-5 items-center whitespace-nowrap rounded-full border px-1.5 text-xs font-semibold ${
+                className={`inbox-row-extra inline-flex h-5 items-center whitespace-nowrap rounded-full border px-1.5 text-xs font-semibold ${
                   windowBadge.kind === "closing_soon"
                     ? "border-brand-mustard-tint bg-feedback-warning-tint text-feedback-warning-ink"
                     : "border-slate-200 bg-slate-100 text-slate-700"
@@ -198,9 +200,10 @@ export function ConversationListItem({
           onClick={() => onShowFailed?.(conv)}
           title={presentation.failed.title}
           aria-label={`${presentation.failed.title} Show the message that did not send.`}
-          className="mb-2 mr-2 min-h-11 shrink-0 self-end"
+          className="inbox-row-failed mb-2 mr-2 min-h-11 min-w-11 shrink-0 self-end"
         >
-          {presentation.failed.label}
+          <CircleAlert aria-hidden="true" size={18} className="inbox-row-failed-icon hidden" />
+          <span className="inbox-row-failed-label">{presentation.failed.label}</span>
         </Button>
       ) : null}
     </div>

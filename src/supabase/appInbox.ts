@@ -303,7 +303,7 @@ export function toInboxMessage(row: UnifiedThreadMessage): InboxMessage {
     direction: row.direction,
     content: row.body,
     sent_at: row.sent_at,
-    status: row.status ?? "sent",
+    status: row.status ?? "unknown",
     error_message: row.error_message,
     meta_message_id: row.meta_message_id,
     channel: row.channel,

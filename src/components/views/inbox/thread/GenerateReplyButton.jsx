@@ -15,26 +15,32 @@
 //   - A send is in flight (avoids stacked Claude calls)
 // ============================================================
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { LoaderCircle, Sparkles } from "lucide-react";
 
 export function GenerateReplyButton({
   hasPendingDraft,
   hasInbound,
   inFlight,
+  hasManualDraft = false,
   onGenerate,
 }) {
+  const lock = useRef(false);
   const [busy, setBusy] = useState(false);
 
   if (hasPendingDraft) return null;
   if (!hasInbound) return null;
 
-  const disabled = busy || inFlight;
+  const disabled = busy || inFlight || hasManualDraft;
 
   const handleClick = async () => {
+    if (lock.current || disabled) return;
+    lock.current = true;
     setBusy(true);
     try {
       await onGenerate?.();
     } finally {
+      lock.current = false;
       setBusy(false);
     }
   };
@@ -44,30 +50,14 @@ export function GenerateReplyButton({
       type="button"
       onClick={handleClick}
       disabled={disabled}
-      title="Ask the AI to draft a suggested reply from the recent messages, in Smarter Dog's style. It's typed into the box for you to edit and send — nothing is sent automatically."
-      className={[
-        "self-stretch inline-flex items-center gap-1.5 px-2.5 sm:px-3 rounded-full text-body font-bold transition-colors font-[inherit] border shrink-0 whitespace-nowrap",
-        "bg-brand-ink text-white border-brand-ink",
-        "hover:bg-brand-purple-light hover:border-brand-purple-light",
-        "disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer",
-      ].join(" ")}
+      aria-label={busy ? "Generating reply" : "Generate reply"}
+      aria-busy={busy}
+      title={hasManualDraft ? "Clear your draft to generate a new suggestion" : "Generate an editable reply. Nothing is sent automatically."}
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-brand-paper-line bg-white text-brand-ink hover:bg-sd-sky-tint focus-visible:ring-2 focus-visible:ring-brand-ink disabled:opacity-50"
     >
-      {busy ? (
-        <>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="animate-spin">
-            <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-          </svg>
-          Asking…
-        </>
-      ) : (
-        <>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
-          </svg>
-          <span className="sm:hidden">Generate</span>
-          <span className="hidden sm:inline">Generate reply</span>
-        </>
-      )}
+      {busy
+        ? <LoaderCircle size={18} className="motion-safe:animate-spin" aria-hidden="true" />
+        : <Sparkles size={18} aria-hidden="true" />}
     </button>
   );
 }

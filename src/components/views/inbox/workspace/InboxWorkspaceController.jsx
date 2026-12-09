@@ -197,8 +197,10 @@ export function InboxView({
   const customerContext = useCustomerContext(selectedConversation?.human_id ?? null);
   const todayStr = toLocalDateStr(new Date());
   const upcomingBookings = useMemo(
-    () => selectUpcomingBookings(customerContext.upcomingBookings || [], todayStr),
-    [customerContext.upcomingBookings, todayStr],
+    () => selectedConversation?.human_id && customerContext.human?.id === selectedConversation.human_id
+      ? selectUpcomingBookings(customerContext.upcomingBookings || [], todayStr)
+      : [],
+    [customerContext.human?.id, customerContext.upcomingBookings, selectedConversation?.human_id, todayStr],
   );
 
   // The conversation row already carries this customer's dogs (id, name,
@@ -255,6 +257,17 @@ export function InboxView({
     };
   }, [onNewBooking, onShowCalendarDate, humanId, selectedId, customerContext.refetch, workspaceActions]);
 
+  // Only offer SMS as an explicit alternate when the matched customer has
+  // SMS enabled and an existing SMS thread for the same destination. Retrying
+  // never reads this preference; it continues to use the failed row's channel.
+  const [replyOverrides, setReplyOverrides] = useState({});
+  const smsAlternative = selectedConversation?.channel === "whatsapp"
+    && selectedConversation?.phone_e164 && humanId
+    && customerContext.human?.id === humanId && customerContext.human.sms === true
+    ? conversations.find((candidate) => candidate.channel === "sms"
+      && candidate.human_id === humanId && candidate.phone_e164 === selectedConversation.phone_e164)
+    : null;
+
   const actions = useInboxActionHandlers({
     inbox,
     selectedId,
@@ -263,6 +276,9 @@ export function InboxView({
     refetchCustomerContext: customerContext.refetch,
     actionInFlight,
     setActionInFlight,
+    sendSmsReply: smsAlternative
+      ? ({ text }) => dispatchSmsRetry(smsAlternative, smsAlternative.id, text, sendOutboundSMS)
+      : undefined,
     sendSms: ({ text }) => dispatchSmsRetry(
       selectedConversation,
       selectedId,
@@ -272,7 +288,12 @@ export function InboxView({
   });
 
   const { replyChannel, replyNote, sendAppReply } = appInbox;
+  const canChooseChannel = Boolean(smsAlternative && replyChannel !== "app" && replyChannel !== "pending");
+  const alternateSms = replyOverrides[selectedId] === "sms";
   const sendReply = useCallback(async (opts) => {
+    if (alternateSms && !canChooseChannel) {
+      return { ok: false, reason: "SMS is no longer available for this customer. Choose WhatsApp to send there instead." };
+    }
     if (replyChannel === "pending") {
       return { ok: false, reason: replyNote || "Still checking where this reply will go." };
     }
@@ -287,12 +308,14 @@ export function InboxView({
     // Only an SMS thread leaves whatsapp-send. WhatsApp, app (above), a
     // missing channel and email keep the existing reply. Email is unchanged
     // on purpose: which sender an email thread should use is still open.
-    if (selectedConversation?.channel === "sms") {
+    if (selectedConversation?.channel === "sms" || alternateSms) {
       return actions.sendSmsDraft(opts);
     }
     return actions.sendDraft(opts);
   }, [
     actions,
+    alternateSms,
+    canChooseChannel,
     replyChannel,
     replyNote,
     selectedConversation,
@@ -365,7 +388,7 @@ export function InboxView({
   // toolbar wrapping or a banner appearing. The h-[calc(...)] class
   // stays as the first-paint fallback until the hook measures.
   const rootRef = useRef(null);
-  const fillHeight = useFillViewportHeight(rootRef);
+  const fillHeight = useFillViewportHeight(rootRef, { bottomGapPx: 8 });
 
   const conversationPane = (
     <ConversationPane
@@ -396,6 +419,7 @@ export function InboxView({
         workspaceActions.selectConversation(conversationId);
       }}
       onToggleSelect={list.toggleSelect}
+      onClearSelection={list.clearSelection}
       onNewMessage={() => compose.openCompose()}
       onShowFailed={(conversation) => {
         workspaceActions.selectConversation(conversation.id);
@@ -411,16 +435,15 @@ export function InboxView({
   // safer than texting a template body: staff write the SMS themselves, and
   // a leftover picker callback cannot call whatsapp-send.
   const sendThreadTemplate = useCallback((template, paramValues) => {
-    if (selectedConversation?.channel === "sms") return undefined;
+    if (selectedConversation?.channel === "sms" || alternateSms) return undefined;
     return sendTemplate(template, paramValues);
-  }, [selectedConversation, sendTemplate]);
+  }, [alternateSms, selectedConversation, sendTemplate]);
 
   const threadPane = (
     <ThreadPane
       selectedId={selectedId}
       hasConversations={conversations.length > 0}
       conversation={selectedConversation}
-      customerEmail={customerContext.human?.email}
       messages={messages}
       draft={draft}
       bookingActions={bookingActions}
@@ -443,6 +466,14 @@ export function InboxView({
       onBack={workspaceActions.paneBack}
       onResolve={handleResolveConversation}
       onReopen={actions.reopenConversation}
+      upcomingBookings={upcomingBookings}
+      onOpenUpcomingBooking={openRecordedBooking}
+      onNewBooking={onNewBooking ? () => onNewBooking({
+        dateStr: selectedWork.dateStr,
+        slot: "",
+        initialHumanId: humanId || undefined,
+        onBooked: customerContext.refetch,
+      }) : undefined}
       onOpenBooking={() => workspaceActions.openContext("booking")}
       onOpenCustomer={() => workspaceActions.openContext("customer")}
       bookingSuggested={
@@ -463,6 +494,11 @@ export function InboxView({
       onFailedFocusHandled={clearFailedFocus}
       onOpenHuman={onOpenHuman}
       replyInApp={appInbox.replyChannel === "app"}
+      alternateSms={alternateSms}
+      smsChoiceAvailable={canChooseChannel}
+      onChooseReplyChannel={canChooseChannel || alternateSms ? (channel) => {
+        setReplyOverrides((previous) => ({ ...previous, [selectedId]: channel }));
+      } : undefined}
       replyNote={appInbox.replyNote}
       onWhatsappReenabled={(result) => {
         onWhatsappReenabled?.(result.humanIds);

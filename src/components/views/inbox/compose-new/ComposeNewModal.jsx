@@ -28,6 +28,8 @@ import { TemplatePicker } from "../thread/TemplatePicker.jsx";
 import { findOpenWindowConversation, windowCountdown } from "../helpers.js";
 import { smsSegmentInfo } from "../../../../lib/sms/segments.js";
 import { ModalShell } from "../../../ui";
+import { useComposeViewport } from "./useComposeViewport.js";
+import { realFirstName } from "../../../../../supabase/functions/_shared/customerName";
 
 function SMSComposer({ customerFirstName, dogNames, value, onChange, onSend, sending }) {
   const info = smsSegmentInfo(value);
@@ -225,7 +227,7 @@ export function ComposeNewModal({
   const compose = useMemo(() => {
     if (!selectedHuman) return null;
     return {
-      customerFirstName: selectedHuman.name ?? "",
+      customerFirstName: realFirstName(selectedHuman.name),
       contextKey: `human:${selectedHuman.id}`,
     };
   }, [selectedHuman]);
@@ -277,6 +279,13 @@ export function ComposeNewModal({
     [selectedHuman, onSent],
   );
 
+  const overlayRef = useRef(null);
+  useComposeViewport(overlayRef);
+  const [focusSearchOnOpen] = useState(
+    () => typeof window !== "undefined" &&
+      window.matchMedia?.("(min-width: 48rem) and (hover: hover) and (pointer: fine)").matches === true,
+  );
+
   return (
     <ModalShell
       onClose={() => onClose?.()}
@@ -285,9 +294,14 @@ export function ComposeNewModal({
       widthClass="w-[min(560px,95vw)]"
       maxHeightClass="max-h-[90vh]"
       zIndex={50}
-      rootClassName="bm-fields"
+      rootClassName="bm-fields compose-new-dialog"
+      overlayRef={overlayRef}
+      backdropLayoutClassName="compose-new-overlay"
       header={
-        <header className="flex items-start justify-between gap-3 px-5 pt-5 pb-4 bg-[var(--color-brand-paper)]">
+        <header className="compose-new-header flex items-start justify-between gap-3 px-5 pt-5 pb-4 bg-[var(--color-brand-paper)]">
+          <HeaderIconButton label="Close" onClick={onClose} className="compose-new-close order-last">
+            <X size={16} strokeWidth={2.2} aria-hidden="true" />
+          </HeaderIconButton>
           <div className="flex items-start gap-2 flex-1 min-w-0">
             {selectedHuman && (
               <HeaderIconButton
@@ -303,7 +317,7 @@ export function ComposeNewModal({
               </span>
               <h2
                 id={titleId}
-                className="text-xl md:text-2xl font-bold font-display text-brand-ink leading-tight mt-1 truncate"
+                className="compose-new-title text-xl md:text-2xl font-bold font-display text-brand-ink leading-tight mt-1 truncate"
               >
                 {selectedHuman
                   ? `New message to ${selectedHuman.name ?? ""} ${selectedHuman.surname ?? ""}`.trim()
@@ -311,9 +325,6 @@ export function ComposeNewModal({
               </h2>
             </div>
           </div>
-          <HeaderIconButton label="Close" onClick={onClose}>
-            <X size={16} strokeWidth={2.2} aria-hidden="true" />
-          </HeaderIconButton>
         </header>
       }
     >
@@ -322,15 +333,16 @@ export function ComposeNewModal({
             <div className="flex flex-col">
               <div className="px-4 py-3">
                 <input
-                  autoFocus
+                  autoFocus={focusSearchOnOpen}
+                  aria-label="Search customers by name, phone or dog"
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search by name, surname, phone, or dog name…"
+                  placeholder="Name, phone or dog"
                   className="w-full text-body px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-brand-yellow font-[inherit]"
                 />
                 <p className="text-caption text-slate-500 mt-1">
-                  Type at least 2 characters. Meta only lets you send approved templates when starting a thread.
+                  Type at least 2 characters. New WhatsApp chats need an approved template.
                 </p>
               </div>
               {searching && (

@@ -14,3 +14,7 @@ Deno.test("booking invitation exposes booking, help and identity buttons within 
   assertEquals(message.action.buttons.every((button) => button.reply.title.length <= 20), true);
   assertStringIncludes(bookingEntryInteractive(" ").body.text, "Hi there 🐾");
 });
+
+Deno.test("booking invitation never greets a signup by its placeholder name", () => {
+  assertStringIncludes(bookingEntryInteractive("New member").body.text, "Hi there 🐾");
+});

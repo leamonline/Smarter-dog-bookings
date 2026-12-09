@@ -6,6 +6,7 @@ import { isAuthorizedWebhook } from "../_shared/webhook-auth.ts";
 import { sendEmail } from "../_shared/email.ts";
 import { failedSendMayHaveGone, unknownOutcomeLogMessage } from "../_shared/sendOutcome.ts";
 import { sanitise, formatDateShort as formatDate, formatTime, joinNames } from "../_shared/format.ts";
+import { GREETING_FALLBACK, greetingName } from "../_shared/customerName.ts";
 import {
   recipientIdsForBooking,
   fetchHumansByIds,
@@ -147,7 +148,7 @@ serve(async (req) => {
       const channel = resolved.channel;
 
       // Kept tight — fits a single GSM-7 SMS segment. No emoji/em-dash.
-      const firstName = sanitise(human.name.split(" ")[0]);
+      const firstName = sanitise(greetingName(human.name)) || GREETING_FALLBACK;
       const message =
         `Hi ${firstName}, ${dogNames} ${isPlural ? "are" : "is"} booked in for a ${serviceName} on ${dateFormatted} at ${timeFormatted}. ` +
         `See you then!`;

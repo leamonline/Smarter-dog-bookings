@@ -348,7 +348,7 @@ describe("InboxView", () => {
 
   it("renders the filter chip row", () => {
     renderInbox();
-    const filterRow = screen.getByLabelText("Filter conversations");
+    const filterRow = screen.getByRole("group", { name: "Filter conversations" });
     expect(filterRow).toBeInTheDocument();
     // Spot-check one chip rather than all of them so the test doesn't
     // churn if copy changes.
