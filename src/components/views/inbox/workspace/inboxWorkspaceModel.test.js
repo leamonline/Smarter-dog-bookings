@@ -19,12 +19,11 @@ describe("getConversationPresentation", () => {
       state: "human_takeover",
     });
     expect(presentation.workflow?.key).toBe("review");
-    expect(presentation.unread?.label).toBe("Unread");
     expect(presentation.unread?.ariaLabel).toBe("4 unread messages");
     expect(presentation.failed).toMatchObject({
-      label: "Failed send",
+      label: "Not sent",
       messageId: "msg-9",
-      title: "Latest failed send: Meta rejected it",
+      title: "Open the message that did not send",
     });
     expect(presentation.booking?.label).toBe("Booking to review");
   });

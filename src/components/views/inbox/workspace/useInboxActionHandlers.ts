@@ -12,6 +12,7 @@
  * the WhatsApp reply.
  */
 import { useCallback, useRef } from "react";
+import { describeSendFailure, type FailureConversation } from "../describeSendFailure";
 import { textForSmsRetry } from "../thread/messageContent";
 
 /** The result shape the inbox actions share: `{ ok }` plus, per action, a
@@ -50,6 +51,7 @@ export interface Toast {
 export interface UseInboxActionHandlersOptions {
   inbox: InboxActions;
   selectedId: string | null;
+  selectedConversation?: FailureConversation | null;
   toast: Toast;
   /** Clears the per-conversation reply draft after a successful send. */
   clearDraft: (conversationId: string) => void;
@@ -70,6 +72,7 @@ export interface UseInboxActionHandlersOptions {
 export function useInboxActionHandlers({
   inbox,
   selectedId,
+  selectedConversation,
   toast,
   clearDraft,
   refetchCustomerContext,
@@ -152,8 +155,13 @@ export function useInboxActionHandlers({
   }, [actionInFlight, sendSms, sendSmsReply, setActionInFlight, toast, selectedId, clearDraft]);
 
   const handleRetryMessage = useCallback(
-    async (message: { content?: string | null; channel?: string | null }) => {
+    async (message: { content?: string | null; channel?: string | null; error_message?: string | null }) => {
       if (message.channel !== "sms") {
+        if ((message.channel ?? "whatsapp") === "whatsapp" &&
+          describeSendFailure(message, selectedConversation, Date.now()).action !== "retry") {
+          toast.show("This message cannot be retried as a free WhatsApp reply.", "error");
+          return { ok: false };
+        }
         return handleSendManualReply({ text: message.content });
       }
       if (smsSendLock.current || actionInFlight) {
@@ -179,7 +187,7 @@ export function useInboxActionHandlers({
         setActionInFlight?.(false);
       }
     },
-    [handleSendManualReply, sendSms, toast, actionInFlight, setActionInFlight],
+    [handleSendManualReply, selectedConversation, sendSms, toast, actionInFlight, setActionInFlight],
   );
 
   const handleApplyBookingAction = useCallback(async (actionId: string, editedPayload?: unknown) => {

@@ -331,7 +331,7 @@ test("phone inbox keeps draft decisions above the composer and filters inside th
   const filters = page.getByRole("combobox", { name: "Filter conversations" });
   await expect(filters).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
-  await expect(filters.getByRole("option", { name: /^Done ·/ })).toBeAttached();
+  await expect(page.getByRole("group", { name: "Inbox views" }).getByRole("button", { name: /^Done / })).toBeVisible();
   await page.getByRole("button", { name: /Sarah Jones/ }).click();
   const actions = page.getByRole("group", { name: "AI draft actions" });
   await expect(actions).toBeHidden();
@@ -396,7 +396,7 @@ test("the branded conversation fits the responsive matrix and respects side inse
 
 test("compact Inbox keeps five fixture rows in reach and all list actions available", async ({ page }) => {
   await page.setViewportSize({ width: 466, height: 678 });
-  await page.goto("/inbox");
+  await page.goto("/inbox?filter=all");
   const list = page.getByRole("list", { name: "Conversations" });
   const rows = list.getByRole("listitem");
   await expect(rows).toHaveCount(5);
@@ -443,11 +443,11 @@ test("compact Inbox keeps five fixture rows in reach and all list actions availa
   await expect(page.getByRole("region", { name: "Bulk actions" })).toBeHidden();
 
   const filter = page.getByRole("combobox", { name: "Filter conversations" });
-  await expect(filter.locator("option")).toHaveCount(7);
+  await expect(filter.locator("option")).toHaveCount(5);
   await filter.selectOption("failed_sends");
   await expect(rows).toHaveCount(1);
-  await expect(list.getByRole("button", { name: /Show the message that did not send/ })).toBeVisible();
-  await filter.selectOption("all");
+  await expect(list.getByRole("button", { name: /David Miller.*Not sent/ })).toBeVisible();
+  await page.getByRole("group", { name: "Inbox views" }).getByRole("button", { name: /^All open / }).click();
   const search = page.getByRole("searchbox", { name: "Search all messages" });
   await search.fill("Sarah");
   await expect(rows).toHaveCount(1);
@@ -503,4 +503,38 @@ test("New message respects reported side insets and a late keyboard on a folded 
   await close.click();
   await expect(dialog).toBeHidden();
   await expect(create).toBeFocused();
+});
+
+test("Inbox failure chip stays inside its row and timestamps line up", async ({ page }) => {
+  for (const width of [390, 626, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/staff/inbox?filter=all");
+    const list = page.getByRole("list", { name: "Conversations" });
+    const sarah = list.getByRole("button", { name: /Sarah Jones/ });
+    const david = list.getByRole("button", { name: /David Miller/ });
+    const chip = david.getByText("Not sent", { exact: true });
+    await expect(chip).toBeVisible();
+    await expect(david.getByText("Last message not sent", { exact: true })).toBeVisible();
+    const geometry = await chip.evaluate((node) => {
+      const row = node.closest("button")!.getBoundingClientRect();
+      const chip = node.getBoundingClientRect();
+      return chip.left >= row.left && chip.right <= row.right && chip.top >= row.top && chip.bottom <= row.bottom;
+    });
+    expect(geometry).toBe(true);
+
+    const rightEdge = (row: typeof sarah) => row.locator("[data-inbox-timestamp]").evaluate((node) => node.getBoundingClientRect().right);
+    expect(Math.abs(await rightEdge(sarah) - await rightEdge(david))).toBeLessThanOrEqual(1);
+    await expect(list.getByText("Stopped", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+
+    await david.click();
+    const thread = page.getByRole("region", { name: "Message thread" });
+    const failure = thread.locator("[data-delivery-failed='true']");
+    await expect(failure).toBeFocused();
+    await expect(failure.getByText("WhatsApp didn't deliver this", { exact: true })).toBeVisible();
+    await expect(failure.getByText(/131047/)).toBeHidden();
+    await expect(failure.getByRole("button", { name: "Retry" })).toHaveCount(0);
+    await failure.getByRole("button", { name: "Choose a template" }).click();
+    await expect(thread.getByRole("combobox", { name: "Template", exact: true })).toBeFocused();
+  }
 });

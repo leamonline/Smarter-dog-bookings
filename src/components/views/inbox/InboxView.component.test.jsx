@@ -112,10 +112,10 @@ function baseState(overrides = {}) {
   };
 }
 
-function renderInbox(state = baseState()) {
+function renderInbox(state = baseState(), entry = "/inbox?filter=all") {
   setInboxState(state);
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[entry]}>
       <ToastProvider>
         <InboxView />
       </ToastProvider>
@@ -204,7 +204,7 @@ describe("InboxView", () => {
         resolveConversation: vi.fn().mockResolvedValue({ ok: true }),
       });
       renderInbox(state);
-      fireEvent.click(screen.getByRole("button", { name: /^Unread:/ }));
+      fireEvent.change(screen.getByRole("combobox", { name: "Filter conversations" }), { target: { value: "unread" } });
       fireEvent.click(screen.getByRole("button", { name: "Mark conversation complete" }));
       await waitFor(() => expect(state.selectConversation).toHaveBeenCalledWith("c"));
     });
@@ -346,15 +346,16 @@ describe("InboxView", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders the filter chip row", () => {
-    renderInbox();
-    const filterRow = screen.getByRole("group", { name: "Filter conversations" });
-    expect(filterRow).toBeInTheDocument();
-    // Spot-check one chip rather than all of them so the test doesn't
-    // churn if copy changes.
-    expect(
-      screen.getByRole("button", { name: /^Unread\b/ }),
-    ).toBeInTheDocument();
+  it("defaults to Needs you and exposes the secondary filters separately", () => {
+    renderInbox(baseState(), "/inbox");
+    const views = screen.getByRole("group", { name: "Inbox views" });
+    expect(within(views).getByRole("button", { name: /^Needs you/ })).toHaveAttribute("aria-pressed", "true");
+    expect(within(views).getByRole("button", { name: /^All open/ })).toBeInTheDocument();
+    expect(within(views).getByRole("button", { name: /^Done/ })).toBeInTheDocument();
+    const filter = screen.getByRole("combobox", { name: "Filter conversations" });
+    for (const label of ["Unread", "Awaiting reply", "Failed sends", "Drafts"]) {
+      expect(within(filter).getByRole("option", { name: new RegExp(`^${label}`) })).toBeInTheDocument();
+    }
   });
 
   it("no longer offers a Snoozed filter chip", () => {
@@ -375,17 +376,15 @@ describe("InboxView", () => {
     );
 
     expect(
-      screen.getByRole("button", { name: "All: 2. Filter is on." }),
+      screen.getByRole("button", { name: "All open 2" }),
     ).toBeInTheDocument();
   });
 
   it("zero-count inactive filter chips stay enabled so staff can always change filters", () => {
     renderInbox();
-    const drafts = screen.getByRole("button", {
-      name: "Drafts: 0. No conversations match.",
-    });
-    expect(drafts).toBeEnabled();
-    fireEvent.click(drafts);
+    const filter = screen.getByRole("combobox", { name: "Filter conversations" });
+    expect(within(filter).getByRole("option", { name: "Drafts · 0" })).toBeEnabled();
+    fireEvent.change(filter, { target: { value: "drafts" } });
     // Empty-state copy stays put because no conversations match
     // either filter; the chip click should not crash.
     expect(
@@ -404,7 +403,7 @@ describe("InboxView", () => {
     );
 
     expect(
-      screen.getByRole("button", { name: "Unread: 1. Click to filter." }),
+      screen.getByRole("option", { name: "Unread · 1" }),
     ).toBeInTheDocument();
   });
 
@@ -434,9 +433,9 @@ describe("InboxView", () => {
       }),
     );
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Awaiting reply: 1. Click to filter." }),
-    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Filter conversations" }), {
+      target: { value: "awaiting_reply" },
+    });
 
     expect(screen.getByText("Sarah Jones")).toBeInTheDocument();
     expect(screen.queryByText("Mina Patel")).not.toBeInTheDocument();
@@ -467,9 +466,9 @@ describe("InboxView", () => {
       }),
     );
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Failed sends: 1. Click to filter." }),
-    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Filter conversations" }), {
+      target: { value: "failed_sends" },
+    });
 
     expect(screen.getByText("Failed Send")).toBeInTheDocument();
     expect(screen.queryByText("Okay Send")).not.toBeInTheDocument();
@@ -482,13 +481,7 @@ describe("InboxView", () => {
         screen.queryByRole("button", { name: new RegExp(`^${label}\\b`) }),
       ).not.toBeInTheDocument();
     }
-    // The chips that remain are still present.
-    expect(screen.getByRole("button", { name: /^All\b/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Awaiting reply\b/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Failed sends\b/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Unread\b/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Drafts\b/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Done\b/ })).toBeInTheDocument();
+
   });
 
   it("filters the list by customer name as you type in the search box", () => {
@@ -601,7 +594,7 @@ describe("InboxView", () => {
     expect(screen.getByRole("region", { name: "Bulk actions" })).toBeInTheDocument();
 
     // Switching filters wipes the selection.
-    fireEvent.click(screen.getByRole("button", { name: /^Unread\b/ }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Filter conversations" }), { target: { value: "unread" } });
     expect(screen.queryByRole("region", { name: "Bulk actions" })).toBeNull();
   });
 

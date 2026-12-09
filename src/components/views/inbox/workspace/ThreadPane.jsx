@@ -69,6 +69,13 @@ export function ThreadPane({
   replyNote = null,
 }) {
   const threadScrollRef = useRef(null);
+  const composeRef = useRef(null);
+  const [templateRequest, setTemplateRequest] = useState(null);
+  const templatesRequested = templateRequest?.id === selectedId;
+  useEffect(() => {
+    if (!templatesRequested) return;
+    composeRef.current?.querySelector('select[aria-label="Template"]')?.focus();
+  }, [templateRequest, templatesRequested]);
   // Booking-form sessions for this number, re-read as the thread grows (the
   // form's completion reply arrives as a message just after the booking).
   const flowSessions = useWhatsAppFlowSessions(
@@ -198,7 +205,11 @@ export function ThreadPane({
           key={item.key}
           message={item.data}
           reactions={reactionsByTarget.get(item.data.meta_message_id)}
+          conversation={conversation}
           onRetry={item.data?.retry_elsewhere ? undefined : onRetryMessage}
+          onOpenTemplates={onSendTemplate && !alternateSms && !replyInApp && (conversation?.channel ?? "whatsapp") === "whatsapp"
+            ? () => setTemplateRequest({ id: selectedId })
+            : undefined}
         />
       ) : item.kind === "flow_booking" ? (
         <FlowBookingCard key={item.key} summary={item.data} />
@@ -406,6 +417,9 @@ export function ThreadPane({
         hasPendingDraft={!!draft}
         hasInbound={messages.some((message) => message.direction === "inbound")}
         onGenerateReply={onGenerateReply}
+        forceTemplate={templatesRequested && !alternateSms && !replyInApp}
+        onDismissTemplate={() => setTemplateRequest(null)}
+        templatePanelRef={composeRef}
         hideTemplateBanner
         autoFocusSignal={autoFocusSignal}
         textareaRef={textareaRef}

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — staff Inbox triage
+
+- The Inbox opens on Needs you, with failed sends and drafts requiring review first. Failed sends explain the recovery available, stopped WhatsApp numbers stay in All open, and unread conversations are marked by a dot and bold name.
+- The staff navigation badge counts open unread conversations.
+
 ## Unreleased — restore the legacy privacy-policy link
 
 - Legacy `/privacy-policy` links, with or without a trailing slash, permanently redirect to the current `/privacy` page ([#1437](https://github.com/leamonline/Smarter-dog-bookings/issues/1437)).

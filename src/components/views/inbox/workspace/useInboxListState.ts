@@ -2,7 +2,7 @@
  * useInboxListState — the conversation list's mode, search and bulk
  * selection (Debt 10). Extracted from InboxWorkspaceController.jsx.
  *
- * The list mode lives in the URL as `?filter=<mode>` (absent = "all"), so a
+ * The list mode lives in the URL as `?filter=<mode>` (absent = Needs you), so a
  * filtered inbox is a shareable, back-button-friendly address and the
  * controller no longer owns a cascade of mode state. Search and the bulk
  * selection stay local: a search is a transient query, and a selection must
@@ -31,7 +31,7 @@ export interface UseInboxListStateOptions<T extends InboxListConversation> {
 export function useInboxListState<T extends InboxListConversation>({
   conversations,
 }: UseInboxListStateOptions<T>) {
-  // ── Mode: one of the six chips, read from the URL ──────────────
+  // ── Mode: an Inbox view or secondary filter, read from the URL ──────────────
   const [searchParams, setSearchParams] = useSearchParams();
   const listFilter = parseInboxListFilter(searchParams.get(INBOX_FILTER_PARAM));
 
@@ -40,7 +40,7 @@ export function useInboxListState<T extends InboxListConversation>({
       setSearchParams(
         (prev) => {
           const params = new URLSearchParams(prev);
-          if (next === "all") params.delete(INBOX_FILTER_PARAM);
+          if (next === "needs_attention") params.delete(INBOX_FILTER_PARAM);
           else params.set(INBOX_FILTER_PARAM, next);
           return params;
         },
@@ -48,13 +48,6 @@ export function useInboxListState<T extends InboxListConversation>({
       );
     },
     [setSearchParams],
-  );
-
-  // Clicking the active chip clears the filter (back to "all"); "done" is
-  // its own filter and toggles the same way.
-  const toggleFilter = useCallback(
-    (next: InboxListFilter) => setListFilter(listFilter === next ? "all" : next),
-    [listFilter, setListFilter],
   );
 
   // ── Search: free text across the FULL message history ──────────
@@ -122,7 +115,6 @@ export function useInboxListState<T extends InboxListConversation>({
   return {
     listFilter,
     setListFilter,
-    toggleFilter,
     searchQuery,
     setSearchQuery,
     clearSearch,

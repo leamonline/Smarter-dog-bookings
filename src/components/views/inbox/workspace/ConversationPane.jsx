@@ -2,62 +2,25 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useInboxWaitingTimes } from "../../../../supabase/hooks/useInboxWaitingTimes";
 import { ChevronDown, Plus, Search, SquarePen, X } from "lucide-react";
-import { PageHeaderAction, Select } from "../../../ui/index.js";
+import { PageHeaderAction, PageHeaderSegmented, Select } from "../../../ui/index.js";
 import { LoadingSpinner } from "../../../ui/LoadingSpinner.jsx";
-import { InboxFilterChip } from "../InboxFilterChip.jsx";
 import { ConversationListItem } from "../conversation-list/ConversationListItem.jsx";
 
 const PRIMARY_FILTERS = [
-  {
-    key: "needs_attention",
-    label: "Needs attention",
-    color: "amber",
-    hint: "Active conversations waiting on a reply, a review, a draft, a booking decision, an unread message, or a failed send.",
-  },
-  {
-    key: "all",
-    label: "All",
-    color: "slate",
-    clearable: false,
-    hint: "Show every active conversation.",
-  },
-  {
-    key: "done",
-    label: "Done",
-    color: "slate",
-    hint: "Show conversations that have been marked complete. They reopen automatically if the customer messages again.",
-  },
+  { key: "needs_attention", label: "Needs you" },
+  { key: "all", label: "All open" },
+  { key: "done", label: "Done" },
 ];
 
 const SECONDARY_FILTERS = [
-  {
-    key: "drafts",
-    label: "Drafts",
-    color: "amber",
-    hint: "Show only conversations with a pending AI draft waiting for staff approval.",
-  },
-  {
-    key: "failed_sends",
-    label: "Failed sends",
-    color: "rose",
-    hint: "Show conversations where the latest outbound send attempt failed.",
-  },
-  {
-    key: "unread",
-    label: "Unread",
-    color: "purple",
-    hint: "Show only conversations with unread customer messages.",
-  },
-  {
-    key: "awaiting_reply",
-    label: "Awaiting reply",
-    color: "purple",
-    hint: "Show active conversations where the latest customer message is newer than the latest staff reply.",
-  },
+  { key: "unread", label: "Unread" },
+  { key: "awaiting_reply", label: "Awaiting reply" },
+  { key: "failed_sends", label: "Failed sends" },
+  { key: "drafts", label: "Drafts" },
 ];
 
 const FILTER_LABELS = {
-  needs_attention: "needs attention",
+  needs_attention: "needs you",
   all: "active conversations",
   awaiting_reply: "awaiting reply",
   failed_sends: "failed sends",
@@ -89,7 +52,8 @@ export function ConversationPane({
   onNewMessage,
   onShowFailed,
 }) {
-  const waitingTimes = useInboxWaitingTimes(conversations);
+  const { labels: waitingTimes, scheduleUnavailable } = useInboxWaitingTimes(conversations);
+  const secondaryFilter = SECONDARY_FILTERS.find(({ key }) => key === listFilter);
   const openButtonRefs = useRef([]);
   const [compactActionSlot, setCompactActionSlot] = useState(null);
   const [selectMode, setSelectMode] = useState(false);
@@ -144,7 +108,7 @@ export function ConversationPane({
             </PageHeaderAction>
           ) : null}
         </div>
-        <div className="inbox-list-search-row">
+        <div className="flex min-w-0 gap-1.5">
           <div className="relative min-w-0 flex-1">
             <Search
               aria-hidden="true"
@@ -173,19 +137,22 @@ export function ConversationPane({
             )}
           </div>
 
-          <div className="inbox-list-compact-filter relative hidden min-w-0">
+          <div className={`relative flex min-h-11 shrink-0 items-center gap-1 rounded-control border border-slate-300 px-2 text-sm font-semibold focus-within:ring-2 focus-within:ring-brand-ink ${secondaryFilter ? "bg-sd-sky-tint text-brand-cyan" : "text-brand-ink"}`}>
+            <span aria-hidden="true">Filter</span>
+            <ChevronDown size={14} aria-hidden="true" />
             <Select
               aria-label="Filter conversations"
+              title={secondaryFilter?.label ?? "Filter conversations"}
               size="sm"
-              value={listFilter}
-              onChange={(event) => onFilterChange(event.target.value)}
-              className="h-11 appearance-none truncate pr-7"
+              value={secondaryFilter?.key ?? ""}
+              onChange={(event) => onFilterChange(event.target.value || "needs_attention")}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
             >
-              {[...PRIMARY_FILTERS, ...SECONDARY_FILTERS].map((filter) => (
-                <option key={filter.key} value={filter.key}>{filter.label} · {filterCounts[filter.key] ?? 0}</option>
+              <option value="">No secondary filter</option>
+              {SECONDARY_FILTERS.map(({ key, label }) => (
+                <option key={key} value={key}>{label} · {filterCounts[key] ?? 0}</option>
               ))}
             </Select>
-            <ChevronDown size={15} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden="true" />
           </div>
           {onToggleSelect && (
             <button
@@ -204,24 +171,21 @@ export function ConversationPane({
           )}
         </div>
 
-        <div className="inbox-list-filter-chips mt-2 flex flex-col gap-1.5" role="group" aria-label="Filter conversations">
-          {[PRIMARY_FILTERS, SECONDARY_FILTERS].map((group, index) => (
-            <div key={index === 0 ? "primary" : "secondary"} className="flex flex-wrap gap-1.5">
-              {group.map((filter) => (
-                <InboxFilterChip
-                  key={filter.key}
-                  label={filter.label}
-                  count={filterCounts[filter.key] ?? 0}
-                  active={listFilter === filter.key}
-                  onClick={() => onFilterChange(filter.key)}
-                  color={filter.color}
-                  clearable={filter.clearable}
-                  hint={filter.hint}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
+        <PageHeaderSegmented
+          ariaLabel="Inbox views"
+          value={listFilter}
+          onChange={onFilterChange}
+          options={PRIMARY_FILTERS.map(({ key, label }) => ({
+            value: key,
+            label: `${label} ${filterCounts[key] ?? 0}`,
+          }))}
+          className="mt-1.5 w-full min-w-0 [&>button]:flex-1 [&>button]:px-1"
+        />
+        {scheduleUnavailable && (
+          <p role="status" className="mt-1.5 text-xs font-medium text-ink-muted">
+            Waiting times unavailable – opening hours didn&apos;t load
+          </p>
+        )}
         <span className="sr-only" role="status">{conversationSummary}</span>
       </div>
 
@@ -280,7 +244,7 @@ export function ConversationPane({
                   onClick={() => onFilterChange("all")}
                   className="font-semibold text-brand-ink underline hover:text-brand-purple-light"
                 >
-                  Show all conversations
+                  Show all open conversations
                 </button>
               </>
             )}

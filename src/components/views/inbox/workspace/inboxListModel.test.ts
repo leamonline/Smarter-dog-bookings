@@ -18,11 +18,11 @@ const rows = [
 ];
 
 describe("parseInboxListFilter", () => {
-  it("accepts every known mode and falls back to all", () => {
+  it("accepts every known mode and falls back to Needs you", () => {
     for (const f of INBOX_LIST_FILTERS) expect(parseInboxListFilter(f)).toBe(f);
-    expect(parseInboxListFilter("snoozed")).toBe("all");
-    expect(parseInboxListFilter(null)).toBe("all");
-    expect(parseInboxListFilter(undefined)).toBe("all");
+    expect(parseInboxListFilter("snoozed")).toBe("needs_attention");
+    expect(parseInboxListFilter(null)).toBe("needs_attention");
+    expect(parseInboxListFilter(undefined)).toBe("needs_attention");
   });
 });
 
@@ -60,7 +60,7 @@ describe("needs attention", () => {
 describe("filterInboxConversations", () => {
   const { active, closed } = splitByClosed(rows);
   it("returns the pile each mode names", () => {
-    expect(filterInboxConversations("needs_attention", active, closed).map((r) => r.id)).toEqual(["a", "b"]);
+    expect(filterInboxConversations("needs_attention", active, closed).map((r) => r.id)).toEqual(["b", "a"]);
     expect(filterInboxConversations("all", active, closed).map((r) => r.id)).toEqual(["a", "b"]);
     expect(filterInboxConversations("awaiting_reply", active, closed).map((r) => r.id)).toEqual(["a"]);
     expect(filterInboxConversations("failed_sends", active, closed).map((r) => r.id)).toEqual(["b"]);
@@ -104,4 +104,29 @@ describe("summariseInboxList", () => {
     expect(summariseInboxList({ ...base, listFilter: "unread", filteredCount: 1 }))
       .toBe("Filtered: unread · 1 of 2");
   });
+});
+
+it.each([
+  { whatsapp_opted_out_at: "2026-08-10T09:00:00Z" },
+  { human_id: "human", humans: { whatsapp_opted_out: true } },
+])("leaves stopped conversations out of triage and awaiting reply", (stop) => {
+  const stopped = { ...rows[0], ...stop, has_failed_message: true };
+  expect(filterInboxConversations("needs_attention", [stopped], [])).toEqual([]);
+  expect(filterInboxConversations("awaiting_reply", [stopped], [])).toEqual([]);
+  expect(filterInboxConversations("all", [stopped], [])).toEqual([stopped]);
+  expect(countInboxFilters([stopped], [])).toMatchObject({ needs_attention: 0, awaiting_reply: 0, all: 1 });
+});
+
+it("orders Needs you by failure, review, oldest unanswered request, then recency", () => {
+  const rows = [
+    { id: "wait-new", last_customer_text: "Can I book?", last_inbound_at: "2026-12-09T12:00:00Z" },
+    { id: "wait-old", last_customer_text: "Can I book?", last_inbound_at: "2026-12-09T10:00:00Z" },
+    { id: "recent", unread_count: 1, last_message_at: "2026-12-09T13:00:00Z" },
+    { id: "older", unread_count: 1, last_message_at: "2026-12-09T11:00:00Z" },
+    { id: "review", needs_human_review: true },
+    { id: "fail", has_failed_message: true },
+  ];
+  expect(filterInboxConversations("needs_attention", rows, []).map(({ id }) => id))
+    .toEqual(["fail", "review", "wait-old", "wait-new", "recent", "older"]);
+  expect(filterInboxConversations("all", rows, [])).toEqual(rows);
 });
