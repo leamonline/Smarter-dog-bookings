@@ -54,6 +54,9 @@ let package = Package(
                 "StaffRootView.swift",
                 "StaffTodayView.swift",
                 "StaffCollectionNoticeSheet.swift",
+                "SupabaseDepositClient.swift",
+                "DepositCardForm.swift",
+                "DepositPaymentView.swift",
             ],
             sources: [
                 "PhoneNumber.swift",
@@ -85,6 +88,7 @@ let package = Package(
                 "StaffPush.swift",
                 "StaffCollectionNotice.swift",
                 "StaffTodayModel.swift",
+                "DepositPayment.swift",
             ]
         ),
         .testTarget(
