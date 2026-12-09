@@ -211,7 +211,11 @@ final class BookingWizardTests: XCTestCase {
             dateText: "Tuesday 1 December", timeText: "09:30",
             longDateText: "Tuesday 1 December 2026", timeLabel: "9:30am",
             breed: "Cockapoo", sizeLabel: "Medium",
-            priceLine: "From £46+", totalText: "From £46"
+            priceLine: "From £46+", totalText: "From £46",
+            dogs: [BookingSummaryDog(
+                dogId: "d1", name: "Luna", breed: "Cockapoo", sizeLabel: "Medium",
+                service: "Full Groom", addOns: ["Flea Bath"], slot: "09:30", priceLine: "From £46+"
+            )]
         ))
     }
 

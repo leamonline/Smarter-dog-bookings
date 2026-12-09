@@ -408,6 +408,16 @@ Each is its own pull request, merged only after the full CI bar.
    - **Next:** the owner books and cancels Test Pup on staging, once for a later day and once on the
      day itself (which should show as No-show for staff), and checks the sheet in Xcode with large
      text and VoiceOver.
+   - **Several dogs, step 2 of 4 (wizard state): built.** `BookingWizardState` holds 1 to 4 dogs
+     in the order they were picked (a fifth is refused, as `create_customer_booking_group` refuses
+     it), a service and add-ons per dog, and the chosen time as an arrangement (`SlotAllocation`:
+     each dog's slot). Adding, removing or swapping a dog clears the time. `TimePlanner.arrangements`
+     and the group forms of `DatePlanner.state` and `DatePlanner.lastMinute` use `groupedAllocations`,
+     mirroring `SlotSelection` and `DateSelection`: a day is full when no arrangement fits the whole
+     group, and today's last-minute arrangements must sit wholly on flagged slots
+     (`allocationIsImmediate`), failing closed when none were read. The request sends one row per
+     dog in pick order, each with its own slot. The one-dog methods the current screens call still
+     work and act on the first dog, so nothing customers see has changed. Next: step 3, the screens.
 
 ## Checkpoint
 
