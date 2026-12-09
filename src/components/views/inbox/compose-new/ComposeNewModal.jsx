@@ -137,6 +137,8 @@ export function ComposeNewModal({
   // When opened from "Message owner" (a booking/human with no existing
   // thread), pre-target this customer so staff skip the search step.
   initialHumanId = null,
+  // The button that opened the dialog; focus returns to it on close.
+  returnFocusRef,
 }) {
   const titleId = useId();
   const [query, setQuery] = useState("");
@@ -296,6 +298,7 @@ export function ComposeNewModal({
       zIndex={50}
       rootClassName="bm-fields compose-new-dialog"
       overlayRef={overlayRef}
+      returnFocusRef={returnFocusRef}
       backdropLayoutClassName="compose-new-overlay"
       header={
         <header className="compose-new-header flex items-start justify-between gap-3 px-5 pt-5 pb-4 bg-[var(--color-brand-paper)]">

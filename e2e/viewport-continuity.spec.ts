@@ -528,6 +528,27 @@ test("New message respects reported side insets and a late keyboard on a folded 
   await expect(create).toBeFocused();
 });
 
+// Safari and iPad do not focus a button on click or tap, so the dialog cannot
+// learn its opener from the focused element (#1444). Emulate that here so
+// every browser checks the explicit return-focus path, not only WebKit on a Mac.
+test("New message returns focus to its button when the click does not focus it", async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener("mousedown", (event) => {
+      if ((event.target as Element | null)?.closest?.("button")) event.preventDefault();
+    }, true);
+  });
+  await page.goto("/staff/inbox");
+  const create = page.getByRole("button", { name: "New message", exact: true });
+  await create.click();
+  const dialog = page.getByRole("dialog", { name: "New WhatsApp message" });
+  await expect(dialog).toBeVisible();
+  // The emulation holds: the click left the button unfocused.
+  expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).not.toBe("New message");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(create).toBeFocused();
+});
+
 test("Inbox failure chip stays inside its row and timestamps line up", async ({ page }) => {
   for (const width of [390, 626, 1280]) {
     await page.setViewportSize({ width, height: 844 });
