@@ -117,6 +117,8 @@ The full-width sample-data warning made the hosted preview a poor comparison on 
 
 ### Folded Inbox list follow-up
 
+(Since PR #1448 the filter categories and on-demand bulk selection are gone: the list has Inbox N and Done, search shares a row with New message on phones, and selection starts with a long-press.)
+
 The handset screenshot showed the toolbar, navigation, search and filter chips using nearly half the vertical space before the first row. In compact list mode, the branded toolbar places New message beside Menu, which contains navigation and New booking. A single control row contains search, all existing filter categories and on-demand bulk selection. The list prioritises a timestamp and message excerpt, retains the primary workflow status and the failed-send action, and keeps expanded list metadata at larger widths. This only uses the width the browser reports; an operating-system strip with no exposed dimensions cannot be reclaimed by the app.
 
 ### Folded New message dialog
