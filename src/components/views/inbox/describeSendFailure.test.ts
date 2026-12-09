@@ -30,6 +30,26 @@ describe("WhatsApp send failure", () => {
     expect(describeSendFailure({}, { ...elapsed, whatsapp_opted_out_at: "2026-12-09T09:00:00Z" }, now).action).toBe("none");
   });
 
+  it("gives STOP priority over a re-engagement failure inside the window", () => {
+    const raw = '[{"code":131047}]';
+    const stopped = { ...open, whatsapp_opted_out_at: "2026-12-09T09:00:00Z" };
+    expect(describeSendFailure({ error_message: raw }, stopped, now)).toMatchObject({
+      headline: "WhatsApp didn't deliver this",
+      action: "none",
+      rawDetail: raw,
+    });
+  });
+
+  it.each(["null", "[null, 131047]", '{"code":131047}', '[{"code":"131047"}]', ""])(
+    "treats JSON that is not a list of coded errors as a generic failure: %s",
+    (raw) => {
+      expect(describeSendFailure({ error_message: raw }, open, now)).toMatchObject({
+        headline: "WhatsApp didn't deliver this message.",
+        action: "retry",
+      });
+    },
+  );
+
   it("does not resend stored template markers as free text", () => {
     expect(describeSendFailure({ content: "[template:hello] Hello" }, open, now).action).toBe("template");
   });
