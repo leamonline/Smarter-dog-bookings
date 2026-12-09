@@ -166,7 +166,7 @@ export const SAMPLE_WHATSAPP_CONVERSATIONS = [
     last_customer_text: "Do you have any appointment times next week?",
     last_message_text: "I can check a couple of mornings for you.",
     last_message_direction: "outbound",
-    last_inbound_at: minutesAgo(72),
+    last_inbound_at: minutesAgo(24 * 60 + 72),
     last_outbound_at: minutesAgo(64),
     last_message_at: minutesAgo(64),
     unread_count: 0,
@@ -174,7 +174,8 @@ export const SAMPLE_WHATSAPP_CONVERSATIONS = [
     has_failed_message: true,
     latest_failed_message: {
       id: "d3",
-      error_message: "Meta rejected the send (re-engagement window closed).",
+      sent_at: minutesAgo(40),
+      error_message: JSON.stringify([{ code: 131047, title: "Re-engagement message" }]),
     },
     whatsapp_drafts: [],
   },
@@ -300,12 +301,12 @@ export const SAMPLE_WHATSAPP_MESSAGES = {
     sampleMessage("s4", "inbound", "Would Wednesday morning work?", 18),
   ],
   "sample-request-david": [
-    sampleMessage("d1", "inbound", "Do you have any appointment times next week?", 72),
+    sampleMessage("d1", "inbound", "Do you have any appointment times next week?", 24 * 60 + 72),
     sampleMessage("d2", "outbound", "I can check a couple of mornings for you.", 64),
-    // Exercises the failed-send bubble and its confirmed Retry.
+    // Exercises the WhatsApp re-engagement failure and template recovery.
     sampleMessage("d3", "outbound", "Would Monday at 9:00am suit?", 40, {
       status: "failed",
-      error_message: "Meta rejected the send (re-engagement window closed).",
+      error_message: JSON.stringify([{ code: 131047, title: "Re-engagement message" }]),
     }),
   ],
   "sample-request-priya": [

@@ -64,9 +64,6 @@ function workflowStatus(conversation) {
 export function getConversationPresentation(conversation) {
   const workflow = workflowStatus(conversation);
   const unreadCount = conversation?.unread_count ?? 0;
-  const failedTitle = conversation?.latest_failed_message?.error_message
-    ? `Latest failed send: ${conversation.latest_failed_message.error_message}`
-    : "Latest send failed. Show the message that did not send.";
   return {
     workflow,
     unread: unreadCount > 0
@@ -77,8 +74,8 @@ export function getConversationPresentation(conversation) {
       : null,
     failed: conversation?.has_failed_message
       ? {
-        label: "Failed send",
-        title: failedTitle,
+        label: "Not sent",
+        title: "Open the message that did not send",
         messageId: conversation.latest_failed_message?.id ?? null,
       }
       : null,

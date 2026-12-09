@@ -18,13 +18,14 @@ function inboxStub(sendManualReply = vi.fn(async () => ({ ok: true }))) {
   };
 }
 
-function setup({ sendManualReply, sendSms } = {}) {
+function setup({ sendManualReply, sendSms, selectedConversation = { last_inbound_at: new Date().toISOString() } } = {}) {
   const manual = sendManualReply ?? vi.fn(async () => ({ ok: true }));
   const sms = sendSms ?? vi.fn(async () => ({ ok: true }));
   const toast = { show: vi.fn() };
   const hook = renderHook(() => useInboxActionHandlers({
     inbox: inboxStub(manual),
     selectedId: "conv-sms",
+    selectedConversation,
     toast,
     clearDraft: vi.fn(),
     sendSms: sms,
@@ -289,4 +290,12 @@ describe("typed SMS reply", () => {
     expect(manual).toHaveBeenCalledWith({ text: "See you at 9" });
     expect(sms).not.toHaveBeenCalled();
   });
+});
+
+it("checks the reply window again when a WhatsApp retry is confirmed", async () => {
+  const { result, manual } = setup({ selectedConversation: { last_inbound_at: "2026-01-01T00:00:00Z" } });
+  await act(async () => {
+    expect(await result.current.retryMessage({ channel: "whatsapp", content: "Hi" })).toEqual({ ok: false });
+  });
+  expect(manual).not.toHaveBeenCalled();
 });

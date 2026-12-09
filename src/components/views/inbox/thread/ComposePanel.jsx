@@ -42,6 +42,9 @@ export function ComposePanel({
   // An in-app reply has no Meta 24-hour window. The box stays a free-text
   // reply, and replyNote says where it will go.
   forceFreeText = false,
+  forceTemplate = false,
+  onDismissTemplate,
+  templatePanelRef,
   replyNote = null,
   allowGenerate = true,
   channelLabel,
@@ -176,17 +179,20 @@ export function ComposePanel({
     </label>
   ) : channelLabel ? <span>Reply via {channelLabel}</span> : null;
 
-  if (!windowOpen) {
+  if (!windowOpen || forceTemplate) {
     // Bound the template picker so its banner + fields + preview can't push
     // the thread off-screen on short viewports — it scrolls internally
     // instead of overflowing the detail pane.
     return (
-      <div className="compose-fields min-h-0 p-3 bg-white border-t border-slate-200 max-h-[60%] overflow-y-auto">
+      <div ref={templatePanelRef} className="compose-fields min-h-0 p-3 bg-white border-t border-slate-200 max-h-[60%] overflow-y-auto">
         {(channelControl || replyNote) && (
           <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 text-caption font-semibold text-ink-muted">
             {channelControl}
             {replyNote && <span>{replyNote}</span>}
           </div>
+        )}
+        {forceTemplate && windowOpen && (
+          <Button variant="quiet" size="sm" onClick={onDismissTemplate}>Back to reply</Button>
         )}
         <TemplatePicker
           conversation={conversation}

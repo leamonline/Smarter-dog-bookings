@@ -6,8 +6,6 @@
 // it describes how staff may reply rather than what state the conversation is in.
 // ============================================================
 
-import { CircleAlert } from "lucide-react";
-import { Button } from "../../../ui";
 import {
   displayName,
   formatWhen,
@@ -59,7 +57,10 @@ export function ConversationListItem({
         ? "outbound"
         : "inbound");
   const isOurs = lastDirection === "outbound";
-  const preview = previewMessageText(lastText).split("\n")[0];
+  const failedAt = conv.latest_failed_message?.sent_at;
+  const latestAt = conv.last_message_at ?? conv.last_inbound_at;
+  const showFailedPreview = presentation.failed && (!failedAt || !latestAt || Date.parse(failedAt) >= Date.parse(latestAt));
+  const preview = showFailedPreview ? "Last message not sent" : previewMessageText(lastText).split("\n")[0];
   const lastAt = isClosed
     ? conv.closed_at
     : conv.last_message_at ?? conv.last_inbound_at;
@@ -86,7 +87,7 @@ export function ConversationListItem({
       <button
         type="button"
         ref={openButtonRef}
-        onClick={() => onSelect(conv.id)}
+        onClick={() => presentation.failed && onShowFailed ? onShowFailed(conv) : onSelect(conv.id)}
         onKeyDown={onOpenKeyDown}
         aria-current={isSelected ? "true" : undefined}
         className={`inbox-row-open relative min-w-0 flex-1 cursor-pointer border-l-[3px] px-3 py-2 text-left font-[inherit] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink ${
@@ -114,6 +115,7 @@ export function ConversationListItem({
           {lastAt && (
             <span
               className="shrink-0 tabular-nums text-xs font-semibold text-ink-muted"
+              data-inbox-timestamp
               title={absoluteWhen}
               aria-label={absoluteWhen}
             >
@@ -124,10 +126,10 @@ export function ConversationListItem({
 
         {waitingLabel && <p className={`inbox-row-extra mt-1 text-xs font-semibold ${waitingLabel === "Waiting time unavailable" ? "text-ink-muted" : "text-feedback-warning-ink"}`}>{waitingLabel}</p>}
 
-        <div className="inbox-row-preview mt-1 flex min-w-0 items-center gap-1.5">
+        <div className="inbox-row-preview mt-1 flex min-w-0 flex-col items-start gap-1">
           {preview ? (
             <span
-              className={`inbox-row-excerpt min-w-0 flex-1 truncate text-xs ${
+              className={`inbox-row-excerpt block w-full min-w-0 truncate text-xs ${
                 isOurs ? "text-left" : "text-right"
               } ${unread ? "text-slate-700" : "text-slate-600"}`}
             >
@@ -137,7 +139,7 @@ export function ConversationListItem({
             <span className="min-w-0 flex-1" />
           )}
 
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex max-w-full flex-wrap items-center gap-1">
             {channelMarker && (
               <span
                 className="inbox-row-extra inline-flex h-5 items-center whitespace-nowrap rounded-full border border-brand-ink/20 bg-brand-yellow/40 px-1.5 text-xs font-semibold text-brand-ink"
@@ -146,6 +148,11 @@ export function ConversationListItem({
                   : "This customer has messages on WhatsApp and in the app"}
               >
                 {channelMarker}
+              </span>
+            )}
+            {presentation.failed && (
+              <span className={`inline-flex min-h-5 items-center rounded-full border px-1.5 text-xs font-semibold ${STATUS_TONES.danger}`}>
+                Not sent
               </span>
             )}
             {rowStatus && (
@@ -192,20 +199,6 @@ export function ConversationListItem({
           </div>
         </div>
       </button>
-      {presentation.failed ? (
-        <Button
-          type="button"
-          variant="danger"
-          size="sm"
-          onClick={() => onShowFailed?.(conv)}
-          title={presentation.failed.title}
-          aria-label={`${presentation.failed.title} Show the message that did not send.`}
-          className="inbox-row-failed mb-2 mr-2 min-h-11 min-w-11 shrink-0 self-end"
-        >
-          <CircleAlert aria-hidden="true" size={18} className="inbox-row-failed-icon hidden" />
-          <span className="inbox-row-failed-label">{presentation.failed.label}</span>
-        </Button>
-      ) : null}
     </div>
   );
 }

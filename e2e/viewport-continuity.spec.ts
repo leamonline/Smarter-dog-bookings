@@ -446,7 +446,7 @@ test("compact Inbox keeps five fixture rows in reach and all list actions availa
   await expect(filter.locator("option")).toHaveCount(7);
   await filter.selectOption("failed_sends");
   await expect(rows).toHaveCount(1);
-  await expect(list.getByRole("button", { name: /Show the message that did not send/ })).toBeVisible();
+  await expect(list.getByRole("button", { name: /David Miller.*Not sent/ })).toBeVisible();
   await filter.selectOption("all");
   const search = page.getByRole("searchbox", { name: "Search all messages" });
   await search.fill("Sarah");

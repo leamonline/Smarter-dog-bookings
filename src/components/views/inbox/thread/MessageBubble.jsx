@@ -16,7 +16,10 @@
 // ============================================================
 
 import { Check, CheckCheck, Clock3, CircleHelp, TriangleAlert } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { describeSendFailure } from "../describeSendFailure";
+import { WINDOW_MS } from "../helpers.js";
+import { Button } from "../../../ui/Button.jsx";
 import { formatWhen, formatDayToken, formatTime } from "../helpers.js";
 import { parseMessageContent, presentTemplate, isReminderConfirm } from "./messageContent";
 import { ReactionLine } from "./ReactionLine.jsx";
@@ -58,12 +61,22 @@ function AttachedReactions({ reactions }) {
   );
 }
 
-export function MessageBubble({ message, onRetry, reactions = [] }) {
+export function MessageBubble({ message, conversation, onRetry, onOpenTemplates, reactions = [] }) {
   const [retryState, setRetryState] = useState("idle");
   // Set before the "sending" render, so a second click in the same turn
   // cannot start another text. The disabled button covers later clicks.
   const retryLock = useRef(false);
   const parsed = parseMessageContent(message.content);
+
+  const deadline = Date.parse(conversation?.last_inbound_at) + WINDOW_MS;
+  const [, refreshWindow] = useState(0);
+  useEffect(() => {
+    if (message.status !== "failed" || !Number.isFinite(deadline)) return;
+    const delay = deadline - Date.now();
+    if (delay <= 0) return;
+    const timer = window.setTimeout(() => refreshWindow((version) => version + 1), delay);
+    return () => window.clearTimeout(timer);
+  }, [deadline, message.status]);
 
   // Reactions aren't real messages — render a lightweight line, not a bubble.
   // Prefer the structured reaction_emoji column (populated at ingestion +
@@ -80,6 +93,11 @@ export function MessageBubble({ message, onRetry, reactions = [] }) {
   const isSMS = channel === "sms";
   const isApp = channel === "app";
   const isFailed = !isInbound && message.status === "failed";
+  const failure = isFailed && channel === "whatsapp"
+    ? describeSendFailure(message, conversation, Date.now())
+    : null;
+  const canRetry = onRetry && (!failure || failure.action === "retry");
+  const canChooseTemplate = onOpenTemplates && !message.retry_elsewhere && failure?.action === "template";
 
   // Reminder confirmation — the customer tapped "Confirm" on the
   // appointment-reminder. Show a celebratory sticker instead of a bare
@@ -143,7 +161,7 @@ export function MessageBubble({ message, onRetry, reactions = [] }) {
       : "bg-sd-sky-tint text-brand-ink rounded-br-sm";
 
   async function handleConfirmedRetry() {
-    if (retryLock.current) return;
+    if (retryLock.current || !canRetry) return;
     retryLock.current = true;
     setRetryState("sending");
     try {
@@ -253,10 +271,16 @@ export function MessageBubble({ message, onRetry, reactions = [] }) {
             className="mt-2 rounded-lg border border-rose-200 bg-white/80 px-2 py-1.5 text-caption leading-snug text-rose-800"
           >
             <div>
-              <span className="font-bold">Message failed</span>
-              {message.error_message ? `: ${message.error_message}` : ". Check provider logs before relying on this reply."}
+              <span className="font-bold">{failure?.headline ?? "Message failed"}</span>
+              {failure?.detail && <p>{failure.detail}</p>}
             </div>
-            {onRetry && (retryState === "confirm" || retryState === "sending") ? (
+            {(failure?.rawDetail || message.error_message) && (
+              <details className="mt-1">
+                <summary className="cursor-pointer underline">Details</summary>
+                <p className="wrap-anywhere">{failure?.rawDetail ?? message.error_message}</p>
+              </details>
+            )}
+            {canRetry && (retryState === "confirm" || retryState === "sending") ? (
               <div className="mt-2">
                 <p>This message may already have arrived. Send it again?</p>
                 <div className="mt-1.5 flex flex-wrap gap-2">
@@ -278,7 +302,7 @@ export function MessageBubble({ message, onRetry, reactions = [] }) {
                   </button>
                 </div>
               </div>
-            ) : onRetry ? (
+            ) : canRetry ? (
               <button
                 type="button"
                 disabled={retryState === "sending"}
@@ -287,6 +311,10 @@ export function MessageBubble({ message, onRetry, reactions = [] }) {
               >
                 {retryState === "sending" ? "Sending…" : "Retry"}
               </button>
+            ) : canChooseTemplate ? (
+              <Button variant="ghost" size="sm" onClick={onOpenTemplates} className="mt-2">
+                Choose a template
+              </Button>
             ) : message.retry_elsewhere ? (
               <p className="mt-2">Sent from another of their conversations. Open that one in the list to send it again.</p>
             ) : null}

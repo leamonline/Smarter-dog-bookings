@@ -61,7 +61,7 @@ describe("ConversationListItem", () => {
     expect(screen.getByText("Template needed")).toBeInTheDocument();
   });
 
-  it("shows a failed-send chip with the latest delivery reason", () => {
+  it("shows a failed-send chip and fallback preview without raw provider text", () => {
     render(
       <ConversationListItem
         conv={baseConversation({
@@ -73,9 +73,10 @@ describe("ConversationListItem", () => {
       />,
     );
 
-    const failed = screen.getByRole("button", { name: /Latest failed send: Meta rejected it/ });
-    expect(failed).toHaveTextContent("Failed send");
-    expect(failed).toHaveAttribute("title", "Latest failed send: Meta rejected it");
+    const row = screen.getByRole("button", { name: /Sarah Jones/ });
+    expect(row).toHaveTextContent("Not sent");
+    expect(row).toHaveTextContent("Last message not sent");
+    expect(row).not.toHaveTextContent("Meta rejected it");
   });
 
   it("renders one winning status plus an independent closing-window constraint", () => {

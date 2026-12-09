@@ -271,6 +271,7 @@ export function InboxView({
   const actions = useInboxActionHandlers({
     inbox,
     selectedId,
+    selectedConversation,
     toast,
     clearDraft: workspaceActions.clearDraft,
     refetchCustomerContext: customerContext.refetch,
