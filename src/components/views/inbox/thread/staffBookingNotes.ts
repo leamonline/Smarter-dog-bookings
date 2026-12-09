@@ -45,8 +45,10 @@ export interface StaffBookingNote {
 // (create_staff_booking_group makes one per owner per call, and a single
 // insert gets its own), so separate saves never merge, even a minute apart.
 // A repeat booking saves each date separately and so shows one note per date.
+// A dog moved to another time the same day keeps its visit, so the slot is
+// part of the key: each note states one true time for every dog it names.
 function batchKey(row: LinkedBookingRow): string {
-  return row.visit_id || `row:${row.id}`;
+  return `${row.visit_id || `row:${row.id}`}|${row.slot}`;
 }
 
 export function staffBookingNotes(

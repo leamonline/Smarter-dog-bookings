@@ -60,6 +60,20 @@ describe("staffBookingNotes", () => {
     ]);
   });
 
+  it("splits a save when one dog was moved to another time", () => {
+    const notes = staffBookingNotes(
+      [
+        row({ id: "b1", slot: "09:00" }),
+        row({ id: "b2", slot: "11:00", dog_id: "biscuit", dog_name_snapshot: "Biscuit" }),
+      ],
+      [],
+    );
+    expect(notes.map(staffBookingNoteText)).toEqual([
+      "Booked Luna for Mon 7 Dec 09:00, by Sam",
+      "Booked Biscuit for Mon 7 Dec 11:00, by Sam",
+    ]);
+  });
+
   it("keeps one save together across a minute boundary", () => {
     const notes = staffBookingNotes(
       [

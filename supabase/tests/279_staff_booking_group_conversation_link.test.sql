@@ -1,6 +1,6 @@
 -- create_staff_booking_group records the WhatsApp chat a booking came from.
 --
--- Book from Inbox (20261204090000): each row may carry
+-- Book from Inbox (20261209070000): each row may carry
 -- whatsapp_conversation_id. A chat with the dog's owner is saved on every
 -- row; a row without one stays NULL, as before. A chat with someone else,
 -- or one that does not exist, is refused and the whole group writes nothing.

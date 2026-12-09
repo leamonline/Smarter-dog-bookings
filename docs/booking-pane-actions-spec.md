@@ -37,7 +37,7 @@ A booking saved through this hand-off records the chat in
 `bookings.whatsapp_conversation_id`, and the thread shows a staff-only line at
 the moment it was saved: "Booked Luna + Biscuit for Mon 7 Dec 09:00, by Sam"
 (plus "(since cancelled)" once every booking in it is cancelled). It links to
-the booking. One note per save, grouped by the booking's visit, so two saves
+the booking. One note per save, grouped by the booking's visit and time, so two saves
 never merge; a repeat booking shows one note per date.
 
 - The note is read from the bookings, not stored or sent. The customer never
@@ -48,7 +48,7 @@ never merge; a repeat booking shows one note per date.
   database refuses a chat that is not with the dog's owner.
 - One dog goes through the direct insert (which could always set the column);
   several go through `create_staff_booking_group`, which reads the field since
-  migration `20261204090000_staff_booking_group_conversation_link`.
+  migration `20261209070000_staff_booking_group_conversation_link`.
 - Bookings the WhatsApp assistant made are left out: the thread already shows
   its "Booking created" card for those.
 - Linking also means these bookings behave like the assistant's do elsewhere:

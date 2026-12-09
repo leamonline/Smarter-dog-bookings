@@ -1,4 +1,4 @@
--- 20261204090000_staff_booking_group_conversation_link.sql
+-- 20261209070000_staff_booking_group_conversation_link.sql
 --
 -- Book from Inbox, part 2: a staff booking made from a WhatsApp chat records
 -- that chat, so the chat can show a staff-only note ("Booked Luna, Mon 8 Dec
@@ -219,7 +219,7 @@ end;
 $$;
 
 comment on function public.create_staff_booking_group(jsonb, date) is
-  'Atomic staff write path for a same-date multi-dog booking group (AUDIT-3). SECURITY INVOKER on purpose: staff already insert directly under RLS, so this adds atomicity, not privilege — the staff INSERT policy and the three BEFORE-INSERT gates apply exactly as on the direct inserts it replaces. All rows insert in one transaction; any rejection rolls the whole group back. Accepts client-generated row ids so the staff UI''s optimistic rows and realtime echoes match. No group_id (matches the existing staff flow); since the visit foundation it dual-writes exactly one legacy_compat booking_visits row per command and owner. Since 20261204090000 a row may carry whatsapp_conversation_id (Book from Inbox); it must name a conversation with the dog''s owner.';
+  'Atomic staff write path for a same-date multi-dog booking group (AUDIT-3). SECURITY INVOKER on purpose: staff already insert directly under RLS, so this adds atomicity, not privilege — the staff INSERT policy and the three BEFORE-INSERT gates apply exactly as on the direct inserts it replaces. All rows insert in one transaction; any rejection rolls the whole group back. Accepts client-generated row ids so the staff UI''s optimistic rows and realtime echoes match. No group_id (matches the existing staff flow); since the visit foundation it dual-writes exactly one legacy_compat booking_visits row per command and owner. Since 20261209070000 a row may carry whatsapp_conversation_id (Book from Inbox); it must name a conversation with the dog''s owner.';
 
 revoke all on function public.create_staff_booking_group(jsonb, date) from public;
 revoke all on function public.create_staff_booking_group(jsonb, date) from anon;
@@ -227,4 +227,4 @@ revoke all on function public.create_staff_booking_group(jsonb, date) from authe
 grant execute on function public.create_staff_booking_group(jsonb, date) to authenticated;
 
 comment on column public.bookings.whatsapp_conversation_id is
-  'The WhatsApp conversation this booking came from: set by the WhatsApp AI receptionist, and since 20261204090000 by staff using Book from Inbox. NULL for other staff bookings and customer-portal bookings. Read for display (staff thread note, "Created from WhatsApp" link) and by the conversation closure suggestions.';
+  'The WhatsApp conversation this booking came from: set by the WhatsApp AI receptionist, and since 20261209070000 by staff using Book from Inbox. NULL for other staff bookings and customer-portal bookings. Read for display (staff thread note, "Created from WhatsApp" link) and by the conversation closure suggestions.';
