@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — restore the legacy privacy-policy link
+
+- Legacy `/privacy-policy` links, with or without a trailing slash, permanently redirect to the current `/privacy` page ([#1437](https://github.com/leamonline/Smarter-dog-bookings/issues/1437)).
+
 ## Unreleased — booking messages
 
 - When a customer moves an appointment, the old booking no longer triggers a standalone cancellation message. The replacement confirmation and genuine cancellation notices are unchanged.
