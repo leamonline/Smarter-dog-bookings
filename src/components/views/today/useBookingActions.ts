@@ -81,6 +81,8 @@ export function useBookingActions({
   onMessageOwner,
   amountDueFor,
 }: UseBookingActionsInput) {
+  const [householdIds, setHouseholdIds] = useState<Set<string>>(() => new Set());
+  const householdWrites = useRef(new Set<string>());
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
   const [invoiceBooking, setInvoiceBooking] = useState<Booking | null>(null);
   const [pendingCareSkip, setPendingCareSkip] = useState<PendingCareSkip | null>(null);
@@ -594,6 +596,75 @@ export function useBookingActions({
     unconfirmArrival,
   ]);
 
+  // Use the ordinary row writer and its revision checks for every dog. Keep
+  // the whole household busy until all rows have returned.
+  const runHousehold = useCallback(async <T extends { booking: Booking }>(
+    dogs: T[],
+    write: (dog: T) => Promise<Booking | null>,
+  ) => {
+    const ids = dogs.map(({ booking }) => String(booking.id));
+    if (ids.some((id) => householdWrites.current.has(id))) return null;
+    ids.forEach((id) => householdWrites.current.add(id));
+    setHouseholdIds(new Set(householdWrites.current));
+    const saved: { dog: T; row: Booking }[] = [];
+    const failed: T[] = [];
+    try {
+      for (const dog of dogs) {
+        const row = await write(dog);
+        if (row) saved.push({ dog, row });
+        else failed.push(dog);
+      }
+      return { saved, failed };
+    } finally {
+      ids.forEach((id) => householdWrites.current.delete(id));
+      setHouseholdIds(new Set(householdWrites.current));
+    }
+  }, []);
+
+  const checkInHousehold = useCallback(async (bookings: Booking[]) => {
+    const result = await runHousehold(bookings.map((booking) => ({ booking })), ({ booking }) =>
+      patch(booking, { status: BOOKING_STATUS.ARRIVED }, null, undefined, { showFailureToast: false }),
+    );
+    if (!result) return;
+    const { saved, failed } = result;
+    const names = failed.map(({ booking }) => booking.dogName).join(", ");
+    const message = failed.length
+      ? `${saved.length} checked in. Check-in could not be saved for ${names}.`
+      : `${saved.length} dogs checked in`;
+    const undo = saved.length ? {
+      label: "Undo",
+      onClick: () => {
+        void runHousehold(saved.map(({ dog, row }) => ({
+          booking: row, previousStatus: dog.booking.status,
+        })), ({ booking, previousStatus }) => patch(
+          booking, { status: previousStatus }, null, "That check-in could not be undone.",
+        )).then((reverted) => {
+          if (reverted && !reverted.failed.length) toast.show("Household check-in undone", "success");
+        });
+      },
+    } : undefined;
+    toast.show(message, failed.length ? "error" : "success", undo);
+  }, [patch, runHousehold, toast]);
+
+  const saveHouseholdPayment = useCallback(async (
+    balances: { booking: Booking; amount: number }[],
+    method: string,
+  ) => {
+    const result = await runHousehold(balances, ({ booking, amount }) =>
+      patch(booking, buildMarkPaidPatch(booking, method, amount), null, undefined, { showFailureToast: false }),
+    );
+    if (!result) return null;
+    const failed = result.failed.map(({ booking }) => ({
+      id: String(booking.id), name: booking.dogName,
+    }));
+    if (failed.length) {
+      toast.show(`Payment could not be recorded for ${failed.map(({ name }) => name).join(", ")}. Check the booking records before taking more money.`, "error");
+    } else {
+      toast.show(`Payment recorded for ${result.saved.length} ${result.saved.length === 1 ? "dog" : "dogs"}`, "success");
+    }
+    return failed;
+  }, [patch, runHousehold, toast]);
+
   /** True when this session caused the zone change — used to skip announcing it. */
   const consumeLocalMove = useCallback((bookingId: string) => {
     if (!localMoves.current.has(bookingId)) return false;
@@ -604,7 +675,9 @@ export function useBookingActions({
   const resetLocalMoves = useCallback(() => localMoves.current.clear(), []);
 
   return {
-    busyIds,
+    busyIds: new Set([...busyIds, ...householdIds]),
+    checkInHousehold,
+    saveHouseholdPayment,
     invoiceBooking,
     setInvoiceBooking,
     pendingCareSkip,

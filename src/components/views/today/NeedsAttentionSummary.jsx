@@ -34,6 +34,7 @@ export function NeedsAttentionSummary({
   isToday,
   activeReason = null,
   onSelectReason,
+  hideConfirmation = false,
 }) {
   if (summary.count === 0) {
     return isToday ? (
@@ -45,12 +46,13 @@ export function NeedsAttentionSummary({
 
   const segments = [
     summary.reasons.late.length > 0 && { reason: "late", ids: summary.reasons.late },
-    summary.reasons.toConfirm.length > 0 && { reason: "toConfirm", ids: summary.reasons.toConfirm },
+    !hideConfirmation && summary.reasons.toConfirm.length > 0 && { reason: "toConfirm", ids: summary.reasons.toConfirm },
     summary.reasons.waiting.length > 0 && { reason: "waiting", ids: summary.reasons.waiting },
     summary.reasons.unpaid.length > 0 && dueNow > 0 && { reason: "unpaid", ids: summary.reasons.unpaid },
   ].filter(Boolean);
 
   if (segments.length === 0) {
+    if (hideConfirmation) return null;
     // Attention on money alone with nothing yet due-now: fall back to the
     // plain sentence rather than rendering an empty strip.
     return (

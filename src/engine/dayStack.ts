@@ -219,6 +219,8 @@ export interface DayStackInput {
   now: Date;
   /** Resolved breed per booking id, so this layer needs no dog lookup. */
   breedById?: Readonly<Record<string, string>>;
+  /** The web wallet retains collected cards in their appointment positions. */
+  includeCollected?: boolean;
 }
 
 /**
@@ -235,6 +237,7 @@ export function buildDayStack({
   dateStr,
   now,
   breedById = {},
+  includeCollected = false,
 }: DayStackInput): DayStackRow[] {
   const isToday = dateStr === londonDateStr(now);
   // A no-show stays in the stack because it is the only terminal outcome staff
@@ -243,18 +246,9 @@ export function buildDayStack({
   // into the collected summary.
   const feed = buildDailyBriefFeed(bookings, dateStr, now, { includeNoShows: true });
 
-  const visible = feed
-    // An ALLOW-LIST, not a list of exclusions.
-    //
-    // The stack shows the four active statuses plus a confirmed no-show, which
-    // has one explicit recovery action. Completed dogs leave for the summary
-    // at the bottom (they stay in the feed, because the takings line is built
-    // from them); ordinary cancellations leave the day altogether.
-    //
-    // Written as an allow-list on purpose: a status added later is invisible
-    // until somebody decides it belongs here, which is the safe direction to
-    // fail. Excluding by name would have silently admitted it.
-    .filter((entry) => entry.stage === "noShow" || isStackVisibleStatus(entry.booking.status));
+  const visible = feed.filter((entry) => entry.stage === "noShow"
+    || isStackVisibleStatus(entry.booking.status)
+    || (includeCollected && entry.booking.status === BOOKING_STATUS.COMPLETED));
   const nextId = isToday ? nextArrivalId(visible) : null;
 
   return visible

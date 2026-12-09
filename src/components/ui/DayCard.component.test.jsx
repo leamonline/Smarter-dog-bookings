@@ -163,19 +163,11 @@ describe("DayCard states", () => {
     }
   });
 
-  it("keeps the face read-only and out of the accessibility tree, and drops it when lifted", () => {
-    const { container, rerender } = renderCard({ face: "Check ears." });
-    const face = container.querySelector("[data-stack-face]");
-    expect(face).toHaveTextContent("Check ears.");
-    expect(face.getAttribute("aria-hidden")).toBe("true");
-    rerender(
-      <ul>
-        <DayCard {...base({ face: "Check ears.", lifted: true })}>
-          <p>drawer contents</p>
-        </DayCard>
-      </ul>,
-    );
-    expect(container.querySelector("[data-stack-face]")).toBeNull();
+  it("shows the strip safety text only while the card is collapsed", () => {
+    const { container, rerender } = renderCard({ safetyFacts: ["Check ears."] });
+    expect(container.querySelector("[data-stack-head]")).toHaveTextContent("Check ears.");
+    rerender(<ul><DayCard {...base({ safetyFacts: ["Check ears."], lifted: true })} /></ul>);
+    expect(container.querySelector("[data-stack-head]")).not.toHaveTextContent("Check ears.");
   });
 
   it("makes the full view inert until the card is lifted, then a labelled region with a Close button", () => {
@@ -199,7 +191,7 @@ describe("DayCard states", () => {
     const { container } = renderCard({ inPile: true, clip: 8 });
     const card = container.querySelector("[data-stack-card]");
     expect(card.hasAttribute("inert")).toBe(true);
-    expect(card.style.clipPath).toBe("inset(0 0 calc(100% - 8px) 0)");
+    expect(card.style.getPropertyValue("--wallet-peek")).toBe("8px");
   });
 
   it("toggles from the strip, which is the only control outside the full view", async () => {
