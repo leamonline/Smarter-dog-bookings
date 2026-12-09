@@ -127,11 +127,17 @@ function GroomLineRow({ line, dateText, upcoming, nameDog, ownTime, onOpenBookin
   const service = line.service ? serviceLabel(line.service) : "";
   const text = [nameDog ? dog : "", service, ownTime].filter(Boolean).join(" · ") || dog;
 
+  const interactive = Boolean(onOpenBooking && line.bookingId);
   const content = (
     <>
       <span className="min-w-0 flex-1 truncate text-sm text-ink-muted">{text}</span>
+      {/* A real space, so the row's text reads "Full groom Expected" and
+          matches the button's name. */}
+      {" "}
       {upcoming && <BookingStatusBadge status={line.status} className="shrink-0" />}
-      {upcoming && <span className="sr-only">Status: {resolveDayStatus(line.status).label}</span>}
+      {/* The badge is hidden from screen readers; a button carries the status
+          in its name instead, so only a plain row needs this. */}
+      {upcoming && !interactive && <span className="sr-only">Status: {resolveDayStatus(line.status).label}</span>}
       {!upcoming && line.noShow && (
         <Badge tone="warning" size="sm" className="shrink-0">No-show</Badge>
       )}
@@ -142,13 +148,14 @@ function GroomLineRow({ line, dateText, upcoming, nameDog, ownTime, onOpenBookin
     return <li className="flex min-h-7 items-center gap-2 py-0.5">{content}</li>;
   }
 
+  // Starts with the words on screen, so voice control can say what it sees
+  // (WCAG 2.5.3), then adds the date and status the row shows beside it.
+  const badgeText = upcoming ? resolveDayStatus(line.status).label : line.noShow ? "No-show" : "";
   const label = [
-    `Open ${dog}'s appointment on ${dateText}`,
-    ownTime,
-    service,
-    upcoming ? `status ${resolveDayStatus(line.status).label}` : "",
-    line.noShow ? "no-show" : "",
-  ].filter(Boolean).join(", ");
+    badgeText ? `${text} ${badgeText}` : text,
+    dateText,
+    "open appointment",
+  ].join(", ");
 
   return (
     <li>

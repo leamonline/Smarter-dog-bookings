@@ -133,7 +133,7 @@ describe("CustomerContextPanel", () => {
     // The orientation blurb is gone.
     expect(screen.queryByText(/Returning client/)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit Rex's grooming notes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit notes for Rex" }));
     expect(onOpenDog).toHaveBeenCalledWith("dog-1");
   });
 
@@ -288,7 +288,7 @@ describe("CustomerContextPanel — groom list", () => {
       { onOpenBooking },
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Open Bentley's appointment on Mon 23 Nov/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Bentley · Full groom, Mon 23 Nov, open appointment/ }));
 
     expect(onOpenBooking).toHaveBeenCalledWith({ id: "b-nov", date: "2026-11-23" });
   });
@@ -296,7 +296,7 @@ describe("CustomerContextPanel — groom list", () => {
   it("shows plain rows, not buttons, when there is no booking handler", () => {
     renderPanel({ pastBookings: [groom({ id: "b-nov" })] });
 
-    expect(screen.queryByRole("button", { name: /Open Bentley's appointment/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /open appointment/ })).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "History" })).toHaveTextContent("Bentley · Full groom");
   });
 

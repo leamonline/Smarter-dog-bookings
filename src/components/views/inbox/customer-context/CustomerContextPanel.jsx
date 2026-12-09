@@ -220,7 +220,7 @@ function GroomingNotes({ dog, showName, onEdit }) {
       <div className="flex items-center justify-between gap-2">
         {showName ? <p className="text-sm font-bold text-brand-ink">{name}</p> : <span />}
         {onEdit && (
-          <Button variant="link" size="sm" onClick={onEdit} aria-label={`Edit ${name}'s grooming notes`}>
+          <Button variant="link" size="sm" onClick={onEdit} aria-label={`Edit notes for ${name}`} className="pointer-coarse:min-h-11 pointer-coarse:px-2">
             Edit notes
           </Button>
         )}
