@@ -395,6 +395,26 @@ test("the branded conversation fits the responsive matrix and respects side inse
   await expect(more).toBeFocused();
 });
 
+// Safari and iPad do not focus a button on click or tap, so a key handler on
+// the menu's wrapper never hears Escape (#1453). Emulate that here so every
+// browser checks the path, not only WebKit on a Mac.
+test("More actions closes on Escape when the click does not focus its button", async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener("mousedown", (event) => {
+      if ((event.target as Element | null)?.closest?.("button")) event.preventDefault();
+    }, true);
+  });
+  await page.setViewportSize({ width: 466, height: 678 });
+  await openSarahsThread(page);
+  const more = page.getByRole("button", { name: /^More actions/ });
+  const item = page.getByRole("menuitem", { name: "Customer details" });
+  await more.click();
+  await expect(item).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(item).toBeHidden();
+  await expect(more).toBeFocused();
+});
+
 test("compact Inbox keeps five fixture rows in reach and all list actions available", async ({ page }) => {
   await page.setViewportSize({ width: 466, height: 678 });
   await page.goto("/inbox?filter=all");

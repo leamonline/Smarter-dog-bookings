@@ -308,7 +308,13 @@ export function ThreadPane({
               aria-haspopup="menu"
               aria-expanded={actionsOpen}
               aria-controls={actionsMenuId}
-              onClick={() => setActionsOpen((open) => !open)}
+              onClick={(event) => {
+                // Safari and iPad do not focus a button on click or tap, so
+                // the wrapper's Escape and blur handlers would never fire
+                // (#1453). Focus it so the menu closes the same everywhere.
+                event.currentTarget.focus();
+                setActionsOpen((open) => !open);
+              }}
             >
               <Ellipsis size={18} aria-hidden="true" />
               {bookingSuggested && <span aria-hidden="true" className="absolute right-1 top-1 size-2 rounded-full bg-brand-coral" />}
