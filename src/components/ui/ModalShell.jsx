@@ -29,6 +29,7 @@ export function ModalShell({
   rootClassName = "",
   overlayRef,
   backdropLayoutClassName = "",
+  returnFocusRef,
 }) {
   const mobileClass =
     mobilePresentation === "sheet"
@@ -47,6 +48,7 @@ export function ModalShell({
       zIndex={zIndex}
       backdropClass={backdropClass}
       overlayRef={overlayRef}
+      returnFocusRef={returnFocusRef}
       overlayClassName={`${overlayClassName} ${backdropLayoutClassName}`}
       className={`bg-[var(--color-brand-paper)] flex flex-col overflow-hidden animate-shell-in rounded-modal shadow-modal-shell ${widthClass} ${maxHeightClass} ${mobileClass} ${rootClassName}`}
     >
