@@ -18,6 +18,8 @@ import { BookingCreatedCard } from "../thread/BookingCreatedCard.jsx";
 import { ComposePanel } from "../thread/ComposePanel.jsx";
 import { DraftPanel } from "../thread/DraftPanel.jsx";
 import { FlowBookingCard } from "../thread/FlowBookingCard.jsx";
+import { StaffBookedNote } from "../thread/StaffBookedNote.jsx";
+import { staffBookingNotes } from "../thread/staffBookingNotes";
 import { flowSummariesForThread } from "../../../../engine/flowSessionSummary";
 import { MessageBubble } from "../thread/MessageBubble.jsx";
 import { NumberStoppedBanner, isThreadWhatsappStopped } from "../thread/NumberStoppedBanner.jsx";
@@ -33,6 +35,7 @@ export function ThreadPane({
   messages,
   draft,
   bookingActions,
+  linkedBookings = [],
   attachedActions,
   dogNamesById,
   dogNames,
@@ -133,7 +136,8 @@ export function ThreadPane({
       setShowJump(false);
     }
     lastConversationIdRef.current = selectedId;
-  }, [selectedId, loadingDetail, detailError, messages.length, bookingActions.length]);
+    // A staff booking note arriving (Book from Inbox) grows the log too.
+  }, [selectedId, loadingDetail, detailError, messages.length, bookingActions.length, linkedBookings.length]);
 
   useEffect(() => {
     // Absent means "leave the thread where it is". An empty string is the
@@ -196,6 +200,12 @@ export function ThreadPane({
         key: `a-${action.id}`,
         data: action,
       })),
+    ...staffBookingNotes(linkedBookings, bookingActions, dogNamesById).map((note) => ({
+      kind: "staff_booked",
+      at: note.at,
+      key: note.key,
+      data: note,
+    })),
     ...flowSummariesForThread(flowSessions).map((summary) => ({
       kind: "flow_booking",
       at: summary.at,
@@ -232,6 +242,8 @@ export function ThreadPane({
         />
       ) : item.kind === "flow_booking" ? (
         <FlowBookingCard key={item.key} summary={item.data} />
+      ) : item.kind === "staff_booked" ? (
+        <StaffBookedNote key={item.key} note={item.data} />
       ) : (
         <BookingCreatedCard
           key={item.key}

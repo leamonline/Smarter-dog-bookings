@@ -55,6 +55,7 @@ import type {
   InboxBookingAction,
   InboxConversation,
   InboxDraft,
+  InboxLinkedBooking,
   InboxMessage,
   SelectConversationOptions,
   UpdateNotesResponse,
@@ -75,6 +76,7 @@ export type {
   InboxDraftSummary,
   InboxHuman,
   InboxHumanDog,
+  InboxLinkedBooking,
   InboxMessage,
   SelectConversationOptions,
 } from "./inbox/inboxTypes";
@@ -123,6 +125,7 @@ export function useWhatsAppInbox({ includeBookingWorkspaceData = false }: { incl
   const [messages, setMessages] = useState<InboxMessage[]>([]);
   const [draft, setDraft] = useState<InboxDraft | null>(null);
   const [bookingActions, setBookingActions] = useState<InboxBookingAction[]>([]);
+  const [linkedBookings, setLinkedBookings] = useState<InboxLinkedBooking[]>([]);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState<unknown>(null);
 
@@ -318,6 +321,7 @@ export function useWhatsAppInbox({ includeBookingWorkspaceData = false }: { incl
       setMessages(detail.messages);
       setDraft(detail.draft);
       setBookingActions(detail.bookingActions);
+      setLinkedBookings(detail.linkedBookings);
       setDetailError(null);
     } catch (err) {
       if (selectedIdRef.current !== conversationId) return;
@@ -341,6 +345,7 @@ export function useWhatsAppInbox({ includeBookingWorkspaceData = false }: { incl
     setMessages([]);
     setDraft(null);
     setBookingActions([]);
+    setLinkedBookings([]);
     setDogNames([]);
     setDogNamesById({});
     setDetailError(null);
@@ -456,6 +461,15 @@ export function useWhatsAppInbox({ includeBookingWorkspaceData = false }: { incl
         },
         () => refreshDetail(selectedId),
       )
+      // A booking saved from this thread (Book from Inbox) adds its staff note.
+      .on(
+        "postgres_changes",
+        {
+          event: "*", schema: "public", table: "bookings",
+          filter: `whatsapp_conversation_id=eq.${selectedId}`,
+        },
+        () => refreshDetail(selectedId),
+      )
       .subscribe();
 
     return () => { client.removeChannel(channel); };
@@ -561,6 +575,7 @@ export function useWhatsAppInbox({ includeBookingWorkspaceData = false }: { incl
     messages,
     draft,
     bookingActions,
+    linkedBookings,
     attachedActions,
     loadingDetail,
     detailError,

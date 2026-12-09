@@ -90,6 +90,7 @@ export function InboxView({
     messages: whatsappMessages,
     draft,
     bookingActions,
+    linkedBookings,
     attachedActions,
     loadingDetail,
     detailError,
@@ -256,6 +257,10 @@ export function InboxView({
         initialDogs: handoff.dogs.map(({ dog, service }) => ({ dogId: dog.id, service })),
         initialConfirmationChannel: "whatsapp",
         sourceConversationId: conversationId,
+        // The chat's customer. Fixed for the session (unlike initialHumanId,
+        // which a park/resume can move), so the drawer can check every dog
+        // still belongs to this chat before linking it.
+        sourceHumanId: humanId,
         onBooked: () => {
           refetch();
           setBookedSignal((count) => count + 1);
@@ -469,6 +474,7 @@ export function InboxView({
       messages={messages}
       draft={draft}
       bookingActions={bookingActions}
+      linkedBookings={linkedBookings}
       attachedActions={attachedActions}
       dogNamesById={dogNamesById}
       dogNames={dogNames}
