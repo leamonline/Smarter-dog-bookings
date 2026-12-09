@@ -4,6 +4,16 @@
 **Date:** 2026-08-04
 **Scope:** the Booking section of the inbox context pane (`/inbox` → third column / drawer)
 
+## Inbox redesign (9 December 2026)
+
+The pane is now the **Appointment** tab of the conversation context panel
+(PR #1448). It shows the next appointment, or "No upcoming appointment" with an
+**Available appointments** button, then an **Another appointment** card with
+two rows: **Available appointments** (the offer flow) and **Book appointments**
+(the hand-off below). While either mode is open the next appointment collapses
+to a one-line summary. The flows and their rules are unchanged; only the entry
+points moved. Where this spec names "Book from Inbox", read "Book appointments".
+
 ## December 2026 update: Book from Inbox hands off to New booking
 
 The owner chose a simpler Phase 2 on 3 December 2026. The pane does not write
@@ -63,7 +73,7 @@ This spec replaces that with two explicit staff-driven actions.
 
 ### Entry
 
-The inbox shows upcoming confirmed bookings first. The diary stays closed until staff choose **Suggest appointment times**. View booking and Reschedule open the existing booking detail (Reschedule also opens its reschedule step). Creating a booking from the inbox is still unavailable.
+The Appointment tab shows the next confirmed appointment first. The diary stays closed until staff choose **Available appointments** or **Book appointments**. View booking and Reschedule open the existing booking detail (Reschedule also opens its reschedule step). Booking from the inbox hands off to the New booking drawer (see the December update above).
 
 The pane opens with two actions where "Choose a request first" currently sits:
 

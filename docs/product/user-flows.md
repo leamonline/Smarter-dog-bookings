@@ -206,14 +206,33 @@ with append-only attempts, and staff reschedule does not create that intent.
 
 ### Inbox triage
 
-Needs you opens first and prioritises failed sends, drafts needing human review
-and the oldest outstanding requests. All open includes stopped WhatsApp numbers.
-Use Filter for unread, awaiting reply, failed sends or drafts. The navigation
-badge counts open WhatsApp and SMS conversations with unread messages.
+The list has two views: **Inbox N** (every open conversation, newest first) and
+**Done**. There is no separate filter menu; search covers names and message text
+in both views. A row whose last message failed keeps its **Not sent** status word;
+a stopped WhatsApp number is shown only in the thread's banner, not on the row.
+The navigation badge counts open WhatsApp and SMS conversations with unread
+messages.
 
 Opening a row with a failed send focuses the failed message. When WhatsApp
 requires a template, staff can open the approved template picker. A stopped
-number shows Stopped and offers no WhatsApp send action.
+number offers no WhatsApp send action.
+
+To act on several chats, long-press a row (or use the **Select chats** button,
+which keyboard users reach first). The list header then reads **N selected**,
+tapping rows adds or removes them, and the footer offers **Mark N as done** (or
+**Reopen N** in Done) with an undo toast. Cancel or Escape leaves selection.
+
+### Conversation context
+
+**Customer details** in the thread header (inside **More actions** on a phone)
+opens the context panel, which has two tabs. **Appointment** shows the next
+appointment, or "No upcoming appointment" with **Available appointments**, and
+an **Another appointment** card for offering times or booking. Book hands off
+to the New booking drawer as described in the
+[booking pane spec](../booking-pane-actions-spec.md). **Customer** shows contact,
+dogs, grooming and customer notes, history, trusted contacts and address. When
+the AI suggests an appointment, More actions carries a dot and the panel shows
+a dismissible suggestion line.
 
 ### Completing a conversation
 

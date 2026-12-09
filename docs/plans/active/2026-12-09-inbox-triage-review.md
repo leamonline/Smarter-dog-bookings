@@ -1,5 +1,10 @@
 # Staff Inbox triage review
 
+> **Superseded in part (9 December 2026).** The owner's Inbox redesign brief (PR #1448)
+> replaced the Needs you landing view, the secondary filter chips and the compact
+> picker with two views, Inbox N and Done, and removed the Stopped chip from rows.
+> The failure, STOP banner and unread-count findings below still apply.
+
 - Status: Active
 - Issue: [#1442](https://github.com/leamonline/Smarter-dog-bookings/issues/1442)
 - Base: origin/main at 3a66206d
