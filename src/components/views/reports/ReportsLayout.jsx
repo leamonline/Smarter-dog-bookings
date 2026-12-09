@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { londonDateStr } from "../../../engine/today";
 import { ReportsBacklog } from "./ReportsBacklog.jsx";
@@ -13,6 +14,13 @@ export function ReportsLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const retention = useRetentionData();
+  const reportRef = useRef(null);
+
+  const openReport = (pathname) => {
+    navigate({ pathname, search: location.search });
+    reportRef.current?.focus({ preventScroll: true });
+    reportRef.current?.scrollIntoView?.({ block: "start" });
+  };
 
   return (
     <div className="flex flex-col">
@@ -31,10 +39,10 @@ export function ReportsLayout() {
           ))}
         </nav>
       </PageHeader>
-      <Outlet context={retention} />
-      <ReportsBacklog todayStr={londonDateStr(new Date())} retention={retention}
-        onOpenReports={(pathname) => navigate({ pathname, search: location.search })}
-      />
+      <section ref={reportRef} tabIndex={-1} aria-label="Report content" className="outline-none">
+        <Outlet context={retention} />
+      </section>
+      <ReportsBacklog todayStr={londonDateStr(new Date())} retention={retention} onOpenReports={openReport} />
     </div>
   );
 }

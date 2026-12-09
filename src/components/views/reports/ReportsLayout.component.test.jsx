@@ -56,6 +56,7 @@ describe("ReportsLayout", () => {
     expect(summary.closest("details")).toHaveAttribute("open");
     await user.click(screen.getByRole("button", { name: /see who in the retention report/ }));
     expect(screen.getByLabelText("Current location")).toHaveTextContent("/reports/insights?period=90");
+    expect(screen.getByRole("region", { name: "Report content" })).toHaveFocus();
     await user.click(screen.getByRole("button", { name: /open the cash-up sheet/ }));
     expect(screen.getByLabelText("Current location")).toHaveTextContent("/reports/cash-up?period=90");
     await user.click(summary);
