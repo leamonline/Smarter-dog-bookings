@@ -97,7 +97,8 @@ describe("ConversationListItem", () => {
     );
 
     expect(screen.getByText("Draft pending")).toBeInTheDocument();
-    expect(screen.getByLabelText("3 unread messages")).toHaveTextContent("Unread");
+    expect(screen.getByRole("button", { name: /3 unread messages/ })).toBeInTheDocument();
+    expect(screen.queryByText("Unread", { exact: true })).toBeNull();
     expect(screen.getByText(/left/)).toBeInTheDocument();
   });
 
@@ -190,26 +191,17 @@ describe("ConversationListItem", () => {
     expect(screen.getByRole("checkbox").parentElement).toHaveClass("min-h-11", "min-w-11");
   });
 
-  it("tints unread rows yellow and leaves read rows white", () => {
+  it("emphasises an unread name and exposes its unread count without a visible chip", () => {
     const { rerender } = render(
-      <ConversationListItem
-        conv={baseConversation({ unread_count: 3 })}
-        isSelected={false}
-        onSelect={vi.fn()}
-      />,
+      <ConversationListItem conv={baseConversation({ unread_count: 3 })} onSelect={vi.fn()} />,
     );
-    expect(screen.getByRole("button").className).toContain("brand-yellow");
+    expect(screen.getByRole("button", { name: /Sarah Jones.*3 unread messages/ })).toBeInTheDocument();
+    expect(screen.getByText("Sarah Jones")).toHaveClass("font-bold");
+    expect(screen.queryByText("Unread", { exact: true })).toBeNull();
 
-    rerender(
-      <ConversationListItem
-        conv={baseConversation({ unread_count: 0 })}
-        isSelected={false}
-        onSelect={vi.fn()}
-      />,
-    );
-    const readRow = screen.getByRole("button");
-    expect(readRow.className).toContain("bg-white");
-    expect(readRow.className).not.toContain("brand-yellow");
+    rerender(<ConversationListItem conv={baseConversation()} onSelect={vi.fn()} />);
+    expect(screen.getByText("Sarah Jones")).toHaveClass("font-normal");
+    expect(screen.queryByText(/unread messages/)).toBeNull();
   });
 
   it("marks a closed conversation without striking through the name", () => {
@@ -254,7 +246,7 @@ describe("ConversationListItem", () => {
     expect(screen.queryByText(/at 9am/)).not.toBeInTheDocument();
   });
 
-  it("aligns our messages left and the customer's right", () => {
+  it("aligns both message previews to the left", () => {
     const { rerender } = render(
       <ConversationListItem
         conv={baseConversation({ last_message_text: "Our reply", last_message_direction: "outbound" })}
@@ -271,7 +263,7 @@ describe("ConversationListItem", () => {
         onSelect={vi.fn()}
       />,
     );
-    expect(screen.getByText("Their message").className).toContain("text-right");
+    expect(screen.getByText("Their message").className).toContain("text-left");
   });
 
   it("treats the fallback preview as the customer's even when we replied last (pre-migration)", () => {
@@ -285,9 +277,7 @@ describe("ConversationListItem", () => {
         onSelect={vi.fn()}
       />,
     );
-    // The only text available is last_customer_text (the customer's), so it
-    // must align as theirs (right), not as ours.
-    expect(screen.getByText("Can I book Bella in?").className).toContain("text-right");
+    expect(screen.getByText("Can I book Bella in?").className).toContain("text-left");
   });
 
   it("never leaks template/flow codes in the preview", () => {

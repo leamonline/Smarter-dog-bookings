@@ -68,7 +68,6 @@ export function getConversationPresentation(conversation) {
     workflow,
     unread: unreadCount > 0
       ? {
-        label: "Unread",
         ariaLabel: `${unreadCount} unread ${unreadCount === 1 ? "message" : "messages"}`,
       }
       : null,

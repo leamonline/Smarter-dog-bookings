@@ -1704,7 +1704,7 @@ button.human-empty-pack:hover {
     & .staff-mobile-logo > span { max-width: 100%; }
   }
   .staff-responsive-frame:has([data-inbox-pane]:not([data-inbox-pane="list"])) .inbox-bulk-bar { display: none; }
-  .inbox-list-desktop-heading, .inbox-row-unread-label {
+  .inbox-list-desktop-heading {
     position: absolute;
     width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip-path: inset(50%); white-space: nowrap;
@@ -1718,11 +1718,8 @@ button.human-empty-pack:hover {
   .inbox-conversation-row { min-height: 3.5rem; }
   .inbox-row-open { padding: 0.375rem 0.5rem; }
   .inbox-row-preview { margin-block-start: 0.125rem; }
-  .inbox-row-excerpt { text-align: start; }
   .inbox-row-workflow { border-radius: 0.25rem; }
-  .inbox-row-unread {
-    width: 0.5rem; height: 0.5rem; padding: 0; border: 0; background: var(--color-brand-ink);
-  }
+
 }
 
 /* Only the portalled New message flow opts into this geometry. CSS env()

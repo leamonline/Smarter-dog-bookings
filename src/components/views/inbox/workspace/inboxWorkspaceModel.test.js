@@ -19,7 +19,6 @@ describe("getConversationPresentation", () => {
       state: "human_takeover",
     });
     expect(presentation.workflow?.key).toBe("review");
-    expect(presentation.unread?.label).toBe("Unread");
     expect(presentation.unread?.ariaLabel).toBe("4 unread messages");
     expect(presentation.failed).toMatchObject({
       label: "Not sent",

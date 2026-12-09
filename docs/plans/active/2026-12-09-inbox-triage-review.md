@@ -1,13 +1,13 @@
 # Staff Inbox triage review
 
-Status: Active  
-Issue: [#1442](https://github.com/leamonline/Smarter-dog-bookings/issues/1442)  
-Base: origin/main at 3a66206d  
-Last verified: 2026-12-09  
-Owners: Staff Inbox and navigation frontend, synthetic fixtures and tests  
-Dependencies: None. The unpublished #1440 touch work and #1412 booking notes are separate.  
-Related requirements: REQ-UX-001 and [staff Inbox flow](../../product/user-flows.md#flow-06--ai-assists-with-an-inbox-reply-or-booking-proposal)  
-Related ADRs: None
+- Status: Active
+- Issue: [#1442](https://github.com/leamonline/Smarter-dog-bookings/issues/1442)
+- Base: origin/main at 3a66206d
+- Last verified: 2026-12-09
+- Owners: Staff Inbox and navigation frontend, synthetic fixtures and tests
+- Dependencies: None. The unpublished #1440 touch work and #1412 booking notes are separate.
+- Related requirements: REQ-UX-001 and [staff Inbox flow](../../product/user-flows.md#flow-06--ai-assists-with-an-inbox-reply-or-booking-proposal)
+- Related ADRs: None
 
 ## Goal and why
 
@@ -27,11 +27,11 @@ Staff can identify a failed or stopped chat, recover through an available action
 
 Use the current staff read contracts, existing retry confirmation and TemplatePicker. Add a pure presenter using the shared window and STOP checks. Keep the raw error in a disclosure only. Treat the list fallback as staff copy. Sort triage in the list model and retain the current source recency for ties, All open and Done. The toolbar intentionally counts unread open WhatsApp/SMS conversations instead of unread messages. The existing full Inbox can include flagged app-only threads. A unified, lightweight Needs you read is a separate product/data follow-up.
 
-Data/database changes: None.  
-API changes: Browser count query only. Existing delivery storage, notification semantics, customer wording and send APIs retain their contracts.  
-Security/privacy: Synthetic captures only. Diagnostic text renders as plain text and never appears in a tooltip, preview or collapsed alert.  
-Rollout: Draft PR only. Normal frontend review and deployment gates apply. Revert the frontend commits to roll back.  
-Out of scope: Desktop customer panel, Done label, conversation menu dot, brand stripe, colour semantics and thread timestamp contrast.
+- Data/database changes: None.
+- API changes: Browser count query only. Existing delivery storage, notification semantics, customer wording and send APIs retain their contracts.
+- Security/privacy: Synthetic captures only. Diagnostic text renders as plain text and never appears in a tooltip, preview or collapsed alert.
+- Rollout: Draft PR only. Normal frontend review and deployment gates apply. Revert the frontend commits to roll back.
+- Out of scope: Desktop customer panel, Done label, conversation menu dot, brand stripe, colour semantics and thread timestamp contrast.
 
 ## Implementation and verification
 
@@ -46,3 +46,14 @@ Run focused Vitest, existing Inbox/viewport Playwright tests and the three-width
 ## Open follow-ups
 
 Consider including failed message text in the lightweight failure row read after agreeing on the preview data scope. An exact shared Needs you badge would need a dedicated bounded summary that matches the list and any enabled app-only scope. This review uses the current query vocabulary and approved template picker.
+
+## Verification evidence
+
+The [synthetic screenshots](../../ux/captures/2026-12-09-inbox-triage/) compare
+the same three CSS widths and include the 390px failed-reply thread. The
+browser regression checked timestamp alignment, chip containment, collapsed
+diagnostics, initial failed-message focus and template focus on Chromium and
+WebKit. In the All open view the sampled chips and preview text measured
+7.21:1 or higher. The pre-existing WebKit new-message focus-return test also
+fails on an unmodified archive of 3a66206d at its final opener-focus assertion.
+It remains a separate follow-up. Browser checks use emulation and synthetic data.

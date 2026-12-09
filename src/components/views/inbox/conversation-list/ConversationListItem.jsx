@@ -47,18 +47,6 @@ export function ConversationListItem({
   // Preview the last message in EITHER direction (first line only). Falls
   // back to last_customer_text so a pre-migration front-end still works.
   const lastText = conv.last_message_text ?? conv.last_customer_text;
-  const lastDirection =
-    conv.last_message_direction ??
-    // Fallback text (last_customer_text) is always the customer's, so pin
-    // it inbound; only infer from timestamps when we actually have the
-    // either-direction last_message_text.
-    (conv.last_message_text == null
-      ? "inbound"
-      : conv.last_outbound_at &&
-          (!conv.last_inbound_at || conv.last_outbound_at > conv.last_inbound_at)
-        ? "outbound"
-        : "inbound");
-  const isOurs = lastDirection === "outbound";
   const failedAt = conv.latest_failed_message?.sent_at;
   const latestAt = conv.last_message_at ?? conv.last_inbound_at;
   const showFailedPreview = presentation.failed && (!failedAt || !latestAt || Date.parse(failedAt) >= Date.parse(latestAt));
@@ -97,22 +85,23 @@ export function ConversationListItem({
             ? "border-l-brand-yellow bg-brand-yellow/45 shadow-[inset_0_0_0_1px_rgba(31,31,31,0.18)]"
             : isClosed
               ? "border-l-transparent bg-sd-cloud-tint opacity-75 hover:bg-slate-100"
-              : unread
-                ? "border-l-transparent bg-brand-yellow/15 hover:bg-brand-yellow/25"
-                : "border-l-transparent bg-white hover:bg-slate-50"
+              : "border-l-transparent bg-white hover:bg-slate-50"
         }`}
       >
         <div className="flex min-w-0 items-start justify-between gap-2">
-          <span
-            className={`truncate text-body ${
-              isSelected || unread
-                ? "font-bold text-brand-ink"
-                : isClosed
-                  ? "font-semibold text-brand-ink/70"
-                  : "font-semibold text-brand-ink"
-            }`}
-          >
-            {displayName(conv)}
+          <span className="flex min-w-0 items-center gap-1.5">
+            {unread && !isClosed && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-brand-ink" />}
+            <span
+              className={`truncate text-body ${
+                isSelected || unread
+                  ? "font-bold text-brand-ink"
+                  : isClosed
+                    ? "font-semibold text-brand-ink/70"
+                    : "font-normal text-brand-ink"
+              }`}
+            >
+              {displayName(conv)}
+            </span>
           </span>
           {lastAt && (
             <span
@@ -131,9 +120,7 @@ export function ConversationListItem({
         <div className="inbox-row-preview mt-1 flex min-w-0 flex-col items-start gap-1">
           {preview ? (
             <span
-              className={`inbox-row-excerpt block w-full min-w-0 truncate text-xs ${
-                isOurs ? "text-left" : "text-right"
-              } ${unread ? "text-slate-700" : "text-slate-600"}`}
+              className={`block w-full min-w-0 truncate text-left text-xs ${unread ? "text-slate-800" : "text-slate-600"}`}
             >
               {preview}
             </span>
@@ -168,14 +155,6 @@ export function ConversationListItem({
                 {rowStatus.label}
               </span>
             )}
-            {presentation.unread && (
-              <span
-                className={`inbox-row-unread inline-flex h-5 items-center whitespace-nowrap rounded-full border px-1.5 text-xs font-semibold ${STATUS_TONES.info}`}
-                aria-label={presentation.unread.ariaLabel}
-              >
-                <span className="inbox-row-unread-label">{presentation.unread.label}</span>
-              </span>
-            )}
             {presentation.booking && (
               <span
                 className={`inbox-row-extra inline-flex h-5 items-center whitespace-nowrap rounded-full border px-1.5 text-xs font-semibold ${STATUS_TONES.success}`}
@@ -208,6 +187,7 @@ export function ConversationListItem({
             )}
           </div>
         </div>
+        {presentation.unread && <span className="sr-only">{presentation.unread.ariaLabel}</span>}
       </button>
     </div>
   );

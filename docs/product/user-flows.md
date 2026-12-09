@@ -190,6 +190,17 @@ with append-only attempts, and staff reschedule does not create that intent.
 
 **Requirements:** `REQ-AI-001`, `REQ-CAP-002`, `REQ-UX-001`.
 
+### Inbox triage
+
+Needs you opens first and prioritises failed sends, drafts needing human review
+and the oldest outstanding requests. All open includes stopped WhatsApp numbers.
+Use Filter for unread, awaiting reply, failed sends or drafts. The navigation
+badge counts open WhatsApp and SMS conversations with unread messages.
+
+Opening a row with a failed send focuses the failed message. When WhatsApp
+requires a template, staff can open the approved template picker. A stopped
+number shows Stopped and offers no WhatsApp send action.
+
 ### Completing a conversation
 
 When staff mark an Inbox conversation complete, a successful close opens the
