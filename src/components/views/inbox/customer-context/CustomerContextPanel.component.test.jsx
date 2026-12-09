@@ -85,10 +85,11 @@ describe("CustomerContextPanel", () => {
     await waitFor(() => expect(onUpdateNotes).toHaveBeenCalledTimes(1));
   });
 
-  it("orders the panel: notes card → dog → actions → details, with email as a button", () => {
+  it("orders the tab: contact, dog, grooming notes, history, address, Open full profile", () => {
+    const onOpenDog = vi.fn();
     render(
       <CustomerContextPanel
-        conversation={{ id: "conv-1", phone_e164: "+447700900123" }}
+        conversation={{ id: "conv-1", phone_e164: "+447700900123", channel: "whatsapp" }}
         context={matchedContext({
           human: {
             id: "human-1",
@@ -100,27 +101,40 @@ describe("CustomerContextPanel", () => {
             notes: "Owner prefers mornings.",
             address: "1 High St",
           },
-          dogs: [{ id: "dog-1", name: "Rex", breed: "Cockapoo" }],
+          dogs: [{ id: "dog-1", name: "Rex", breed: "Cockapoo", size: "small", groomNotes: "Short on the legs." }],
+          summary: "Returning client — Rex.",
         })}
         onOpenHuman={vi.fn()}
+        onOpenDog={onOpenDog}
       />,
     );
 
-    const notes = screen.getByText("Owner prefers mornings.");
-    const dog = screen.getByText("Rex");
-    const emailBtn = screen.getByRole("link", { name: /email/i });
-    const address = screen.getByText("Address"); // detail line at the very end (no "Details" header)
-
     const follows = (a, b) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const call = screen.getByRole("link", { name: /^Call/ });
+    const whatsapp = screen.getByRole("link", { name: /WhatsApp/ });
+    const email = screen.getByRole("link", { name: /^Email/ });
+    const dog = screen.getByText("Rex");
+    const groomNotes = screen.getByText("Short on the legs.");
+    const address = screen.getByText("1 High St");
+    const profile = screen.getByRole("button", { name: "Open full profile" });
 
-    expect(follows(notes, dog)).toBe(true); // NOTES card above the dog card
-    expect(follows(dog, emailBtn)).toBe(true); // dog before the actions
-    expect(follows(emailBtn, address)).toBe(true); // actions before the address line
-    // Email is an action button (mailto), not a plain detail line.
-    expect(emailBtn).toHaveAttribute("href", "mailto:sarah@example.com");
-    // Section headers are gone — no "Details" label.
-    expect(screen.queryByText("Details")).not.toBeInTheDocument();
+    expect(screen.getByText("This chat is on WhatsApp.")).toBeInTheDocument();
+    expect(follows(call, whatsapp) && follows(whatsapp, email)).toBe(true);
+    expect(follows(email, dog)).toBe(true);
+    expect(follows(dog, groomNotes)).toBe(true);
+    expect(follows(groomNotes, address)).toBe(true);
+    expect(follows(address, profile)).toBe(true);
+    expect(email).toHaveAttribute("href", "mailto:sarah@example.com");
+
+    // Breed, then the size as a dot and a word.
+    expect(screen.getByRole("img", { name: "Small dog" })).toBeInTheDocument();
+    expect(screen.getByText("Small")).toBeInTheDocument();
+    // The orientation blurb is gone.
+    expect(screen.queryByText(/Returning client/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Rex's grooming notes" }));
+    expect(onOpenDog).toHaveBeenCalledWith("dog-1");
   });
 
   // Booking from the Inbox lives in the Booking panel, not here.
@@ -211,7 +225,7 @@ describe("CustomerContextPanel — groom list", () => {
     );
   }
 
-  it("sits straight under the dog cards, above the contact buttons", () => {
+  it("sits under the dogs and grooming notes, above the address", () => {
     renderPanel({
       human: {
         id: "human-1",
@@ -220,20 +234,19 @@ describe("CustomerContextPanel — groom list", () => {
         surname: "Preedy",
         phone: "+447700900123",
         email: "v@example.com",
+        address: "2 MILL LANE, HYDE, SK14 1AA",
       },
       pastBookings: [groom({ id: "b-nov" })],
     });
 
-    const lastDog = screen.getByText("Jakey");
-    const grooms = screen.getByRole("region", { name: "Grooms" });
-    const emailBtn = screen.getByRole("link", { name: /email/i });
+    const notes = screen.getByRole("heading", { name: "Grooming notes" });
+    const history = screen.getByRole("region", { name: "History" });
+    const address = screen.getByText("2 Mill Lane, Hyde, SK14 1AA");
     const follows = (a, b) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-    expect(follows(lastDog, grooms)).toBe(true);
-    expect(follows(grooms, emailBtn)).toBe(true);
-    // The old one-line chip is gone.
-    expect(screen.queryByText(/^Last groom:/)).not.toBeInTheDocument();
+    expect(follows(notes, history)).toBe(true);
+    expect(follows(history, address)).toBe(true);
   });
 
   it("lists last groom then upcoming in date order, dogs on one visit sharing a row", () => {
@@ -248,19 +261,21 @@ describe("CustomerContextPanel — groom list", () => {
       ],
     });
 
-    const grooms = screen.getByRole("region", { name: "Grooms" });
+    const grooms = screen.getByRole("region", { name: "History" });
     const visits = within(grooms).getAllByRole("listitem").filter((li) => li.querySelector("ul"));
     expect(visits).toHaveLength(2);
 
-    expect(visits[0]).toHaveTextContent("Mon 23 Nov");
-    expect(visits[0]).toHaveTextContent("10 days ago");
-    expect(visits[0]).toHaveTextContent("Bentley — full groom");
-    expect(visits[0]).toHaveTextContent("Jakey — bath & brush");
-    // No time on a past groom.
-    expect(visits[0]).not.toHaveTextContent("09:00");
+    // What is booked comes first, with its status as a word…
+    expect(visits[0]).toHaveTextContent("Mon 4 Jan 2027 · 09:00");
+    expect(within(visits[0]).getAllByText("Expected")).toHaveLength(2);
 
-    expect(visits[1]).toHaveTextContent("Mon 4 Jan · 09:00");
-    expect(visits[1]).toHaveTextContent("in 5 weeks");
+    // …then the last groom, with how long ago it was.
+    expect(visits[1]).toHaveTextContent("Mon 23 Nov");
+    expect(visits[1]).toHaveTextContent("1 week ago");
+    expect(visits[1]).toHaveTextContent("Bentley · Full groom");
+    expect(visits[1]).toHaveTextContent("Jakey · Bath & brush");
+    // No time on a past groom.
+    expect(visits[1]).not.toHaveTextContent("09:00");
 
     // Both dogs are booked, so no "nothing booked" line.
     expect(within(grooms).queryByText(/nothing booked/i)).not.toBeInTheDocument();
@@ -273,7 +288,7 @@ describe("CustomerContextPanel — groom list", () => {
       { onOpenBooking },
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Open Bentley's booking on Mon 23 Nov/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Open Bentley's appointment on Mon 23 Nov/ }));
 
     expect(onOpenBooking).toHaveBeenCalledWith({ id: "b-nov", date: "2026-11-23" });
   });
@@ -281,8 +296,8 @@ describe("CustomerContextPanel — groom list", () => {
   it("shows plain rows, not buttons, when there is no booking handler", () => {
     renderPanel({ pastBookings: [groom({ id: "b-nov" })] });
 
-    expect(screen.queryByRole("button", { name: /Open Bentley's booking/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Grooms" })).toHaveTextContent("Bentley — full groom");
+    expect(screen.queryByRole("button", { name: /Open Bentley's appointment/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "History" })).toHaveTextContent("Bentley · Full groom");
   });
 
   it("flags a no-show since the last groom and ignores a cancellation", () => {
@@ -295,7 +310,7 @@ describe("CustomerContextPanel — groom list", () => {
       ],
     });
 
-    const grooms = screen.getByRole("region", { name: "Grooms" });
+    const grooms = screen.getByRole("region", { name: "History" });
     expect(within(grooms).getByText("No-show")).toBeInTheDocument();
     expect(within(grooms).queryByText(/Tue 1 Dec/)).not.toBeInTheDocument();
     expect(grooms).toHaveTextContent("Mon 30 Nov");
@@ -317,14 +332,14 @@ describe("CustomerContextPanel — groom list", () => {
       upcomingComplete: false,
     });
 
-    expect(screen.getByRole("region", { name: "Grooms" })).toHaveTextContent("Mon 4 Jan");
+    expect(screen.getByRole("region", { name: "History" })).toHaveTextContent("Mon 4 Jan");
     expect(screen.queryByText(/nothing booked/i)).not.toBeInTheDocument();
   });
 
   it("says nothing is booked, and that there are no grooms yet, for a new customer", () => {
     renderPanel();
 
-    const grooms = screen.getByRole("region", { name: "Grooms" });
+    const grooms = screen.getByRole("region", { name: "History" });
     expect(within(grooms).getByText("No grooms yet")).toBeInTheDocument();
     expect(within(grooms).getByText("Nothing booked")).toBeInTheDocument();
   });
@@ -337,7 +352,7 @@ describe("CustomerContextPanel — groom list", () => {
       ),
     });
 
-    const grooms = screen.getByRole("region", { name: "Grooms" });
+    const grooms = screen.getByRole("region", { name: "History" });
     expect(grooms).not.toHaveTextContent("Mon 12 Apr");
 
     fireEvent.click(within(grooms).getByRole("button", { name: "Show 1 more" }));
@@ -357,7 +372,7 @@ describe("CustomerContextPanel — groom list", () => {
     expect(screen.getByText("Dachshund")).toBeInTheDocument(); // Bentley's card
     expect(screen.queryByText("Max")).not.toBeInTheDocument();
     expect(screen.queryByText("Labrador")).not.toBeInTheDocument();
-    const grooms = screen.getByRole("region", { name: "Grooms" });
+    const grooms = screen.getByRole("region", { name: "History" });
     expect(grooms).not.toHaveTextContent("Max");
     // Bentley has nothing booked; Max is never nudged.
     expect(within(grooms).getByText("Nothing booked")).toBeInTheDocument();
@@ -370,12 +385,12 @@ describe("CustomerContextPanel — groom list", () => {
     });
 
     expect(screen.queryByText("Max")).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Grooms" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "History" })).not.toBeInTheDocument();
   });
 
   it("is left out for a customer with no dogs and no bookings", () => {
     renderPanel({ dogs: [] });
 
-    expect(screen.queryByRole("region", { name: "Grooms" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "History" })).not.toBeInTheDocument();
   });
 });

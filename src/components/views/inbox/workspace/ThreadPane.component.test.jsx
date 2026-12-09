@@ -59,11 +59,11 @@ describe("ThreadPane", () => {
     const props = defaultProps({ bookingSuggested: true });
     render(<ThreadPane {...props} />);
 
-    const more = screen.getByRole("button", { name: "More actions (booking suggested)" });
+    const more = screen.getByRole("button", { name: "More actions (appointment suggested)" });
     expect(props.onOpenBooking).not.toHaveBeenCalled();
 
     fireEvent.click(more);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Appointments (booking suggested)" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Appointments (suggested)" }));
     expect(props.onOpenBooking).toHaveBeenCalledTimes(1);
   });
 

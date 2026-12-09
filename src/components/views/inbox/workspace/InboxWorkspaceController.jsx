@@ -46,6 +46,8 @@ import {
 } from "../../booking-workspace/bookingWorkspaceModel.js";
 import { selectUpcomingBookings, structuredRequestDates } from "../../booking-workspace/upcomingBookings";
 import { BookingCustomerPane } from "./BookingCustomerPane.jsx";
+import { panelSubtitle } from "../customer-context/panelText";
+import { displayName } from "../helpers.js";
 import { BulkActionBar } from "./BulkActionBar.jsx";
 import { ConversationPane } from "./ConversationPane.jsx";
 import { InboxWorkspaceShell } from "./InboxWorkspaceShell.jsx";
@@ -514,8 +516,11 @@ export function InboxView({
     />
   );
 
-  const contextPane = selectedId ? (
+  const contextPane = selectedId ? ({ onClose }) => (
     <BookingCustomerPane
+      title={selectedConversation ? displayName(selectedConversation) : ""}
+      subtitle={panelSubtitle(bookingPaneDogs)}
+      onClose={onClose}
       expandedSection={workspaceState.contextSection}
       bookingSuggested={!!bookingRequest}
       suggestionDismissed={!!workspaceState.dismissedSuggestionIds[selectedId]}
@@ -540,6 +545,8 @@ export function InboxView({
           onReschedule={(booking) => openRecordedBooking(booking, true)}
           onBookFromInbox={handleBookFromInbox}
           bookedSignal={bookedSignal}
+          todayStr={todayStr}
+          dogSizeById={dogSizeById}
         />
       }
       customerPane={
@@ -562,7 +569,6 @@ export function InboxView({
         fillHeight={fillHeight}
         mobilePane={workspaceState.mobilePane}
         contextOpen={workspaceState.contextOpen}
-        contextSection={workspaceState.contextSection}
         conversationPane={conversationPane}
         threadPane={threadPane}
         contextPane={contextPane}

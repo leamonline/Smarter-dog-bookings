@@ -283,7 +283,7 @@ export function ThreadPane({
           >
             <IconButton
               ref={actionsButtonRef}
-              label={bookingSuggested ? "More actions (booking suggested)" : "More actions"}
+              label={bookingSuggested ? "More actions (appointment suggested)" : "More actions"}
               variant="ghost"
               className="relative"
               aria-haspopup="menu"
@@ -313,7 +313,7 @@ export function ThreadPane({
               />
               {[
                 ["Customer details", onOpenCustomer],
-                [bookingSuggested ? "Appointments (booking suggested)" : "Appointments", onOpenBooking],
+                [bookingSuggested ? "Appointments (suggested)" : "Appointments", onOpenBooking],
                 ["New booking", onNewBooking],
               ].filter(([, action]) => typeof action === "function").map(([label, action]) => (
                 <MenuItem

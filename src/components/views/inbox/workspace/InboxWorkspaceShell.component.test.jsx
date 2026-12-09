@@ -9,7 +9,6 @@ function renderShell(overrides = {}) {
     fillHeight: 640,
     mobilePane: "list",
     contextOpen: false,
-    contextSection: "customer",
     conversationPane: <div>List content</div>,
     threadPane: <div>Thread content</div>,
     contextPane: <div>Context content</div>,
@@ -100,7 +99,6 @@ describe("InboxWorkspaceShell", () => {
     const onDismissContext = vi.fn();
     renderShell({
       contextOpen: true,
-      contextSection: "booking",
       mobilePane: "context",
       returnFocusRef: triggerRef,
       onDismissContext,
@@ -126,23 +124,57 @@ describe("InboxWorkspaceShell", () => {
     triggerRef.current.remove();
   });
 
-  it("routes explicit mobile Back controls through one callback", () => {
+  it("gives the panel a Close action that dismisses it and restores the trigger", () => {
+    const triggerRef = { current: document.createElement("button") };
+    document.body.appendChild(triggerRef.current);
+    const onDismissContext = vi.fn();
     const onPaneBack = vi.fn();
-    const { props, rerender } = renderShell({ mobilePane: "thread", onPaneBack });
+    renderShell({
+      contextOpen: true,
+      mobilePane: "context",
+      returnFocusRef: triggerRef,
+      onDismissContext,
+      onPaneBack,
+      contextPane: ({ onClose }) => <button type="button" onClick={onClose}>Close panel</button>,
+    });
 
-    expect(screen.queryByRole("button", { name: "Back to conversations" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
+    expect(onDismissContext).toHaveBeenCalledTimes(1);
+    expect(onPaneBack).not.toHaveBeenCalled();
+    expect(triggerRef.current).toHaveFocus();
+    triggerRef.current.remove();
+  });
 
-    rerender(
-      <InboxWorkspaceShell
-        {...props}
-        mobilePane="context"
-        contextOpen
-        contextSection="booking"
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Back to message thread" }));
-    expect(onPaneBack).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Booking")).toBeInTheDocument();
+  it("makes Close a step back on a phone, where the panel is a pane of its own", () => {
+    const original = Object.getOwnPropertyDescriptor(window, "matchMedia");
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (query) => ({
+        matches: query === "(max-width: 767px)",
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+      }),
+    });
+    try {
+      const onDismissContext = vi.fn();
+      const onPaneBack = vi.fn();
+      renderShell({
+        contextOpen: true,
+        mobilePane: "context",
+        onDismissContext,
+        onPaneBack,
+        contextPane: ({ onClose }) => <button type="button" onClick={onClose}>Close panel</button>,
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
+      expect(onPaneBack).toHaveBeenCalledTimes(1);
+      expect(onDismissContext).not.toHaveBeenCalled();
+    } finally {
+      if (original) Object.defineProperty(window, "matchMedia", original);
+      else delete window.matchMedia;
+    }
   });
 
   it("does not dismiss or render a scrim when context is closed", () => {

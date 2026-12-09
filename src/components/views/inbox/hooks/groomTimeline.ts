@@ -49,6 +49,8 @@ export interface GroomLine {
   /** The dog's current name, else the name on the booking, else "". Never an id. */
   dogName: string;
   service: string | null;
+  /** The booking's status; a NULL status reads as Booked. */
+  status: string;
   noShow: boolean;
 }
 
@@ -173,6 +175,7 @@ export function buildGroomTimeline({
     dogId: booking.dogId || null,
     dogName: (booking.dogId && dogById.get(booking.dogId)?.name) || booking.dogName || "",
     service: booking.service || null,
+    status: statusOf(booking),
     noShow: statusOf(booking) === BOOKING_STATUS.NO_SHOW,
   });
 

@@ -637,7 +637,7 @@ describe("InboxView", () => {
     }
 
     function openBookingSection() {
-      fireEvent.click(within(contextRegion()).getByRole("button", { name: /^Booking/ }));
+      fireEvent.click(within(contextRegion()).getByRole("button", { name: "Appointment" }));
     }
 
     // Staff now choose the action and the dog explicitly — the message
@@ -645,7 +645,7 @@ describe("InboxView", () => {
     // docs/booking-pane-actions-spec.md.
     function startOfferFlow() {
       fireEvent.click(
-        within(contextRegion()).getByRole("button", { name: /Suggest appointment times/ }),
+        within(contextRegion()).getByRole("button", { name: /Available appointments/ }),
       );
     }
 
@@ -752,7 +752,7 @@ describe("InboxView", () => {
       await waitFor(() => expect(screen.getByLabelText("Write a reply")).toHaveValue(""));
       openBookingSection();
       expect(
-        within(contextRegion()).getByRole("button", { name: /Suggest appointment times/ }),
+        within(contextRegion()).getByRole("button", { name: /Available appointments/ }),
       ).toBeInTheDocument();
 
       // Sarah's own reply is intact on return.
@@ -762,21 +762,21 @@ describe("InboxView", () => {
       );
     });
 
-    it("surfaces a booking suggestion without opening the Booking section", () => {
+    it("surfaces an appointment suggestion without switching to the Appointment tab", () => {
       renderInbox(baseState({
         conversations: [first, second],
         selectedId: first.id,
         selectedConversation: first,
       }));
 
-      expect(within(contextRegion()).getByText("Booking suggested")).toBeInTheDocument();
-      // Customer stays the open section until staff choose otherwise.
+      expect(within(contextRegion()).getByText("The customer may want an appointment.")).toBeInTheDocument();
+      // Customer stays the open tab until staff choose otherwise.
       expect(
-        within(contextRegion()).getByRole("button", { name: /^Customer/ }),
-      ).toHaveAttribute("aria-expanded", "true");
+        within(contextRegion()).getByRole("button", { name: "Customer" }),
+      ).toHaveAttribute("aria-pressed", "true");
 
-      fireEvent.click(screen.getByRole("button", { name: "Dismiss suggestion" }));
-      expect(screen.queryByText("Booking suggested")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Dismiss appointment suggestion" }));
+      expect(screen.queryByText("The customer may want an appointment.")).not.toBeInTheDocument();
     });
 
     // An archived dog (passed away, moved on) must never be offered for a

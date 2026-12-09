@@ -57,10 +57,9 @@ function renderOpenContext(overrides = {}) {
     fillHeight: 640,
     mobilePane: "context",
     contextOpen: true,
-    contextSection: "booking",
     conversationPane: <div>List content</div>,
     threadPane: <div>Thread content</div>,
-    contextPane: <div>Context content</div>,
+    contextPane: <button type="button">Inside the panel</button>,
     onPaneBack: vi.fn(),
     onDismissContext: vi.fn(),
     returnFocusRef: { current: null },
@@ -78,7 +77,7 @@ function addThreadControl() {
 }
 
 function insideContext() {
-  return screen.getByRole("button", { name: "Back to message thread" });
+  return screen.getByRole("button", { name: "Inside the panel" });
 }
 
 afterEach(() => {

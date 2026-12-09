@@ -43,31 +43,31 @@ function renderPane(props = {}) {
 }
 
 async function startOfferFlow(user) {
-  await user.click(screen.getByRole("button", { name: /Suggest appointment times/ }));
+  await user.click(screen.getByRole("button", { name: /Available appointments/ }));
 }
 
 describe("BookingActionsPane", () => {
-  it("hides Book from Inbox when the caller cannot hand off a booking", () => {
+  it("hides Book appointments when the caller cannot hand off a booking", () => {
     renderPane();
     expect(
-      screen.getByRole("button", { name: /Suggest appointment times/ }),
+      screen.getByRole("button", { name: /Available appointments/ }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Book from Inbox/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Book appointments/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/not available/i)).not.toBeInTheDocument();
   });
 
-  it("offers Book from Inbox when a hand-off is available", () => {
+  it("offers Book appointments when a hand-off is available", () => {
     renderPane({ onBookFromInbox: vi.fn() });
-    const booking = screen.getByRole("button", { name: /Book from Inbox/i });
+    const booking = screen.getByRole("button", { name: /Book appointments/i });
     expect(booking).toBeEnabled();
-    expect(booking).toHaveAccessibleDescription(/check and confirm it in New booking/i);
+    expect(booking).toHaveTextContent(/Pick dogs, book a time and send a confirmation/);
   });
 
   it("hands one time and the chosen dogs with services to New booking", async () => {
     const user = userEvent.setup();
     const onBookFromInbox = vi.fn();
     renderPane({ onBookFromInbox });
-    await user.click(screen.getByRole("button", { name: /Book from Inbox/i }));
+    await user.click(screen.getByRole("button", { name: /Book appointments/i }));
 
     const continueBtn = screen.getByRole("button", { name: /Continue to booking/i });
     expect(continueBtn).toBeDisabled();
@@ -104,7 +104,7 @@ describe("BookingActionsPane", () => {
     // by splitting across 08:30 and 09:00, which New booking cannot write.
     const occupied = { id: "x1", slot: "08:30", size: "small", status: "Not Arrived", dogName: "Other" };
     renderPane({ onBookFromInbox: vi.fn(), bookingsByDate: { "2026-08-17": [occupied] } });
-    await user.click(screen.getByRole("button", { name: /Book from Inbox/i }));
+    await user.click(screen.getByRole("button", { name: /Book appointments/i }));
     await user.click(screen.getByRole("checkbox", { name: /Alfie/ }));
     await user.click(screen.getByRole("checkbox", { name: /Bella/ }));
 
@@ -134,12 +134,12 @@ describe("BookingActionsPane", () => {
       onBookFromInbox,
     };
     const { rerender } = render(<BookingActionsPane {...props} bookedSignal={0} />);
-    await user.click(screen.getByRole("button", { name: /Book from Inbox/i }));
+    await user.click(screen.getByRole("button", { name: /Book appointments/i }));
     expect(screen.getByRole("button", { name: /Continue to booking/i })).toBeInTheDocument();
 
     rerender(<BookingActionsPane {...props} bookedSignal={1} />);
     expect(screen.queryByRole("button", { name: /Continue to booking/i })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Book from Inbox/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Book appointments/i })).toBeInTheDocument();
   });
 
   it("does not gate the actions behind a detected booking request", () => {
@@ -198,7 +198,7 @@ describe("BookingActionsPane", () => {
     await startOfferFlow(user);
     await user.click(screen.getByRole("button", { name: /Cancel/i }));
     expect(
-      screen.getByRole("button", { name: /Suggest appointment times/ }),
+      screen.getByRole("button", { name: /Available appointments/ }),
     ).toBeInTheDocument();
   });
 
@@ -214,8 +214,38 @@ describe("BookingActionsPane", () => {
     renderPane({ bookingSuggested: true, onBookFromInbox: vi.fn() });
     // Still both actions, still no gate.
     expect(
-      screen.getByRole("button", { name: /Suggest appointment times/ }),
+      screen.getByRole("button", { name: /Available appointments/ }),
     ).toBeEnabled();
-    expect(screen.getByRole("button", { name: /Book from Inbox/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Book appointments/i })).toBeEnabled();
+  });
+
+  it("shows the next appointment, then Another appointment with both rows", async () => {
+    const user = userEvent.setup();
+    const onViewBooking = vi.fn();
+    renderPane({
+      onBookFromInbox: vi.fn(),
+      onViewBooking,
+      todayStr: "2026-08-17",
+      dogSizeById: { d1: "small" },
+      upcomingBookings: [
+        { id: "b1", date: "2026-08-17", slot: "10:00", service: "full-groom", status: "Booked", dogId: "d1", dogName: "Alfie" },
+      ],
+    });
+    expect(screen.getByText("Today · 10:00")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Another appointment" })).toBeInTheDocument();
+    const offer = screen.getByRole("button", { name: /Available appointments/ });
+    expect(offer).toHaveTextContent(/Find suitable times to suggest to customer/);
+    expect(offer.className).toContain("min-h-16");
+    await user.click(screen.getByRole("button", { name: "View appointment" }));
+    expect(onViewBooking).toHaveBeenCalledWith(expect.objectContaining({ id: "b1" }));
+  });
+
+  it("makes Available appointments the primary button when nothing is booked", () => {
+    renderPane({ onBookFromInbox: vi.fn() });
+    expect(screen.getByText("No upcoming appointment")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Another appointment" })).not.toBeInTheDocument();
+    const offer = screen.getByRole("button", { name: "Available appointments" });
+    expect(offer.className).toContain("w-full");
+    expect(screen.getByRole("button", { name: /Book appointments/ })).toBeInTheDocument();
   });
 });
