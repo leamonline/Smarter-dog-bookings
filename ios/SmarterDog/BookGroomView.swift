@@ -100,6 +100,14 @@ struct BookGroomView: View {
         .task(id: "\(model.selectedDogIds.joined(separator: ","))|\(model.selectedDate ?? "")") {
             guard model.selectedDate != nil else { return }
             await model.loadTimes()
+            #if DEBUG
+            // The preset's time is picked once the day's times have loaded here, since this task
+            // re-reads the day whenever the date changes.
+            if let time = preset?.time, model.selectedTime == nil, model.offeredTimes.contains(time) {
+                model.select(time: time)
+                scrollTarget = preset?.scrollTo
+            }
+            #endif
         }
     }
 
@@ -261,12 +269,6 @@ struct BookGroomView: View {
                             }
                         }
                     }
-                    if let split = model.splitNote {
-                        Text("The salon will take them a little apart: \(split).")
-                            .font(V2Font.meta)
-                            .foregroundStyle(V2Color.inkSoft)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                 }
             }
         }
@@ -283,6 +285,14 @@ struct BookGroomView: View {
                     .font(V2Font.metaSemi)
                     .foregroundStyle(V2Color.inkSoft)
                     .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            // In the bar, not under the times, so it is always on screen when a split time is picked.
+            if let split = model.splitNote {
+                Text("Drop-off times: \(split).")
+                    .font(V2Font.meta)
+                    .foregroundStyle(V2Color.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if let moveNote {
                 Text(moveNote)
@@ -419,9 +429,7 @@ struct SampleBookingPreset {
         let open = model.dateWeeks.flatMap(\.days).filter(\.isSelectable)
         guard open.indices.contains(openDay) else { return }
         model.select(date: open[openDay].date)
-        guard let time else { return }
-        await model.loadTimes()
-        model.select(time: time)
+        // The time is picked by the screen once it has loaded the day's times.
     }
 
     /// `-samplePreset pick`: two dogs with a service each. `-samplePreset times`: the same, on
