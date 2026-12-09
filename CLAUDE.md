@@ -268,6 +268,9 @@ dive: [docs/capacity-engine.md](docs/capacity-engine.md).
   prod history has known gaps). See [docs/migrations.md](docs/migrations.md).
 - **`vite.config.js` manual chunks must use `rollupOptions`, not `rolldownOptions`** — the wrong key is
   silently ignored and ships one 443 KB chunk that thrashes the PWA precache. A logic test guards it.
+- **The customer portal reloads itself when it is out of date** and removes any service worker not
+  scoped to `/staff/` ([docs/portal-freshness.md](docs/portal-freshness.md)). Never give the
+  customer portal a worker again, and keep `/app/version.json` out of every cache.
 - **`npm run dev:live` hits the LIVE cloud Supabase** (real PII, real outbound messages). Plain
   `npm run dev` does not: since #875 it forces `VITE_FORCE_OFFLINE=1` and serves
   `src/data/sample.js`, deterministic test data rather than durable offline operation. Use
