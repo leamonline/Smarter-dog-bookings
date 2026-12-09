@@ -1689,12 +1689,20 @@ button.human-empty-pack:hover {
   .thread-toolbar-context { display: none; }
 }
 
-/* While typing a reply, yield scarce keyboard space without resetting context. */
-@media (width < 48rem) {
+/* While typing a reply, yield scarce keyboard space without resetting context.
+   Touch tablets too: an iPad in portrait is 768–834px wide, so a phone-only
+   width query left it with the full header, review panel and summary card
+   above a keyboard that covers half the screen. data-keyboard-open is only
+   ever set with an on-screen keyboard up, so desktop is unaffected. */
+@media (width < 48rem) or (pointer: coarse) {
   :root[data-keyboard-open] .thread-layout:has(.compose-fields textarea:focus) .thread-optional-compact {
     display: none;
   }
+  :root[data-keyboard-open] .thread-layout:has(.compose-fields textarea:focus) .thread-keyboard-line {
+    display: flex;
+  }
 }
+.thread-keyboard-line { display: none; }
 
 @media (width < 48rem) {
   .staff-responsive-frame:has([data-inbox-pane="list"]) {
@@ -1757,4 +1765,20 @@ button.human-empty-pack:hover {
 
 .staff-app-chrome {
   padding-top: var(--staff-safe-top, env(safe-area-inset-top, 0px));
+}
+
+/* The Inbox pins the frame to the visual viewport on touch devices
+   (useVisualViewportFrame): iOS keeps the layout viewport full height when the
+   keyboard opens and pans instead, which carried the header away and left a
+   gap above the keyboard. The frame takes the visible height, follows the pan,
+   and the document behind it never scrolls. Desktop never sets the attribute. */
+:root[data-vv-frame],
+:root[data-vv-frame] body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+:root[data-vv-frame] .staff-responsive-frame {
+  height: var(--vv-height, 100dvh);
+  transform: translateY(var(--vv-offset-top, 0px));
 }

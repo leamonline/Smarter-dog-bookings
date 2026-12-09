@@ -37,6 +37,7 @@ import { ComposeNewModal } from "../compose-new/ComposeNewModal.jsx";
 import { CustomerContextPanel } from "../customer-context/CustomerContextPanel.jsx";
 import { useCustomerContext } from "../hooks/useCustomerContext.js";
 import { useFillViewportHeight } from "../../../../hooks/useFillViewportHeight.js";
+import { useVisualViewportFrame } from "../../../../hooks/useVisualViewportFrame.js";
 import { BookingActionsPane } from "../../booking-workspace/BookingActionsPane.jsx";
 import {
   buildBookingRequest,
@@ -389,6 +390,8 @@ export function InboxView({
   // toolbar wrapping or a banner appearing. The h-[calc(...)] class
   // stays as the first-paint fallback until the hook measures.
   const rootRef = useRef(null);
+  // Pin the frame first (touch only), then measure the shell inside it.
+  useVisualViewportFrame();
   const fillHeight = useFillViewportHeight(rootRef, { bottomGapPx: 8 });
 
   const conversationPane = (

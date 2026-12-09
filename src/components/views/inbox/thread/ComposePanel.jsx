@@ -10,10 +10,11 @@
 // Enter = send, Shift+Enter = newline. Matches WhatsApp.
 // ============================================================
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { isWindowOpen, windowCountdown } from "../helpers.js";
 import { Button } from "../../../ui/Button.jsx";
 import { Select } from "../../../ui/Select.jsx";
+import { Textarea } from "../../../ui/Textarea.jsx";
 import { TemplatePicker } from "./TemplatePicker.jsx";
 import { GenerateReplyButton } from "./GenerateReplyButton.jsx";
 
@@ -60,6 +61,7 @@ export function ComposePanel({
     currentDraft.current = { value, channelLabel, conversationId: conversation?.id };
   }, [value, channelLabel, conversation?.id]);
   const lastInboundAt = conversation?.last_inbound_at;
+  const replyFieldId = `inbox-reply-${useId().replace(/:/g, "")}`;
 
   const setTextareaRef = useCallback((node) => {
     internalTextareaRef.current = node;
@@ -219,8 +221,17 @@ export function ComposePanel({
         </div>
       )}
       <div className="flex items-end gap-1.5">
-        <textarea
+        {/* Safari offers "AutoFill Contact" above the keyboard when a field's
+            id, name or label looks like contact details; autoComplete="off"
+            and a neutral name keep that bar away. */}
+        <Textarea
           ref={setTextareaRef}
+          id={replyFieldId}
+          name="inbox-reply-body"
+          autoComplete="off"
+          autoCorrect="on"
+          spellCheck
+          enterKeyHint="send"
           value={value}
           onChange={(event) => {
             currentDraft.current = { value: event.target.value, channelLabel, conversationId: conversation?.id };
@@ -233,7 +244,8 @@ export function ComposePanel({
           disabled={inFlight}
           rows={1}
           maxLength={2000}
-          className="box-border max-h-[clamp(24px,calc(var(--fill-visible-height,600px)*0.25),138px)] min-h-11 flex-1 min-w-0 text-base md:text-sm p-2 bg-white border border-slate-200 rounded-tile font-[inherit] resize-none disabled:opacity-50 focus:outline-none focus:border-brand-yellow"
+          size="sm"
+          className="box-border max-h-[clamp(24px,calc(var(--fill-visible-height,600px)*0.25),138px)] min-h-11 flex-1 min-w-0 rounded-tile !resize-none"
         />
         <div className="flex min-h-11 shrink-0 items-center gap-1.5">
           {allowGenerate !== false && (
