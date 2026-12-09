@@ -517,8 +517,9 @@ test("New message respects reported side insets and a late keyboard on a folded 
   expect(closeBox.x).toBeGreaterThanOrEqual(12);
   expect(closeBox.x).toBeLessThan(70);
   expect(closeBox.y).toBeGreaterThanOrEqual(42);
-  expect(closeBox.width).toBeGreaterThanOrEqual(44);
-  expect(closeBox.height).toBeGreaterThanOrEqual(44);
+  // Round first: WebKit can measure a 44px box as 43.99999 (#1454).
+  expect(Math.round(closeBox.width)).toBeGreaterThanOrEqual(44);
+  expect(Math.round(closeBox.height)).toBeGreaterThanOrEqual(44);
   expect(searchBox.x + searchBox.width).toBeLessThanOrEqual(401);
   expect(searchBox.y + searchBox.height).toBeLessThanOrEqual(250);
   await expect(search).toHaveValue("Sa");
