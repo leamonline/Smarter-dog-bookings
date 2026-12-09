@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, ChevronDown } from "lucide-react";
 import { PAYMENT_METHODS } from "../../../../constants/salon";
 import { STATUS_TONES } from "../../../../constants/statusPalette";
@@ -85,8 +85,13 @@ function PaymentDialog({ balances, total, changed, saving, onSave, onClose }) {
           <legend className="mb-1 font-semibold">Payment method</legend>
           <div className="flex flex-wrap gap-2">
             {PAYMENT_METHODS.map(({ id, label }) => (
-              <Button key={id} variant={method === id ? "strong" : "quiet"} aria-pressed={method === id}
-                onClick={() => setMethod(id)}>{label}</Button>
+              <label key={id} className="cursor-pointer">
+                <input className="peer sr-only" type="radio" name={titleId} value={id}
+                  checked={method === id} onChange={() => setMethod(id)} />
+                <span className="flex min-h-11 items-center rounded-full border border-slate-300 bg-white px-3 font-semibold peer-checked:border-brand-ink peer-checked:bg-brand-ink peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-brand-ink peer-disabled:opacity-60">
+                  {label}
+                </span>
+              </label>
             ))}
           </div>
         </fieldset>
@@ -100,6 +105,10 @@ export function HouseholdCard({ dogs, dayClosed, onCheckIn, onSavePayment, ...ca
   const [failedPayment, setFailedPayment] = useState([]);
   const [saving, setSaving] = useState(false);
   const submitting = useRef(false);
+  const { lifted } = cardProps;
+  useEffect(() => {
+    if (!lifted) setPayment(null);
+  }, [lifted]);
   const summaries = dogs.map((dog) => summaryFor(dog, dayClosed));
   const first = summaries[0];
   const urgentDog = summaries.find((dog) => dog.tone.needsAttention || dog.row.urgent);
@@ -200,13 +209,13 @@ export function HouseholdCard({ dogs, dayClosed, onCheckIn, onSavePayment, ...ca
                   </details>
                   <div className="flex flex-wrap gap-x-4">
                     {file ? (
-                      <button type="button" className="min-h-11 text-left text-sm font-semibold underline underline-offset-2"
-                        onClick={() => onAction?.(token, file)}>{file.label}</button>
+                      <Button variant="link" className="min-h-11 whitespace-normal! text-left"
+                        onClick={() => onAction?.(token, file)}>{file.label}</Button>
                     ) : null}
                     {checkIn ? (
-                      <button type="button" disabled={busy}
-                        className="min-h-11 text-left text-sm font-semibold underline underline-offset-2 disabled:opacity-50"
-                        onClick={() => onAction?.(token, checkIn)}>Check in {name}</button>
+                      <Button variant="link" disabled={busy}
+                        className="min-h-11 whitespace-normal! text-left disabled:opacity-50"
+                        onClick={() => onAction?.(token, checkIn)}>Check in {name}</Button>
                     ) : null}
                   </div>
                 </div>
@@ -215,7 +224,7 @@ export function HouseholdCard({ dogs, dayClosed, onCheckIn, onSavePayment, ...ca
           </div>
         </>
       )}
-      {payment && (
+      {lifted && payment && (
         <PaymentDialog {...payment} changed={payment.signature !== signature || !knownBalances}
           saving={saving} onSave={recordPayment} onClose={() => setPayment(null)} />
       )}

@@ -5,7 +5,7 @@ import { needsRearranging, REARRANGE_LABEL } from "../../../../engine/closedDay"
 import { STATUS_TONES } from "../../../../constants/statusPalette";
 import { tokenActions } from "../../../../engine/salonBoard";
 import { orderSafetyFacts } from "../../../../engine/safetyOrder";
-import { DayCard, resolveDayStatus } from "../../../ui";
+import { Button, DayCard, resolveDayStatus } from "../../../ui";
 import { firstName, telephoneHref } from "../parts.jsx";
 import { titleCase } from "../../../../utils/text";
 import { StaffDogPhoto } from "../../../shared/StaffDogPhoto.jsx";
@@ -347,10 +347,10 @@ export function StackCard({
       ) : null}
       {allActions.some((action) => action.id === "didntShow") && (
         <footer className="mt-5 border-t border-black/10 pt-3" data-stack-no-show>
-          <button type="button" disabled={busy} onClick={() => setConfirmNoShow(true)}
-            className="min-h-11 rounded-md bg-brand-coral-light px-3 text-sm font-medium text-brand-coral-text disabled:opacity-50">
+          <Button variant="quiet" disabled={busy} onClick={() => setConfirmNoShow(true)}
+            className="min-h-11 rounded-md! bg-brand-coral-light! px-3! text-brand-coral-text! hover:bg-brand-coral/15! disabled:opacity-50">
             Didn't show<span className="sr-only"> — {dogName}</span>
-          </button>
+          </Button>
           {lifted && confirmNoShow && (
             <ConfirmDialog
               title={`Mark ${dogName} as a no-show?`}

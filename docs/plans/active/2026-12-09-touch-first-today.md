@@ -68,3 +68,20 @@ reverted with the release's usual rollback procedure.
 ## Open questions
 
 Physical-device verification depends on access to the requested devices.
+
+## Checkpoint
+
+Implementation is available in [draft PR #1445](https://github.com/leamonline/Smarter-dog-bookings/pull/1445).
+The existing shared status palette covers the requested colours. The web deck
+keeps collected bookings at the scheduled time and retains the day summary's
+settled and unpaid collected rows. Reports uses the current London date for the
+unpaid fortnight and shares the retention fetch with Insights.
+
+Local synthetic checks cover the wallet at 390px, 626px and 1280px in Chromium
+and WebKit using an iPhone 16 profile. Chromium drove a touch swipe and WebKit
+received the pointer sequence. The browser checks simulated status-bar
+clearance. Household tests observed the individual booking rows after bulk and
+individual check-in, deposit-adjusted payment, and a partial payment failure.
+A browser check used two synthetic appointments in one slot to verify the
+household at all three widths. Physical hardware and release verification
+are pending.

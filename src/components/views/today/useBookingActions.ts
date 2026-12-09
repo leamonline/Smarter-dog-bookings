@@ -82,7 +82,7 @@ export function useBookingActions({
   amountDueFor,
 }: UseBookingActionsInput) {
   const [householdIds, setHouseholdIds] = useState<Set<string>>(() => new Set());
-  const householdActive = useRef(false);
+  const householdWrites = useRef(new Set<string>());
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
   const [invoiceBooking, setInvoiceBooking] = useState<Booking | null>(null);
   const [pendingCareSkip, setPendingCareSkip] = useState<PendingCareSkip | null>(null);
@@ -602,9 +602,10 @@ export function useBookingActions({
     dogs: T[],
     write: (dog: T) => Promise<Booking | null>,
   ) => {
-    if (householdActive.current) return null;
-    householdActive.current = true;
-    setHouseholdIds(new Set(dogs.map(({ booking }) => String(booking.id))));
+    const ids = dogs.map(({ booking }) => String(booking.id));
+    if (ids.some((id) => householdWrites.current.has(id))) return null;
+    ids.forEach((id) => householdWrites.current.add(id));
+    setHouseholdIds(new Set(householdWrites.current));
     const saved: { dog: T; row: Booking }[] = [];
     const failed: T[] = [];
     try {
@@ -615,8 +616,8 @@ export function useBookingActions({
       }
       return { saved, failed };
     } finally {
-      householdActive.current = false;
-      setHouseholdIds(new Set());
+      ids.forEach((id) => householdWrites.current.delete(id));
+      setHouseholdIds(new Set(householdWrites.current));
     }
   }, []);
 

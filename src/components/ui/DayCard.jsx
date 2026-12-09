@@ -24,7 +24,7 @@ function balanceWords(balance) {
  * @param {{
  *   id: string;
  *   tone: { key: string; label: string; tint: string; edge: string; ink: string; meta: string; needsAttention?: boolean };
- *   status: string;
+ *   status?: string;
  *   cancelReason?: string | null;
  *   confirmation?: "unconfirmed" | "reminderFailed" | "confirmed" | null;
  *   flag?: string | null;

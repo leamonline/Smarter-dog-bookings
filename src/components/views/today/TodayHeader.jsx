@@ -106,18 +106,18 @@ export function TodayHeader({
         </div>
 
         <div role="region" aria-label="Day status"
-          className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-caption text-ink-muted">
-          <span className={isDayOpen ? "font-semibold text-emerald-700" : "font-semibold text-ink-muted"}>
+          className="flex min-w-0 items-center gap-x-2 gap-y-1 text-caption text-ink-muted max-[359px]:flex-wrap sm:gap-x-3">
+          <span className={`shrink-0 whitespace-nowrap font-semibold ${isDayOpen ? "text-emerald-700" : "text-ink-muted"}`}>
             {isDayOpen ? "Salon open" : "Salon closed"}
           </span>
-          {isDayOpen ? <span>{availabilityLabel}</span> : null}
+          {isDayOpen ? <span className="min-w-0">{availabilityLabel}</span> : null}
           {overCap ? (
             <span className="font-bold text-brand-coral-text">
               <span className="tabular-nums">{dogsBooked}/{capacityTotal}</span> over the daily cap
             </span>
           ) : null}
           {!isToday && onToday ? (
-            <Button variant="quiet" onClick={onToday} className="ml-auto min-h-11 px-2 text-ink">
+            <Button variant="quiet" size="sm" onClick={onToday} className="ml-auto min-h-11 shrink-0 px-1! text-ink sm:px-3!">
               Back to today
             </Button>
           ) : null}

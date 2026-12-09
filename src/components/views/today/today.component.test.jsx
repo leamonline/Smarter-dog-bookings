@@ -206,7 +206,7 @@ describe("household arrivals", () => {
     expect(dialog.getByText("£32.35")).toBeVisible();
     expect(dialog.getByText("£37.20")).toBeVisible();
     expect(dialog.queryByText("Moss")).not.toBeInTheDocument();
-    fireEvent.click(dialog.getByRole("button", { name: "Card" }));
+    fireEvent.click(dialog.getByRole("radio", { name: "Card" }));
     fireEvent.click(dialog.getByRole("button", { name: "Record £69.55 payment" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(rows.get(first.id)).toMatchObject({
