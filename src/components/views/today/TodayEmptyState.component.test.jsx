@@ -112,13 +112,13 @@ describe("TodayEmptyState — closed day", () => {
 });
 
 describe("TodayEmptyState — what needs you", () => {
-  it("lists unread messages and approvals as links to where they are dealt with", () => {
+  it("lists unread conversations and approvals as links to where they are dealt with", () => {
     badges.unread = 19;
     badges.pendingSignups = 1;
     renderEmpty();
 
     const needsYou = screen.getByRole("region", { name: "Needs you" });
-    expect(within(needsYou).getByRole("link", { name: "19 unread messages" })).toHaveAttribute("href", "/inbox");
+    expect(within(needsYou).getByRole("link", { name: "19 unread conversations" })).toHaveAttribute("href", "/inbox?filter=unread");
     expect(
       within(needsYou).getByRole("link", { name: "1 new customer awaiting approval" }),
     ).toHaveAttribute("href", "/humans");

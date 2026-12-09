@@ -128,7 +128,7 @@ function NeedsYouRow({ to, icon, children }) {
   );
 }
 
-/** Unread messages and customers awaiting approval: work that waits for nobody's diary. */
+/** Unread conversations and customers awaiting approval: work that waits for nobody's diary. */
 function NeedsYou() {
   const { unread } = useWhatsAppUnread();
   const { count: pendingSignups } = usePendingSignupsCount();
@@ -139,8 +139,8 @@ function NeedsYou() {
       <h2 id="today-needs-you" className="px-3 pt-2 text-label text-ink-muted">Needs you</h2>
       <ul className="flex flex-col">
         {unread > 0 ? (
-          <NeedsYouRow to="/inbox" icon={<MessageCircle size={18} />}>
-            {unread} unread {unread === 1 ? "message" : "messages"}
+          <NeedsYouRow to="/inbox?filter=unread" icon={<MessageCircle size={18} />}>
+            {unread} unread {unread === 1 ? "conversation" : "conversations"}
           </NeedsYouRow>
         ) : null}
         {pendingSignups > 0 ? (

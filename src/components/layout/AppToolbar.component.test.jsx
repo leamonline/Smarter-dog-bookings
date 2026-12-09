@@ -106,11 +106,11 @@ describe("AppToolbar", () => {
     renderToolbar();
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(
-      within(nav).getByRole("link", { name: "Inbox — 12 unread messages" }),
+      within(nav).getByRole("link", { name: "Inbox — 12 unread conversations" }),
     ).toBeInTheDocument();
     expect(
       within(nav).getByRole("link", {
-        name: "Customers — 2 new customers awaiting approval",
+        name: "Customers — 2 sign-ups waiting for approval",
       }),
     ).toBeInTheDocument();
   });
@@ -133,7 +133,7 @@ describe("MobileNavStrip", () => {
     renderStrip();
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(
-      within(nav).getByRole("link", { name: "Inbox — 3 unread messages" }),
+      within(nav).getByRole("link", { name: "Inbox — 3 unread conversations" }),
     ).toBeInTheDocument();
   });
 });

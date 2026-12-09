@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { Menu, UserPlus, Settings as SettingsIcon, LogOut, ExternalLink, ClipboardList } from "lucide-react";
 import { useWhatsAppUnread } from "../../supabase/hooks/useWhatsAppUnread";
 import { usePendingSignupsCount } from "../../supabase/hooks/usePendingSignupsCount";
-import { navTargetFor, MOBILE_NAV, PRIMARY_NAV } from "./navConfig.jsx";
+import { navLabelFor, navTargetFor, MOBILE_NAV, PRIMARY_NAV } from "./navConfig.jsx";
 import { Button, BrandStripe } from "../ui";
 
 // The plus in front of "New booking": drawn once, used by the desktop and mobile buttons.
@@ -125,12 +125,7 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
             the icon + label pair does the wayfinding. */}
         <nav className="flex items-center gap-0.5 ml-1 xl:ml-2" aria-label="Primary">
           {PRIMARY_NAV.map((item) => {
-            const ariaLabel =
-              item.to === "/inbox" && waUnread > 0
-                ? `${item.label} — ${waUnread > 99 ? "99 plus" : waUnread} unread ${waUnread === 1 ? "message" : "messages"}`
-                : item.to === "/humans" && pendingSignups > 0
-                  ? `${item.label} — ${pendingSignups > 99 ? "99 plus" : pendingSignups} new ${pendingSignups === 1 ? "customer" : "customers"} awaiting approval`
-                  : item.label;
+            const ariaLabel = navLabelFor(item, waUnread, pendingSignups);
             return (
               <NavLink
                 key={item.to}
@@ -360,9 +355,12 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
                     to={navTargetFor(item, currentDateStr)}
                     end={item.to === "/"}
                     onClick={() => setOpenMenu(null)}
+                    aria-label={navLabelFor(item, waUnread, pendingSignups)}
                     className="flex min-h-11 items-center gap-2 rounded-tile px-3 text-sm font-semibold text-brand-ink hover:bg-slate-100"
                   >
                     <span aria-hidden="true">{item.icon}</span>{item.label}
+                    {item.to === "/inbox" && waBadge && <span aria-hidden="true" className="ml-auto rounded-full bg-brand-coral-dark px-1.5 text-xs text-white">{waBadge}</span>}
+                    {item.to === "/humans" && humansBadge && <span aria-hidden="true" className="ml-auto rounded-full bg-brand-yellow px-1.5 text-xs text-brand-ink">{humansBadge}</span>}
                   </NavLink>
                 ))}
               </nav>
