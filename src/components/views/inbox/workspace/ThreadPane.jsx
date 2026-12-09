@@ -244,7 +244,7 @@ export function ThreadPane({
 
   return (
     <div className="thread-layout flex h-full min-h-0 min-w-0 flex-1 flex-col">
-      <header className="relative z-10 shrink-0 border-b border-slate-200 bg-white px-1 py-1.5 md:px-4 md:py-2">
+      <header className="thread-header relative z-10 shrink-0 border-b border-slate-200 bg-white px-1 py-1.5 md:px-4 md:py-2">
         <div className="flex min-w-0 items-center gap-2">
           <IconButton
             label="Back to inbox"
@@ -340,7 +340,7 @@ export function ThreadPane({
       </header>
 
       {nextVisit.length > 0 && (
-        <div className="shrink-0 border-b border-brand-paper-line bg-white px-2 py-2 md:px-4">
+        <div className="thread-appointment-strip shrink-0 border-b border-brand-paper-line bg-white px-2 py-2 md:px-4">
           <AppointmentSummary
             className="thread-optional-compact thread-appointment-card"
             visit={nextVisit}
@@ -394,7 +394,7 @@ export function ThreadPane({
       </div>
 
       {showJump && (
-        <Button variant="quiet" size="sm" type="button" className="thread-optional-compact flex min-h-11 shrink-0 items-center gap-1 self-center rounded-full px-3 text-caption font-semibold text-brand-ink hover:bg-brand-paper"
+        <Button variant="quiet" size="sm" type="button" className="thread-optional-compact thread-jump flex min-h-11 shrink-0 items-center gap-1 self-center rounded-full px-3 text-caption font-semibold text-brand-ink hover:bg-brand-paper"
           onClick={() => {
             const log = threadScrollRef.current;
             if (log) log.scrollTop = log.scrollHeight;

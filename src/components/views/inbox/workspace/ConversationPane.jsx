@@ -144,7 +144,7 @@ export function ConversationPane({
               type="button"
               onClick={onNewMessage}
               title="Start a new WhatsApp thread with a customer. Meta requires an approved template for first contact."
-              className="shrink-0 md:w-full"
+              className="shrink-0 max-md:w-36 md:w-full"
             >
               New message
             </Button>

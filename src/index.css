@@ -1709,6 +1709,15 @@ button.human-empty-pack:hover {
   .thread-appointment-card { display: none; }
   .thread-appointment-line { display: flex; }
 }
+/* A phone on its side (under 480px tall) cannot fit the header, the
+   appointment line, the jump button and the composer: Send was pushed off
+   the bottom. Keep the composer whole; the appointment stays one tap away
+   in Customer details. */
+@media (height < 30rem) {
+  .thread-appointment-strip, .thread-jump { display: none; }
+  .thread-header { padding-block: 0.25rem; }
+  .compose-fields { padding-block: 0.5rem; }
+}
 /* Touch screens have no Enter/Shift+Enter to teach. */
 @media (pointer: coarse) {
   .compose-enter-hint { display: none; }
