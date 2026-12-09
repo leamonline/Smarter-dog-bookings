@@ -5,6 +5,7 @@
 // No React, no Supabase — keeps the tree leaf-light.
 // ============================================================
 
+import { conversationWhatsappStop } from "../../../engine/whatsappReenable";
 import { titleCase } from "../../../utils/text";
 import { formatPhoneForDisplay } from "../../../utils/phone.js";
 import { isPlaceholderName } from "../../../../supabase/functions/_shared/customerName";
@@ -195,7 +196,7 @@ export function isWindowClosingSoon(conv, nowMs = Date.now()) {
 }
 
 export function inboxWindowBadge(conv, nowMs = Date.now()) {
-  if ((conv?.channel ?? "whatsapp") !== "whatsapp") return null;
+  if ((conv?.channel ?? "whatsapp") !== "whatsapp" || conversationWhatsappStop(conv).kind !== "none") return null;
   if (!isAwaitingReply(conv)) return null;
   if (!isWindowOpen(conv.last_inbound_at, nowMs)) {
     return {

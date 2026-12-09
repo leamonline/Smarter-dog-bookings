@@ -105,3 +105,14 @@ describe("summariseInboxList", () => {
       .toBe("Filtered: unread · 1 of 2");
   });
 });
+
+it.each([
+  { whatsapp_opted_out_at: "2026-08-10T09:00:00Z" },
+  { human_id: "human", humans: { whatsapp_opted_out: true } },
+])("leaves stopped conversations out of triage and awaiting reply", (stop) => {
+  const stopped = { ...rows[0], ...stop, has_failed_message: true };
+  expect(filterInboxConversations("needs_attention", [stopped], [])).toEqual([]);
+  expect(filterInboxConversations("awaiting_reply", [stopped], [])).toEqual([]);
+  expect(filterInboxConversations("all", [stopped], [])).toEqual([stopped]);
+  expect(countInboxFilters([stopped], [])).toMatchObject({ needs_attention: 0, awaiting_reply: 0, all: 1 });
+});

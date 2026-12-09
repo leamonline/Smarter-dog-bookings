@@ -6,6 +6,7 @@
  * functions of the conversation rows, so they live here with unit tests and
  * the controller composes them through useInboxListState.
  */
+import { conversationWhatsappStop, type ConversationStopInput } from "../../../../engine/whatsappReenable";
 import { displayName, isAwaitingReply } from "../helpers.js";
 
 export const INBOX_LIST_FILTERS = [
@@ -33,7 +34,7 @@ export const INBOX_FILTER_LABELS: Record<InboxListFilter, string> = {
 
 /** The list-row fields the modes read (a structural subset of the
  *  useWhatsAppInbox conversation row). */
-export interface InboxListConversation {
+export interface InboxListConversation extends ConversationStopInput {
   id: string;
   closed_at?: string | null;
   unread_count?: number | null;
@@ -70,8 +71,12 @@ export function splitByClosed<T extends InboxListConversation>(
  * reply, still unread, holding a draft or booking proposal, flagged for
  * review, or carrying a failed send. Closed conversations are Done.
  */
+function awaitsAvailableReply(conversation: InboxListConversation): boolean {
+  return conversationWhatsappStop(conversation).kind === "none" && isAwaitingReply(conversation);
+}
+
 export function conversationNeedsAttention(conversation: InboxListConversation): boolean {
-  if (conversation.closed_at) return false;
+  if (conversation.closed_at || conversationWhatsappStop(conversation).kind !== "none") return false;
   return Boolean(
     isAwaitingReply(conversation)
     || (conversation.unread_count || 0) > 0
@@ -92,7 +97,7 @@ export function countInboxFilters<T extends InboxListConversation>(
   return {
     needs_attention: active.filter((c) => conversationNeedsAttention(c)).length,
     all: active.length,
-    awaiting_reply: active.filter((c) => isAwaitingReply(c)).length,
+    awaiting_reply: active.filter(awaitsAvailableReply).length,
     failed_sends: active.filter((c) => !!c.has_failed_message).length,
     unread: active.filter((c) => (c.unread_count || 0) > 0).length,
     drafts: active.filter((c) => !!c.has_pending_draft).length,
@@ -111,7 +116,7 @@ export function filterInboxConversations<T extends InboxListConversation>(
     case "needs_attention":
       return active.filter((c) => conversationNeedsAttention(c));
     case "awaiting_reply":
-      return active.filter((c) => isAwaitingReply(c));
+      return active.filter(awaitsAvailableReply);
     case "failed_sends":
       return active.filter((c) => !!c.has_failed_message);
     case "unread":

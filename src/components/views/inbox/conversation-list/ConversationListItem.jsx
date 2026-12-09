@@ -6,6 +6,7 @@
 // it describes how staff may reply rather than what state the conversation is in.
 // ============================================================
 
+import { conversationWhatsappStop } from "../../../../engine/whatsappReenable";
 import {
   displayName,
   formatWhen,
@@ -39,6 +40,7 @@ export function ConversationListItem({
   const isClosed = !!conv.closed_at;
   const presentation = getConversationPresentation(conv);
   const rowStatus = presentation.workflow;
+  const stopped = conversationWhatsappStop(conv).kind !== "none";
   const windowBadge = conv.reply_channel === "app" ? null : inboxWindowBadge(conv);
   const channelMarker = channelMarkerLabel(conv.channels);
 
@@ -181,6 +183,14 @@ export function ConversationListItem({
                 aria-label={presentation.booking.ariaLabel}
               >
                 {presentation.booking.label}
+              </span>
+            )}
+            {stopped && (
+              <span
+                className={`inline-flex min-h-5 items-center rounded-full border px-1.5 text-xs font-semibold ${STATUS_TONES.neutral}`}
+                title="No WhatsApp messages can be sent until the customer opts back in."
+              >
+                Stopped
               </span>
             )}
             {windowBadge && (

@@ -352,3 +352,12 @@ it("marks a thread that includes the app, and does not ask for a WhatsApp templa
     vi.useRealTimers();
   }
 });
+
+it("shows Stopped and no window action when a number said STOP", () => {
+  render(<ConversationListItem
+    conv={baseConversation({ whatsapp_opted_out_at: "2026-06-12T09:00:00Z" })}
+    onSelect={vi.fn()}
+  />);
+  expect(screen.getByText("Stopped")).toHaveAttribute("title", "No WhatsApp messages can be sent until the customer opts back in.");
+  expect(screen.queryByText("Template needed")).toBeNull();
+});
