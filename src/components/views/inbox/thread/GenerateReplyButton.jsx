@@ -1,8 +1,8 @@
 // ============================================================
 // src/components/views/inbox/thread/GenerateReplyButton.jsx
 //
-// Phase G — AI on demand. A compact button that sits INSIDE the
-// compose row, between the reply textarea and the Send button.
+// Phase G — AI on demand. "Draft reply" sits on the left under the reply
+// box, with Send on the right (the redesign replaced the unlabelled sparkle).
 // Visible whenever a conversation has an inbound message and no
 // pending draft. Clicking it asks the AI to draft a suggested reply
 // (in Smarter Dog's voice) from the recent messages and types it into
@@ -16,7 +16,8 @@
 // ============================================================
 
 import { useRef, useState } from "react";
-import { LoaderCircle, Sparkles } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { Button } from "../../../ui/Button.jsx";
 
 export function GenerateReplyButton({
   hasPendingDraft,
@@ -46,18 +47,18 @@ export function GenerateReplyButton({
   };
 
   return (
-    <button
+    <Button
+      variant="ghost"
+      size="sm"
       type="button"
       onClick={handleClick}
       disabled={disabled}
-      aria-label={busy ? "Generating reply" : "Generate reply"}
       aria-busy={busy}
-      title={hasManualDraft ? "Clear your draft to generate a new suggestion" : "Generate an editable reply. Nothing is sent automatically."}
-      className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-brand-paper-line bg-white text-brand-ink hover:bg-sd-sky-tint focus-visible:ring-2 focus-visible:ring-brand-ink disabled:opacity-50"
+      title={hasManualDraft ? "Clear your draft to have a reply drafted" : "Draft an editable reply. Nothing is sent automatically."}
+      className="shrink-0"
     >
-      {busy
-        ? <LoaderCircle size={18} className="motion-safe:animate-spin" aria-hidden="true" />
-        : <Sparkles size={18} aria-hidden="true" />}
-    </button>
+      {busy && <LoaderCircle size={16} className="motion-safe:animate-spin" aria-hidden="true" />}
+      {busy ? "Drafting reply…" : "Draft reply"}
+    </Button>
   );
 }

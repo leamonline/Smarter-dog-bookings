@@ -17,6 +17,8 @@
 // ============================================================
 
 import { useEffect, useRef } from "react";
+import { Check, RotateCcw } from "lucide-react";
+import { MenuItem } from "../../ui/MenuItem.jsx";
 
 const CLOSURE_REASON_LABEL = {
   manual: null, // staff-driven; nothing to show
@@ -34,7 +36,7 @@ function closureNote(conversation) {
   return CLOSURE_REASON_LABEL[conversation.closure_reason];
 }
 
-export function MarkCompleteButton({ conversation, onResolve, onReopen, disabled, compact = false }) {
+export function MarkCompleteButton({ conversation, onResolve, onReopen, disabled, compact = false, asMenuItem = false, onAfterAction }) {
   const isClosed = !!conversation?.closed_at;
   const buttonRef = useRef(null);
   const closedNote = isClosed ? closureNote(conversation) : null;
@@ -64,7 +66,31 @@ export function MarkCompleteButton({ conversation, onResolve, onReopen, disabled
   const handleClick = () => {
     if (isClosed) onReopen?.();
     else onResolve?.();
+    onAfterAction?.();
   };
+
+  const title = isClosed
+    ? `Bring this conversation back into the active queue${
+        closedNote ? ` (was closed ${closedNote})` : ""
+      }. Shortcut: E`
+    : "Mark this conversation as done and move it to Done. Shortcut: E";
+
+  // In the thread header's More actions menu (the redesign). The row stays in
+  // the DOM while the menu is closed, so the E shortcut still reaches it.
+  if (asMenuItem) {
+    return (
+      <MenuItem
+        ref={buttonRef}
+        onClick={handleClick}
+        disabled={disabled}
+        aria-label={isClosed ? "Reopen conversation" : "Mark as done"}
+        title={title}
+        icon={isClosed ? <RotateCcw size={16} /> : <Check size={16} />}
+      >
+        {isClosed ? "Reopen" : "Mark as done"}
+      </MenuItem>
+    );
+  }
 
   return (
     <button
@@ -72,14 +98,14 @@ export function MarkCompleteButton({ conversation, onResolve, onReopen, disabled
       type="button"
       onClick={handleClick}
       disabled={disabled}
-      aria-label={isClosed ? "Reopen conversation" : "Mark conversation complete"}
+      aria-label={isClosed ? "Reopen conversation" : "Mark as done"}
       title={
         compact && "min-w-11 justify-center",
         isClosed
           ? `Bring this conversation back into the active queue${
               closedNote ? ` (was closed ${closedNote})` : ""
             }. Shortcut: E`
-          : "Mark this conversation complete and remove it from the active queue. Shortcut: E"
+          : "Mark this conversation as done and move it to Done. Shortcut: E"
       }
       className={[
         // Always show the icon + text label (including on phones) so the
@@ -105,7 +131,7 @@ export function MarkCompleteButton({ conversation, onResolve, onReopen, disabled
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <polyline points="20 6 9 17 4 12" />
           </svg>
-          <span className={compact ? "hidden md:inline" : undefined}>Mark complete</span>
+          <span className={compact ? "hidden md:inline" : undefined}>Mark as done</span>
         </>
       )}
     </button>

@@ -5,8 +5,12 @@ import { londonDateStr } from "../../../../engine/londonTime";
 import { AppointmentSummary, AppointmentSummaryLine } from "../appointment/AppointmentSummary.jsx";
 import { nextAppointment } from "../appointment/appointmentDate";
 import { Button } from "../../../ui/Button.jsx";
+import { IconButton } from "../../../ui/IconButton.jsx";
+import { MenuItem } from "../../../ui/MenuItem.jsx";
+import { StatusPill } from "../../../ui/StatusPill.jsx";
 import { ThreadSkeleton } from "../../../ui/Skeleton.jsx";
-import { displayName, formatDayToken } from "../helpers.js";
+import { displayName } from "../helpers.js";
+import { threadDayLabel } from "./inboxListGrouping";
 import { InitialsAvatar } from "../InitialsAvatar.jsx";
 import { MarkCompleteButton } from "../MarkCompleteButton.jsx";
 import { BookingActionPanel } from "../thread/BookingActionPanel.jsx";
@@ -87,7 +91,10 @@ export function ThreadPane({
     selectedId ? conversation?.phone_e164 : null,
     `${selectedId}:${messages.length}`,
   );
-  const actionsMenu = useRef(null);
+  const actionsButtonRef = useRef(null);
+  const actionsMenuId = useId();
+  const [actionsOpen, setActionsOpen] = useState(false);
+  useEffect(() => { setActionsOpen(false); }, [selectedId]);
   const [showJump, setShowJump] = useState(false);
   const [expandedReviewId, setExpandedReviewId] = useState(null);
   const reviewPanelId = useId();
@@ -193,13 +200,13 @@ export function ThreadPane({
   const chronology = [];
   let lastDayKey = null;
   for (const item of items) {
-    const dayKey = item.at ? new Date(item.at).toDateString() : "";
+    const dayKey = item.at ? londonDateStr(new Date(item.at)) : "";
     if (dayKey && dayKey !== lastDayKey) {
       lastDayKey = dayKey;
       chronology.push(
         <div key={`day-${dayKey}`} className="my-3 flex justify-center">
-          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
-            {formatDayToken(item.at)}
+          <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-brand-ink">
+            {threadDayLabel(item.at)}
           </span>
         </div>,
       );
@@ -230,87 +237,98 @@ export function ThreadPane({
 
   return (
     <div className="thread-layout flex h-full min-h-0 min-w-0 flex-1 flex-col">
-      <header className="relative z-10 shrink-0 border-b border-brand-paper-line bg-brand-paper px-1 py-1 md:px-4 md:py-2">
-        <div className="flex min-w-0 items-center gap-1 md:flex-wrap md:gap-2">
-          <Button variant="quiet" size="sm"
-            type="button"
+      <header className="relative z-10 shrink-0 border-b border-slate-200 bg-white px-1 py-1.5 md:px-4 md:py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <IconButton
+            label="Back to inbox"
             onClick={onBack}
-            className="flex size-11 shrink-0 p-0 items-center justify-center rounded-full text-brand-ink hover:bg-brand-ink/5 focus-visible:ring-2 focus-visible:ring-brand-ink md:hidden"
-            aria-label="Back to inbox"
+            className="md:hidden"
           >
             <ChevronLeft size={20} aria-hidden="true" />
-          </Button>
+          </IconButton>
           <InitialsAvatar
             name={displayName(conversation)}
             seed={conversation?.human_id || conversation?.phone_e164 || selectedId}
-            size={32}
+            size={36}
           />
           <div className="min-w-0 flex-1">
-            <h2 className="break-words font-display text-sm font-bold leading-tight text-brand-ink">
+            <h2 className="truncate font-display text-base font-bold leading-tight text-brand-ink" title={displayName(conversation)}>
               {displayName(conversation)}
             </h2>
-            <p className="text-caption font-semibold text-ink-muted">
-              {channelLabel}{conversation?.closed_at ? " · Closed" : ""}
+            <p className="mt-0.5 flex items-center gap-1.5 text-caption font-semibold text-ink-muted">
+              {channelLabel}
+              <StatusPill state={conversation?.closed_at ? "closed" : conversation?.state} size="xs" />
             </p>
           </div>
-          <MarkCompleteButton
-            conversation={conversation}
-            onResolve={onResolve}
-            onReopen={onReopen}
-            disabled={actionInFlight}
-            compact
-          />
-          <Button variant="quiet" size="sm"
-            type="button"
-            onClick={() => { if (contextTriggerRef) contextTriggerRef.current = document.activeElement; onOpenBooking?.(); }}
-            aria-label={bookingSuggested ? "Booking (suggested)" : undefined}
-            className="thread-toolbar-context min-h-11 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2 text-xs font-semibold text-brand-ink"
-          >
-            Booking
-            {bookingSuggested && <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-coral" />}
-          </Button>
-          <Button variant="quiet" size="sm"
+          <Button
+            variant="ghost"
+            size="sm"
             type="button"
             onClick={(event) => { if (contextTriggerRef) contextTriggerRef.current = event.currentTarget; onOpenCustomer?.(); }}
-            className="thread-toolbar-context min-h-11 items-center rounded-full border border-slate-200 bg-white px-2 text-xs font-semibold text-brand-ink"
+            className="thread-toolbar-context shrink-0"
           >
-            Customer
+            Customer details
           </Button>
-          <details
-            key={selectedId}
-            ref={actionsMenu}
-            className="relative shrink-0 md:hidden"
+          <div
+            className="relative shrink-0"
             onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+              if (!event.currentTarget.contains(event.relatedTarget)) setActionsOpen(false);
             }}
             onKeyDown={(event) => {
-              if (event.key !== "Escape" || !event.currentTarget.open) return;
+              if (event.key !== "Escape" || !actionsOpen) return;
               event.stopPropagation();
-              event.currentTarget.open = false;
-              event.currentTarget.querySelector("summary")?.focus();
+              setActionsOpen(false);
+              actionsButtonRef.current?.focus();
             }}
           >
-            <summary aria-label="Conversation actions" className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-brand-ink hover:bg-brand-ink/5 focus-visible:ring-2 focus-visible:ring-brand-ink [&::-webkit-details-marker]:hidden">
-              <Ellipsis size={20} aria-hidden="true" />
-            </summary>
-            <div className="absolute right-0 top-full z-20 grid min-w-44 rounded-tile border border-brand-paper-line bg-white p-1 shadow-elevated">
+            <IconButton
+              ref={actionsButtonRef}
+              label={bookingSuggested ? "More actions (booking suggested)" : "More actions"}
+              variant="ghost"
+              className="relative"
+              aria-haspopup="menu"
+              aria-expanded={actionsOpen}
+              aria-controls={actionsMenuId}
+              onClick={() => setActionsOpen((open) => !open)}
+            >
+              <Ellipsis size={18} aria-hidden="true" />
+              {bookingSuggested && <span aria-hidden="true" className="absolute right-1 top-1 size-2 rounded-full bg-brand-coral" />}
+            </IconButton>
+            {/* Kept in the DOM while closed so the E shortcut (Mark as done /
+                Reopen) still reaches its row. */}
+            <div
+              id={actionsMenuId}
+              role="menu"
+              aria-label="More actions"
+              hidden={!actionsOpen}
+              className="absolute right-0 top-full z-20 mt-1 grid min-w-52 rounded-tile border border-slate-200 bg-white py-1 shadow-elevated"
+            >
+              <MarkCompleteButton
+                asMenuItem
+                conversation={conversation}
+                onResolve={onResolve}
+                onReopen={onReopen}
+                disabled={actionInFlight}
+                onAfterAction={() => setActionsOpen(false)}
+              />
               {[
-                ["View customer", onOpenCustomer],
-                [bookingSuggested ? "View bookings (suggested)" : "View bookings", onOpenBooking],
+                ["Customer details", onOpenCustomer],
+                [bookingSuggested ? "Appointments (booking suggested)" : "Appointments", onOpenBooking],
                 ["New booking", onNewBooking],
               ].filter(([, action]) => typeof action === "function").map(([label, action]) => (
-                <Button variant="quiet" size="sm" key={label} type="button" className="min-h-11 justify-start rounded-tile px-3 text-left text-sm font-semibold text-brand-ink hover:bg-brand-paper" onClick={() => {
-                  const trigger = actionsMenu.current?.querySelector("summary");
-                  if (contextTriggerRef) contextTriggerRef.current = trigger;
-                  if (actionsMenu.current) actionsMenu.current.open = false;
-                  trigger?.focus();
-                  action();
-                }}>
+                <MenuItem
+                  key={label}
+                  onClick={() => {
+                    if (contextTriggerRef) contextTriggerRef.current = actionsButtonRef.current;
+                    setActionsOpen(false);
+                    action();
+                  }}
+                >
                   {label}
-                </Button>
+                </MenuItem>
               ))}
             </div>
-          </details>
+          </div>
         </div>
       </header>
 
@@ -346,7 +364,7 @@ export function ThreadPane({
         tabIndex={0}
         aria-label="Conversation messages"
         aria-live="polite"
-        className="min-h-0 min-w-0 grow shrink basis-20 overflow-y-auto bg-brand-paper overscroll-contain focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-ink"
+        className="min-h-0 min-w-0 grow shrink basis-20 overflow-y-auto bg-sd-cloud-tint overscroll-contain focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-ink"
       >
         <div className="mx-auto w-full max-w-4xl px-2 py-2 md:px-4">
           {loadingDetail ? (

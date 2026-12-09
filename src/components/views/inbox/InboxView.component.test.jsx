@@ -112,6 +112,12 @@ function baseState(overrides = {}) {
   };
 }
 
+// Mark as done lives in the thread header's More actions menu.
+function clickMarkAsDone() {
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Mark as done" }));
+}
+
 function renderInbox(state = baseState(), entry = "/inbox?filter=all") {
   setInboxState(state);
   return render(
@@ -171,7 +177,7 @@ describe("InboxView", () => {
         view.rerender(<MemoryRouter><ToastProvider><InboxView /></ToastProvider></MemoryRouter>);
       });
 
-      fireEvent.click(screen.getByRole("button", { name: "Mark conversation complete" }));
+      clickMarkAsDone();
 
       await waitFor(() => expect(state.selectConversation).toHaveBeenCalledWith(expectedId));
       const props = threadPaneSpy.props.at(-1);
@@ -190,7 +196,7 @@ describe("InboxView", () => {
         resolveConversation: vi.fn().mockResolvedValue({ ok: false, reason: "Please try again" }),
       });
       renderInbox(state);
-      fireEvent.click(screen.getByRole("button", { name: "Mark conversation complete" }));
+      clickMarkAsDone();
       await screen.findByText("Could not close: Please try again");
       expect(state.selectConversation).not.toHaveBeenCalled();
     });
@@ -209,7 +215,7 @@ describe("InboxView", () => {
       fireEvent.change(screen.getByRole("searchbox", { name: "Search all messages" }), {
         target: { value: "Match" },
       });
-      fireEvent.click(screen.getByRole("button", { name: "Mark conversation complete" }));
+      clickMarkAsDone();
       await waitFor(() => expect(state.selectConversation).toHaveBeenCalledWith("d"));
     });
 
@@ -226,7 +232,7 @@ describe("InboxView", () => {
       fireEvent.change(screen.getByRole("searchbox", { name: "Search all messages" }), {
         target: { value: "Only match" },
       });
-      fireEvent.click(screen.getByRole("button", { name: "Mark conversation complete" }));
+      clickMarkAsDone();
       fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
       await act(async () => { finishClose({ ok: true }); });
       expect(state.selectConversation).toHaveBeenCalledWith("b");
@@ -242,7 +248,7 @@ describe("InboxView", () => {
         resolveConversation: vi.fn(() => new Promise((resolve) => { finishClose = resolve; })),
       });
       const view = renderInbox(state);
-      fireEvent.click(screen.getByRole("button", { name: "Mark conversation complete" }));
+      clickMarkAsDone();
       const changed = scenario === "different customer"
         ? { selectedId: "c", selectedConversation: state.conversations[2] }
         : { conversations: [selected, conversation("b", { closed_at: "2026-11-13T09:00:00Z" }), conversation("c")] };
@@ -278,7 +284,7 @@ describe("InboxView", () => {
           view.rerender(<MemoryRouter><ToastProvider><InboxView /></ToastProvider></MemoryRouter>);
         });
 
-        fireEvent.click(screen.getByRole("button", { name: "Mark conversation complete" }));
+        clickMarkAsDone();
 
         await waitFor(() => expect(state.selectConversation).toHaveBeenCalledWith(null));
         expect(threadPaneSpy.props.at(-1).selectedId).toBeNull();

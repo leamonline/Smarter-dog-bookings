@@ -55,21 +55,32 @@ function defaultProps(overrides = {}) {
 }
 
 describe("ThreadPane", () => {
-  it("flags a booking suggestion on the Booking trigger without opening anything", () => {
+  it("flags a booking suggestion on More actions without opening anything", () => {
     const props = defaultProps({ bookingSuggested: true });
     render(<ThreadPane {...props} />);
 
-    const booking = screen.getByRole("button", { name: /^Booking/ });
-    expect(booking).toHaveAccessibleName("Booking (suggested)");
+    const more = screen.getByRole("button", { name: "More actions (booking suggested)" });
     expect(props.onOpenBooking).not.toHaveBeenCalled();
 
-    fireEvent.click(booking);
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Appointments (booking suggested)" }));
     expect(props.onOpenBooking).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves the Booking trigger unlabelled when nothing is suggested", () => {
+  it("leaves More actions unlabelled when nothing is suggested", () => {
     render(<ThreadPane {...defaultProps({ bookingSuggested: false })} />);
-    expect(screen.getByRole("button", { name: /^Booking/ })).toHaveAccessibleName("Booking");
+    expect(screen.getByRole("button", { name: "More actions" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("shows the customer, WhatsApp and the conversation state, with Customer details", () => {
+    const props = defaultProps({ conversation: { id: "conv-1", phone_e164: "+447700900111", humans: { name: "Jo", surname: "Bennett" }, closed_at: "2026-12-09T05:32:00Z" } });
+    render(<ThreadPane {...props} />);
+    expect(screen.getByRole("heading", { name: "Jo Bennett" })).toBeInTheDocument();
+    expect(screen.getByText("Closed")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Customer details" }));
+    expect(props.onOpenCustomer).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.getByRole("menuitem", { name: "Reopen conversation" })).toBeInTheDocument();
   });
 
   it("renders the complete loaded message history in chronological order", () => {

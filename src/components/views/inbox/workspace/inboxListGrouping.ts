@@ -124,3 +124,24 @@ export function rowTimeLabel(iso: string | null, kind: DayGroupKind, now: Date =
     ...(sameYear ? {} : { year: "numeric" }),
   }).format(date);
 }
+
+/** The thread's day divider: "Thu 3 Dec", "Yesterday · Tue 8 Dec",
+ *  "Today · Wed 9 Dec" (with the year when it is not this year). */
+export function threadDayLabel(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso || Number.isNaN(Date.parse(iso))) return "";
+  const date = new Date(iso);
+  const sameYear = londonDateStr(date).slice(0, 4) === londonDateStr(now).slice(0, 4);
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    ...(sameYear ? {} : { year: "numeric" }),
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  const written = [get("weekday"), get("day"), get("month"), get("year")].filter(Boolean).join(" ");
+  const diff = daysBetween(londonDateStr(date), londonDateStr(now));
+  if (diff === 0) return `Today · ${written}`;
+  if (diff === 1) return `Yesterday · ${written}`;
+  return written;
+}

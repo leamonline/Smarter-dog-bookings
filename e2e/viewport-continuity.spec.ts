@@ -340,7 +340,7 @@ test("phone inbox keeps draft decisions above the composer and filters inside th
   for (const height of [740, 640, 844]) {
     await page.setViewportSize({ width: 360, height });
     await expect(actions).toBeVisible();
-    await expect(page.getByRole("button", { name: "Mark conversation complete" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Mark as done" })).toBeInViewport({ ratio: 1 });
     await expect.poll(async () => (await page.getByRole("log", { name: "Conversation messages" }).boundingBox())?.height ?? 0).toBeGreaterThan(20);
     for (const name of ["Approve & send", "Edit first", "Reject"]) {
       const button = actions.getByRole("button", { name, exact: true });

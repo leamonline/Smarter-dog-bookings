@@ -6,6 +6,7 @@ import {
   previewPrefix,
   rowTimeLabel,
   sortByLastMessage,
+  threadDayLabel,
 } from "./inboxListGrouping";
 
 // Wed 9 Dec 2026, 07:10 London (GMT in December).
@@ -95,5 +96,15 @@ describe("previewPrefix", () => {
     expect(previewPrefix({ last_message_direction: "outbound" })).toBe("You: ");
     expect(previewPrefix({ last_message_direction: "inbound" })).toBe("");
     expect(previewPrefix({})).toBe("");
+  });
+});
+
+describe("threadDayLabel", () => {
+  it("writes the thread's day dividers", () => {
+    expect(threadDayLabel("2026-12-03T18:52:00Z", NOW)).toBe("Thu 3 Dec");
+    expect(threadDayLabel("2026-12-08T15:00:00Z", NOW)).toBe("Yesterday · Tue 8 Dec");
+    expect(threadDayLabel("2026-12-09T06:00:00Z", NOW)).toBe("Today · Wed 9 Dec");
+    expect(threadDayLabel("2025-12-03T10:00:00Z", NOW)).toBe("Wed 3 Dec 2025");
+    expect(threadDayLabel(null, NOW)).toBe("");
   });
 });

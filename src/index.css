@@ -1703,6 +1703,10 @@ button.human-empty-pack:hover {
   }
 }
 .thread-keyboard-line { display: none; }
+/* Touch screens have no Enter/Shift+Enter to teach. */
+@media (pointer: coarse) {
+  .compose-enter-hint { display: none; }
+}
 
 @media (width < 48rem) {
   .staff-responsive-frame:has([data-inbox-pane="list"]) {
