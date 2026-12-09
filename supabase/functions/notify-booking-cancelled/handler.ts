@@ -216,24 +216,16 @@ export async function handleBookingCancelled(req: Request): Promise<Response> {
       return new Response("No old_record in payload", { status: 400 });
     }
 
-    // 0b. The cancel_reason that triggered this send lives on NEW, not OLD —
-    // it's set in the same UPDATE that flips status to 'Cancelled', so OLD's
-    // cancel_reason is still whatever it was before (usually null). A
-    // WhatsApp Flow reschedule or a staff visit reschedule both cancel the
-    // old visit and immediately confirm the replacement, so the standalone
-    // "has been cancelled" message here would be redundant and misleading —
-    // skip it. Falls back to old_record's reason for robustness if a caller
-    // ever posts without a `record`. Normalised once here so the skip
-    // decision and the staff-only branch below can't disagree about padding.
+    // Use the database's NEW cause for a status transition, or the current
+    // row when a manual resend supplies only old_record. Do not use a stale
+    // OLD cause to suppress a new genuine cancellation. Keep the legacy
+    // reason checks and the staff replacement diagnostic below.
     const rawReason = payload.record?.cancel_reason ?? booking.cancel_reason;
     const cancelReason = typeof rawReason === "string" ? rawReason.trim() : "";
-
-    // NEW carries cancellation_cause from the same UPDATE. Only 'salon' may
-    // use the apology template. Customer, reschedule, system, and a blank
-    // cause (older writers that never set the column) stay on SMS then email.
-    const salonCancellation = isSalonCancellation(cancellationCause(payload));
-
-    const skipReason = bookingCancellationSkipReason({ cancel_reason: cancelReason });
+    const skipReason = bookingCancellationSkipReason({
+      cancel_reason: cancelReason,
+      cancellation_cause: (payload.record ?? booking).cancellation_cause,
+    });
     if (skipReason) {
       // Staff reschedule only. The WhatsApp case is live in production and
       // shipped in #584 — it keeps its original zero-query, zero-client fast
@@ -269,6 +261,7 @@ export async function handleBookingCancelled(req: Request): Promise<Response> {
       return new Response(`Skipped: ${skipReason}`, { status: 200 });
     }
 
+    const salonCancellation = isSalonCancellation(cancellationCause(payload));
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
     // 1. Look up the dog

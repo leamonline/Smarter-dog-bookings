@@ -76,6 +76,8 @@ async function cancel(
   slot: string | null = "10:00",
   // Only "salon" may use the apology template. Null is a cause we cannot see.
   cause: string | null = null,
+  status = "Cancelled",
+  oldCause?: string,
 ) {
   const previousFlag = Deno.env.get("CANCELLATION_WHATSAPP_ENABLED");
   if (flag === undefined) Deno.env.delete("CANCELLATION_WHATSAPP_ENABLED");
@@ -137,7 +139,7 @@ async function cancel(
           type: "UPDATE",
           record: {
             id: "booking-1",
-            status: "Cancelled",
+            status,
             cancel_reason: "Customer request",
             ...(cause ? { cancellation_cause: cause } : {}),
           },
@@ -149,6 +151,7 @@ async function cancel(
             group_id: null,
             notify_human_ids: null,
             status: "Confirmed",
+            ...(oldCause ? { cancellation_cause: oldCause } : {}),
             visit_id: null,
           },
         }),
@@ -326,6 +329,53 @@ Deno.test("a text STOP (Twilio 21610) on this direct send is recorded and flagge
   assertEquals(emailCalls(calls).length, 1);
 });
 
+Deno.test("a direct customer reschedule skips the old row before any notification work", async () => {
+  const originalFlag = Deno.env.get("CANCELLATION_WHATSAPP_ENABLED");
+  const originalFetch = globalThis.fetch;
+  const requests: string[] = [];
+  globalThis.fetch = async (input) => {
+    requests.push(String(input));
+    return Response.json([]);
+  };
+  try {
+    for (const flag of ["true", "false"]) {
+      Deno.env.set("CANCELLATION_WHATSAPP_ENABLED", flag);
+      const oldRow = {
+        id: "booking-1",
+        dog_id: "dog-1",
+        booking_date: "2026-10-20",
+        status: "Reconfirmed",
+        cancellation_cause: null,
+      };
+      const released = {
+        ...oldRow,
+        status: "Cancelled",
+        cancellation_cause: "reschedule",
+        cancel_reason: "Rescheduled to Wednesday 21 October at 11:00",
+      };
+      for (const payload of [
+        { type: "UPDATE", record: released, old_record: oldRow },
+        { old_record: released }, // Existing staff resend posts just the current row.
+      ]) {
+        const response = await handleBookingCancelled(
+          new Request("http://cancel.test", {
+            method: "POST",
+            headers: { Authorization: "Bearer test-webhook", "content-type": "application/json" },
+            body: JSON.stringify(payload),
+          }),
+        );
+        assertEquals(requests, [], "a move must not look up recipients, claim a notice or send");
+        assertEquals(response.status, 200);
+        assertStringIncludes(await response.text(), "Skipped");
+      }
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalFlag === undefined) Deno.env.delete("CANCELLATION_WHATSAPP_ENABLED");
+    else Deno.env.set("CANCELLATION_WHATSAPP_ENABLED", originalFlag);
+  }
+});
+
 Deno.test("a reschedule cancellation is still skipped and nothing is sent, flag on or off", async () => {
   Deno.env.set("CANCELLATION_WHATSAPP_ENABLED", "true");
   const calls: Call[] = [];
@@ -406,6 +456,19 @@ Deno.test("flag on: a customer-requested cancellation is texted, not sent the sa
   assertEquals(finalPatch(calls).channel, "sms");
 });
 
+Deno.test("a same-day customer cancellation recorded as No-show still sends a notice", async () => {
+  const { calls } = await cancel(HUMAN, {}, "true", "10:00", "customer", "No-show");
+  assertEquals(twilioCalls(calls).length, 1);
+  assertEquals(whatsappCalls(calls).length, 0);
+  assertEquals(finalPatch(calls).status, "sent");
+});
+
+Deno.test("a stale OLD reschedule cause cannot suppress a new cancellation", async () => {
+  const { calls } = await cancel(HUMAN, {}, "true", "10:00", null, "Cancelled", "reschedule");
+  assertEquals(twilioCalls(calls).length, 1);
+  assertEquals(finalPatch(calls).status, "sent");
+});
+
 Deno.test("flag on: a missing cause is not guessed onto WhatsApp", async () => {
   const { calls } = await cancel(HUMAN, {}, "true");
   assertEquals(whatsappCalls(calls).length, 0);
@@ -413,13 +476,11 @@ Deno.test("flag on: a missing cause is not guessed onto WhatsApp", async () => {
   assertEquals(finalPatch(calls).channel, "sms");
 });
 
-Deno.test("flag on: a reschedule or system cause does not use the salon template", async () => {
-  for (const cause of ["reschedule", "system"]) {
-    const { calls } = await cancel(HUMAN, {}, "true", "10:00", cause);
-    assertEquals(whatsappCalls(calls).length, 0, cause);
-    assertEquals(twilioCalls(calls).length, 1, cause);
-    assertEquals(finalPatch(calls).channel, "sms", cause);
-  }
+Deno.test("flag on: a system cancellation is texted, not sent the salon apology", async () => {
+  const { calls } = await cancel(HUMAN, {}, "true", "10:00", "system");
+  assertEquals(whatsappCalls(calls).length, 0);
+  assertEquals(twilioCalls(calls).length, 1);
+  assertEquals(finalPatch(calls).channel, "sms");
 });
 
 Deno.test("the WhatsApp date matches the approved sample, and omits the time when there is no slot", () => {
