@@ -63,6 +63,7 @@ struct BookGroomView: View {
                         dates
                             .id("dates")
                         times
+                            .id("times")
                         if let banner = takenBanner {
                             Text(banner)
                                 .font(V2Font.meta)
@@ -76,7 +77,8 @@ struct BookGroomView: View {
                 #if DEBUG
                 .onChange(of: scrollTarget) { _, target in
                     guard let target else { return }
-                    proxy.scrollTo(target, anchor: .top)
+                    // The bottom of the times, so the chosen chip sits just above the bar.
+                    proxy.scrollTo(target, anchor: target == "times" ? .bottom : .top)
                 }
                 #endif
             }
@@ -93,7 +95,8 @@ struct BookGroomView: View {
             #if DEBUG
             if let preset {
                 await preset.apply(to: model)
-                scrollTarget = preset.scrollTo
+                // A preset with a time scrolls once that time is picked and the bar has grown.
+                if preset.time == nil { scrollTarget = preset.scrollTo }
             }
             #endif
         }
@@ -105,6 +108,8 @@ struct BookGroomView: View {
             // re-reads the day whenever the date changes.
             if let time = preset?.time, model.selectedTime == nil, model.offeredTimes.contains(time) {
                 model.select(time: time)
+                // Let the bar take its new height before scrolling.
+                try? await Task.sleep(for: .milliseconds(300))
                 scrollTarget = preset?.scrollTo
             }
             #endif
@@ -438,8 +443,8 @@ struct SampleBookingPreset {
         let services: [String: BookingService] = ["Biscuit": .fullGroom, "Rex": .bathAndBrush]
         switch name {
         case "pick": return SampleBookingPreset(dogs: ["Biscuit", "Rex"], services: services)
-        case "times": return SampleBookingPreset(dogs: ["Biscuit", "Rex"], services: services, time: "08:30", scrollTo: "dates")
-        case "together": return SampleBookingPreset(dogs: ["Biscuit", "Rex"], services: services, time: "09:30", scrollTo: "dates")
+        case "times": return SampleBookingPreset(dogs: ["Biscuit", "Rex"], services: services, time: "08:30", scrollTo: "times")
+        case "together": return SampleBookingPreset(dogs: ["Biscuit", "Rex"], services: services, time: "09:30", scrollTo: "times")
         default: return nil
         }
     }
