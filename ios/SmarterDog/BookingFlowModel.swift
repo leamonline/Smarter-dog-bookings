@@ -80,7 +80,11 @@ final class BookingFlowModel {
 
     /// The time step.
     private(set) var timesState: TimesState = .idle
-    private(set) var offeredTimes: [String] = []
+    /// Every way the chosen dogs fit the day, one per drop-off time, in time order. For one dog
+    /// each arrangement is that dog alone in one slot.
+    private(set) var offeredArrangements: [SlotAllocation] = []
+    /// The drop-off times on offer: the earliest slot of each arrangement.
+    var offeredTimes: [String] { offeredArrangements.map(\.dropOffTime) }
     /// Whether the times on show are for today's last-minute opening, for the empty-state wording.
     private(set) var timesAreLastMinute = false
     private var timesRequest = 0
@@ -122,6 +126,11 @@ final class BookingFlowModel {
         return wizard.canContinue
     }
     var selectedDogId: String? { wizard.dog?.id }
+    /// Every chosen dog, in the order they were picked.
+    var selectedDogs: [BookingDog] { wizard.dogs }
+    var selectedDogIds: [String] { wizard.dogs.map(\.id) }
+    /// Whether the customer has chosen more than one dog, for the "Drop all pups together" note.
+    var isGroup: Bool { wizard.dogs.count > 1 }
 
     /// "Step 2 of 5".
     var stepCaption: String { "Step \(step.rawValue + 1) of \(BookingStep.allCases.count)" }
@@ -154,6 +163,21 @@ final class BookingFlowModel {
         return service.priceLine(for: size)
     }
 
+    /// The service chosen for one of the dogs.
+    func selectedService(for dogId: String) -> BookingService? { wizard.services[dogId] }
+
+    /// The services one chosen dog's size can have. Empty for a dog that is not chosen.
+    func offeredServices(for dogId: String) -> [BookingService] {
+        guard let size = wizard.dogs.first(where: { $0.id == dogId })?.confirmedSize else { return [] }
+        return BookingService.offered(for: size)
+    }
+
+    /// The price of a service for one chosen dog, for example "From £46+".
+    func priceLine(for service: BookingService, dogId: String) -> String? {
+        guard let size = wizard.dogs.first(where: { $0.id == dogId })?.confirmedSize else { return nil }
+        return service.priceLine(for: size)
+    }
+
     // MARK: loading
 
     func loadDogs() async {
@@ -166,7 +190,8 @@ final class BookingFlowModel {
             dogsState = .loaded(loaded)
             // A dog chosen earlier may have changed (now pregnant, or gone). Start again rather
             // than carry a choice the salon would now refuse.
-            if let chosen = wizard.dog, loaded.first(where: { $0.id == chosen.id })?.isBookable != true {
+            let stillBookable = wizard.dogs.allSatisfy { chosen in loaded.first(where: { $0.id == chosen.id })?.isBookable == true }
+            if !stillBookable {
                 wizard = BookingWizardState()
             }
         } catch {
@@ -179,17 +204,33 @@ final class BookingFlowModel {
     /// A dog that cannot be booked is ignored: the screen shows it disabled, and the
     /// wizard would refuse it anyway.
     func select(dog: BookingDog) {
-        let previous = wizard.dog?.id
+        let previous = selectedDogIds
         try? wizard.choose(dog: dog)
-        // A day that was open for the last dog may be full for this one (a large dog needs more room).
+        dogsChanged(from: previous)
+    }
+
+    /// Adds a dog to the group, or takes it out. A dog that cannot be booked, or a fifth dog,
+    /// is ignored: the screen shows the first disabled and says four is the most.
+    func toggle(dog: BookingDog) {
+        let previous = selectedDogIds
+        try? wizard.toggle(dog: dog)
+        dogsChanged(from: previous)
+    }
+
+    /// Whether another dog can join the group. Four is the most, as on the website.
+    var canAddDog: Bool { wizard.dogs.count < BookingWizardState.maxDogs }
+
+    private func dogsChanged(from previous: [String]) {
+        // A day that was open for the last group may be full for this one (a large dog, or one
+        // more dog, needs more room).
         if let date = wizard.date, !isSelectable(date: date) {
             wizard.clearDate()
             lastMinuteDate = nil
         }
-        // Times were priced for the previous dog. Drop them so the grid cannot offer a slot
-        // this dog's size cannot take. The screen loads the day again for the new dog.
-        if previous != wizard.dog?.id {
-            offeredTimes = []
+        // Times were worked out for the previous group. Drop them so the grid cannot offer a
+        // slot this group cannot take. The screen loads the day again for the new group.
+        if previous != selectedDogIds {
+            offeredArrangements = []
             timesState = .idle
         }
     }
@@ -197,6 +238,11 @@ final class BookingFlowModel {
     /// A service this dog cannot have is ignored (the screen does not list it).
     func select(service: BookingService) {
         try? wizard.choose(service: service)
+    }
+
+    /// A service for one dog of the group. One it cannot have is ignored.
+    func select(service: BookingService, for dogId: String) {
+        try? wizard.choose(service: service, for: dogId)
     }
 
     func next() {
@@ -231,7 +277,7 @@ final class BookingFlowModel {
         guard wizard.step == .time else { return }
         timesRequest += 1
         timesState = .idle
-        offeredTimes = []
+        offeredArrangements = []
     }
 
     // MARK: the date step
@@ -245,20 +291,22 @@ final class BookingFlowModel {
     var canShowEarlierDates: Bool { datePage > 0 }
     var canShowLaterDates: Bool { datePage + 1 < datePageCount }
 
-    /// The size of the chosen dog. The date step cannot be reached without one.
-    private var chosenSize: DogSize? { wizard.dog?.confirmedSize }
+    /// The chosen dogs for the capacity engine. Empty until one is chosen.
+    private var group: [GroupDog] { wizard.groupDogs }
 
-    /// This page's days grouped by week, for the chosen dog's size.
+    /// This page's days grouped by week, for the whole group: a day is open only if every
+    /// chosen dog fits it together, as on the website.
     var dateWeeks: [DateWeek] {
-        guard let size = chosenSize else { return [] }
+        guard !group.isEmpty else { return [] }
         let days = DatePlanner.page(windowDates, index: datePage)
-        return DatePlanner.weeks(DatePlanner.options(for: days, size: size, calendar: calendar))
+        return DatePlanner.weeks(DatePlanner.options(for: days, dogs: group, calendar: calendar))
     }
 
-    /// What staff opened for today that the chosen dog fits, on any page.
+    /// What staff opened for today that the whole group fits, on any page. Every dog's slot
+    /// must be one staff flagged.
     private var lastMinuteForDog: LastMinuteOffer? {
-        guard let size = chosenSize else { return nil }
-        return DatePlanner.lastMinute(rows: lastMinuteRows, size: size, calendar: calendar)
+        guard !group.isEmpty else { return nil }
+        return DatePlanner.lastMinute(rows: lastMinuteRows, dogs: group, calendar: calendar)
     }
 
     /// "Today — last minute", shown above the list on the first page only.
@@ -359,7 +407,7 @@ final class BookingFlowModel {
     /// appears, because someone else may have taken a slot since the date was picked. A chosen
     /// time that has gone is dropped.
     func loadTimes() async {
-        guard let client, let date = wizard.date, let size = chosenSize else { return }
+        guard let client, let date = wizard.date, !group.isEmpty else { return }
         timesRequest += 1
         let request = timesRequest
         timesState = .loading
@@ -373,7 +421,7 @@ final class BookingFlowModel {
         let day = await client.loadCalendar(from: date, to: date)
         guard request == timesRequest else { return } // the customer has moved on
         guard day.bookings(on: date) != nil else {
-            offeredTimes = []
+            offeredArrangements = []
             timesState = .failed
             return
         }
@@ -381,20 +429,42 @@ final class BookingFlowModel {
         // Staff closed the day after it was picked. Say so, rather than "fully booked" or a list
         // the database would refuse.
         if !lastMinute, day.openDaysRead, !day.isOpen(date) {
-            offeredTimes = []
+            offeredArrangements = []
             timesState = .closed
             return
         }
-        offeredTimes = TimePlanner.offered(
-            date: date, size: size, calendar: day, lastMinuteRows: lastMinuteRows, isLastMinute: lastMinute
+        offeredArrangements = TimePlanner.arrangements(
+            date: date, dogs: group, calendar: day, lastMinuteRows: lastMinuteRows, isLastMinute: lastMinute
         )
         timesState = .loaded
-        if let chosen = wizard.time, !offeredTimes.contains(chosen) { wizard.clearTime() }
+        if let chosen = wizard.allocation, !offeredArrangements.contains(chosen) {
+            // Keep the drop-off time if it is still offered, with the arrangement the day now
+            // allows. Otherwise the time has gone.
+            if let same = offeredArrangements.first(where: { $0.dropOffTime == chosen.dropOffTime }) {
+                try? wizard.choose(allocation: same, offered: offeredArrangements)
+            } else {
+                wizard.clearTime()
+            }
+        }
     }
 
-    /// A time that is not on the list is ignored.
+    /// A drop-off time that is not on the list is ignored. For several dogs it picks the whole
+    /// arrangement behind that time: which dog goes in which slot.
     func select(time: String) {
-        try? wizard.choose(time: time, offered: offeredTimes)
+        guard let arrangement = offeredArrangements.first(where: { $0.dropOffTime == time }) else { return }
+        try? wizard.choose(allocation: arrangement, offered: offeredArrangements)
+    }
+
+    /// Each dog's slot when the group is split across two, for example "Luna 9:00am, Rex 9:30am".
+    /// Nil when every dog shares the drop-off slot, or for one dog.
+    var splitNote: String? {
+        guard isGroup, let allocation = wizard.allocation,
+              Set(allocation.assignments.map(\.slot)).count > 1 else { return nil }
+        let parts = wizard.dogs.compactMap { dog -> String? in
+            guard let slot = allocation.assignments.first(where: { $0.dogId == dog.id })?.slot else { return nil }
+            return "\(dog.name) \(TimePlanner.label(slot))"
+        }
+        return parts.joined(separator: ", ")
     }
 
     /// The single booking screen keeps every choice on one page. Confirm only runs on the
@@ -436,8 +506,7 @@ final class BookingFlowModel {
     /// Send the booking. One tap is one request: while one is in flight a second tap does nothing.
     func confirm() async {
         guard canConfirm, let client, let summary = wizard.summary,
-              let dog = wizard.dog, let date = wizard.date, let time = wizard.time,
-              let size = chosenSize else { return }
+              let date = wizard.date, let time = wizard.time, !group.isEmpty else { return }
 
         // Just before sending, read the day again: someone may have taken the time since it was shown.
         confirmState = .checking
@@ -445,11 +514,13 @@ final class BookingFlowModel {
         if lastMinute { lastMinuteRows = await client.loadLastMinuteSlots() }
         let day = await client.loadCalendar(from: date, to: date)
         if day.bookings(on: date) != nil {
-            let stillOffered = TimePlanner.offered(
-                date: date, size: size, calendar: day, lastMinuteRows: lastMinuteRows, isLastMinute: lastMinute
+            // As on the website: the drop-off time must still be offered for the group. The
+            // arrangement already chosen is the one sent; the database checks it again.
+            let stillOffered = TimePlanner.arrangements(
+                date: date, dogs: group, calendar: day, lastMinuteRows: lastMinuteRows, isLastMinute: lastMinute
             )
-            if !stillOffered.contains(time) {
-                offeredTimes = stillOffered
+            if !stillOffered.contains(where: { $0.dropOffTime == time }) {
+                offeredArrangements = stillOffered
                 timesState = .loaded
                 confirmState = .done(.slotTaken)
                 return
@@ -472,7 +543,7 @@ final class BookingFlowModel {
         switch await client.createBooking(request) {
         case .created(let ids):
             let rows = await client.loadBookings(ids: ids)
-            confirmState = .done(.booked(bookedSummary(summary, ids: ids, row: rows?.first { ids.contains($0.id) })))
+            confirmState = .done(.booked(bookedSummary(summary, ids: ids, rows: rows?.filter { ids.contains($0.id) })))
         case .refused(let message, let details):
             sent = nil
             confirmState = .done(BookingConfirm.refusal(message: message, details: details))
@@ -483,7 +554,7 @@ final class BookingFlowModel {
         case .unknown:
             // No usable reply. Do not say it worked or failed, and never send again by ourselves.
             // Look on the server for what is there.
-            await lookUpOutcome(summary: summary, dogId: dog.id, date: date, time: time)
+            await lookUpOutcome(summary: summary, request: request)
         }
     }
 
@@ -491,17 +562,17 @@ final class BookingFlowModel {
     /// when booking is switched off, or when the chosen time is the one they already have.
     func move(_ target: RescheduleTarget) async -> String? {
         guard canBook else { return nil }
-        guard let client, let date = wizard.date, let time = wizard.time, let size = chosenSize else {
+        guard let client, let date = wizard.date, let time = wizard.time, !group.isEmpty else {
             return "Choose a new day and time."
         }
         confirmState = .checking
         let day = await client.loadCalendar(from: date, to: date)
         if day.bookings(on: date) != nil {
-            let stillOffered = TimePlanner.offered(
-                date: date, size: size, calendar: day, lastMinuteRows: lastMinuteRows, isLastMinute: false
+            let stillOffered = TimePlanner.arrangements(
+                date: date, dogs: group, calendar: day, lastMinuteRows: lastMinuteRows, isLastMinute: false
             )
-            if !stillOffered.contains(time) {
-                offeredTimes = stillOffered
+            if !stillOffered.contains(where: { $0.dropOffTime == time }) {
+                offeredArrangements = stillOffered
                 timesState = .loaded
                 confirmState = .done(.slotTaken)
                 return "Someone booked \(time) while you were choosing. Pick another time."
@@ -524,7 +595,7 @@ final class BookingFlowModel {
             case .created(let ids):
                 let rows = await client.loadBookings(ids: ids)
                 if let summary = wizard.summary {
-                    confirmState = .done(.booked(bookedSummary(summary, ids: ids, row: rows?.first { ids.contains($0.id) })))
+                    confirmState = .done(.booked(bookedSummary(summary, ids: ids, rows: rows?.filter { ids.contains($0.id) })))
                 } else {
                     confirmState = .idle
                 }
@@ -545,31 +616,43 @@ final class BookingFlowModel {
 
     /// After an unknown outcome: ask the server again whether the booking is there. Sends nothing.
     func checkOutcome() async {
-        guard case .done(.unsure) = confirmState, let request = sent, let summary = wizard.summary,
-              let row = request.p_bookings.first else { return }
-        await lookUpOutcome(summary: summary, dogId: row.dog_id, date: request.p_booking_date, time: row.slot)
+        guard case .done(.unsure) = confirmState, let request = sent, let summary = wizard.summary else { return }
+        await lookUpOutcome(summary: summary, request: request)
     }
 
-    private func lookUpOutcome(summary: BookingSummary, dogId: String, date: String, time: String) async {
-        guard let client else { confirmState = .done(.unsure); return }
-        if let rows = await client.findBookings(dogId: dogId, date: date),
-           let found = BookingConfirm.matching(rows, date: date, slot: time) {
-            confirmState = .done(.booked(bookedSummary(summary, ids: [found.id], row: found)))
-        } else {
+    /// Looks for each dog's booking at its own slot. The group is created in one go, so any one
+    /// found means the visit exists. The deposit is only stated when every dog's row was found.
+    private func lookUpOutcome(summary: BookingSummary, request: BookingRequest) async {
+        guard let client, !request.p_bookings.isEmpty else { confirmState = .done(.unsure); return }
+        let date = request.p_booking_date
+        var found: [BookedRow] = []
+        for row in request.p_bookings {
+            if let rows = await client.findBookings(dogId: row.dog_id, date: date),
+               let match = BookingConfirm.matching(rows, date: date, slot: row.slot) {
+                found.append(match)
+            }
+        }
+        if found.isEmpty {
             confirmState = .done(.unsure)
+        } else {
+            let complete = found.count == request.p_bookings.count
+            confirmState = .done(.booked(bookedSummary(summary, ids: found.map(\.id), rows: complete ? found : nil)))
         }
     }
 
-    private func bookedSummary(_ summary: BookingSummary, ids: [String], row: BookedRow?) -> BookedSummary {
+    /// `rows` is what was read back for these ids, or nil if the read failed.
+    private func bookedSummary(_ summary: BookingSummary, ids: [String], rows: [BookedRow]?) -> BookedSummary {
         BookedSummary(
             dogName: summary.dogName,
             service: summary.service,
             whenText: summary.whenText,
-            deposit: DepositNote.from(row),
+            deposit: DepositNote.from(rows: rows, expected: ids.count),
             bookingIds: ids,
             bookingDateISO: wizard.date,
             dropOffSlot: wizard.time,
-            photoPath: wizard.dog?.photoPath
+            // The first chosen dog with a photo, as on the website.
+            photoPath: wizard.dogs.first(where: { $0.photoPath != nil })?.photoPath,
+            dogs: summary.dogs.map { BookedDog(name: $0.name, service: $0.service) }
         )
     }
 
@@ -616,7 +699,7 @@ final class BookingFlowModel {
         calendarRequest += 1
         timesState = .idle
         timesRequest += 1
-        offeredTimes = []
+        offeredArrangements = []
         timesAreLastMinute = false
     }
 }

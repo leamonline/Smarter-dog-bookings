@@ -18,6 +18,16 @@ enum CustomerFeature {
         #endif
     }
 
+    /// Booking several dogs on one visit from the booking screen. Debug builds only until the
+    /// live two-dog staging test has passed. Release keeps the one-dog choice.
+    static var booksSeveralDogs: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
+    }
+
     /// `dogs.customer_groom_preferences` and `set_customer_dog_groom_preferences` are not
     /// in the database yet. Off in every build, including previews of the live screen.
     /// A SwiftUI preview may still pass sample text so the editor can be looked at.

@@ -418,6 +418,19 @@ Each is its own pull request, merged only after the full CI bar.
      (`allocationIsImmediate`), failing closed when none were read. The request sends one row per
      dog in pick order, each with its own slot. The one-dog methods the current screens call still
      work and act on the first dog, so nothing customers see has changed. Next: step 3, the screens.
+   - **Several dogs, step 3 of 4 (the screens): built, Debug builds only.** On the booking screen
+     the dog chips add and remove dogs, up to 4 ("Select up to 4 pups to book for this visit.", as
+     the website words it). Each chosen dog gets its own row of services, priced for its size. The
+     times are the group's arrangements, with "Drop all pups together" under the heading, and a note
+     naming each dog's slot when the pair is split across two. The bar lists each dog with its
+     service and the summed "From £…" price. The booked screen names every dog; the polaroid uses
+     the first chosen dog with a photo, as on the website; the deposit is the sum of every dog's row
+     read back, and nothing is said about it if any row is missing. An unknown reply is looked up
+     dog by dog at each dog's own slot. The confirm re-check matches by drop-off time and sends the
+     arrangement already chosen, as the website does. `CustomerFeature.booksSeveralDogs` keeps
+     Release on the one-dog choice. Sample routes for screenshots: `-sampleBookGroom` (with
+     `-samplePreset pick|times|together`) and `-sampleBookedGroup`. Next: step 4, a live two-dog
+     booking on staging.
 
 ## Checkpoint
 

@@ -10,6 +10,11 @@ struct BookGroomView: View {
     var pickupOffsetMinutes: Int?
     var reschedule: RescheduleTarget?
     var reminders: CustomerPushCoordinator?
+    #if DEBUG
+    /// Debug only: choices made for the sample screenshots, and where to scroll to.
+    private var preset: SampleBookingPreset?
+    @State private var scrollTarget: String?
+    #endif
 
     init(
         client: SalonBookingDataClient? = SupabaseBookingClient.shared,
@@ -43,28 +48,37 @@ struct BookGroomView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 8)
-            ScrollView {
-                VStack(alignment: .leading, spacing: V2Space.section) {
-                    header
-                    if reschedule == nil {
-                        dogs
-                        services
-                    } else if let reschedule {
-                        Text("Moving \(reschedule.dogName)'s \(reschedule.service.rawValue).")
-                            .font(V2Font.body)
-                            .foregroundStyle(V2Color.inkSoft)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: V2Space.section) {
+                        header
+                        if reschedule == nil {
+                            dogs
+                            services
+                        } else if let reschedule {
+                            Text("Moving \(reschedule.dogName)'s \(reschedule.service.rawValue).")
+                                .font(V2Font.body)
+                                .foregroundStyle(V2Color.inkSoft)
+                        }
+                        dates
+                            .id("dates")
+                        times
+                        if let banner = takenBanner {
+                            Text(banner)
+                                .font(V2Font.meta)
+                                .foregroundStyle(V2Color.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
-                    dates
-                    times
-                    if let banner = takenBanner {
-                        Text(banner)
-                            .font(V2Font.meta)
-                            .foregroundStyle(V2Color.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    .padding(.horizontal, V2Space.side)
+                    .padding(.bottom, 24)
                 }
-                .padding(.horizontal, V2Space.side)
-                .padding(.bottom, 24)
+                #if DEBUG
+                .onChange(of: scrollTarget) { _, target in
+                    guard let target else { return }
+                    proxy.scrollTo(target, anchor: .top)
+                }
+                #endif
             }
             bar
         }
@@ -76,8 +90,14 @@ struct BookGroomView: View {
                 model.select(service: reschedule.service)
             }
             await model.loadDateStep()
+            #if DEBUG
+            if let preset {
+                await preset.apply(to: model)
+                scrollTarget = preset.scrollTo
+            }
+            #endif
         }
-        .task(id: "\(model.selectedDogId ?? "")|\(model.selectedDate ?? "")") {
+        .task(id: "\(model.selectedDogIds.joined(separator: ","))|\(model.selectedDate ?? "")") {
             guard model.selectedDate != nil else { return }
             await model.loadTimes()
         }
@@ -97,18 +117,27 @@ struct BookGroomView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(model.dogs) { dog in
+                        let several = CustomerFeature.booksSeveralDogs
+                        let selected = model.selectedDogIds.contains(dog.id)
+                        // As on the website: a fifth dog cannot be added, and a blocked dog never.
+                        let enabled = dog.isBookable && (selected || !several || model.canAddDog)
                         DogChip(
                             name: dog.name,
                             initial: String(dog.name.prefix(1)).uppercased(),
-                            selected: model.selectedDogId == dog.id
+                            selected: selected
                         ) {
-                            guard dog.isBookable else { return }
-                            model.select(dog: dog)
+                            guard enabled else { return }
+                            if several { model.toggle(dog: dog) } else { model.select(dog: dog) }
                         }
-                        .disabled(!dog.isBookable)
-                        .opacity(dog.isBookable ? 1 : 0.45)
+                        .disabled(!enabled)
+                        .opacity(enabled ? 1 : 0.45)
                     }
                 }
+            }
+            if CustomerFeature.booksSeveralDogs, model.dogs.filter(\.isBookable).count > 1 {
+                Text("Select up to 4 pups to book for this visit.")
+                    .font(V2Font.meta)
+                    .foregroundStyle(V2Color.inkSoft)
             }
             if model.hasPregnantDog {
                 Text("Pregnant dogs need a quick chat first.")
@@ -119,27 +148,16 @@ struct BookGroomView: View {
     }
 
     private var services: some View {
-        let columns = typeSize >= .accessibility1
-            ? [GridItem(.flexible(), spacing: 14)]
-            : [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
-        let offered = CustomerFeature.bookable(
-            model.selectedDogId == nil ? Array(BookingService.allCases) : model.offeredServices
-        )
-        return VStack(alignment: .leading, spacing: 10) {
-            V2Label(text: "SERVICE")
-            LazyVGrid(columns: columns, spacing: 14) {
-                ForEach(offered, id: \.self) { service in
-                    let price = tilePrice(service)
-                    ServiceTile(
-                        name: service.rawValue,
-                        mascot: ServiceMascot.assetName(forService: service.rawValue) ?? "MascotFullGroom",
-                        price: price.amount,
-                        from: price.from,
-                        selected: model.selectedService == service,
-                        compact: false
-                    ) {
-                        model.select(service: service)
-                    }
+        VStack(alignment: .leading, spacing: V2Space.section) {
+            let chosen = model.selectedDogs
+            if chosen.isEmpty {
+                serviceGrid(label: "SERVICE", dog: nil)
+            } else if chosen.count == 1, let dog = chosen.first {
+                serviceGrid(label: "SERVICE", dog: dog)
+            } else {
+                // One row of services per dog, each priced for that dog's size.
+                ForEach(chosen) { dog in
+                    serviceGrid(label: "SERVICE FOR \(dog.name.uppercased())", dog: dog)
                 }
             }
             // Kept for a future add-on. Nail trims are walk-in only, so this stays hidden,
@@ -154,6 +172,36 @@ struct BookGroomView: View {
                     compact: true,
                     detail: "Just the nails"
                 ) {}
+            }
+        }
+    }
+
+    /// The service tiles for one dog. With no dog chosen yet, every service at its lowest guide
+    /// price, and a tap does nothing.
+    private func serviceGrid(label: String, dog: BookingDog?) -> some View {
+        let columns = typeSize >= .accessibility1
+            ? [GridItem(.flexible(), spacing: 14)]
+            : [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+        let offered = CustomerFeature.bookable(
+            dog.map { model.offeredServices(for: $0.id) } ?? Array(BookingService.allCases)
+        )
+        return VStack(alignment: .leading, spacing: 10) {
+            V2Label(text: label)
+            LazyVGrid(columns: columns, spacing: 14) {
+                ForEach(offered, id: \.self) { service in
+                    let price = tilePrice(service, dog: dog)
+                    ServiceTile(
+                        name: service.rawValue,
+                        mascot: ServiceMascot.assetName(forService: service.rawValue) ?? "MascotFullGroom",
+                        price: price.amount,
+                        from: price.from,
+                        selected: dog.map { model.selectedService(for: $0.id) == service } ?? false,
+                        compact: false
+                    ) {
+                        guard let dog else { return }
+                        model.select(service: service, for: dog.id)
+                    }
+                }
             }
         }
     }
@@ -188,6 +236,11 @@ struct BookGroomView: View {
         VStack(alignment: .leading, spacing: 10) {
             if model.selectedDate != nil {
                 V2Label(text: "DROP-OFF TIME")
+                if model.isGroup {
+                    Text("Drop all pups together")
+                        .font(V2Font.meta)
+                        .foregroundStyle(V2Color.inkSoft)
+                }
                 if model.timesState == .loading {
                     ProgressView().tint(V2Color.ink).accessibilityLabel("Loading times")
                 } else if model.timesState == .failed {
@@ -207,6 +260,12 @@ struct BookGroomView: View {
                                 model.select(time: slot)
                             }
                         }
+                    }
+                    if let split = model.splitNote {
+                        Text("The salon will take them a little apart: \(split).")
+                            .font(V2Font.meta)
+                            .foregroundStyle(V2Color.inkSoft)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -281,16 +340,21 @@ struct BookGroomView: View {
     }
 
     private func summaryLine(_ summary: BookingSummary) -> String {
-        let size = summary.sizeLabel.isEmpty ? "" : " (\(summary.sizeLabel.lowercased()))"
-        var line = "\(summary.dogName) · \(summary.service)\(size)"
+        var line: String
+        if summary.dogs.count > 1 {
+            line = summary.dogs.map { "\($0.name) · \($0.service)" }.joined(separator: ", ")
+        } else {
+            let size = summary.sizeLabel.isEmpty ? "" : " (\(summary.sizeLabel.lowercased()))"
+            line = "\(summary.dogName) · \(summary.service)\(size)"
+        }
         if let ready = VisitTiming.readyClock(slot: summary.timeText, offsetMinutes: pickupOffsetMinutes) {
             line += " · ready around \(ready)"
         }
         return line
     }
 
-    private func tilePrice(_ service: BookingService) -> (amount: String, from: Bool) {
-        if let size = model.dogs.first(where: { $0.id == model.selectedDogId })?.confirmedSize,
+    private func tilePrice(_ service: BookingService, dog: BookingDog?) -> (amount: String, from: Bool) {
+        if let size = dog?.confirmedSize,
            let pence = service.pricePence(for: size) {
             return (BookingService.formatPounds(pence), BookingService.fromPriced.contains(service.webId))
         }
@@ -326,7 +390,61 @@ struct BookGroomView: View {
 }
 
 #if DEBUG
+extension BookGroomView {
+    /// Debug only: start the screen with these choices already made.
+    func samplePreset(_ preset: SampleBookingPreset?) -> BookGroomView {
+        var copy = self
+        copy.preset = preset
+        return copy
+    }
+}
+
+/// Debug only: choices for the sample screenshots, made through the model as a tap would.
+struct SampleBookingPreset {
+    var dogs: [String]
+    var services: [String: BookingService]
+    /// Which open day to pick: 0 is the first open day in the list.
+    var openDay: Int = 0
+    var time: String?
+    var scrollTo: String?
+
+    @MainActor
+    func apply(to model: BookingFlowModel) async {
+        for name in dogs {
+            if let dog = model.dogs.first(where: { $0.name == name }) { model.toggle(dog: dog) }
+        }
+        for dog in model.selectedDogs {
+            if let service = services[dog.name] { model.select(service: service, for: dog.id) }
+        }
+        let open = model.dateWeeks.flatMap(\.days).filter(\.isSelectable)
+        guard open.indices.contains(openDay) else { return }
+        model.select(date: open[openDay].date)
+        guard let time else { return }
+        await model.loadTimes()
+        model.select(time: time)
+    }
+
+    /// `-samplePreset pick`: two dogs with a service each. `-samplePreset times`: the same, on
+    /// the first open day at 8:30am, which splits them across two slots, scrolled to the times.
+    static func named(_ name: String?) -> SampleBookingPreset? {
+        let services: [String: BookingService] = ["Biscuit": .fullGroom, "Rex": .bathAndBrush]
+        switch name {
+        case "pick": return SampleBookingPreset(dogs: ["Biscuit", "Rex"], services: services)
+        case "times": return SampleBookingPreset(dogs: ["Biscuit", "Rex"], services: services, time: "08:30", scrollTo: "dates")
+        case "together": return SampleBookingPreset(dogs: ["Biscuit", "Rex"], services: services, time: "09:30", scrollTo: "dates")
+        default: return nil
+        }
+    }
+}
+
 #Preview("Book a groom") {
     BookGroomView(client: SampleBookingClient(), canBook: true, pickupOffsetMinutes: 150)
+}
+#endif
+
+#if DEBUG
+#Preview("Two dogs, split across two slots") {
+    BookGroomView(client: SampleGroupBookingClient(), canBook: true, pickupOffsetMinutes: 150)
+        .samplePreset(SampleBookingPreset.named("times"))
 }
 #endif
