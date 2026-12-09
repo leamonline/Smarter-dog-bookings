@@ -29,7 +29,7 @@ import {
 } from "../../constants/salonPolicies.ts";
 import { SALON_SLOGAN } from "../../constants/salonBrand";
 import { BrandStripe } from "../ui/BrandStripe.jsx";
-import { greetingName } from "../../../supabase/functions/_shared/customerName";
+import { greetingName } from "../../engine/customerName";
 
 const OVERDUE_DAYS = 42; // 6 weeks; the 'due for another?' threshold.
 

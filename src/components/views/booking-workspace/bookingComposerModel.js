@@ -13,7 +13,7 @@
 
 import { DOG_SIZE, PRICING, SERVICES } from "../../../constants/index";
 import { getMaxSeatsForSlot } from "../../../engine/capacity";
-import { realFirstName } from "../../../../supabase/functions/_shared/customerName";
+import { realFirstName } from "../../../engine/customerName";
 
 /** Offers are capped at three times — enough choice without reading as a list. */
 export const MAX_OFFER_SLOTS = 3;
