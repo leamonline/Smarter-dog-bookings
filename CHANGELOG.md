@@ -4,6 +4,10 @@
 
 - Legacy `/privacy-policy` links, with or without a trailing slash, permanently redirect to the current `/privacy` page ([#1437](https://github.com/leamonline/Smarter-dog-bookings/issues/1437)).
 
+## Unreleased — booking messages
+
+- When a customer moves an appointment, the old booking no longer triggers a standalone cancellation message. The replacement confirmation and genuine cancellation notices are unchanged.
+
 ## Unreleased — staff website: no polling from a hidden tab
 
 - A staff tab nobody can see (a background tab, a minimised window or a locked screen) no longer checks the booking rules or the inbox's opening days every minute. It checks again the moment someone looks at it, so nothing on screen is older than before. On 4 December an Inbox tab left open on a Mac overnight made about 2,100 such requests between midnight and 06:00, while the database was already struggling and shortly before it stopped answering.

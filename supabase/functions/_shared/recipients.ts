@@ -59,27 +59,19 @@ export function bookingConfirmationSkipReason(
 
 export interface BookingCancellationRecord {
   cancel_reason?: unknown;
+  cancellation_cause?: unknown;
 }
 
-// The skip strings. These are log/response text only — callers that need to
-// branch on *which* reschedule path fired compare the cancel_reason against
-// the constants in cancelReasons.ts instead, which ties the branch to the
-// value the database actually stamps rather than to a log message. Kept as
-// named constants (rather than inline literals) so the two returns below
-// can't drift apart, but deliberately not exported: nothing outside this
-// module should depend on the wording.
+// Skip strings are only for logs/responses. Branch on the cause or the
+// legacy reason markers, not on the returned wording.
 const SKIP_WHATSAPP_RESCHEDULE = "cancellation is a WhatsApp reschedule";
 const SKIP_STAFF_RESCHEDULE = "cancellation is a staff reschedule";
+const SKIP_TYPED_RESCHEDULE = "cancellation is a reschedule";
 
 /**
- * After the caller has resolved the reason a cancellation fired, decide
- * whether the standalone "has been cancelled. Rebook anytime." message would
- * be misleading. Both a WhatsApp Flow reschedule and a staff visit
- * reschedule cancel the old visit and immediately insert the replacement —
- * the confirmation of the new appointment is the customer's message, so this
- * one is suppressed in either case. Exact string equality only (no prefix
- * matching), and each case returns its own distinct skip string so the
- * function logs stay diagnosable about which reschedule path fired.
+ * The replacement confirmation is the customer's message for a move that
+ * releases the old booking. Suppress the standalone cancellation notice.
+ * Keep the exact legacy markers for older rows and callers.
  */
 export function bookingCancellationSkipReason(
   booking: BookingCancellationRecord,
@@ -92,6 +84,9 @@ export function bookingCancellationSkipReason(
   }
   if (reason === STAFF_RESCHEDULE_CANCEL_REASON) {
     return SKIP_STAFF_RESCHEDULE;
+  }
+  if (booking.cancellation_cause === "reschedule") {
+    return SKIP_TYPED_RESCHEDULE;
   }
   return null;
 }

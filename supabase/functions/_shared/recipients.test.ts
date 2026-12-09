@@ -187,6 +187,16 @@ Deno.test("bookingCancellationSkipReason: skips a staff visit reschedule cancell
   );
 });
 
+Deno.test("bookingCancellationSkipReason: typed reschedule needs no legacy reason", () => {
+  assertEquals(
+    bookingCancellationSkipReason({
+      cancellation_cause: "reschedule",
+      cancel_reason: "Rescheduled to Wednesday 21 October at 11:00",
+    }),
+    "cancellation is a reschedule",
+  );
+});
+
 Deno.test("bookingCancellationSkipReason: exact match only, no prefix/case matching", () => {
   // Trailing punctuation or a case difference must not match — exact
   // equality only, same as the WhatsApp reason.
