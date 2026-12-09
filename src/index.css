@@ -1715,7 +1715,6 @@ button.human-empty-pack:hover {
     & .staff-mobile-logo { flex: 0 1 113px; min-width: 0; }
     & .staff-mobile-logo > span { max-width: 100%; }
   }
-  .staff-responsive-frame:has([data-inbox-pane]:not([data-inbox-pane="list"])) .inbox-bulk-bar { display: none; }
   .inbox-row-extra { display: none; }
   .inbox-list-controls { padding-block: 0.5rem; }
   .inbox-conversation-row { min-height: 3.5rem; }

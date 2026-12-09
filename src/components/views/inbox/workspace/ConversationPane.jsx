@@ -6,9 +6,12 @@ import { LoadingSpinner } from "../../../ui/LoadingSpinner.jsx";
 import { ConversationListItem } from "../conversation-list/ConversationListItem.jsx";
 import { SectionLabel } from "../../../ui/SectionLabel.jsx";
 import { conversationActivityAt, groupConversationsByDay, rowTimeLabel } from "./inboxListGrouping";
+import { selectedHeading, selectionActionLabel } from "./selectionModel";
 
 // Inbox (every open chat) and Done (closed chats): the two views since the
 // December 2026 redesign. Search covers both.
+const EMPTY_SET = new Set();
+
 const EMPTY_LABELS = {
   all: "open conversations",
   done: "closed conversations",
@@ -33,6 +36,14 @@ export function ConversationPane({
   onSelectConversation,
   onNewMessage,
   onShowFailed,
+  // Select several (long-press a chat, or "Select chats").
+  selecting = false,
+  selectedIds = EMPTY_SET,
+  onStartSelecting,
+  onToggleSelect,
+  onCancelSelecting,
+  onBulkAction,
+  bulkBusy = false,
 }) {
   const { labels: waitingTimes, scheduleUnavailable } = useInboxWaitingTimes(conversations);
   const openButtonRefs = useRef([]);
@@ -43,6 +54,7 @@ export function ConversationPane({
     () => new Map(dayGroups.flatMap((group) => group.items).map((conversation, index) => [conversation.id, index])),
     [dayGroups],
   );
+  const selectedCount = selectedIds.size;
   const selectedIndex = displayedConversations.findIndex(
     (conversation) => conversation.id === selectedId,
   );
@@ -60,59 +72,95 @@ export function ConversationPane({
   }
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col bg-white">
+    <div
+      className="flex h-full min-h-0 min-w-0 flex-col bg-white"
+      onKeyDown={selecting ? (event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        onCancelSelecting?.();
+      } : undefined}
+    >
       <div className="inbox-list-controls shrink-0 space-y-2 border-b border-slate-200 px-3 py-3">
-        <div data-testid="page-header" className="flex min-w-0 items-center justify-between gap-2">
-          <h1 className="font-display text-xl font-bold text-brand-ink">Inbox</h1>
-          <PageHeaderSegmented
-            ariaLabel="Inbox views"
-            value={listFilter}
-            onChange={onFilterChange}
-            options={[
-              { value: "all", label: `Inbox ${filterCounts.all ?? 0}` },
-              { value: "done", label: "Done" },
-            ]}
-          />
-        </div>
-        <div className="relative min-w-0">
-          <Search
-            aria-hidden="true"
-            size={16}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
-          />
-          <Input
-            type="search"
-            value={searchQuery}
-            onChange={(event) => onSearchQueryChange(event.target.value)}
-            placeholder="Search names or messages"
-            aria-label="Search all messages"
-            autoComplete="off"
-            enterKeyHint="search"
-            className={`inbox-list-search w-full rounded-control pl-9 ${searchQuery ? "pr-11" : ""}`}
-          />
-          {searchQuery && (
-            <IconButton
-              label="Clear search"
-              size="sm"
-              onClick={onClearSearch}
-              className="absolute right-1 top-1/2 -translate-y-1/2"
+        {selecting ? (
+          <div data-testid="page-header">
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <h1 className="font-display text-xl font-bold text-brand-ink" aria-live="polite">
+                {selectedHeading(selectedCount)}
+              </h1>
+              <Button variant="quiet" size="sm" type="button" onClick={onCancelSelecting}>
+                Cancel
+              </Button>
+            </div>
+            <p className="mt-1 text-xs text-ink-muted">Tap chats to add or remove them.</p>
+          </div>
+        ) : (
+          <>
+          <div data-testid="page-header" className="flex min-w-0 items-center justify-between gap-2">
+            <h1 className="font-display text-xl font-bold text-brand-ink">Inbox</h1>
+            <PageHeaderSegmented
+              ariaLabel="Inbox views"
+              value={listFilter}
+              onChange={onFilterChange}
+              options={[
+                { value: "all", label: `Inbox ${filterCounts.all ?? 0}` },
+                { value: "done", label: "Done" },
+              ]}
+            />
+          </div>
+          <div className="relative min-w-0">
+            <Search
+              aria-hidden="true"
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
+            />
+            <Input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => onSearchQueryChange(event.target.value)}
+              placeholder="Search names or messages"
+              aria-label="Search all messages"
+              autoComplete="off"
+              enterKeyHint="search"
+              className={`inbox-list-search w-full rounded-control pl-9 ${searchQuery ? "pr-11" : ""}`}
+            />
+            {searchQuery && (
+              <IconButton
+                label="Clear search"
+                size="sm"
+                onClick={onClearSearch}
+                className="absolute right-1 top-1/2 -translate-y-1/2"
+              >
+                <X aria-hidden="true" size={16} />
+              </IconButton>
+            )}
+          </div>
+          {onNewMessage ? (
+            <Button
+              variant="ghost"
+              size="md"
+              type="button"
+              onClick={onNewMessage}
+              title="Start a new WhatsApp thread with a customer. Meta requires an approved template for first contact."
+              className="w-full"
             >
-              <X aria-hidden="true" size={16} />
-            </IconButton>
-          )}
-        </div>
-        {onNewMessage ? (
-          <Button
-            variant="ghost"
-            size="md"
-            type="button"
-            onClick={onNewMessage}
-            title="Start a new WhatsApp thread with a customer. Meta requires an approved template for first contact."
-            className="w-full"
-          >
-            New message
-          </Button>
-        ) : null}
+              New message
+            </Button>
+          ) : null}
+            {onStartSelecting && displayedConversations.length > 0 ? (
+              // Long-press is the quick way in; this is the way in for a
+              // keyboard or a screen reader. Shown when it has focus.
+              <Button
+                variant="quiet"
+                size="sm"
+                type="button"
+                onClick={() => onStartSelecting()}
+                className="sr-only focus:not-sr-only"
+              >
+                Select chats
+              </Button>
+            ) : null}
+          </>
+        )}
         {scheduleUnavailable && (
           <p role="status" className="mt-1.5 text-xs font-medium text-ink-muted">
             Waiting times unavailable – opening hours didn&apos;t load
@@ -202,6 +250,10 @@ export function ConversationPane({
                           openButtonRef={(node) => { openButtonRefs.current[index] = node; }}
                           onOpenKeyDown={(event) => handleOpenKeyDown(event, index)}
                           onShowFailed={onShowFailed}
+                          selecting={selecting}
+                          checked={selectedIds.has(conversation.id)}
+                          onToggle={onToggleSelect}
+                          onLongPress={onStartSelecting}
                         />
                       </li>
                     );
@@ -212,6 +264,21 @@ export function ConversationPane({
           </ul>
         )}
       </div>
+
+      {selecting ? (
+        <div className="shrink-0 border-t border-slate-200 bg-white px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <Button
+            variant="primary"
+            type="button"
+            className="w-full"
+            disabled={selectedCount === 0}
+            loading={bulkBusy}
+            onClick={onBulkAction}
+          >
+            {selectionActionLabel(selectedCount, listFilter === "done" ? "done" : "all")}
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

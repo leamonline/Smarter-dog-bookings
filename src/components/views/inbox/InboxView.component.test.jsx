@@ -1039,3 +1039,123 @@ describe("InboxView", () => {
     });
   });
 });
+
+describe("InboxView select several chats", () => {
+  const chats = [
+    { id: "conv-1", phone_e164: "+447700900111", unread_count: 0, humans: { name: "Gemma", surname: "Hirst" }, last_message_at: "2026-12-08T18:20:00Z" },
+    { id: "conv-2", phone_e164: "+447700900222", unread_count: 0, humans: { name: "Ian", surname: "Bradley" }, last_message_at: "2026-12-08T16:05:00Z" },
+    { id: "conv-3", phone_e164: "+447700900333", unread_count: 0, humans: { name: "Hannah", surname: "Cole" }, last_message_at: "2026-12-08T15:00:00Z" },
+  ];
+  const row = (name) => screen.getByRole("button", { name: new RegExp(name) });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function longPress(element) {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fireEvent.pointerDown(element, { pointerType: "touch" });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    fireEvent.pointerUp(element, { pointerType: "touch" });
+    // The click that ends a hold must not toggle the chat straight back off.
+    fireEvent.click(element);
+    vi.useRealTimers();
+  }
+
+  it("enters on a 500ms hold with that chat picked, and hides search and New message", () => {
+    const state = baseState({ conversations: chats });
+    renderInbox(state);
+
+    longPress(row("Gemma Hirst"));
+
+    expect(screen.getByRole("heading", { level: 1, name: "1 selected" })).toBeInTheDocument();
+    expect(screen.getByText("Tap chats to add or remove them.")).toBeInTheDocument();
+    expect(row("Gemma Hirst")).toHaveAttribute("aria-pressed", "true");
+    expect(row("Ian Bradley")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("searchbox", { name: "Search all messages" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New message" })).not.toBeInTheDocument();
+    // Holding does not open the chat.
+    expect(state.selectConversation).not.toHaveBeenCalled();
+  });
+
+  it("does not enter on a short press", () => {
+    renderInbox(baseState({ conversations: chats }));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fireEvent.pointerDown(row("Gemma Hirst"), { pointerType: "touch" });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    fireEvent.pointerUp(row("Gemma Hirst"), { pointerType: "touch" });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    vi.useRealTimers();
+    expect(screen.queryByRole("heading", { level: 1, name: /selected/ })).not.toBeInTheDocument();
+  });
+
+  it("toggles chats with a tap and shows them in the thread pane", () => {
+    renderInbox(baseState({ conversations: chats }));
+    longPress(row("Gemma Hirst"));
+
+    fireEvent.click(row("Ian Bradley"));
+    expect(screen.getByRole("heading", { level: 1, name: "2 selected" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "2 chats selected" })).toBeInTheDocument();
+    expect(screen.getByText("Gemma Hirst and Ian Bradley")).toBeInTheDocument();
+    expect(screen.getByText(/Marking them as done moves them to Done/)).toBeInTheDocument();
+
+    fireEvent.click(row("Gemma Hirst"));
+    expect(row("Gemma Hirst")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("heading", { level: 1, name: "1 selected" })).toBeInTheDocument();
+  });
+
+  it("goes back to the list on Cancel or Escape", () => {
+    renderInbox(baseState({ conversations: chats }));
+    longPress(row("Gemma Hirst"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Inbox" })).toBeInTheDocument();
+    expect(row("Gemma Hirst")).not.toHaveAttribute("aria-pressed");
+
+    longPress(row("Ian Bradley"));
+    fireEvent.keyDown(row("Ian Bradley"), { key: "Escape" });
+    expect(screen.getByRole("heading", { level: 1, name: "Inbox" })).toBeInTheDocument();
+  });
+
+  it("marks the picked chats as done in one call with the existing bulk close", async () => {
+    const state = baseState({ conversations: chats });
+    renderInbox(state);
+    longPress(row("Gemma Hirst"));
+    fireEvent.click(row("Ian Bradley"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark 2 as done" }));
+
+    await waitFor(() =>
+      expect(state.bulkResolveConversations).toHaveBeenCalledWith(["conv-1", "conv-2"]),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1, name: "Inbox" })).toBeInTheDocument(),
+    );
+  });
+
+  it("offers Reopen N in Done, using the existing bulk reopen", async () => {
+    const closed = chats.map((chat) => ({ ...chat, closed_at: "2026-12-09T05:32:00Z" }));
+    const state = baseState({ conversations: closed });
+    renderInbox(state, "/inbox?filter=done");
+    longPress(row("Hannah Cole"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Reopen 1" }));
+
+    await waitFor(() => expect(state.bulkReopenConversations).toHaveBeenCalledWith(["conv-3"]));
+    expect(state.bulkResolveConversations).not.toHaveBeenCalled();
+  });
+
+  it("can be started without a long press, from Select chats", () => {
+    renderInbox(baseState({ conversations: chats }));
+    fireEvent.click(screen.getByRole("button", { name: "Select chats" }));
+    expect(screen.getByRole("heading", { level: 1, name: "0 selected" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark 0 as done" })).toBeDisabled();
+    fireEvent.click(row("Hannah Cole"));
+    expect(screen.getByRole("button", { name: "Mark 1 as done" })).toBeEnabled();
+  });
+});

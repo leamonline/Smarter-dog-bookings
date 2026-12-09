@@ -92,13 +92,14 @@ export function useInboxListState<T extends InboxListConversation>({
     filteredCount: filteredConversations.length,
   });
 
-  // ── Multi-select for bulk close ────────────────────────────────
-  // A Set of conversation ids ticked via the per-row checkboxes; >0 reveals
-  // the floating action bar. Cleared whenever the filter or search mode
-  // changes, so a hidden row can never be closed by a selection the staff
-  // member can no longer see.
+  // ── Select several (long-press a row, or "Select chats") ──────────
+  // `selecting` is the mode; `selectedIds` the chats picked in it. Both are
+  // cleared whenever the view or search mode changes, so a hidden row can
+  // never be closed by a selection the staff member can no longer see.
+  const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   useEffect(() => {
+    setSelecting(false);
     setSelectedIds(new Set());
   }, [listFilter, isSearching]);
 
@@ -110,7 +111,16 @@ export function useInboxListState<T extends InboxListConversation>({
       return next;
     });
   }, []);
-  const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
+  // Long-press starts the mode with that chat picked; "Select chats" starts
+  // it with none.
+  const startSelecting = useCallback((id?: string) => {
+    setSelecting(true);
+    setSelectedIds(id ? new Set([id]) : new Set());
+  }, []);
+  const clearSelection = useCallback(() => {
+    setSelecting(false);
+    setSelectedIds(new Set());
+  }, []);
 
   return {
     listFilter,
@@ -127,7 +137,9 @@ export function useInboxListState<T extends InboxListConversation>({
     displayedConversations,
     filterCounts,
     conversationSummary,
+    selecting,
     selectedIds,
+    startSelecting,
     toggleSelect,
     clearSelection,
   };

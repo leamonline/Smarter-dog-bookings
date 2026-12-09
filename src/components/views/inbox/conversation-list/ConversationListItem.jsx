@@ -19,6 +19,8 @@ import { conversationActivityAt, dayGroupFor, previewPrefix, rowTimeLabel } from
 import { getConversationPresentation } from "../workspace/inboxWorkspaceModel.js";
 import { previewMessageText } from "../thread/messageContent";
 import { channelMarkerLabel } from "../../../../supabase/appInbox";
+import { Check } from "lucide-react";
+import { useLongPress } from "./useLongPress";
 
 const STATUS_TONES = {
   danger: "border-rose-200 bg-rose-50 text-rose-800",
@@ -37,7 +39,16 @@ export function ConversationListItem({
   openButtonRef,
   onOpenKeyDown,
   onShowFailed,
+  // Select several: long-press starts it, then a tap adds or removes a chat.
+  selecting = false,
+  checked = false,
+  onToggle,
+  onLongPress,
 }) {
+  const { handlers: pressHandlers, consumeLongPress } = useLongPress(
+    onLongPress ? () => onLongPress(conv.id) : null,
+    { enabled: !selecting && Boolean(onLongPress) },
+  );
   const unread = conv.unread_count > 0;
   const presentation = getConversationPresentation(conv);
   // "Closed" is the Done list itself, so the row does not repeat it.
@@ -64,15 +75,34 @@ export function ConversationListItem({
       <button
         type="button"
         ref={openButtonRef}
-        onClick={() => presentation.failed && onShowFailed ? onShowFailed(conv) : onSelect(conv.id)}
+        {...pressHandlers}
+        onClick={() => {
+          if (consumeLongPress()) return;
+          if (selecting) onToggle?.(conv.id);
+          else if (presentation.failed && onShowFailed) onShowFailed(conv);
+          else onSelect(conv.id);
+        }}
         onKeyDown={onOpenKeyDown}
-        aria-current={isSelected ? "true" : undefined}
-        className={`inbox-row-open relative min-w-0 flex-1 cursor-pointer rounded-tile px-3 py-2 text-left font-[inherit] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink ${
-          isSelected
+        aria-current={!selecting && isSelected ? "true" : undefined}
+        aria-pressed={selecting ? checked : undefined}
+        className={`inbox-row-open relative flex min-w-0 flex-1 cursor-pointer select-none items-start gap-3 rounded-tile px-3 py-2 text-left font-[inherit] transition-colors [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink ${
+          (selecting ? checked : isSelected)
             ? "bg-sd-sky-tint shadow-[inset_0_0_0_1.5px_var(--color-brand-cyan)]"
             : "bg-white hover:bg-slate-50"
         }`}
       >
+        {selecting && (
+          <span
+            aria-hidden="true"
+            data-selection-circle={checked ? "checked" : "empty"}
+            className={`mt-2 inline-flex size-[22px] shrink-0 items-center justify-center rounded-full border-2 ${
+              checked ? "border-brand-cyan bg-brand-cyan text-white" : "border-slate-500 bg-white"
+            }`}
+          >
+            {checked && <Check size={14} strokeWidth={3} />}
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-start justify-between gap-2">
           <span className="flex min-w-0 items-center gap-1.5">
             {unread && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-brand-ink" />}
@@ -156,6 +186,7 @@ export function ConversationListItem({
           </div>
         </div>
         {presentation.unread && <span className="sr-only">{presentation.unread.ariaLabel}</span>}
+        </div>
       </button>
     </div>
   );
