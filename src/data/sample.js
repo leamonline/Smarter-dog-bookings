@@ -111,6 +111,9 @@ function isoDaysAhead(days) {
   return `${year}-${month}-${day}`;
 }
 
+// The staff Inbox demo uses the standard Mon–Wed opening pattern with no exceptions.
+export const SAMPLE_INBOX_OPENING_HOURS = { days: {}, holidays: [] };
+
 export const SAMPLE_WHATSAPP_CONVERSATIONS = [
   {
     id: "sample-request-sarah",

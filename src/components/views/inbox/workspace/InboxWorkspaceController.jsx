@@ -405,13 +405,7 @@ export function InboxView({
       trimmedQuery={list.trimmedQuery}
       listFilter={list.listFilter}
       filterCounts={list.filterCounts}
-      onFilterChange={(nextFilter) => {
-        if (nextFilter === "all") {
-          list.setListFilter("all");
-          return;
-        }
-        list.toggleFilter(nextFilter);
-      }}
+      onFilterChange={list.setListFilter}
       conversationSummary={list.conversationSummary}
       selectedId={selectedId}
       selectedIds={list.selectedIds}

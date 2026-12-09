@@ -1710,11 +1710,9 @@ button.human-empty-pack:hover {
     overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
   .inbox-list-desktop-heading button,
-  .inbox-list-filter-chips, .inbox-row-check-inactive,
+  .inbox-row-check-inactive,
   .inbox-row-extra { display: none; }
   .inbox-list-controls { padding-block: 0.375rem; }
-  .inbox-list-search-row { display: flex; gap: 0.375rem; }
-  .inbox-list-compact-filter { display: block; flex: 0 1 clamp(5.5rem, 30%, 9.5rem); }
   .inbox-list-compact-select { display: flex; }
   .inbox-list-search { font-size: 1rem; font-weight: 500; }
   .inbox-conversation-row { min-height: 3.5rem; }

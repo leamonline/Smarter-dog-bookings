@@ -331,7 +331,7 @@ test("phone inbox keeps draft decisions above the composer and filters inside th
   const filters = page.getByRole("combobox", { name: "Filter conversations" });
   await expect(filters).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
-  await expect(filters.getByRole("option", { name: /^Done ·/ })).toBeAttached();
+  await expect(page.getByRole("group", { name: "Inbox views" }).getByRole("button", { name: /^Done / })).toBeVisible();
   await page.getByRole("button", { name: /Sarah Jones/ }).click();
   const actions = page.getByRole("group", { name: "AI draft actions" });
   await expect(actions).toBeHidden();
@@ -396,7 +396,7 @@ test("the branded conversation fits the responsive matrix and respects side inse
 
 test("compact Inbox keeps five fixture rows in reach and all list actions available", async ({ page }) => {
   await page.setViewportSize({ width: 466, height: 678 });
-  await page.goto("/inbox");
+  await page.goto("/inbox?filter=all");
   const list = page.getByRole("list", { name: "Conversations" });
   const rows = list.getByRole("listitem");
   await expect(rows).toHaveCount(5);
@@ -443,11 +443,11 @@ test("compact Inbox keeps five fixture rows in reach and all list actions availa
   await expect(page.getByRole("region", { name: "Bulk actions" })).toBeHidden();
 
   const filter = page.getByRole("combobox", { name: "Filter conversations" });
-  await expect(filter.locator("option")).toHaveCount(7);
+  await expect(filter.locator("option")).toHaveCount(5);
   await filter.selectOption("failed_sends");
   await expect(rows).toHaveCount(1);
   await expect(list.getByRole("button", { name: /David Miller.*Not sent/ })).toBeVisible();
-  await filter.selectOption("all");
+  await page.getByRole("group", { name: "Inbox views" }).getByRole("button", { name: /^All open / }).click();
   const search = page.getByRole("searchbox", { name: "Search all messages" });
   await search.fill("Sarah");
   await expect(rows).toHaveCount(1);
