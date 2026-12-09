@@ -195,20 +195,6 @@ describe("InboxView", () => {
       expect(state.selectConversation).not.toHaveBeenCalled();
     });
 
-    it("respects the active filter", async () => {
-      const selected = conversation("a", { unread_count: 1 });
-      const state = baseState({
-        conversations: [selected, conversation("b"), conversation("c", { unread_count: 1 })],
-        selectedId: selected.id,
-        selectedConversation: selected,
-        resolveConversation: vi.fn().mockResolvedValue({ ok: true }),
-      });
-      renderInbox(state);
-      fireEvent.change(screen.getByRole("combobox", { name: "Filter conversations" }), { target: { value: "unread" } });
-      fireEvent.click(screen.getByRole("button", { name: "Mark conversation complete" }));
-      await waitFor(() => expect(state.selectConversation).toHaveBeenCalledWith("c"));
-    });
-
     it("skips closed search results and conversations outside the search", async () => {
       const selected = conversation("a", { humans: { name: "Match A" } });
       const state = baseState({
@@ -347,16 +333,19 @@ describe("InboxView", () => {
     ).toBeInTheDocument();
   });
 
-  it("defaults to Needs you and exposes the secondary filters separately", () => {
+  it("defaults to Inbox and offers only Inbox and Done, with no Filter menu", () => {
     renderInbox(baseState(), "/inbox");
     const views = screen.getByRole("group", { name: "Inbox views" });
-    expect(within(views).getByRole("button", { name: /^Needs you/ })).toHaveAttribute("aria-pressed", "true");
-    expect(within(views).getByRole("button", { name: /^All open/ })).toBeInTheDocument();
-    expect(within(views).getByRole("button", { name: /^Done/ })).toBeInTheDocument();
-    const filter = screen.getByRole("combobox", { name: "Filter conversations" });
-    for (const label of ["Unread", "Awaiting reply", "Failed sends", "Drafts"]) {
-      expect(within(filter).getByRole("option", { name: new RegExp(`^${label}`) })).toBeInTheDocument();
-    }
+    expect(within(views).getAllByRole("button").map((b) => b.textContent)).toEqual(["Inbox 0", "Done"]);
+    expect(within(views).getByRole("button", { name: /^Inbox/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("combobox", { name: "Filter conversations" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Select conversations/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "New message" })).toBeInTheDocument();
+  });
+
+  it("sends an old filter link (Needs you, Unread…) to Inbox", () => {
+    renderInbox(baseState(), "/inbox?filter=unread");
+    expect(screen.getByRole("button", { name: /^Inbox/ })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("no longer offers a Snoozed filter chip", () => {
@@ -366,83 +355,21 @@ describe("InboxView", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows all active conversations as an explicit chip", () => {
+  it("counts open conversations on the Inbox option", () => {
     renderInbox(
       baseState({
         conversations: [
           { id: "conv-1", phone_e164: "+447700900111", unread_count: 0 },
           { id: "conv-2", phone_e164: "+447700900222", unread_count: 0 },
+          { id: "conv-3", phone_e164: "+447700900333", unread_count: 0, closed_at: "2026-06-12T09:00:00Z" },
         ],
       }),
     );
 
-    expect(
-      screen.getByRole("button", { name: "All open 2" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Inbox 2" })).toBeInTheDocument();
   });
 
-  it("zero-count inactive filter chips stay enabled so staff can always change filters", () => {
-    renderInbox();
-    const filter = screen.getByRole("combobox", { name: "Filter conversations" });
-    expect(within(filter).getByRole("option", { name: "Drafts · 0" })).toBeEnabled();
-    fireEvent.change(filter, { target: { value: "drafts" } });
-    // Empty-state copy stays put because no conversations match
-    // either filter; the chip click should not crash.
-    expect(
-      screen.getByText("No WhatsApp conversations yet"),
-    ).toBeInTheDocument();
-  });
-
-  it("counts unread conversations rather than total unread messages", () => {
-    renderInbox(
-      baseState({
-        conversations: [
-          { id: "conv-1", phone_e164: "+447700900111", unread_count: 4 },
-          { id: "conv-2", phone_e164: "+447700900222", unread_count: 0 },
-        ],
-      }),
-    );
-
-    expect(
-      screen.getByRole("option", { name: "Unread · 1" }),
-    ).toBeInTheDocument();
-  });
-
-  it("filters conversations awaiting a staff reply", () => {
-    renderInbox(
-      baseState({
-        conversations: [
-          {
-            id: "conv-awaiting",
-            phone_e164: "+447700900111",
-            humans: { name: "Sarah", surname: "Jones" },
-            last_customer_text: "Can I book Bella in?",
-            last_inbound_at: "2026-06-12T09:00:00Z",
-            last_outbound_at: "2026-06-12T08:00:00Z",
-            unread_count: 0,
-          },
-          {
-            id: "conv-replied",
-            phone_e164: "+447700900222",
-            humans: { name: "Mina", surname: "Patel" },
-            last_customer_text: "Thanks",
-            last_inbound_at: "2026-06-12T07:00:00Z",
-            last_outbound_at: "2026-06-12T08:00:00Z",
-            unread_count: 0,
-          },
-        ],
-      }),
-    );
-
-    fireEvent.change(screen.getByRole("combobox", { name: "Filter conversations" }), {
-      target: { value: "awaiting_reply" },
-    });
-
-    expect(screen.getByText("Sarah Jones")).toBeInTheDocument();
-    expect(screen.queryByText("Mina Patel")).not.toBeInTheDocument();
-  });
-
-  it("filters conversations with failed sends", () => {
+  it("keeps a failed send in Inbox with its Not sent chip", () => {
     renderInbox(
       baseState({
         conversations: [
@@ -467,12 +394,9 @@ describe("InboxView", () => {
       }),
     );
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Filter conversations" }), {
-      target: { value: "failed_sends" },
-    });
-
     expect(screen.getByText("Failed Send")).toBeInTheDocument();
-    expect(screen.queryByText("Okay Send")).not.toBeInTheDocument();
+    expect(screen.getByText("Okay Send")).toBeInTheDocument();
+    expect(screen.getByText("Not sent")).toBeInTheDocument();
   });
 
   it("no longer offers the Closing soon / Bookings / Needs review / Suggested close chips", () => {

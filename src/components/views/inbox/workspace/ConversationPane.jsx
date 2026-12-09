@@ -1,33 +1,16 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useMemo, useRef } from "react";
 import { useInboxWaitingTimes } from "../../../../supabase/hooks/useInboxWaitingTimes";
-import { ChevronDown, Plus, Search, SquarePen, X } from "lucide-react";
-import { PageHeaderAction, PageHeaderSegmented, Select } from "../../../ui/index.js";
+import { Search, X } from "lucide-react";
+import { Button, IconButton, Input, PageHeaderSegmented } from "../../../ui/index.js";
 import { LoadingSpinner } from "../../../ui/LoadingSpinner.jsx";
 import { ConversationListItem } from "../conversation-list/ConversationListItem.jsx";
 import { SectionLabel } from "../../../ui/SectionLabel.jsx";
 import { conversationActivityAt, groupConversationsByDay, rowTimeLabel } from "./inboxListGrouping";
 
-const PRIMARY_FILTERS = [
-  { key: "needs_attention", label: "Needs you" },
-  { key: "all", label: "All open" },
-  { key: "done", label: "Done" },
-];
-
-const SECONDARY_FILTERS = [
-  { key: "unread", label: "Unread" },
-  { key: "awaiting_reply", label: "Awaiting reply" },
-  { key: "failed_sends", label: "Failed sends" },
-  { key: "drafts", label: "Drafts" },
-];
-
-const FILTER_LABELS = {
-  needs_attention: "needs you",
-  all: "active conversations",
-  awaiting_reply: "awaiting reply",
-  failed_sends: "failed sends",
-  unread: "unread",
-  drafts: "pending drafts",
+// Inbox (every open chat) and Done (closed chats): the two views since the
+// December 2026 redesign. Search covers both.
+const EMPTY_LABELS = {
+  all: "open conversations",
   done: "closed conversations",
 };
 
@@ -47,24 +30,12 @@ export function ConversationPane({
   onFilterChange,
   conversationSummary,
   selectedId,
-  selectedIds,
   onSelectConversation,
-  onToggleSelect,
-  onClearSelection,
   onNewMessage,
   onShowFailed,
 }) {
   const { labels: waitingTimes, scheduleUnavailable } = useInboxWaitingTimes(conversations);
-  const secondaryFilter = SECONDARY_FILTERS.find(({ key }) => key === listFilter);
   const openButtonRefs = useRef([]);
-  const [compactActionSlot, setCompactActionSlot] = useState(null);
-  const [selectMode, setSelectMode] = useState(false);
-  const showCompactChecks = selectMode || selectedIds.size > 0;
-  // The branded shell owns the physical toolbar position; the real compose
-  // action still belongs to this workspace and shares its existing modal.
-  useLayoutEffect(() => {
-    setCompactActionSlot(document.getElementById("staff-compact-inbox-action"));
-  }, []);
   // Rows arrive newest-first (inboxListModel); headings follow that order, and
   // arrow keys still walk the flat list across headings.
   const dayGroups = useMemo(() => groupConversationsByDay(displayedConversations), [displayedConversations]);
@@ -90,106 +61,58 @@ export function ConversationPane({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col bg-white">
-      {compactActionSlot && onNewMessage && createPortal(
-        <button
-          type="button"
-          aria-label="New message"
-          title="New message"
-          onClick={onNewMessage}
-          className="inline-flex h-11 min-w-11 items-center justify-center rounded-control bg-brand-yellow px-2 text-brand-ink hover:bg-brand-yellow-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-        >
-          <SquarePen size={19} aria-hidden="true" />
-        </button>,
-        compactActionSlot,
-      )}
-      <div className="inbox-list-controls shrink-0 border-b border-slate-200 px-2 py-2">
-        <div data-testid="page-header" className={`mb-2 flex items-center justify-between gap-2 ${compactActionSlot ? "inbox-list-desktop-heading" : ""}`}>
-          <h1 className="font-display text-base font-extrabold text-brand-ink">Inbox</h1>
-          {onNewMessage ? (
-            <PageHeaderAction
-              type="button"
-              onClick={onNewMessage}
-              title="Start a new WhatsApp thread with a customer. Meta requires an approved template for first contact."
-              icon={Plus}
-              className="!min-h-9 px-3"
-            >
-              New message
-            </PageHeaderAction>
-          ) : null}
+      <div className="inbox-list-controls shrink-0 space-y-2 border-b border-slate-200 px-3 py-3">
+        <div data-testid="page-header" className="flex min-w-0 items-center justify-between gap-2">
+          <h1 className="font-display text-xl font-bold text-brand-ink">Inbox</h1>
+          <PageHeaderSegmented
+            ariaLabel="Inbox views"
+            value={listFilter}
+            onChange={onFilterChange}
+            options={[
+              { value: "all", label: `Inbox ${filterCounts.all ?? 0}` },
+              { value: "done", label: "Done" },
+            ]}
+          />
         </div>
-        <div className="flex min-w-0 gap-1.5">
-          <div className="relative min-w-0 flex-1">
-            <Search
-              aria-hidden="true"
-              size={16}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(event) => onSearchQueryChange(event.target.value)}
-              placeholder="Search…"
-              aria-label="Search all messages"
-              className={`inbox-list-search h-11 w-full rounded-control border border-slate-300 bg-white pl-9 text-sm font-semibold text-brand-ink shadow-sm outline-none placeholder:font-medium placeholder:text-slate-600 focus:border-brand-ink focus:ring-2 focus:ring-brand-ink/20 ${
-                searchQuery ? "pr-11" : "pr-3"
-              }`}
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={onClearSearch}
-                aria-label="Clear search"
-                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-control text-slate-500 transition-colors hover:bg-slate-100 hover:text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-ink focus-visible:ring-offset-1"
-              >
-                <X aria-hidden="true" size={16} />
-              </button>
-            )}
-          </div>
-
-          <div className={`relative flex min-h-11 shrink-0 items-center gap-1 rounded-control border border-slate-300 px-2 text-sm font-semibold focus-within:ring-2 focus-within:ring-brand-ink ${secondaryFilter ? "bg-sd-sky-tint text-brand-cyan" : "text-brand-ink"}`}>
-            <span aria-hidden="true">Filter</span>
-            <ChevronDown size={14} aria-hidden="true" />
-            <Select
-              aria-label="Filter conversations"
-              title={secondaryFilter?.label ?? "Filter conversations"}
+        <div className="relative min-w-0">
+          <Search
+            aria-hidden="true"
+            size={16}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
+          />
+          <Input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => onSearchQueryChange(event.target.value)}
+            placeholder="Search names or messages"
+            aria-label="Search all messages"
+            autoComplete="off"
+            enterKeyHint="search"
+            className={`inbox-list-search w-full rounded-control pl-9 ${searchQuery ? "pr-11" : ""}`}
+          />
+          {searchQuery && (
+            <IconButton
+              label="Clear search"
               size="sm"
-              value={secondaryFilter?.key ?? ""}
-              onChange={(event) => onFilterChange(event.target.value || "needs_attention")}
-              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              onClick={onClearSearch}
+              className="absolute right-1 top-1/2 -translate-y-1/2"
             >
-              <option value="">No secondary filter</option>
-              {SECONDARY_FILTERS.map(({ key, label }) => (
-                <option key={key} value={key}>{label} · {filterCounts[key] ?? 0}</option>
-              ))}
-            </Select>
-          </div>
-          {onToggleSelect && (
-            <button
-              type="button"
-              aria-label="Select conversations"
-              aria-pressed={showCompactChecks}
-              title={showCompactChecks ? "Exit selection" : "Select conversations"}
-              onClick={() => {
-                if (showCompactChecks) onClearSelection?.();
-                setSelectMode(!showCompactChecks);
-              }}
-              className="inbox-list-compact-select hidden h-11 min-w-11 shrink-0 items-center justify-center rounded-control border border-slate-300 px-1 text-caption font-semibold text-brand-ink aria-pressed:bg-sd-sky-tint focus-visible:outline-2 focus-visible:outline-brand-ink"
-            >
-              {showCompactChecks ? "Done" : "Select"}
-            </button>
+              <X aria-hidden="true" size={16} />
+            </IconButton>
           )}
         </div>
-
-        <PageHeaderSegmented
-          ariaLabel="Inbox views"
-          value={listFilter}
-          onChange={onFilterChange}
-          options={PRIMARY_FILTERS.map(({ key, label }) => ({
-            value: key,
-            label: `${label} ${filterCounts[key] ?? 0}`,
-          }))}
-          className="mt-1.5 w-full min-w-0 [&>button]:flex-1 [&>button]:px-1"
-        />
+        {onNewMessage ? (
+          <Button
+            variant="ghost"
+            size="md"
+            type="button"
+            onClick={onNewMessage}
+            title="Start a new WhatsApp thread with a customer. Meta requires an approved template for first contact."
+            className="w-full"
+          >
+            New message
+          </Button>
+        ) : null}
         {scheduleUnavailable && (
           <p role="status" className="mt-1.5 text-xs font-medium text-ink-muted">
             Waiting times unavailable – opening hours didn&apos;t load
@@ -246,7 +169,7 @@ export function ConversationPane({
             ) : (
               <>
                 <p className="mb-1">
-                  No conversations match <span className="font-semibold">{FILTER_LABELS[listFilter] ?? listFilter}</span>.
+                  No <span className="font-semibold">{EMPTY_LABELS[listFilter] ?? "conversations"}</span>.
                 </p>
                 <button
                   type="button"
