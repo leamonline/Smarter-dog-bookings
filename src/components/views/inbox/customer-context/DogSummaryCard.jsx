@@ -1,74 +1,47 @@
 // ============================================================
 // src/components/views/inbox/customer-context/DogSummaryCard.jsx
 //
-// One card per dog in the customer-context panel. Shows the size
-// dot, breed/age, alert pills, and the full groom notes.
-// Tapping the card calls onOpenDog so staff can jump to the full
-// DogCardModal for everything else.
+// One dog on the Customer tab: the name, then breed · size (SizeDot plus the
+// size written as a word, so size never rests on colour), then any safety
+// alerts. Grooming notes sit in their own section below the dogs.
 // ============================================================
 
-import { SizeTag } from "../../../ui/SizeTag.jsx";
+import { SizeDot } from "../../../ui/index.js";
 import { titleCase } from "../../../../utils/text";
 
-const ALERT_PILL_CLASS =
-  "inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200 text-micro font-bold uppercase tracking-wide";
+const SIZE_WORDS = { small: "Small", medium: "Medium", large: "Large" };
 
-export function DogSummaryCard({ dog, onOpenDog }) {
+const ALERT_PILL_CLASS =
+  "inline-flex items-center rounded-full border border-rose-200 bg-rose-100 px-1.5 py-0.5 text-micro font-bold uppercase tracking-wide text-rose-800";
+
+export function DogSummaryCard({ dog }) {
   if (!dog) return null;
   const name = titleCase(dog.name || "Unnamed dog");
-  const breedLine = [
-    dog.breed ? titleCase(dog.breed) : null,
-    dog.age ? dog.age : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
-  const groomNotes = dog.groomNotes?.trim() || null;
+  const breed = dog.breed ? titleCase(dog.breed) : "";
+  const sizeWord = SIZE_WORDS[dog.size] || "";
 
   return (
-    <button
-      type="button"
-      onClick={onOpenDog ? () => onOpenDog(dog.id) : undefined}
-      className={`w-full text-left rounded-card border border-slate-200 bg-white px-3 py-2.5 transition-colors font-[inherit] ${
-        onOpenDog ? "cursor-pointer hover:border-brand-yellow/60 hover:bg-brand-yellow/5" : "cursor-default"
-      }`}
-    >
-      <div className="flex items-center gap-2.5">
-        {dog.size && <SizeTag size={dog.size} />}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm font-bold text-brand-ink truncate">
-              {name}
+    <div className="min-w-0">
+      <p className="truncate text-base font-bold text-brand-ink">{name}</p>
+      {(breed || sizeWord) && (
+        <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm text-ink-muted">
+          {breed && <span className="truncate">{breed}</span>}
+          {breed && sizeWord && <span aria-hidden="true">·</span>}
+          {sizeWord && (
+            <span className="inline-flex items-center gap-1">
+              <SizeDot size={dog.size} dim={16} />
+              <span aria-hidden="true">{sizeWord}</span>
             </span>
-            {dog.alerts?.length > 0 && (
-              <span
-                className="inline-block w-2 h-2 rounded-full bg-rose-500"
-                aria-label={`${dog.alerts.length} alert${dog.alerts.length === 1 ? "" : "s"}`}
-                title={dog.alerts.join(" · ")}
-              />
-            )}
-          </div>
-          {breedLine && (
-            <div className="text-caption text-slate-500 truncate">{breedLine}</div>
           )}
-        </div>
-      </div>
-
-      {dog.alerts?.length > 0 && (
-        <div className="flex flex-wrap gap-1 mt-2">
-          {dog.alerts.map((alert) => (
-            <span key={alert} className={ALERT_PILL_CLASS}>
-              {alert}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {groomNotes && (
-        <p className="text-xs text-slate-600 mt-1.5 leading-snug whitespace-pre-wrap">
-          {groomNotes}
         </p>
       )}
-    </button>
+      {dog.alerts?.length > 0 && (
+        <ul aria-label={`Alerts for ${name}`} className="m-0 mt-1.5 flex list-none flex-wrap gap-1 p-0">
+          {dog.alerts.map((alert) => (
+            <li key={alert} className={ALERT_PILL_CLASS}>{alert}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

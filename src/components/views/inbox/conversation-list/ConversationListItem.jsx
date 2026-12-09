@@ -4,17 +4,23 @@
 // Compact conversation row. Competing operational signals collapse into one
 // winning status; the WhatsApp reply-window constraint stays separate because
 // it describes how staff may reply rather than what state the conversation is in.
+//
+// The time is always the last message, in or out — never when the chat was
+// closed (inboxListGrouping.ts). Open and Done rows look the same: the list
+// they sit in already says which they are. A stopped number is shown in the
+// thread's banner, not as a row chip (owner, 9 Dec 2026).
 // ============================================================
 
-import { conversationWhatsappStop } from "../../../../engine/whatsappReenable";
 import {
   displayName,
-  formatWhen,
   inboxWindowBadge,
 } from "../helpers.js";
+import { conversationActivityAt, dayGroupFor, previewPrefix, rowTimeLabel } from "../workspace/inboxListGrouping";
 import { getConversationPresentation } from "../workspace/inboxWorkspaceModel.js";
 import { previewMessageText } from "../thread/messageContent";
 import { channelMarkerLabel } from "../../../../supabase/appInbox";
+import { Check } from "lucide-react";
+import { useLongPress } from "./useLongPress";
 
 const STATUS_TONES = {
   danger: "border-rose-200 bg-rose-50 text-rose-800",
@@ -27,20 +33,26 @@ const STATUS_TONES = {
 export function ConversationListItem({
   conv,
   waitingLabel = null,
+  timeLabel,
   isSelected,
   onSelect,
   openButtonRef,
   onOpenKeyDown,
-  isChecked = false,
-  showCompactCheckbox = false,
-  onToggleSelect,
   onShowFailed,
+  // Select several: long-press starts it, then a tap adds or removes a chat.
+  selecting = false,
+  checked = false,
+  onToggle,
+  onLongPress,
 }) {
+  const { handlers: pressHandlers, consumeLongPress } = useLongPress(
+    onLongPress ? () => onLongPress(conv.id) : null,
+    { enabled: !selecting && Boolean(onLongPress) },
+  );
   const unread = conv.unread_count > 0;
-  const isClosed = !!conv.closed_at;
   const presentation = getConversationPresentation(conv);
-  const rowStatus = presentation.workflow;
-  const stopped = conversationWhatsappStop(conv).kind !== "none";
+  // "Closed" is the Done list itself, so the row does not repeat it.
+  const rowStatus = presentation.workflow?.key === "closed" ? null : presentation.workflow;
   const windowBadge = conv.reply_channel === "app" ? null : inboxWindowBadge(conv);
   const channelMarker = channelMarkerLabel(conv.channels);
 
@@ -48,69 +60,64 @@ export function ConversationListItem({
   // back to last_customer_text so a pre-migration front-end still works.
   const lastText = conv.last_message_text ?? conv.last_customer_text;
   const failedAt = conv.latest_failed_message?.sent_at;
-  const latestAt = conv.last_message_at ?? conv.last_inbound_at;
-  const showFailedPreview = presentation.failed && (!failedAt || !latestAt || Date.parse(failedAt) >= Date.parse(latestAt));
-  const preview = showFailedPreview ? "Last message not sent" : previewMessageText(lastText).split("\n")[0];
-  const lastAt = isClosed
-    ? conv.closed_at
-    : conv.last_message_at ?? conv.last_inbound_at;
-  const absoluteWhen = lastAt ? new Date(lastAt).toLocaleString("en-GB") : "";
+  const lastAt = conversationActivityAt(conv);
+  const showFailedPreview = presentation.failed && (!failedAt || !lastAt || Date.parse(failedAt) >= Date.parse(lastAt));
+  const firstLine = previewMessageText(lastText).split("\n")[0];
+  const preview = showFailedPreview ? "Last message not sent" : firstLine;
+  const prefix = showFailedPreview || !firstLine ? "" : previewPrefix(conv);
+  const shownTime = timeLabel ?? (lastAt ? rowTimeLabel(lastAt, dayGroupFor(lastAt).kind) : "");
+  const absoluteWhen = lastAt
+    ? new Date(lastAt).toLocaleString("en-GB", { timeZone: "Europe/London", dateStyle: "medium", timeStyle: "short" })
+    : "";
 
   return (
-    <div
-      className={`inbox-conversation-row relative flex min-h-16 items-stretch border-b border-slate-100 ${
-        isChecked ? "bg-brand-yellow/30" : ""
-      }`}
-    >
-      {onToggleSelect && (
-        <label className={`${showCompactCheckbox ? "" : "inbox-row-check-inactive"} flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center`}>
-          <input
-            type="checkbox"
-            checked={isChecked}
-            onChange={() => onToggleSelect(conv.id)}
-            aria-label={`Select conversation with ${displayName(conv)}`}
-            className="h-4 w-4 cursor-pointer accent-brand-ink"
-          />
-        </label>
-      )}
-
+    <div className="inbox-conversation-row relative flex min-h-16 items-stretch px-2 py-0.5">
       <button
         type="button"
         ref={openButtonRef}
-        onClick={() => presentation.failed && onShowFailed ? onShowFailed(conv) : onSelect(conv.id)}
+        {...pressHandlers}
+        onClick={() => {
+          if (consumeLongPress()) return;
+          if (selecting) onToggle?.(conv.id);
+          else if (presentation.failed && onShowFailed) onShowFailed(conv);
+          else onSelect(conv.id);
+        }}
         onKeyDown={onOpenKeyDown}
-        aria-current={isSelected ? "true" : undefined}
-        className={`inbox-row-open relative min-w-0 flex-1 cursor-pointer border-l-[3px] px-3 py-2 text-left font-[inherit] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink ${
-          isSelected
-            ? "border-l-brand-yellow bg-brand-yellow/45 shadow-[inset_0_0_0_1px_rgba(31,31,31,0.18)]"
-            : isClosed
-              ? "border-l-transparent bg-sd-cloud-tint opacity-75 hover:bg-slate-100"
-              : "border-l-transparent bg-white hover:bg-slate-50"
+        aria-current={!selecting && isSelected ? "true" : undefined}
+        aria-pressed={selecting ? checked : undefined}
+        className={`inbox-row-open relative flex min-w-0 flex-1 cursor-pointer select-none items-start gap-3 rounded-tile px-3 py-2 text-left font-[inherit] transition-colors [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink ${
+          (selecting ? checked : isSelected)
+            ? "bg-sd-sky-tint shadow-[inset_0_0_0_1.5px_var(--color-brand-cyan)]"
+            : "bg-white hover:bg-slate-50"
         }`}
       >
+        {selecting && (
+          <span
+            aria-hidden="true"
+            data-selection-circle={checked ? "checked" : "empty"}
+            className={`mt-2 inline-flex size-[22px] shrink-0 items-center justify-center rounded-full border-2 ${
+              checked ? "border-brand-cyan bg-brand-cyan text-white" : "border-slate-500 bg-white"
+            }`}
+          >
+            {checked && <Check size={14} strokeWidth={3} />}
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-start justify-between gap-2">
           <span className="flex min-w-0 items-center gap-1.5">
-            {unread && !isClosed && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-brand-ink" />}
-            <span
-              className={`truncate text-body ${
-                isSelected || unread
-                  ? "font-bold text-brand-ink"
-                  : isClosed
-                    ? "font-semibold text-brand-ink/70"
-                    : "font-normal text-brand-ink"
-              }`}
-            >
+            {unread && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-brand-ink" />}
+            <span className={`truncate text-body ${unread ? "font-bold text-brand-ink" : "font-semibold text-brand-ink"}`}>
               {displayName(conv)}
             </span>
           </span>
-          {lastAt && (
+          {shownTime && (
             <span
-              className="shrink-0 tabular-nums text-xs font-semibold text-ink-muted"
+              className={`shrink-0 tabular-nums text-xs ${unread ? "font-bold text-brand-ink" : "font-semibold text-ink-muted"}`}
               data-inbox-timestamp
               title={absoluteWhen}
               aria-label={absoluteWhen}
             >
-              {formatWhen(lastAt)}
+              {shownTime}
             </span>
           )}
         </div>
@@ -119,16 +126,15 @@ export function ConversationListItem({
 
         <div className="inbox-row-preview mt-1 flex min-w-0 flex-col items-start gap-1">
           {preview ? (
-            <span
-              className={`block w-full min-w-0 truncate text-left text-xs ${unread ? "text-slate-800" : "text-slate-600"}`}
-            >
+            <span className={`block w-full min-w-0 truncate text-left text-xs ${unread ? "font-semibold text-brand-ink" : "text-ink-muted"}`}>
+              {prefix && <span className="font-bold text-brand-ink">{prefix}</span>}
               {preview}
             </span>
           ) : (
             <span className="min-w-0 flex-1" />
           )}
 
-          <div className="flex max-w-full flex-wrap items-center gap-1">
+          <div className="flex max-w-full flex-wrap items-center gap-1 empty:hidden">
             {channelMarker && (
               <span
                 className="inbox-row-extra inline-flex h-5 items-center whitespace-nowrap rounded-full border border-brand-ink/20 bg-brand-yellow/40 px-1.5 text-xs font-semibold text-brand-ink"
@@ -164,14 +170,6 @@ export function ConversationListItem({
                 {presentation.booking.label}
               </span>
             )}
-            {stopped && (
-              <span
-                className={`inline-flex min-h-5 items-center rounded-full border px-1.5 text-xs font-semibold ${STATUS_TONES.neutral}`}
-                title="No WhatsApp messages can be sent until the customer opts back in."
-              >
-                Stopped
-              </span>
-            )}
             {windowBadge && (
               <span
                 className={`inbox-row-extra inline-flex h-5 items-center whitespace-nowrap rounded-full border px-1.5 text-xs font-semibold ${
@@ -188,6 +186,7 @@ export function ConversationListItem({
           </div>
         </div>
         {presentation.unread && <span className="sr-only">{presentation.unread.ariaLabel}</span>}
+        </div>
       </button>
     </div>
   );

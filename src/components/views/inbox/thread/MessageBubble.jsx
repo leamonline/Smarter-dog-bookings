@@ -15,7 +15,7 @@
 // Channel and absolute timestamp are available to assistive technology.
 // ============================================================
 
-import { Check, CheckCheck, Clock3, CircleHelp, TriangleAlert } from "lucide-react";
+import { Check, CheckCheck, Clock3, CircleHelp, TriangleAlert, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { describeSendFailure } from "../describeSendFailure";
 import { WINDOW_MS } from "../helpers.js";
@@ -58,6 +58,56 @@ function AttachedReactions({ reactions }) {
         </li>;
       })}
     </ul>
+  );
+}
+
+function sentenceCase(text) {
+  if (!text) return "";
+  return text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
+}
+
+/**
+ * An automated message (a saved template or an interactive system message)
+ * shrinks to one line: "Appointment reminder sent · 15:00 · Read", with Show
+ * to read exactly what the customer received. A failed one keeps the full
+ * bubble, because its recovery actions live there.
+ */
+function AutomatedLine({ message, label, body, clock, delivery, reactions, srWhen }) {
+  const [expanded, setExpanded] = useState(false);
+  const bodyId = `automated-${message.id || message.sent_at}`;
+  return (
+    <div className="mb-2 flex justify-end" data-message-id={message.id || undefined}>
+      <div
+        className={`min-w-0 max-w-[90%] border border-slate-200 bg-white px-3 py-1 text-caption text-ink-muted md:max-w-[75%] ${
+          expanded ? "rounded-card" : "rounded-full"
+        }`}
+      >
+        <div className="flex flex-wrap items-center gap-x-1.5">
+          <Zap size={13} aria-hidden="true" className="shrink-0 text-brand-ink" />
+          <span>
+            <span className="font-semibold text-brand-ink">{sentenceCase(label)}</span>
+            {" sent · "}
+            {clock}
+            {delivery ? ` · ${delivery[1]}` : ""}
+          </span>
+          <span className="sr-only">{srWhen}</span>
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={bodyId}
+            onClick={() => setExpanded((open) => !open)}
+            className="font-semibold text-brand-ink underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:px-2 focus-visible:outline-2 focus-visible:outline-brand-ink"
+          >
+            {expanded ? "Hide" : "Show"}
+            <span className="sr-only"> the {sentenceCase(label).toLowerCase()} message</span>
+          </button>
+        </div>
+        <div id={bodyId} hidden={!expanded} className="mt-1 whitespace-pre-wrap wrap-anywhere pb-1 text-sm text-brand-ink">
+          {body}
+        </div>
+        <AttachedReactions reactions={reactions} />
+      </div>
+    </div>
   );
 }
 
@@ -154,11 +204,28 @@ export function MessageBubble({ message, conversation, onRetry, onOpenTemplates,
     ? (message.status === "read" && isSMS ? null : Object.hasOwn(DELIVERY, message.status) ? DELIVERY[message.status] : DELIVERY.unknown)
     : null;
   const DeliveryIcon = delivery?.[0];
+  // Staff messages are charcoal with white text (the redesign); app replies
+  // included, so who wrote a message reads the same on every channel.
   const outboundColor = isAutomated
-    ? "border border-brand-paper-line bg-white text-brand-ink rounded-br-sm"
-    : isApp
-      ? "bg-brand-yellow/50 text-brand-ink rounded-br-sm"
-      : "bg-sd-sky-tint text-brand-ink rounded-br-sm";
+    ? "border border-slate-200 bg-white text-brand-ink rounded-br-sm"
+    : "bg-brand-ink text-white rounded-br-sm";
+  const srWhen = `${channelLabel}${dayToken ? `, ${dayToken}` : ""}${absoluteWhen ? `, ${absoluteWhen}` : ""}${isAutomated ? ", automated" : ""}${isApp ? ", in the app" : ""}`;
+
+  if (isAutomated && !isFailed) {
+    const automated = template ?? system;
+    return (
+      <AutomatedLine
+        message={message}
+        label={automated.label}
+        body={automated.body}
+        clock={clock}
+        delivery={delivery}
+        reactions={reactions}
+        srWhen={srWhen}
+      />
+    );
+  }
+  const onCharcoal = !isInbound && !isFailed && !isAutomated;
 
   async function handleConfirmedRetry() {
     if (retryLock.current || !canRetry) return;
@@ -244,15 +311,14 @@ export function MessageBubble({ message, conversation, onRetry, onOpenTemplates,
         ) : (
           message.content ?? <span className="italic text-slate-500">(non-text message)</span>
         )}
-        <div className="mt-1 text-right text-micro font-medium text-ink-muted">
-          <span className="sr-only">
-            {`${channelLabel}${dayToken ? `, ${dayToken}` : ""}${absoluteWhen ? `, ${absoluteWhen}` : ""}${isAutomated ? ", automated" : ""}`}
-          </span>
-          <span aria-hidden="true">{clock}</span>
-          {DeliveryIcon && (
-            <span className={`ml-1 inline-flex items-center gap-1 align-middle ${isFailed ? "font-bold text-rose-700" : "text-ink-muted"}`} title={delivery[1]}>
-              <DeliveryIcon size={13} aria-hidden="true" />
-              <span className={["failed", "ambiguous", "unknown"].includes(message.status) ? undefined : "sr-only"}>{delivery[1]}</span>
+        <div className={`mt-1 text-micro font-medium ${isInbound ? "text-left text-ink-muted" : "text-right"} ${onCharcoal ? "text-white/80" : isInbound ? "" : "text-ink-muted"}`}>
+          <span className="sr-only">{srWhen}</span>
+          <span aria-hidden="true">{isInbound ? clock : `You · ${clock}`}</span>
+          {delivery && !isInbound && (
+            <span className={`inline-flex items-center gap-1 align-middle ${isFailed ? "ml-1 font-bold text-rose-700" : ""}`} title={delivery[1]}>
+              {isFailed || ["ambiguous", "unknown"].includes(message.status)
+                ? <>{DeliveryIcon && <DeliveryIcon size={13} aria-hidden="true" />}<span>{delivery[1]}</span></>
+                : <span>{` · ${delivery[1]}`}</span>}
             </span>
           )}
         </div>

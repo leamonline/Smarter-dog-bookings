@@ -81,11 +81,15 @@ describe("MessageBubble — special message rendering", () => {
       />,
     );
 
-    // The "Template" marker + friendly label are shown…
-    expect(screen.getByText("Template")).toBeInTheDocument();
-    expect(screen.getByText("Ready for Collection")).toBeInTheDocument();
-    // …and the body is the actual message the customer received…
-    expect(container.textContent).toContain("ready for collection in 10 mins");
+    // One line: the friendly label and "sent"…
+    expect(screen.getByText("Ready for collection")).toBeInTheDocument();
+    expect(container.textContent).toContain("Ready for collection sent");
+    // …and Show reveals the actual message the customer received…
+    const show = screen.getByRole("button", { name: /^Show/ });
+    expect(show).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(show);
+    expect(show).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/ready for collection in 10 mins/)).toBeVisible();
     // …with no internal placeholder syntax leaking through.
     expect(container.textContent).not.toContain("[template:");
   });
@@ -97,6 +101,7 @@ describe("MessageBubble — special message rendering", () => {
       />,
     );
     expect(screen.getByText("Template message")).toBeInTheDocument();
+    expect(container.textContent).toContain("Template message sent");
     expect(container.textContent).not.toContain("[template:");
   });
 
@@ -174,17 +179,26 @@ describe("MessageBubble — special message rendering", () => {
     expect(bubble.textContent).toContain(url);
   });
 
-  it("wraps template and system bodies the same way, since they render in the same bubble", () => {
+  it("wraps template and system bodies the same way, since both shrink to the same line", () => {
     const url = `https://smarterdog.vercel.app/customer/${"b".repeat(80)}`;
     for (const content of [`[template:some_new_template] ${url}`, `[flow:1771222127176573] ${url}`]) {
-      const { container, unmount } = render(
+      const { unmount } = render(
         <MessageBubble message={{ ...base, direction: "outbound", content }} />,
       );
-      const bubble = container.firstChild.firstChild;
-      expect(bubble.className, content).toContain("wrap-anywhere");
-      expect(bubble.textContent, content).toContain(url);
+      const body = screen.getByText(url, { exact: false });
+      expect(body.className, content).toContain("wrap-anywhere");
       unmount();
     }
+  });
+
+  it("writes a staff message on charcoal with You, the time and its delivery", () => {
+    const { container } = render(
+      <MessageBubble message={{ ...base, direction: "outbound", content: "See you at 10", status: "read", sent_at: "2026-12-08T19:05:00Z" }} />,
+    );
+    const bubble = container.firstChild.firstChild;
+    expect(bubble.className).toContain("bg-brand-ink");
+    expect(bubble.className).toContain("text-white");
+    expect(bubble.textContent).toContain("You · 19:05 · Read");
   });
 
   it("leaves a plain text message exactly as-is", () => {

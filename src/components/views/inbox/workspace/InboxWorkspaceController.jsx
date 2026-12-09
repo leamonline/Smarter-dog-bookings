@@ -25,7 +25,7 @@
 //   useOutboundCompose     — the "New message" composer + land-in-thread
 //   useInboxDeepLinks      — ?conversation= / ?human= entry points
 //   useInboxWorkspaceState — pane / context-rail / per-conversation drafts
-//   BulkActionBar          — the floating close-N pill
+//   SelectionSummary       — the thread pane while chats are selected
 // ============================================================
 import { useEffect, useMemo, useCallback, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -37,6 +37,7 @@ import { ComposeNewModal } from "../compose-new/ComposeNewModal.jsx";
 import { CustomerContextPanel } from "../customer-context/CustomerContextPanel.jsx";
 import { useCustomerContext } from "../hooks/useCustomerContext.js";
 import { useFillViewportHeight } from "../../../../hooks/useFillViewportHeight.js";
+import { useVisualViewportFrame } from "../../../../hooks/useVisualViewportFrame.js";
 import { BookingActionsPane } from "../../booking-workspace/BookingActionsPane.jsx";
 import {
   buildBookingRequest,
@@ -45,7 +46,9 @@ import {
 } from "../../booking-workspace/bookingWorkspaceModel.js";
 import { selectUpcomingBookings, structuredRequestDates } from "../../booking-workspace/upcomingBookings";
 import { BookingCustomerPane } from "./BookingCustomerPane.jsx";
-import { BulkActionBar } from "./BulkActionBar.jsx";
+import { panelSubtitle } from "../customer-context/panelText";
+import { displayName } from "../helpers.js";
+import { SelectionSummary } from "./SelectionSummary.jsx";
 import { ConversationPane } from "./ConversationPane.jsx";
 import { InboxWorkspaceShell } from "./InboxWorkspaceShell.jsx";
 import { ThreadPane } from "./ThreadPane.jsx";
@@ -196,6 +199,10 @@ export function InboxView({
 
   const customerContext = useCustomerContext(selectedConversation?.human_id ?? null);
   const todayStr = toLocalDateStr(new Date());
+  const dogSizeById = useMemo(
+    () => Object.fromEntries((customerContext.dogs || []).filter((dog) => dog?.id && dog.size).map((dog) => [dog.id, dog.size])),
+    [customerContext.dogs],
+  );
   const upcomingBookings = useMemo(
     () => selectedConversation?.human_id && customerContext.human?.id === selectedConversation.human_id
       ? selectUpcomingBookings(customerContext.upcomingBookings || [], todayStr)
@@ -372,23 +379,34 @@ export function InboxView({
   }, [actions, list.displayedConversations, selectedId, workspaceActions, toast]);
 
   const { selectedIds, clearSelection } = list;
-  const { bulkClose } = actions;
-  const handleBulkClose = useCallback(async () => {
+  const { bulkClose, bulkReopen } = actions;
+  const [bulkBusy, setBulkBusy] = useState(false);
+  // The footer button of select-several: Mark N as done in Inbox, Reopen N
+  // in Done. Both use the existing bulk close / reopen; nothing new is
+  // written. App threads cannot be closed, as before.
+  const handleBulkAction = useCallback(async () => {
     const ids = [...selectedIds].filter((id) => !isAppThreadId(id));
     if (ids.length === 0) {
       toast.show("In-app conversations stay in the inbox.", "info");
       return undefined;
     }
-    const res = await bulkClose(ids);
-    if (res?.ok) clearSelection();
-    return res;
-  }, [bulkClose, selectedIds, clearSelection, toast]);
+    setBulkBusy(true);
+    try {
+      const res = list.listFilter === "done" ? await bulkReopen(ids) : await bulkClose(ids);
+      if (res?.ok) clearSelection();
+      return res;
+    } finally {
+      setBulkBusy(false);
+    }
+  }, [bulkClose, bulkReopen, list.listFilter, selectedIds, clearSelection, toast]);
 
   // Fill from the shell's real top edge to the viewport bottom rather
   // than guessing the top chrome with a magic number — robust to the
   // toolbar wrapping or a banner appearing. The h-[calc(...)] class
   // stays as the first-paint fallback until the hook measures.
   const rootRef = useRef(null);
+  // Pin the frame first (touch only), then measure the shell inside it.
+  useVisualViewportFrame();
   const fillHeight = useFillViewportHeight(rootRef, { bottomGapPx: 8 });
 
   const conversationPane = (
@@ -408,13 +426,17 @@ export function InboxView({
       onFilterChange={list.setListFilter}
       conversationSummary={list.conversationSummary}
       selectedId={selectedId}
-      selectedIds={list.selectedIds}
       onSelectConversation={(conversationId) => {
         setFailedFocus(null);
         workspaceActions.selectConversation(conversationId);
       }}
+      selecting={list.selecting}
+      selectedIds={list.selectedIds}
+      onStartSelecting={list.startSelecting}
       onToggleSelect={list.toggleSelect}
-      onClearSelection={list.clearSelection}
+      onCancelSelecting={list.clearSelection}
+      onBulkAction={handleBulkAction}
+      bulkBusy={bulkBusy || actionInFlight}
       onNewMessage={() => compose.openCompose()}
       onShowFailed={(conversation) => {
         workspaceActions.selectConversation(conversation.id);
@@ -434,7 +456,12 @@ export function InboxView({
     return sendTemplate(template, paramValues);
   }, [alternateSms, selectedConversation, sendTemplate]);
 
-  const threadPane = (
+  const threadPane = list.selecting ? (
+    <SelectionSummary
+      names={list.displayedConversations.filter((conversation) => list.selectedIds.has(conversation.id)).map(displayName)}
+      view={list.listFilter === "done" ? "done" : "all"}
+    />
+  ) : (
     <ThreadPane
       selectedId={selectedId}
       hasConversations={conversations.length > 0}
@@ -463,6 +490,9 @@ export function InboxView({
       onReopen={actions.reopenConversation}
       upcomingBookings={upcomingBookings}
       onOpenUpcomingBooking={openRecordedBooking}
+      onRescheduleBooking={(booking) => openRecordedBooking(booking, true)}
+      todayStr={todayStr}
+      dogSizeById={dogSizeById}
       onNewBooking={onNewBooking ? () => onNewBooking({
         dateStr: selectedWork.dateStr,
         slot: "",
@@ -504,8 +534,11 @@ export function InboxView({
     />
   );
 
-  const contextPane = selectedId ? (
+  const contextPane = selectedId ? ({ onClose }) => (
     <BookingCustomerPane
+      title={selectedConversation ? displayName(selectedConversation) : ""}
+      subtitle={panelSubtitle(bookingPaneDogs)}
+      onClose={onClose}
       expandedSection={workspaceState.contextSection}
       bookingSuggested={!!bookingRequest}
       suggestionDismissed={!!workspaceState.dismissedSuggestionIds[selectedId]}
@@ -530,6 +563,8 @@ export function InboxView({
           onReschedule={(booking) => openRecordedBooking(booking, true)}
           onBookFromInbox={handleBookFromInbox}
           bookedSignal={bookedSignal}
+          todayStr={todayStr}
+          dogSizeById={dogSizeById}
         />
       }
       customerPane={
@@ -552,7 +587,6 @@ export function InboxView({
         fillHeight={fillHeight}
         mobilePane={workspaceState.mobilePane}
         contextOpen={workspaceState.contextOpen}
-        contextSection={workspaceState.contextSection}
         conversationPane={conversationPane}
         threadPane={threadPane}
         contextPane={contextPane}
@@ -572,12 +606,7 @@ export function InboxView({
         />
       )}
 
-      <BulkActionBar
-        count={list.selectedIds.size}
-        busy={actionInFlight}
-        onClose={handleBulkClose}
-        onClear={list.clearSelection}
-      />
+
     </div>
   );
 }

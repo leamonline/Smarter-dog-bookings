@@ -112,6 +112,12 @@ function baseState(overrides = {}) {
   };
 }
 
+// Mark as done lives in the thread header's More actions menu.
+function clickMarkAsDone() {
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Mark as done" }));
+}
+
 function renderInbox(state = baseState(), entry = "/inbox?filter=all") {
   setInboxState(state);
   return render(
@@ -171,7 +177,7 @@ describe("InboxView", () => {
         view.rerender(<MemoryRouter><ToastProvider><InboxView /></ToastProvider></MemoryRouter>);
       });
 
-      fireEvent.click(screen.getByRole("button", { name: "Mark conversation complete" }));
+      clickMarkAsDone();
 
       await waitFor(() => expect(state.selectConversation).toHaveBeenCalledWith(expectedId));
       const props = threadPaneSpy.props.at(-1);
@@ -190,23 +196,9 @@ describe("InboxView", () => {
         resolveConversation: vi.fn().mockResolvedValue({ ok: false, reason: "Please try again" }),
       });
       renderInbox(state);
-      fireEvent.click(screen.getByRole("button", { name: "Mark conversation complete" }));
+      clickMarkAsDone();
       await screen.findByText("Could not close: Please try again");
       expect(state.selectConversation).not.toHaveBeenCalled();
-    });
-
-    it("respects the active filter", async () => {
-      const selected = conversation("a", { unread_count: 1 });
-      const state = baseState({
-        conversations: [selected, conversation("b"), conversation("c", { unread_count: 1 })],
-        selectedId: selected.id,
-        selectedConversation: selected,
-        resolveConversation: vi.fn().mockResolvedValue({ ok: true }),
-      });
-      renderInbox(state);
-      fireEvent.change(screen.getByRole("combobox", { name: "Filter conversations" }), { target: { value: "unread" } });
-      fireEvent.click(screen.getByRole("button", { name: "Mark conversation complete" }));
-      await waitFor(() => expect(state.selectConversation).toHaveBeenCalledWith("c"));
     });
 
     it("skips closed search results and conversations outside the search", async () => {
@@ -223,7 +215,7 @@ describe("InboxView", () => {
       fireEvent.change(screen.getByRole("searchbox", { name: "Search all messages" }), {
         target: { value: "Match" },
       });
-      fireEvent.click(screen.getByRole("button", { name: "Mark conversation complete" }));
+      clickMarkAsDone();
       await waitFor(() => expect(state.selectConversation).toHaveBeenCalledWith("d"));
     });
 
@@ -240,7 +232,7 @@ describe("InboxView", () => {
       fireEvent.change(screen.getByRole("searchbox", { name: "Search all messages" }), {
         target: { value: "Only match" },
       });
-      fireEvent.click(screen.getByRole("button", { name: "Mark conversation complete" }));
+      clickMarkAsDone();
       fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
       await act(async () => { finishClose({ ok: true }); });
       expect(state.selectConversation).toHaveBeenCalledWith("b");
@@ -256,7 +248,7 @@ describe("InboxView", () => {
         resolveConversation: vi.fn(() => new Promise((resolve) => { finishClose = resolve; })),
       });
       const view = renderInbox(state);
-      fireEvent.click(screen.getByRole("button", { name: "Mark conversation complete" }));
+      clickMarkAsDone();
       const changed = scenario === "different customer"
         ? { selectedId: "c", selectedConversation: state.conversations[2] }
         : { conversations: [selected, conversation("b", { closed_at: "2026-11-13T09:00:00Z" }), conversation("c")] };
@@ -292,7 +284,7 @@ describe("InboxView", () => {
           view.rerender(<MemoryRouter><ToastProvider><InboxView /></ToastProvider></MemoryRouter>);
         });
 
-        fireEvent.click(screen.getByRole("button", { name: "Mark conversation complete" }));
+        clickMarkAsDone();
 
         await waitFor(() => expect(state.selectConversation).toHaveBeenCalledWith(null));
         expect(threadPaneSpy.props.at(-1).selectedId).toBeNull();
@@ -324,10 +316,11 @@ describe("InboxView", () => {
       }],
     }));
 
+    // Rows sit in a list under their day heading, inside the Conversations list.
     const list = screen.getByRole("list", { name: "Conversations" });
-    expect(within(list).getByRole("listitem")).toContainElement(
-      within(list).getByRole("button", { name: /Sarah Jones/ }),
-    );
+    const row = within(list).getByRole("button", { name: /Sarah Jones/ });
+    expect(row.closest("li")).not.toBeNull();
+    expect(row.closest("ul")).toHaveAccessibleName("Earlier");
   });
 
   it("shows the empty-state copy when there are zero conversations", () => {
@@ -346,16 +339,19 @@ describe("InboxView", () => {
     ).toBeInTheDocument();
   });
 
-  it("defaults to Needs you and exposes the secondary filters separately", () => {
+  it("defaults to Inbox and offers only Inbox and Done, with no Filter menu", () => {
     renderInbox(baseState(), "/inbox");
     const views = screen.getByRole("group", { name: "Inbox views" });
-    expect(within(views).getByRole("button", { name: /^Needs you/ })).toHaveAttribute("aria-pressed", "true");
-    expect(within(views).getByRole("button", { name: /^All open/ })).toBeInTheDocument();
-    expect(within(views).getByRole("button", { name: /^Done/ })).toBeInTheDocument();
-    const filter = screen.getByRole("combobox", { name: "Filter conversations" });
-    for (const label of ["Unread", "Awaiting reply", "Failed sends", "Drafts"]) {
-      expect(within(filter).getByRole("option", { name: new RegExp(`^${label}`) })).toBeInTheDocument();
-    }
+    expect(within(views).getAllByRole("button").map((b) => b.textContent)).toEqual(["Inbox 0", "Done"]);
+    expect(within(views).getByRole("button", { name: /^Inbox/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("combobox", { name: "Filter conversations" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Select conversations/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "New message" })).toBeInTheDocument();
+  });
+
+  it("sends an old filter link (Needs you, Unread…) to Inbox", () => {
+    renderInbox(baseState(), "/inbox?filter=unread");
+    expect(screen.getByRole("button", { name: /^Inbox/ })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("no longer offers a Snoozed filter chip", () => {
@@ -365,83 +361,21 @@ describe("InboxView", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows all active conversations as an explicit chip", () => {
+  it("counts open conversations on the Inbox option", () => {
     renderInbox(
       baseState({
         conversations: [
           { id: "conv-1", phone_e164: "+447700900111", unread_count: 0 },
           { id: "conv-2", phone_e164: "+447700900222", unread_count: 0 },
+          { id: "conv-3", phone_e164: "+447700900333", unread_count: 0, closed_at: "2026-06-12T09:00:00Z" },
         ],
       }),
     );
 
-    expect(
-      screen.getByRole("button", { name: "All open 2" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Inbox 2" })).toBeInTheDocument();
   });
 
-  it("zero-count inactive filter chips stay enabled so staff can always change filters", () => {
-    renderInbox();
-    const filter = screen.getByRole("combobox", { name: "Filter conversations" });
-    expect(within(filter).getByRole("option", { name: "Drafts · 0" })).toBeEnabled();
-    fireEvent.change(filter, { target: { value: "drafts" } });
-    // Empty-state copy stays put because no conversations match
-    // either filter; the chip click should not crash.
-    expect(
-      screen.getByText("No WhatsApp conversations yet"),
-    ).toBeInTheDocument();
-  });
-
-  it("counts unread conversations rather than total unread messages", () => {
-    renderInbox(
-      baseState({
-        conversations: [
-          { id: "conv-1", phone_e164: "+447700900111", unread_count: 4 },
-          { id: "conv-2", phone_e164: "+447700900222", unread_count: 0 },
-        ],
-      }),
-    );
-
-    expect(
-      screen.getByRole("option", { name: "Unread · 1" }),
-    ).toBeInTheDocument();
-  });
-
-  it("filters conversations awaiting a staff reply", () => {
-    renderInbox(
-      baseState({
-        conversations: [
-          {
-            id: "conv-awaiting",
-            phone_e164: "+447700900111",
-            humans: { name: "Sarah", surname: "Jones" },
-            last_customer_text: "Can I book Bella in?",
-            last_inbound_at: "2026-06-12T09:00:00Z",
-            last_outbound_at: "2026-06-12T08:00:00Z",
-            unread_count: 0,
-          },
-          {
-            id: "conv-replied",
-            phone_e164: "+447700900222",
-            humans: { name: "Mina", surname: "Patel" },
-            last_customer_text: "Thanks",
-            last_inbound_at: "2026-06-12T07:00:00Z",
-            last_outbound_at: "2026-06-12T08:00:00Z",
-            unread_count: 0,
-          },
-        ],
-      }),
-    );
-
-    fireEvent.change(screen.getByRole("combobox", { name: "Filter conversations" }), {
-      target: { value: "awaiting_reply" },
-    });
-
-    expect(screen.getByText("Sarah Jones")).toBeInTheDocument();
-    expect(screen.queryByText("Mina Patel")).not.toBeInTheDocument();
-  });
-
-  it("filters conversations with failed sends", () => {
+  it("keeps a failed send in Inbox with its Not sent chip", () => {
     renderInbox(
       baseState({
         conversations: [
@@ -466,12 +400,9 @@ describe("InboxView", () => {
       }),
     );
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Filter conversations" }), {
-      target: { value: "failed_sends" },
-    });
-
     expect(screen.getByText("Failed Send")).toBeInTheDocument();
-    expect(screen.queryByText("Okay Send")).not.toBeInTheDocument();
+    expect(screen.getByText("Okay Send")).toBeInTheDocument();
+    expect(screen.getByText("Not sent")).toBeInTheDocument();
   });
 
   it("no longer offers the Closing soon / Bookings / Needs review / Suggested close chips", () => {
@@ -547,55 +478,6 @@ describe("InboxView", () => {
 
     expect(screen.getByText("Mina Patel")).toBeInTheDocument();
     expect(screen.queryByText("Sarah Jones")).not.toBeInTheDocument();
-  });
-
-  it("bulk-closes the ticked conversations in a single call and reveals the action bar", async () => {
-    const bulkResolveConversations = vi.fn((ids) =>
-      Promise.resolve({ ok: true, ids }),
-    );
-    renderInbox(
-      baseState({
-        bulkResolveConversations,
-        conversations: [
-          { id: "conv-1", phone_e164: "+447700900111", humans: { name: "Sarah", surname: "Jones" }, unread_count: 0 },
-          { id: "conv-2", phone_e164: "+447700900222", humans: { name: "Mina", surname: "Patel" }, unread_count: 0 },
-        ],
-      }),
-    );
-
-    // No action bar until something is ticked.
-    expect(screen.queryByRole("region", { name: "Bulk actions" })).toBeNull();
-
-    fireEvent.click(screen.getByLabelText("Select conversation with Sarah Jones"));
-    fireEvent.click(screen.getByLabelText("Select conversation with Mina Patel"));
-
-    const bar = screen.getByRole("region", { name: "Bulk actions" });
-    expect(bar).toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Close 2 conversations" }),
-    );
-
-    await waitFor(() =>
-      expect(bulkResolveConversations).toHaveBeenCalledWith(["conv-1", "conv-2"]),
-    );
-  });
-
-  it("clears the selection when the filter changes so hidden rows can't be closed", () => {
-    renderInbox(
-      baseState({
-        conversations: [
-          { id: "conv-1", phone_e164: "+447700900111", humans: { name: "Sarah", surname: "Jones" }, unread_count: 0 },
-        ],
-      }),
-    );
-
-    fireEvent.click(screen.getByLabelText("Select conversation with Sarah Jones"));
-    expect(screen.getByRole("region", { name: "Bulk actions" })).toBeInTheDocument();
-
-    // Switching filters wipes the selection.
-    fireEvent.change(screen.getByRole("combobox", { name: "Filter conversations" }), { target: { value: "unread" } });
-    expect(screen.queryByRole("region", { name: "Bulk actions" })).toBeNull();
   });
 
   it("scrolls the thread to the latest item after messages render", async () => {
@@ -755,7 +637,7 @@ describe("InboxView", () => {
     }
 
     function openBookingSection() {
-      fireEvent.click(within(contextRegion()).getByRole("button", { name: /^Booking/ }));
+      fireEvent.click(within(contextRegion()).getByRole("button", { name: "Appointment" }));
     }
 
     // Staff now choose the action and the dog explicitly — the message
@@ -763,7 +645,7 @@ describe("InboxView", () => {
     // docs/booking-pane-actions-spec.md.
     function startOfferFlow() {
       fireEvent.click(
-        within(contextRegion()).getByRole("button", { name: /Suggest appointment times/ }),
+        within(contextRegion()).getByRole("button", { name: /Available appointments/ }),
       );
     }
 
@@ -870,7 +752,7 @@ describe("InboxView", () => {
       await waitFor(() => expect(screen.getByLabelText("Write a reply")).toHaveValue(""));
       openBookingSection();
       expect(
-        within(contextRegion()).getByRole("button", { name: /Suggest appointment times/ }),
+        within(contextRegion()).getByRole("button", { name: /Available appointments/ }),
       ).toBeInTheDocument();
 
       // Sarah's own reply is intact on return.
@@ -880,21 +762,21 @@ describe("InboxView", () => {
       );
     });
 
-    it("surfaces a booking suggestion without opening the Booking section", () => {
+    it("surfaces an appointment suggestion without switching to the Appointment tab", () => {
       renderInbox(baseState({
         conversations: [first, second],
         selectedId: first.id,
         selectedConversation: first,
       }));
 
-      expect(within(contextRegion()).getByText("Booking suggested")).toBeInTheDocument();
-      // Customer stays the open section until staff choose otherwise.
+      expect(within(contextRegion()).getByText("The customer may want an appointment.")).toBeInTheDocument();
+      // Customer stays the open tab until staff choose otherwise.
       expect(
-        within(contextRegion()).getByRole("button", { name: /^Customer/ }),
-      ).toHaveAttribute("aria-expanded", "true");
+        within(contextRegion()).getByRole("button", { name: "Customer" }),
+      ).toHaveAttribute("aria-pressed", "true");
 
-      fireEvent.click(screen.getByRole("button", { name: "Dismiss suggestion" }));
-      expect(screen.queryByText("Booking suggested")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Dismiss appointment suggestion" }));
+      expect(screen.queryByText("The customer may want an appointment.")).not.toBeInTheDocument();
     });
 
     // An archived dog (passed away, moved on) must never be offered for a
@@ -1155,5 +1037,125 @@ describe("InboxView", () => {
       await waitFor(() => expect(sendManualReply).toHaveBeenCalledWith({ text: "Hello" }));
       expect(sendOutboundSMS).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("InboxView select several chats", () => {
+  const chats = [
+    { id: "conv-1", phone_e164: "+447700900111", unread_count: 0, humans: { name: "Gemma", surname: "Hirst" }, last_message_at: "2026-12-08T18:20:00Z" },
+    { id: "conv-2", phone_e164: "+447700900222", unread_count: 0, humans: { name: "Ian", surname: "Bradley" }, last_message_at: "2026-12-08T16:05:00Z" },
+    { id: "conv-3", phone_e164: "+447700900333", unread_count: 0, humans: { name: "Hannah", surname: "Cole" }, last_message_at: "2026-12-08T15:00:00Z" },
+  ];
+  const row = (name) => screen.getByRole("button", { name: new RegExp(name) });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function longPress(element) {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fireEvent.pointerDown(element, { pointerType: "touch" });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    fireEvent.pointerUp(element, { pointerType: "touch" });
+    // The click that ends a hold must not toggle the chat straight back off.
+    fireEvent.click(element);
+    vi.useRealTimers();
+  }
+
+  it("enters on a 500ms hold with that chat picked, and hides search and New message", () => {
+    const state = baseState({ conversations: chats });
+    renderInbox(state);
+
+    longPress(row("Gemma Hirst"));
+
+    expect(screen.getByRole("heading", { level: 1, name: "1 selected" })).toBeInTheDocument();
+    expect(screen.getByText("Tap chats to add or remove them.")).toBeInTheDocument();
+    expect(row("Gemma Hirst")).toHaveAttribute("aria-pressed", "true");
+    expect(row("Ian Bradley")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("searchbox", { name: "Search all messages" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New message" })).not.toBeInTheDocument();
+    // Holding does not open the chat.
+    expect(state.selectConversation).not.toHaveBeenCalled();
+  });
+
+  it("does not enter on a short press", () => {
+    renderInbox(baseState({ conversations: chats }));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fireEvent.pointerDown(row("Gemma Hirst"), { pointerType: "touch" });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    fireEvent.pointerUp(row("Gemma Hirst"), { pointerType: "touch" });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    vi.useRealTimers();
+    expect(screen.queryByRole("heading", { level: 1, name: /selected/ })).not.toBeInTheDocument();
+  });
+
+  it("toggles chats with a tap and shows them in the thread pane", () => {
+    renderInbox(baseState({ conversations: chats }));
+    longPress(row("Gemma Hirst"));
+
+    fireEvent.click(row("Ian Bradley"));
+    expect(screen.getByRole("heading", { level: 1, name: "2 selected" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "2 chats selected" })).toBeInTheDocument();
+    expect(screen.getByText("Gemma Hirst and Ian Bradley")).toBeInTheDocument();
+    expect(screen.getByText(/Marking them as done moves them to Done/)).toBeInTheDocument();
+
+    fireEvent.click(row("Gemma Hirst"));
+    expect(row("Gemma Hirst")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("heading", { level: 1, name: "1 selected" })).toBeInTheDocument();
+  });
+
+  it("goes back to the list on Cancel or Escape", () => {
+    renderInbox(baseState({ conversations: chats }));
+    longPress(row("Gemma Hirst"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Inbox" })).toBeInTheDocument();
+    expect(row("Gemma Hirst")).not.toHaveAttribute("aria-pressed");
+
+    longPress(row("Ian Bradley"));
+    fireEvent.keyDown(row("Ian Bradley"), { key: "Escape" });
+    expect(screen.getByRole("heading", { level: 1, name: "Inbox" })).toBeInTheDocument();
+  });
+
+  it("marks the picked chats as done in one call with the existing bulk close", async () => {
+    const state = baseState({ conversations: chats });
+    renderInbox(state);
+    longPress(row("Gemma Hirst"));
+    fireEvent.click(row("Ian Bradley"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark 2 as done" }));
+
+    await waitFor(() =>
+      expect(state.bulkResolveConversations).toHaveBeenCalledWith(["conv-1", "conv-2"]),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1, name: "Inbox" })).toBeInTheDocument(),
+    );
+  });
+
+  it("offers Reopen N in Done, using the existing bulk reopen", async () => {
+    const closed = chats.map((chat) => ({ ...chat, closed_at: "2026-12-09T05:32:00Z" }));
+    const state = baseState({ conversations: closed });
+    renderInbox(state, "/inbox?filter=done");
+    longPress(row("Hannah Cole"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Reopen 1" }));
+
+    await waitFor(() => expect(state.bulkReopenConversations).toHaveBeenCalledWith(["conv-3"]));
+    expect(state.bulkResolveConversations).not.toHaveBeenCalled();
+  });
+
+  it("can be started without a long press, from Select chats", () => {
+    renderInbox(baseState({ conversations: chats }));
+    fireEvent.click(screen.getByRole("button", { name: "Select chats" }));
+    expect(screen.getByRole("heading", { level: 1, name: "0 selected" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark 0 as done" })).toBeDisabled();
+    fireEvent.click(row("Hannah Cole"));
+    expect(screen.getByRole("button", { name: "Mark 1 as done" })).toBeEnabled();
   });
 });

@@ -82,7 +82,7 @@ describe("ComposePanel", () => {
       />,
     );
 
-    const generate = screen.getByRole("button", { name: /generate reply/i });
+    const generate = screen.getByRole("button", { name: /draft reply/i });
     expect(generate).toBeInTheDocument();
 
     await act(async () => {
@@ -108,7 +108,7 @@ describe("ComposePanel", () => {
     );
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /generate reply/i }));
+      fireEvent.click(screen.getByRole("button", { name: /draft reply/i }));
     });
 
     // The suggestion lands in the textarea, ready for the human to edit.
@@ -123,12 +123,12 @@ describe("ComposePanel", () => {
     let finish;
     const onGenerateReply = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
     render(<ControlledComposePanel onSend={vi.fn()} hasInbound onGenerateReply={onGenerateReply} />);
-    fireEvent.click(screen.getByRole("button", { name: "Generate reply" }));
+    fireEvent.click(screen.getByRole("button", { name: "Draft reply" }));
     const field = screen.getByRole("textbox", { name: "Write a reply" });
     fireEvent.change(field, { target: { value: "My manual draft" } });
     await act(async () => { finish({ ok: true, replyText: "Should not replace the draft" }); });
     expect(field).toHaveValue("My manual draft");
-    expect(screen.getByRole("button", { name: "Generate reply" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Draft reply" })).toBeDisabled();
   });
 
   it("does not send or alter the draft when choosing a channel", () => {
@@ -158,7 +158,7 @@ describe("ComposePanel", () => {
       />,
     );
     expect(
-      screen.queryByRole("button", { name: /generate reply/i }),
+      screen.queryByRole("button", { name: /draft reply/i }),
     ).not.toBeInTheDocument();
 
     rerender(
@@ -176,7 +176,7 @@ describe("ComposePanel", () => {
       />,
     );
     expect(
-      screen.queryByRole("button", { name: /generate reply/i }),
+      screen.queryByRole("button", { name: /draft reply/i }),
     ).not.toBeInTheDocument();
   });
 

@@ -19,13 +19,17 @@
 // ============================================================
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { CalendarPlus, CornerUpLeft, MessageSquareText } from "lucide-react";
+import { CalendarPlus, ChevronRight, Clock3, CornerUpLeft } from "lucide-react";
 
 import { useMediaQuery } from "../../../hooks/useMediaQuery";
 import { BookingPane } from "./BookingPane.jsx";
 import { DogServicePicker } from "./DogServicePicker.jsx";
 import { MAX_OFFER_SLOTS } from "./bookingComposerModel.js";
-import { UpcomingBookings } from "./UpcomingBookings.jsx";
+import { Button, Card, SectionLabel } from "../../ui/index.js";
+import { AppointmentSummary, AppointmentSummaryLine } from "../inbox/appointment/AppointmentSummary.jsx";
+import { appointmentEntryLayout } from "../inbox/appointment/appointmentEntry";
+import { nextAppointment } from "../inbox/appointment/appointmentDate";
+import { londonDateStr } from "../../../engine/londonTime";
 import { useBookingComposer } from "./useBookingComposer.js";
 
 // Below the inbox's `md` breakpoint the pane is full-screen, so the flow is
@@ -36,18 +40,9 @@ const PRIMARY_BTN =
   "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-brand-ink px-4 text-sm font-bold text-white transition-colors hover:bg-brand-purple-light disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-ink focus-visible:ring-offset-2";
 const GHOST_BTN =
   "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-bold text-brand-ink transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-ink focus-visible:ring-offset-2";
-// Offer only ever drafts a message — fully reversible, and the common case.
-// It gets the filled, reach-for-it-by-reflex treatment.
-const OFFER_BTN =
-  "inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-brand-teal px-4 text-sm font-bold text-white transition-colors hover:bg-brand-teal/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2";
-// Book writes a real appointment. Outlined, not filled, so it costs one more
-// beat of intent than the reversible action beside it — never equal billing.
-const BOOK_BTN =
-  "inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full border-2 border-brand-ink/25 px-4 text-sm font-bold text-brand-ink transition-colors hover:border-brand-ink/40 hover:bg-brand-ink/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-ink focus-visible:ring-offset-2";
-
-// The header above this pane already carries the "Booking suggested" badge
-// (BookingCustomerPane, fed independently from the same signal) — that's the
-// one place this gets said. Nothing here repeats it.
+// The panel header already says when the customer seems to want an
+// appointment (BookingCustomerPane, fed from the same signal). Nothing here
+// repeats it.
 function formatChoice(choice) {
   const [year, month, day] = String(choice.dateStr).split("-").map(Number);
   const date = new Date(year, month - 1, day).toLocaleDateString("en-GB", {
@@ -63,34 +58,79 @@ function replyActionLabel(count) {
   return `Add ${count} ${count === 1 ? "time" : "times"} to reply`;
 }
 
-function EntryChoice({ upcomingCount, onChoose, canBook }) {
+const ENTRY_ROWS = {
+  offer: {
+    title: "Available appointments",
+    detail: "Find suitable times to suggest to customer.",
+    Icon: Clock3,
+  },
+  book: {
+    title: "Book appointments",
+    detail: "Pick dogs, book a time and send a confirmation.",
+    Icon: CalendarPlus,
+  },
+};
+
+function EntryRow({ action, onChoose }) {
+  const { title, detail, Icon } = ENTRY_ROWS[action];
   return (
-    <div className="flex min-h-0 flex-1 flex-col justify-center gap-2.5 px-4 py-6">
-      {upcomingCount === 0 ? (
-        <p className="text-center text-sm font-bold text-brand-ink">No upcoming bookings</p>
-      ) : null}
-      <button type="button" onClick={() => onChoose("offer")} className={OFFER_BTN}>
-        <MessageSquareText aria-hidden="true" size={17} />
-        Suggest appointment times
+    <li className="border-b border-slate-200 last:border-b-0">
+      <button
+        type="button"
+        onClick={() => onChoose(action)}
+        className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-ink"
+      >
+        <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-brand-ink">
+          <Icon size={18} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-bold text-brand-ink">{title}</span>
+          <span className="block text-xs text-ink-muted">{detail}</span>
+        </span>
+        <ChevronRight aria-hidden="true" size={18} className="shrink-0 text-ink-muted" />
       </button>
-      <p className="text-center text-xs font-semibold text-ink-muted">
-        Choose up to 3 options to include in your reply. Nothing is sent until you press Send.
-      </p>
-      {canBook ? (
-        <>
-          <button
-            type="button"
-            onClick={() => onChoose("book")}
-            aria-describedby="inbox-booking-help"
-            className={BOOK_BTN}
-          >
-            <CalendarPlus aria-hidden="true" size={17} />
-            Book from Inbox
-          </button>
-          <p id="inbox-booking-help" className="-mt-1 text-center text-xs font-semibold text-ink-muted">
-            Choose dogs and one time, then check and confirm it in New booking.
-          </p>
-        </>
+    </li>
+  );
+}
+
+// The Appointment tab before a flow starts: the next appointment, then the
+// ways to make another. Which actions show, and which one is primary, is
+// appointmentEntryLayout's call.
+function AppointmentHome({ visit, todayStr, dogSizeById, onViewBooking, onReschedule, onChoose, canBook }) {
+  const layout = appointmentEntryLayout({ hasUpcoming: visit.length > 0, canBook });
+  return (
+    <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4">
+      {visit.length > 0 ? (
+        <AppointmentSummary
+          visit={visit}
+          todayStr={todayStr}
+          dogSizeById={dogSizeById}
+          onView={onViewBooking}
+          onReschedule={onReschedule}
+        />
+      ) : (
+        <p className="text-sm font-semibold text-ink-muted">No upcoming appointment</p>
+      )}
+      {layout.primaryOffer ? (
+        <Button variant="primary" className="w-full" onClick={() => onChoose("offer")}>
+          Available appointments
+        </Button>
+      ) : null}
+      {layout.rows.length > 0 ? (
+        <section aria-labelledby={layout.rowsLabel ? "inbox-another-appointment" : undefined}>
+          {layout.rowsLabel ? (
+            <SectionLabel as="h3" id="inbox-another-appointment" className="mb-2">
+              {layout.rowsLabel}
+            </SectionLabel>
+          ) : null}
+          <Card padding="none" className="overflow-hidden">
+            <ul className="m-0 list-none p-0">
+              {layout.rows.map((action) => (
+                <EntryRow key={action} action={action} onChoose={onChoose} />
+              ))}
+            </ul>
+          </Card>
+        </section>
       ) : null}
     </div>
   );
@@ -113,6 +153,8 @@ export function BookingActionsPane({
   onReschedule,
   requestedDates = [],
   onBookFromInbox,
+  todayStr = londonDateStr(),
+  dogSizeById = {},
   // Bumped by the caller when a booking started here is saved. Clears the
   // half-made selection so the pane is ready for the next request.
   bookedSignal = 0,
@@ -172,9 +214,14 @@ export function BookingActionsPane({
         : "Choose at least one time to include in your reply."
       : null;
 
+  const visit = nextAppointment(upcomingBookings);
   const home = !mode ? (
-    <EntryChoice
-      upcomingCount={upcomingBookings.length}
+    <AppointmentHome
+      visit={visit}
+      todayStr={todayStr}
+      dogSizeById={dogSizeById}
+      onViewBooking={onViewBooking}
+      onReschedule={onReschedule}
       onChoose={actions.setMode}
       canBook={Boolean(onBookFromInbox)}
     />
@@ -186,12 +233,13 @@ export function BookingActionsPane({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <UpcomingBookings
-        bookings={upcomingBookings}
-        onViewBooking={onViewBooking}
-        onReschedule={onReschedule}
-        compact={Boolean(mode)}
-      />
+      {mode && visit.length > 0 ? (
+        <AppointmentSummaryLine
+          visit={visit}
+          todayStr={todayStr}
+          className="shrink-0 border-b border-slate-200 px-3 py-2"
+        />
+      ) : null}
       {home}
       {mode ? (
       <>

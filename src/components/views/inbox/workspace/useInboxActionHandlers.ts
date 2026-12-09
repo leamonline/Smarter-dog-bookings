@@ -249,6 +249,26 @@ export function useInboxActionHandlers({
     return res;
   }, [bulkResolveConversations, bulkReopenConversations, toast]);
 
+  // Bulk reopen, for chats picked in Done. The undo closes them again.
+  const handleBulkReopen = useCallback(async (ids: string[]) => {
+    if (ids.length === 0) return undefined;
+    const res = await bulkReopenConversations(ids);
+    if (res?.ok) {
+      const reopenedIds = res.ids ?? ids;
+      const n = reopenedIds.length;
+      toast.show(
+        `${n} conversation${n === 1 ? "" : "s"} reopened`,
+        "success",
+        () => {
+          void bulkResolveConversations(reopenedIds);
+        },
+      );
+    } else if (res?.reason) {
+      toast.show(`Could not reopen: ${res.reason}`, "error");
+    }
+    return res;
+  }, [bulkResolveConversations, bulkReopenConversations, toast]);
+
   // Generate-reply (AI on demand) lives inside the compose row. It asks the
   // AI for a suggested reply and ComposePanel types the returned text into
   // the box — nothing is sent. The result is returned so ComposePanel can
@@ -298,6 +318,7 @@ export function useInboxActionHandlers({
     resolveConversation: handleResolveConversation,
     reopenConversation: handleReopenConversation,
     bulkClose: handleBulkClose,
+    bulkReopen: handleBulkReopen,
     generateReply: handleGenerateReply,
     updateNotes: handleUpdateNotes,
   };

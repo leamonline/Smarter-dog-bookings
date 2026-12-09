@@ -73,7 +73,14 @@ export function DraftPanel({ draft, conversation = null, attachedActions = [], o
     // itself for the eye. A plain surface with just the top rule reads as
     // "one more thing in the thread," not a second focal point.
     <div className="flex min-h-0 flex-col bg-white border-t-2 border-brand-mustard-tint">
-      <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-3">
+      {/* Focusable so a keyboard can scroll a long draft on a short screen
+          (WCAG 2.1.1; axe scrollable-region-focusable). */}
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="AI draft"
+        className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
+      >
       <div className="flex justify-between items-start gap-2 mb-2 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
           <span
