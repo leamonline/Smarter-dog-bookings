@@ -101,34 +101,20 @@ describe("ConversationPane", () => {
     expect(first).toHaveFocus();
   });
 
-  it("tabs independently to checkboxes and rows, with a failed row opening the failed message", async () => {
+  it("opens the failed message from a failed row instead of the thread", async () => {
     const user = userEvent.setup();
     const failed = { ...conversations[1], has_failed_message: true };
     const onShowFailed = vi.fn();
-    const { onSelectConversation, props } = renderPane({
+    const { onSelectConversation } = renderPane({
       displayedConversations: [conversations[0], failed, conversations[2]],
-      selectedIds: new Set(["a"]),
       onShowFailed,
     });
     const list = screen.getByRole("list", { name: "Conversations" });
-    const [firstRow, failedRow, lastRow] = within(list).getAllByRole("listitem");
-    const openFailed = within(failedRow).getByRole("button");
-    const failedCheckbox = within(failedRow).getByRole("checkbox");
-
-    expect(within(firstRow).getByRole("checkbox")).toBeChecked();
-    within(firstRow).getByRole("button").focus();
-    await user.tab();
-    expect(failedCheckbox).toHaveFocus();
-    await user.keyboard("{ArrowDown} ");
-    expect(failedCheckbox).toHaveFocus();
-    expect(props.onToggleSelect.mock.calls).toEqual([["b"]]);
-    await user.tab();
-    expect(openFailed).toHaveFocus();
+    const openFailed = within(list).getAllByRole("button")[1];
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    openFailed.focus();
     await user.keyboard(" ");
-    expect(openFailed).toHaveFocus();
     expect(onShowFailed.mock.calls).toEqual([[failed]]);
     expect(onSelectConversation).not.toHaveBeenCalled();
-    await user.tab();
-    expect(within(lastRow).getByRole("checkbox")).toHaveFocus();
   });
 });

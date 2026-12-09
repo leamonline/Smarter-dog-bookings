@@ -9,6 +9,7 @@
 import { conversationWhatsappStop, type ConversationStopInput } from "../../../../engine/whatsappReenable";
 import { unansweredRequestSince, type RequestTail } from "../../../../lib/whatsapp/unansweredRequest";
 import { displayName, isAwaitingReply } from "../helpers.js";
+import { sortByLastMessage } from "./inboxListGrouping";
 
 export const INBOX_LIST_FILTERS = [
   "needs_attention",
@@ -146,10 +147,10 @@ export function filterInboxConversations<T extends InboxListConversation>(
     case "drafts":
       return active.filter((c) => !!c.has_pending_draft);
     case "done":
-      return closed;
+      return sortByLastMessage(closed);
     case "all":
     default:
-      return active;
+      return sortByLastMessage(active);
   }
 }
 
@@ -164,7 +165,7 @@ export function searchInboxConversations<T extends InboxListConversation>(
 ): T[] {
   if (!trimmedQuery) return [];
   const q = trimmedQuery.toLowerCase();
-  return conversations.filter((c) => {
+  return sortByLastMessage(conversations).filter((c) => {
     if (messageMatchIds.has(c.id)) return true;
     const name = displayName(c).toLowerCase();
     const phone = (c.phone_e164 || "").toLowerCase();

@@ -1,10 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useInboxWaitingTimes } from "../../../../supabase/hooks/useInboxWaitingTimes";
 import { ChevronDown, Plus, Search, SquarePen, X } from "lucide-react";
 import { PageHeaderAction, PageHeaderSegmented, Select } from "../../../ui/index.js";
 import { LoadingSpinner } from "../../../ui/LoadingSpinner.jsx";
 import { ConversationListItem } from "../conversation-list/ConversationListItem.jsx";
+import { SectionLabel } from "../../../ui/SectionLabel.jsx";
+import { conversationActivityAt, groupConversationsByDay, rowTimeLabel } from "./inboxListGrouping";
 
 const PRIMARY_FILTERS = [
   { key: "needs_attention", label: "Needs you" },
@@ -63,6 +65,13 @@ export function ConversationPane({
   useLayoutEffect(() => {
     setCompactActionSlot(document.getElementById("staff-compact-inbox-action"));
   }, []);
+  // Rows arrive newest-first (inboxListModel); headings follow that order, and
+  // arrow keys still walk the flat list across headings.
+  const dayGroups = useMemo(() => groupConversationsByDay(displayedConversations), [displayedConversations]);
+  const rowIndex = useMemo(
+    () => new Map(dayGroups.flatMap((group) => group.items).map((conversation, index) => [conversation.id, index])),
+    [dayGroups],
+  );
   const selectedIndex = displayedConversations.findIndex(
     (conversation) => conversation.id === selectedId,
   );
@@ -250,21 +259,31 @@ export function ConversationPane({
             )}
           </div>
         ) : (
-          <ul role="list" aria-label="Conversations" className="m-0 list-none p-0">
-            {displayedConversations.map((conversation, index) => (
-              <li key={conversation.id}>
-                <ConversationListItem
-                  conv={conversation}
-                  waitingLabel={waitingTimes[conversation.id]}
-                  isSelected={conversation.id === selectedId}
-                  onSelect={onSelectConversation}
-                  openButtonRef={(node) => { openButtonRefs.current[index] = node; }}
-                  onOpenKeyDown={(event) => handleOpenKeyDown(event, index)}
-                  isChecked={selectedIds.has(conversation.id)}
-                  showCompactCheckbox={showCompactChecks}
-                  onToggleSelect={onToggleSelect}
-                  onShowFailed={onShowFailed}
-                />
+          <ul role="list" aria-label="Conversations" className="m-0 list-none p-0 pb-2">
+            {dayGroups.map((group) => (
+              <li key={group.key}>
+                <SectionLabel as="h2" id={`inbox-day-${group.key}`} className="px-4 pb-1 pt-3">
+                  {group.label}
+                </SectionLabel>
+                <ul role="list" aria-labelledby={`inbox-day-${group.key}`} className="m-0 list-none p-0">
+                  {group.items.map((conversation) => {
+                    const index = rowIndex.get(conversation.id);
+                    return (
+                      <li key={conversation.id}>
+                        <ConversationListItem
+                          conv={conversation}
+                          waitingLabel={waitingTimes[conversation.id]}
+                          timeLabel={rowTimeLabel(conversationActivityAt(conversation), group.kind)}
+                          isSelected={conversation.id === selectedId}
+                          onSelect={onSelectConversation}
+                          openButtonRef={(node) => { openButtonRefs.current[index] = node; }}
+                          onOpenKeyDown={(event) => handleOpenKeyDown(event, index)}
+                          onShowFailed={onShowFailed}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
               </li>
             ))}
           </ul>

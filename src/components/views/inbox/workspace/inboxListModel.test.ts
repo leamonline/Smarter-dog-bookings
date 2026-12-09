@@ -128,5 +128,9 @@ it("orders Needs you by failure, review, oldest unanswered request, then recency
   ];
   expect(filterInboxConversations("needs_attention", rows, []).map(({ id }) => id))
     .toEqual(["fail", "review", "wait-old", "wait-new", "recent", "older"]);
-  expect(filterInboxConversations("all", rows, [])).toEqual(rows);
+  // Inbox and Done follow the last message, in or out (inboxListGrouping).
+  expect(filterInboxConversations("all", rows, []).map(({ id }) => id))
+    .toEqual(["recent", "wait-new", "older", "wait-old", "review", "fail"]);
+  expect(filterInboxConversations("done", [], rows).map(({ id }) => id))
+    .toEqual(["recent", "wait-new", "older", "wait-old", "review", "fail"]);
 });
