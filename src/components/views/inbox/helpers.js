@@ -8,7 +8,7 @@
 import { conversationWhatsappStop } from "../../../engine/whatsappReenable";
 import { titleCase } from "../../../utils/text";
 import { formatPhoneForDisplay } from "../../../utils/phone.js";
-import { isPlaceholderName } from "../../../../supabase/functions/_shared/customerName";
+import { isPlaceholderName } from "../../../engine/customerName";
 
 // "09:30" if today, "Yesterday" if yesterday, "12 May" otherwise.
 export function formatWhen(iso) {

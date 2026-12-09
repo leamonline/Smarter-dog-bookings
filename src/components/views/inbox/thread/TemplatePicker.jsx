@@ -10,7 +10,7 @@
 
 import { useEffect, useState } from "react";
 import { WHATSAPP_PICKER_TEMPLATES } from "../../../../constants/whatsappTemplates.js";
-import { greetingName } from "../../../../../supabase/functions/_shared/customerName";
+import { greetingName } from "../../../../engine/customerName";
 
 // Accepts EITHER a conversation (existing-thread reply, the 24h-window
 // reopen flow) OR a customerFirstName + contextKey directly (outbound

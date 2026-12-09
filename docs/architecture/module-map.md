@@ -54,12 +54,12 @@ Platform code, shared by every domain, is the shell, `components/ui/`, `componen
 
 ## Imports that break the matrix
 
-62 production import statements cross an edge the matrix does not allow. They are documented here and left in place. The ESLint rule `smarter-dog/import-boundaries` warns on the same 62 statements and reports no errors.
+63 production import statements cross an edge the matrix does not allow. They are documented here and left in place. The ESLint rule `smarter-dog/import-boundaries` warns on the same 63 statements and reports no errors.
 
 | Edge | Imports | What is happening |
 |---|---:|---|
 | `components` → `supabase` (past `supabase/hooks`) | 39 | Screens read transforms, repositories, `rpc.ts`, holidays, the app inbox and the dev-connection helper directly. |
-| `engine` → `outside` (`supabase/functions/_shared`) | 9 | Pure channel, delivery and opt-out modules are imported so the browser and the Edge Function share one copy. |
+| `engine` → `outside` (`supabase/functions/_shared`) | 10 | Pure channel, delivery, opt-out and greeting-name modules are imported so the browser and the Edge Function share one copy. |
 | `components` → `outside` | 2 | A booking card and the reminder sender import Edge channel and delivery helpers. |
 | `supabase/hooks` → `outside` | 2 | Delivery-failure hook imports Edge delivery status. |
 | `lib` → `outside` | 1 | Reminder templates import the Edge collection fallback. |
@@ -112,10 +112,11 @@ Platform code, shared by every domain, is the shell, `components/ui/`, `componen
 - `src/components/views/settings/AiWhatsAppSettings.jsx` → `src/supabase/repositories/aiMessagingRepo.ts`
 - `src/components/views/settings/HolidaySettings.tsx` → `src/supabase/holidays.ts`
 
-### Cross-runtime imports into `supabase/functions/_shared` (14)
+### Cross-runtime imports into `supabase/functions/_shared` (15)
 
 - `src/engine/bookingConfirmation.ts` → `channelPolicy.ts`, `recipients.ts`, `sendOutcome.ts`, `twilioDelivery.ts`
 - `src/engine/collectionNotice.ts` → `channelPolicy.ts`
+- `src/engine/customerName.ts` → `customerName.ts` (re-export; screens import the greeting rule from the engine)
 - `src/engine/replyConfirmation.ts` → `reminderConfirmation.ts` (a type import, a value re-export, and a type re-export)
 - `src/engine/whatsappReenable.ts` → `optOut.ts`
 - `src/components/modals/booking-detail/DeliveryFailureCard.jsx` → `twilioDelivery.ts`
