@@ -29,7 +29,7 @@ import { findOpenWindowConversation, windowCountdown } from "../helpers.js";
 import { smsSegmentInfo } from "../../../../lib/sms/segments.js";
 import { ModalShell } from "../../../ui";
 import { useComposeViewport } from "./useComposeViewport.js";
-import { realFirstName } from "../../../../../supabase/functions/_shared/customerName";
+import { realFirstName } from "../../../../engine/customerName";
 
 function SMSComposer({ customerFirstName, dogNames, value, onChange, onSend, sending }) {
   const info = smsSegmentInfo(value);

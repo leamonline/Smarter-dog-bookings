@@ -71,4 +71,36 @@ describe("HumanHeader — pending signup that claims an existing customer", () =
     });
     expect(screen.getByRole("button", { name: /linking/i })).toBeDisabled();
   });
+
+  it("hides Approve while the claimed record is still loading", () => {
+    renderHeader({ claimedHuman: null, claimLookup: "loading" });
+    expect(screen.queryByRole("button", { name: /^approve/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /checking their existing record/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /reject/i })).toBeInTheDocument();
+  });
+
+  it("offers a retry, not Approve, when the claimed record can't be loaded", () => {
+    const onRetryClaimLookup = vi.fn();
+    const { onApproveSignup } = renderHeader({
+      claimedHuman: null,
+      claimLookup: "missing",
+      onRetryClaimLookup,
+    });
+    expect(screen.getByText(/couldn't be loaded/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^approve/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
+    expect(onRetryClaimLookup).toHaveBeenCalledTimes(1);
+    expect(onApproveSignup).not.toHaveBeenCalled();
+  });
+
+  it("allows Approve once staff have given an unfindable claim a real name", () => {
+    renderHeader({
+      human: { ...shell, name: "Clare", surname: "Duncan", fullName: "Clare Duncan" },
+      humanFullName: "Clare Duncan",
+      claimedHuman: null,
+      claimLookup: "missing",
+    });
+    expect(screen.getByRole("button", { name: /^approve/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /try again/i })).toBeNull();
+  });
 });
