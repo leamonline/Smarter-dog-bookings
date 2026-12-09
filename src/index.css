@@ -1703,6 +1703,12 @@ button.human-empty-pack:hover {
   }
 }
 .thread-keyboard-line { display: none; }
+/* A phone (or a phone on its side) has no room for the appointment card
+   above the thread, so it always shows the one-line summary instead. */
+@media (width < 48rem) or (height < 37.5rem) {
+  .thread-appointment-card { display: none; }
+  .thread-appointment-line { display: flex; }
+}
 /* Touch screens have no Enter/Shift+Enter to teach. */
 @media (pointer: coarse) {
   .compose-enter-hint { display: none; }

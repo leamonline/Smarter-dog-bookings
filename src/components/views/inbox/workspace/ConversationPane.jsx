@@ -107,7 +107,10 @@ export function ConversationPane({
               ]}
             />
           </div>
-          <div className="relative min-w-0">
+          {/* Stacked and full width from iPad up. On a phone the two share a
+              row, so five chats still fit above the fold. */}
+          <div className="flex flex-col gap-2 max-md:flex-row max-md:items-center">
+          <div className="relative min-w-0 flex-1">
             <Search
               aria-hidden="true"
               size={16}
@@ -141,11 +144,12 @@ export function ConversationPane({
               type="button"
               onClick={onNewMessage}
               title="Start a new WhatsApp thread with a customer. Meta requires an approved template for first contact."
-              className="w-full"
+              className="shrink-0 md:w-full"
             >
               New message
             </Button>
           ) : null}
+          </div>
             {onStartSelecting && displayedConversations.length > 0 ? (
               // Long-press is the quick way in; this is the way in for a
               // keyboard or a screen reader. Shown when it has focus.
@@ -233,7 +237,7 @@ export function ConversationPane({
           <ul role="list" aria-label="Conversations" className="m-0 list-none p-0 pb-2">
             {dayGroups.map((group) => (
               <li key={group.key}>
-                <SectionLabel as="h2" id={`inbox-day-${group.key}`} className="px-4 pb-1 pt-3">
+                <SectionLabel as="h2" id={`inbox-day-${group.key}`} className="px-4 pb-1 pt-3 max-md:pb-0.5 max-md:pt-1.5">
                   {group.label}
                 </SectionLabel>
                 <ul role="list" aria-labelledby={`inbox-day-${group.key}`} className="m-0 list-none p-0">

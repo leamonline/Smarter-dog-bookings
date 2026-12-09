@@ -107,9 +107,16 @@ export function ThreadPane({
   const isNearBottomRef = useRef(true);
   const lastConversationIdRef = useRef(null);
 
+  const lastScrollTopRef = useRef(null);
   const handleThreadScroll = useCallback(() => {
     const element = threadScrollRef.current;
     if (!element) return;
+    // A scroll event can arrive a frame late, after the log has changed
+    // height (the appointment summary loading above it, a keyboard opening)
+    // but with the reader's position unchanged. That is a layout change, not
+    // the reader scrolling away, so it must not unpin the newest message.
+    if (element.scrollTop === lastScrollTopRef.current) return;
+    lastScrollTopRef.current = element.scrollTop;
     isNearBottomRef.current =
       element.scrollHeight - element.scrollTop - element.clientHeight <= BOTTOM_ANCHOR_PX;
     setShowJump(!isNearBottomRef.current);
@@ -335,14 +342,14 @@ export function ThreadPane({
       {nextVisit.length > 0 && (
         <div className="shrink-0 border-b border-brand-paper-line bg-white px-2 py-2 md:px-4">
           <AppointmentSummary
-            className="thread-optional-compact"
+            className="thread-optional-compact thread-appointment-card"
             visit={nextVisit}
             todayStr={todayStr}
             dogSizeById={dogSizeById}
             onView={onOpenUpcomingBooking}
             onReschedule={onRescheduleBooking}
           />
-          <AppointmentSummaryLine className="thread-keyboard-line" visit={nextVisit} todayStr={todayStr} />
+          <AppointmentSummaryLine className="thread-keyboard-line thread-appointment-line" visit={nextVisit} todayStr={todayStr} />
         </div>
       )}
 

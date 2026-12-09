@@ -83,13 +83,9 @@ test("Inbox conversation controls are independently keyboard reachable", async (
   const list = page.getByRole("list", { name: "Conversations" });
   const sarah = list.getByRole("button", { name: /Sarah Jones/ });
   const david = list.getByRole("button", { name: /David Miller/ });
-  const checkbox = list.getByRole("checkbox", { name: /David Miller/ });
   const thread = page.getByRole("region", { name: "Message thread" });
 
-  // The compact list hides the row checkboxes until selection is switched on.
   await expect(sarah).toBeVisible();
-  const selectToggle = page.getByRole("button", { name: "Select conversations" });
-  if (await selectToggle.isVisible()) await selectToggle.click();
 
   await sarah.focus();
   await page.keyboard.press("ArrowDown");
@@ -97,16 +93,18 @@ test("Inbox conversation controls are independently keyboard reachable", async (
   await page.keyboard.press("ArrowUp");
   await expect(sarah).toBeFocused();
 
-  await page.keyboard.press("Tab");
-  await expect(checkbox).toBeFocused();
-  await page.keyboard.press("Space");
-  await expect(checkbox).toBeChecked();
-  await expect(page.getByRole("button", { name: "Close 1 conversation" })).toBeVisible();
-  await page.keyboard.press("Space");
-  await expect(checkbox).not.toBeChecked();
+  // Selecting several works from the keyboard too: Select chats, then Enter
+  // on a row picks it, and Escape goes back to the list.
+  await page.getByRole("button", { name: "Select chats" }).focus();
+  await page.keyboard.press("Enter");
+  await david.focus();
+  await page.keyboard.press("Enter");
+  await expect(david).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Mark 1 as done" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(david).not.toHaveAttribute("aria-pressed");
 
-  await page.keyboard.press("Tab");
-  await expect(david).toBeFocused();
+  await david.focus();
   await page.keyboard.press("Enter");
   await expect(thread.getByText("David Miller", { exact: true })).toBeVisible();
 
@@ -129,7 +127,7 @@ test("compact Inbox list has no WCAG AA axe violations", async ({ page }, testIn
   test.skip(testInfo.project.name !== "desktop", "One browser drives the explicit compact viewport here.");
   await page.setViewportSize({ width: 466, height: 678 });
   await page.goto("/staff/inbox");
-  await expect(page.getByRole("combobox", { name: "Filter conversations" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search all messages" })).toBeVisible();
   await expect(page.getByRole("button", { name: "New message", exact: true })).toBeVisible();
   const result = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
