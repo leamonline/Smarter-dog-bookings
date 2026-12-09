@@ -197,6 +197,10 @@ export function InboxView({
 
   const customerContext = useCustomerContext(selectedConversation?.human_id ?? null);
   const todayStr = toLocalDateStr(new Date());
+  const dogSizeById = useMemo(
+    () => Object.fromEntries((customerContext.dogs || []).filter((dog) => dog?.id && dog.size).map((dog) => [dog.id, dog.size])),
+    [customerContext.dogs],
+  );
   const upcomingBookings = useMemo(
     () => selectedConversation?.human_id && customerContext.human?.id === selectedConversation.human_id
       ? selectUpcomingBookings(customerContext.upcomingBookings || [], todayStr)
@@ -466,6 +470,9 @@ export function InboxView({
       onReopen={actions.reopenConversation}
       upcomingBookings={upcomingBookings}
       onOpenUpcomingBooking={openRecordedBooking}
+      onRescheduleBooking={(booking) => openRecordedBooking(booking, true)}
+      todayStr={todayStr}
+      dogSizeById={dogSizeById}
       onNewBooking={onNewBooking ? () => onNewBooking({
         dateStr: selectedWork.dateStr,
         slot: "",

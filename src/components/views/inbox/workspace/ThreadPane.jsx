@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ArrowDown, CalendarDays, ChevronLeft, Ellipsis } from "lucide-react";
+import { ArrowDown, ChevronLeft, Ellipsis } from "lucide-react";
 import { groupThreadReactions } from "../thread/groupThreadReactions";
-import { SERVICES } from "../../../../constants/salon";
+import { londonDateStr } from "../../../../engine/londonTime";
+import { AppointmentSummary, AppointmentSummaryLine } from "../appointment/AppointmentSummary.jsx";
+import { nextAppointment } from "../appointment/appointmentDate";
 import { Button } from "../../../ui/Button.jsx";
 import { ThreadSkeleton } from "../../../ui/Skeleton.jsx";
 import { displayName, formatDayToken } from "../helpers.js";
@@ -45,6 +47,9 @@ export function ThreadPane({
   onReopen,
   upcomingBookings = [],
   onOpenUpcomingBooking,
+  onRescheduleBooking,
+  todayStr = londonDateStr(),
+  dogSizeById = {},
   onNewBooking,
   onOpenBooking,
   onOpenCustomer,
@@ -90,7 +95,7 @@ export function ThreadPane({
   const reviewCount = pendingBookingActions.length + Number(Boolean(draft));
   const reviewIsOpen = expandedReviewId === selectedId;
   const { visibleMessages, reactionsByTarget } = useMemo(() => groupThreadReactions(messages), [messages]);
-  const nextBooking = upcomingBookings[0];
+  const nextVisit = useMemo(() => nextAppointment(upcomingBookings), [upcomingBookings]);
   const channelLabel = replyInApp ? "App" : ({ whatsapp: "WhatsApp", sms: "SMS", app: "App", email: "Email" }[conversation?.channel] ?? "WhatsApp");
   const isNearBottomRef = useRef(true);
   const lastConversationIdRef = useRef(null);
@@ -307,23 +312,21 @@ export function ThreadPane({
             </div>
           </details>
         </div>
-        {nextBooking && onOpenUpcomingBooking && (
-          <Button variant="quiet" size="sm"
-            type="button"
-            onClick={() => onOpenUpcomingBooking(nextBooking)}
-            className="thread-optional-compact mt-1 flex min-h-11 w-full items-center justify-start gap-2 whitespace-normal py-1 rounded-tile border border-brand-paper-line bg-white px-2 text-left text-xs text-brand-ink hover:bg-sd-sky-tint"
-          >
-            <CalendarDays size={16} aria-hidden="true" className="shrink-0" />
-            <span className="min-w-0">
-              <span className="block font-semibold">Upcoming appointment</span>
-              <span className="break-words">
-                {[nextBooking.dogName, new Date(`${nextBooking.date}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }), nextBooking.slot, SERVICES.find(({ id }) => id === nextBooking.service)?.name].filter(Boolean).join(" · ")}
-              </span>
-            </span>
-            {upcomingBookings.length > 1 && <span className="ml-auto shrink-0 font-semibold">+{upcomingBookings.length - 1} more</span>}
-          </Button>
-        )}
       </header>
+
+      {nextVisit.length > 0 && (
+        <div className="shrink-0 border-b border-brand-paper-line bg-white px-2 py-2 md:px-4">
+          <AppointmentSummary
+            className="thread-optional-compact"
+            visit={nextVisit}
+            todayStr={todayStr}
+            dogSizeById={dogSizeById}
+            onView={onOpenUpcomingBooking}
+            onReschedule={onRescheduleBooking}
+          />
+          <AppointmentSummaryLine className="thread-keyboard-line" visit={nextVisit} todayStr={todayStr} />
+        </div>
+      )}
 
       <NumberStoppedBanner
         key={conversation?.id ?? "none"}
