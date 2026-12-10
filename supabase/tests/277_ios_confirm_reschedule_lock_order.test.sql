@@ -26,7 +26,7 @@ set pgtap.hosted_dblink_password = 'postgres';
 begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
-select plan(22);
+select plan(24);
 
 create temp table _dblink_config (connstr text not null);
 insert into _dblink_config
@@ -103,6 +103,10 @@ insert into _cleanup values ($cleanup$
                      r.table_schema, r.table_name)
         using '27700000-0000-4000-8000-000000000010'::uuid;
     end loop;
+    delete from public.booking_visits
+     where id = '27700000-0000-4000-8000-000000000022';
+    delete from public.booking_lineages
+     where id = '27700000-0000-4000-8000-000000000021';
   end;
   $do$;
   delete from public.dogs
@@ -184,6 +188,32 @@ select extensions.dblink_exec('setup', $setup$
        limit 1
     )
   );
+
+  -- A matching winner-side legacy visit stands in for the visit that
+  -- merge_humans will find or create after moving loser bookings.
+  set local role postgres;
+  insert into public.booking_lineages (id, human_id)
+  values (
+    '27700000-0000-4000-8000-000000000021',
+    '27700000-0000-4000-8000-000000000020'
+  );
+  insert into public.booking_visits (
+    id, lineage_id, human_id, booking_date, runtime_generation,
+    lifecycle_state, approval_state, confirmation_state, legacy_compat_key
+  )
+  select
+    '27700000-0000-4000-8000-000000000022',
+    '27700000-0000-4000-8000-000000000021',
+    '27700000-0000-4000-8000-000000000020',
+    v.booking_date,
+    'legacy_compat',
+    'active',
+    'not_required',
+    'unconfirmed',
+    v.legacy_compat_key
+  from public.booking_visits v
+  join public.bookings b on b.visit_id = v.id
+  where b.id = '27700000-0000-4000-8000-000000000101';
   commit;
 $setup$);
 
@@ -354,6 +384,10 @@ begin
     perform h.x from extensions.dblink('holder', format(
       'select 1 from public.booking_visits where id = %L for update',
       (select id from _visit))) h(x int);
+  elsif p_hold = 'winner_visit' then
+    perform h.x from extensions.dblink('holder', format(
+      'select 1 from public.booking_visits where id = %L for update',
+      '27700000-0000-4000-8000-000000000022')) h(x int);
   else
     perform h.x from extensions.dblink('holder',
       $h$select 1 from public.bookings
@@ -486,6 +520,13 @@ select is((select outcome from _merge_booking_locked), 'P0001|merge_lock_conflic
   'booking contention returns the stable retryable merge refusal');
 select is((select bookings from _merge_booking_locked), 'free',
   'booking contention releases the earlier visit lock');
+
+create temp table _merge_winner_visit_locked as
+  select * from pg_temp.probe('try_merge', 'winner_visit', 'humans');
+select ok(not (select blocked from _merge_winner_visit_locked),
+  'merge does not wait while a winner-side legacy visit is locked');
+select is((select outcome from _merge_winner_visit_locked), 'P0001|merge_lock_conflict',
+  'winner-side visit contention returns the stable retryable merge refusal');
 
 select is(
   (select jsonb_build_object(

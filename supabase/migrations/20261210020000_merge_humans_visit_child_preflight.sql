@@ -117,6 +117,7 @@ begin
   end if;
 
   begin
+  begin
     -- Lock both people first, in UUID order. Customer dog creation/editing and
     -- signup approval take the same owner-row lock before touching dogs.
     perform h.id
@@ -167,8 +168,57 @@ begin
     where d.human_id = p_loser
     order by d.id
     for update of d nowait;
+
+    -- Lock every existing winner legacy visit NOWAIT before rehoming. This
+    -- closes the winner-side visit lock gap in the mutation phase.
+    perform v.id
+    from public.booking_visits v
+    where v.human_id = p_winner
+      and v.runtime_generation = 'legacy_compat'
+    order by v.id
+    for update of v nowait;
+
+    -- Pre-acquire every candidate transaction advisory key NOWAIT. If the
+    -- find-or-create helper later reaches the same key, this transaction owns
+    -- the reentrant lock and cannot wait behind a competing merge.
+    for v_booking in
+      select b.id, b.dog_id, b.booking_date, b.group_id
+      from public.bookings b
+      join public.booking_visits v on v.id = b.visit_id
+      where v.human_id = p_loser
+        and v.runtime_generation = 'legacy_compat'
+      order by b.id
+    loop
+      v_key := case
+        when v_booking.group_id is not null then 'group:' || v_booking.group_id::text
+        else 'row:' || v_booking.id::text
+      end;
+      if v_booking.group_id is not null and exists (
+        select 1
+        from public.booking_visits vw
+        join public.bookings bw on bw.visit_id = vw.id
+        where vw.human_id = p_winner
+          and vw.booking_date = v_booking.booking_date
+          and vw.legacy_compat_key = v_key
+          and vw.runtime_generation = 'legacy_compat'
+          and bw.dog_id = v_booking.dog_id
+          and bw.id <> v_booking.id
+      ) then
+        v_key := 'row:' || v_booking.id::text;
+      end if;
+      if not pg_try_advisory_xact_lock(
+        hashtextextended(
+          'sd_legacy_visit|' || p_winner::text || '|' ||
+          v_booking.booking_date::text || '|' || v_key,
+          0
+        )
+      ) then
+        raise exception 'merge_humans: source records are currently being changed; retry the merge'
+          using errcode = 'P0001', detail = 'merge_lock_conflict';
+      end if;
+    end loop;
   exception
-    when lock_not_available then
+    when lock_not_available or deadlock_detected then
       raise exception 'merge_humans: source records are currently being changed; retry the merge'
         using errcode = 'P0001', detail = 'merge_lock_conflict';
   end;
@@ -469,6 +519,11 @@ begin
         else l.email_opted_out_reason
       end
   where w.id = p_winner;
+  exception
+    when lock_not_available or deadlock_detected then
+      raise exception 'merge_humans: source records are currently being changed; retry the merge'
+        using errcode = 'P0001', detail = 'merge_lock_conflict';
+  end;
 end;
 $$;
 

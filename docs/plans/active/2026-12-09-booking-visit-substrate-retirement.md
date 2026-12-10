@@ -244,8 +244,10 @@ and visit rows in both orders, so the merge now acquires its human, legacy
 visit, booking and dog locks with `FOR UPDATE NOWAIT` inside a subtransaction.
 Contention returns SQLSTATE `P0001`, detail `merge_lock_conflict`; the
 subtransaction releases any partial locks before returning, without waiting
-inside a conflicting resource set. Existing staff authorization and
-non-legacy visit refusal are retained.
+inside a conflicting resource set. It also NOWAIT-locks winner legacy visits
+and candidate legacy-visit advisory keys before rehoming; the complete mutation
+and rollback phase catches lock/deadlock loss and returns the same controlled
+refusal. Existing staff authorization and non-legacy visit refusal are retained.
 
 Focused tests 280 and 281 pass 21 assertions, including full before/after row
 snapshots for both customers, dogs, bookings, visits, requests, todos and
