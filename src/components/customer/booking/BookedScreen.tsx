@@ -1,7 +1,7 @@
 import type { Ref } from "react";
 import { PawPrint } from "lucide-react";
 import { MESSAGE_CHANNEL_NOTICE } from "../../../constants/salonPolicies";
-import type { DepositInfo } from "../../../engine/bookingReceipt";
+import type { DepositInfo, TerminalSummary } from "../../../engine/bookingReceipt";
 import { useDogPhotoUrl } from "../../../supabase/hooks/useCustomerDogPhoto";
 import { AddToCalendarButton } from "../AddToCalendarButton";
 import { DepositHoldInstructions } from "../DepositHoldInstructions";
@@ -31,13 +31,11 @@ function SuccessFigure({ photoPath, serviceId }: { photoPath: string | null; ser
 
 export interface BookedScreenProps {
   headingRef: Ref<HTMLHeadingElement>;
-  heroPhotoPath: string | null;
-  heroServiceId: string | null;
+  /** The polaroid's subject: the first chosen dog with a photo, and the service for the mascot. */
+  hero: { photoPath: string | null; serviceId: string | null };
   depositInfo: DepositInfo | null;
   depositStatusUnknown: boolean;
-  dogNameStr: string;
-  dateLabel: string;
-  timeLabel: string;
+  summary: TerminalSummary;
   bookedIds: string[];
   /** Already worked out by the wizard from the change-deadline preview and policy. */
   changeGuidance: string;
@@ -46,23 +44,21 @@ export interface BookedScreenProps {
 
 export function BookedScreen({
   headingRef,
-  heroPhotoPath,
-  heroServiceId,
+  hero,
   depositInfo,
   depositStatusUnknown,
-  dogNameStr,
-  dateLabel,
-  timeLabel,
+  summary,
   bookedIds,
   changeGuidance,
   onComplete,
 }: BookedScreenProps) {
+  const { dogNameStr, dateLabel, timeLabel } = summary;
   // Keep the full server-issued identity; truncating UUIDs risks collisions.
   const bookingRef = bookedIds[0] ?? "";
   return (
     <SuccessShell>
       <div className="booking-success">
-        <SuccessFigure photoPath={heroPhotoPath} serviceId={heroServiceId} />
+        <SuccessFigure photoPath={hero.photoPath} serviceId={hero.serviceId} />
         <h1 ref={headingRef} tabIndex={-1} className="booking-success-title">
           {depositInfo ? "Deposit needed" : depositStatusUnknown ? "Appointment saved" : "All booked in!"}
           <ScribbleUnderline draw />

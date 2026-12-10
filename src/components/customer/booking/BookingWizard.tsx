@@ -519,23 +519,19 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
   // --- Success screens ---
   const terminal = terminalKind({ booked, waitlistJoined, requestSent });
   if (terminal) {
-    const { dogNameStr, dateLabel, timeLabel } = buildTerminalSummary({
+    const summary = buildTerminalSummary({
       dogNames: selectedDogs.map((d) => d.name),
       selectedDate,
       dropOffTime: slotAllocation?.dropOffTime,
     });
-    const { photoPath: heroPhotoPath, serviceId: heroServiceId } = pickHero(selectedDogs, dogs, services);
     return (
       <BookingTerminalScreen
         kind={terminal}
         headingRef={stepHeadingRef}
-        heroPhotoPath={heroPhotoPath}
-        heroServiceId={heroServiceId}
+        hero={pickHero(selectedDogs, dogs, services)}
         depositInfo={depositInfo}
         depositStatusUnknown={depositStatusUnknown}
-        dogNameStr={dogNameStr}
-        dateLabel={dateLabel}
-        timeLabel={timeLabel}
+        summary={summary}
         bookedIds={bookedIds}
         changeGuidance={receiptChangeGuidance(changeDeadline, portalPolicy)}
         onComplete={onComplete}

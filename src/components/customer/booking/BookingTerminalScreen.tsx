@@ -9,7 +9,8 @@ export interface BookingTerminalScreenProps extends BookedScreenProps {
 // Picks which end-of-flow screen to show. `kind` comes from terminalKind(),
 // which owns the precedence (request sent, then waitlist, then booked).
 export function BookingTerminalScreen({ kind, ...booked }: BookingTerminalScreenProps) {
-  const { headingRef, dogNameStr, dateLabel, timeLabel, onComplete } = booked;
+  const { headingRef, summary, onComplete } = booked;
+  const { dogNameStr, dateLabel, timeLabel } = summary;
   if (kind === "requestSent") {
     return (
       <RequestSentScreen
