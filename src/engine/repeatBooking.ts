@@ -107,3 +107,15 @@ export function resolveRepeatSeed(
 export function repeatLandingStep(seed: RepeatSeed): 2 | 3 {
   return seed.selectedDogs.every((dog) => seed.services[dog.dogId]) ? 3 : 2;
 }
+
+/**
+ * Where the wizard's repeat flow starts: nothing to repeat is "off"; with a
+ * draft that already holds dogs the customer chooses ("ask"); otherwise it is
+ * applied as soon as the fresh dog list arrives ("apply").
+ */
+export function initialRepeatMode(
+  entryCount: number,
+  draftHasDogs: boolean,
+): "off" | "ask" | "apply" {
+  return entryCount === 0 ? "off" : draftHasDogs ? "ask" : "apply";
+}

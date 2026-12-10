@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { lastVisitEntries, readRepeatEntries, repeatLandingStep, resolveRepeatSeed } from "./repeatBooking";
+import {
+  initialRepeatMode,
+  lastVisitEntries,
+  readRepeatEntries,
+  repeatLandingStep,
+  resolveRepeatSeed,
+} from "./repeatBooking";
 
 const dog = (id: string, over: Record<string, unknown> = {}) => ({
   id,
@@ -108,5 +114,20 @@ describe("readRepeatEntries", () => {
   it("returns nothing for non-arrays", () => {
     expect(readRepeatEntries(undefined)).toEqual([]);
     expect(readRepeatEntries({ dogId: "a" })).toEqual([]);
+  });
+});
+
+describe("initialRepeatMode", () => {
+  it("is off when there is nothing to repeat, whatever the draft holds", () => {
+    expect(initialRepeatMode(0, false)).toBe("off");
+    expect(initialRepeatMode(0, true)).toBe("off");
+  });
+
+  it("asks when a draft already holds dogs", () => {
+    expect(initialRepeatMode(2, true)).toBe("ask");
+  });
+
+  it("applies straight away when there is no draft to protect", () => {
+    expect(initialRepeatMode(1, false)).toBe("apply");
   });
 });
