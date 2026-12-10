@@ -191,6 +191,30 @@ describe("BookingWizard terminal screens", () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
+  it("request sent: the leave-the-page warning is on mid-flow and off once the request is sent", async () => {
+    const user = userEvent.setup();
+    const leave = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    renderWizard(`/customer/book?reschedule=${RESCHEDULE_ID}&approval=request`);
+
+    await user.click(await screen.findByRole("button", { name: "Confirm appointment" }));
+    await screen.findByRole("heading", { name: "Request sent" });
+
+    expect(leave()).toBe(false);
+  });
+
+  it("confirm step: leaving the page is still warned about before anything is sent", async () => {
+    renderWizard(`/customer/book?reschedule=${RESCHEDULE_ID}&approval=request`);
+    await screen.findByRole("button", { name: "Confirm appointment" });
+
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
   it("invalid reschedule: shows the alert, no heading, and Back calls onComplete", async () => {
     const user = userEvent.setup();
     const { onComplete } = renderWizard("/customer/book?reschedule=not-a-uuid");
