@@ -38,7 +38,6 @@ export interface BookedScreenProps {
   dogNameStr: string;
   dateLabel: string;
   timeLabel: string;
-  bookingRef: string;
   bookedIds: string[];
   /** Already worked out by the wizard from the change-deadline preview and policy. */
   changeGuidance: string;
@@ -54,11 +53,12 @@ export function BookedScreen({
   dogNameStr,
   dateLabel,
   timeLabel,
-  bookingRef,
   bookedIds,
   changeGuidance,
   onComplete,
 }: BookedScreenProps) {
+  // Keep the full server-issued identity; truncating UUIDs risks collisions.
+  const bookingRef = bookedIds[0] ?? "";
   return (
     <SuccessShell>
       <div className="booking-success">

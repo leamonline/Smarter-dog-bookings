@@ -30,7 +30,6 @@ function props(over: Partial<BookingTerminalScreenProps> = {}): BookingTerminalS
     dogNameStr: "Alfie & Bea",
     dateLabel: "Monday, 15 June 2099",
     timeLabel: "9:00am",
-    bookingRef: "ref-123",
     bookedIds: ["b1", "b2"],
     changeGuidance: "GUIDANCE LINE",
     onComplete: vi.fn(),
@@ -50,7 +49,7 @@ describe("BookingTerminalScreen", () => {
     render(<BookingTerminalScreen {...props()} />);
     expect(screen.getByRole("heading", { level: 1, name: /all booked in/i })).toBeInTheDocument();
     expect(screen.getByText("See you soon!")).toBeInTheDocument();
-    expect(screen.getByText("ref-123")).toBeInTheDocument();
+    expect(screen.getByText("b1", { selector: "code" })).toBeInTheDocument();
     expect(screen.getAllByTestId("calendar").map((n) => n.textContent)).toEqual(["b1", "b2"]);
     expect(screen.getByText(/GUIDANCE LINE/)).toBeInTheDocument();
     expect(screen.getByText(/Can't wait to see Alfie & Bea/)).toBeInTheDocument();
@@ -73,7 +72,7 @@ describe("BookingTerminalScreen", () => {
   });
 
   it("booked with no ref hides the ref line", () => {
-    render(<BookingTerminalScreen {...props({ bookingRef: "", bookedIds: [] })} />);
+    render(<BookingTerminalScreen {...props({ bookedIds: [] })} />);
     expect(screen.queryByText(/Booking ref/)).toBeNull();
   });
 

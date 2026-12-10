@@ -3,16 +3,14 @@ import { claimFunnelBlocker, claimFunnelStep } from "../../lib/funnelSession";
 import { mirrorIfLogged, type FunnelAnalyticsEvent } from "../../lib/analytics";
 import { dateStepBlocker, dogStepBlocker, type FunnelBlockedReason } from "../../engine/funnelBlockers";
 import type { ConfirmFailure } from "../../engine/confirmFailure";
-import type { useCustomerBookingWizard } from "../../supabase/hooks/useCustomerBookingWizard";
 import type { CustomerDog } from "../../supabase/repositories/dogsRepo";
 import type { BookingDenialInput } from "../../supabase/rpc";
 import type { WizardDog, ServiceId } from "../../types/index";
-
-type Wizard = ReturnType<typeof useCustomerBookingWizard>;
+import type { WizardClient } from "./wizardClient";
 
 export interface WizardTelemetryInput {
   /** The module-singleton wizard client; stable, so safe in dependency arrays. */
-  wizard: Wizard;
+  wizard: WizardClient;
   humanId: string;
   step: number;
   selectedDogs: WizardDog[];

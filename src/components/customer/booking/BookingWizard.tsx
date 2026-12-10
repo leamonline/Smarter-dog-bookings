@@ -536,8 +536,6 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
         dogNameStr={dogNameStr}
         dateLabel={dateLabel}
         timeLabel={timeLabel}
-        // Keep the full server-issued identity; truncating UUIDs risks collisions.
-        bookingRef={bookedIds[0] ?? ""}
         bookedIds={bookedIds}
         changeGuidance={receiptChangeGuidance(changeDeadline, portalPolicy)}
         onComplete={onComplete}
