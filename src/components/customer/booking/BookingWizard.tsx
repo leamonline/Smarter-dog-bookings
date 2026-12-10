@@ -166,11 +166,11 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
   // Warn before navigating away mid-wizard (U5). With the draft persistence
   // below this is now a backstop rather than the only protection.
   useEffect(() => {
-    if (step <= 1 || booked || waitlistJoined) return;
+    if (step <= 1 || booked || waitlistJoined || requestSent) return;
     const handler = (e: BeforeUnloadEvent) => { e.preventDefault(); };
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
-  }, [step, booked, waitlistJoined]);
+  }, [step, booked, waitlistJoined, requestSent]);
 
   useBookingDraftAutosave({
     save: saveDraft,
