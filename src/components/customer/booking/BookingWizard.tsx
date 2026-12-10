@@ -2,7 +2,6 @@ import { formatSlot } from "./formatSlot";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { useCustomerBookingWizard } from "../../../supabase/hooks/useCustomerBookingWizard";
-import type { CustomerDog } from "../../../supabase/repositories/dogsRepo";
 import { useDraftPersistence } from "../../../hooks/useDraftPersistence";
 import {
   SALON_SLOTS,
@@ -16,6 +15,9 @@ import { buildSlotGrid } from "../../../engine/slotGrid";
 import { toDateStr } from "../../../supabase/transforms";
 import { clearFunnelSession } from "../../../lib/funnelSession";
 import { useWizardTelemetry } from "../../../hooks/customerBooking/useWizardTelemetry";
+import { useBookingDraftAutosave } from "../../../hooks/customerBooking/useBookingDraftAutosave";
+import { useCustomerDogs } from "../../../hooks/customerBooking/useCustomerDogs";
+import { useRepeatBooking } from "../../../hooks/customerBooking/useRepeatBooking";
 import { usePortalPolicy } from "../../../hooks/customerBooking/usePortalPolicy";
 import { useChangeDeadlinePreview } from "../../../hooks/customerBooking/useChangeDeadlinePreview";
 import { useDepositRequirement } from "../../../hooks/customerBooking/useDepositRequirement";
@@ -58,9 +60,8 @@ import { ScribbleUnderline } from "../../ui/ScribbleUnderline.jsx";
 import { BrandStripe } from "../../ui/BrandStripe.jsx";
 import { SERVICES } from "../../../constants/salon";
 import {
-  initialRepeatMode,
   repeatLandingStep,
-  resolveRepeatSeed,
+  type RepeatSeed,
   type RepeatEntry,
 } from "../../../engine/repeatBooking";
 import { PawPrint, Check, ChevronLeft } from "lucide-react";
@@ -128,13 +129,6 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
   const suggestion = !rescheduleFrom && !draft ? readSuggestedSlot(location.search) : null;
   const validSuggestedDate = suggestion?.date ?? null;
   const suggestedTime = suggestion?.time;
-  const [repeatMode, setRepeatMode] = useState<"off" | "ask" | "apply" | "done">(() =>
-    initialRepeatMode(repeatEntries.length, draftHasDogs(draft)),
-  );
-  const [repeatSkipped, setRepeatSkipped] = useState<number | null>(null);
-  const [dogs, setDogs] = useState<CustomerDog[]>([]);
-  const [dogsLoading, setDogsLoading] = useState(true);
-  const [dogsError, setDogsError] = useState<string | null>(null);
   const [requestSent, setRequestSent] = useState(false);
   const [selectedDogs, setSelectedDogs] = useState<WizardDog[]>(() => draft?.selectedDogs ?? []);
   const [services, setServices] = useState<Record<string, ServiceId>>(() => draft?.services ?? {});
@@ -178,78 +172,43 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
     return () => window.removeEventListener("beforeunload", handler);
   }, [step, booked, waitlistJoined]);
 
-  // Save a draft snapshot as selections change; clear it once the flow has
-  // reached a terminal state so a completed booking can't be "restored".
-  useEffect(() => {
-    if (booked || waitlistJoined) {
-      clearDraft();
-      return;
-    }
-    saveDraft({ step, selectedDogs, services, selectedDate, slotAllocation });
-  }, [saveDraft, clearDraft, booked, waitlistJoined, step, selectedDogs, services, selectedDate, slotAllocation]);
+  useBookingDraftAutosave({
+    save: saveDraft,
+    clear: clearDraft,
+    finished: booked || waitlistJoined,
+    step,
+    selectedDogs,
+    services,
+    selectedDate,
+    slotAllocation,
+  });
 
-  // Shared so both the auto-fetch effect and the retry button below
-  // route through one signal — clicking retry aborts the prior load,
-  // and unmount aborts whichever request is in flight.
-  const dogsFetchControllerRef = useRef<AbortController | null>(null);
+  const {
+    dogs,
+    loading: dogsLoading,
+    error: dogsError,
+    refetch: fetchDogs,
+    addDog: handleDogAdded,
+  } = useCustomerDogs(wizard, humanRecord.id);
 
-  const fetchDogs = useCallback(async () => {
-    if (!wizard.connected) return;
-    dogsFetchControllerRef.current?.abort();
-    const controller = new AbortController();
-    dogsFetchControllerRef.current = controller;
-
-    setDogsLoading(true);
-    setDogsError(null);
-    try {
-      if (!wizard.connected) throw new Error("Not connected");
-      const { dogs: rows, error: fetchErr } = await wizard.listDogs({
-        humanId: humanRecord.id,
-        signal: controller.signal,
-      });
-      if (controller.signal.aborted) return;
-      if (fetchErr) throw fetchErr;
-      setDogs(
-        rows.map((d) => {
-          const breed = d.breed || "";
-          return {
-            id: d.id,
-            name: d.name,
-            breed,
-            size: d.size,
-            reportedSize: d.reportedSize,
-            isPregnant: d.isPregnant,
-            // The booked moment frames this photo in its polaroid.
-            photoPath: d.photoPath ?? null,
-          };
-        })
-      );
-    } catch (err) {
-      if (controller.signal.aborted) return;
-      setDogsError((err as RepoErrorShape).message || "Could not load your dogs");
-    } finally {
-      if (!controller.signal.aborted) setDogsLoading(false);
-    }
-  }, [humanRecord.id, wizard]);
-
-  useEffect(() => {
-    fetchDogs();
-    return () => dogsFetchControllerRef.current?.abort();
-  }, [fetchDogs]);
-
-  useEffect(() => {
-    if (repeatMode !== "apply" || dogsLoading) return;
-    setRepeatMode("done");
-    if (dogsError) return;
-    const seed = resolveRepeatSeed(repeatEntries, dogs);
-    if (seed.selectedDogs.length === 0) return;
-    setSelectedDogs(seed.selectedDogs);
-    setServices(seed.services);
-    setSelectedDate(null);
-    setSlotAllocation(null);
-    setRepeatSkipped(repeatEntries.length - seed.selectedDogs.length);
-    setStep(repeatLandingStep(seed));
-  }, [repeatMode, dogsLoading, dogsError, dogs, repeatEntries]);
+  const applyRepeatSeed = useCallback(
+    (seed: RepeatSeed) => {
+      setSelectedDogs(seed.selectedDogs);
+      setServices(seed.services);
+      setSelectedDate(null);
+      setSlotAllocation(null);
+      setStep(repeatLandingStep(seed));
+    },
+    [],
+  );
+  const { repeatMode, repeatSkipped, carryOn, startFromLastVisit } = useRepeatBooking({
+    entries: repeatEntries,
+    draftHasDogs: draftHasDogs(draft),
+    dogs,
+    dogsLoading,
+    dogsError,
+    onApply: applyRepeatSeed,
+  });
 
   const toggleDog = (dog: WizardDog) => {
     setSlotAllocation(null);
@@ -260,9 +219,6 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
     setServices((prev) => ({ ...prev, [dogId]: serviceId }));
   };
 
-  const handleDogAdded = (dog: CustomerDog) => {
-    setDogs((prev) => [...prev, dog]);
-  };
 
   const {
     fireDenialLog,
@@ -690,14 +646,14 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
               <button
                 type="button"
                 className="wizard-btn wizard-btn--primary"
-                onClick={() => setRepeatMode("done")}
+                onClick={carryOn}
               >
                 Carry on with my booking
               </button>
               <button
                 type="button"
                 className="wizard-btn wizard-btn--back"
-                onClick={() => setRepeatMode("apply")}
+                onClick={startFromLastVisit}
               >
                 Start from my last visit
               </button>
