@@ -29,6 +29,11 @@ const BUDGETS: Array<{ file: string; maxLines: number; debt: string }> = [
   // hooks/dogs/ (useDogsDirectory / useDogMutations / useDogLookups). The
   // facade must stay a thin composer: new logic goes in a sub-hook.
   { file: "./supabase/hooks/useDogs.ts", maxLines: 120, debt: "Seam review — useDogs" },
+  // BookingWizard.tsx — 1,384 lines before the split (Dec 2026); about 806 once the
+  // terminal screens, the receipt/draft/entry rules and the data and telemetry hooks
+  // moved out. confirm and waitlist handling stay here on purpose. New logic goes in
+  // src/engine or src/hooks/customerBooking, not back in here.
+  { file: "./components/customer/booking/BookingWizard.tsx", maxLines: 820, debt: "Seam review — BookingWizard" },
 ];
 
 describe("register size ratchet (Debt 6, 7, 9 + useDogs)", () => {
