@@ -16,6 +16,9 @@ import { buildSlotGrid } from "../../../engine/slotGrid";
 import { toDateStr } from "../../../supabase/transforms";
 import { clearFunnelSession } from "../../../lib/funnelSession";
 import { useWizardTelemetry } from "../../../hooks/customerBooking/useWizardTelemetry";
+import { usePortalPolicy } from "../../../hooks/customerBooking/usePortalPolicy";
+import { useChangeDeadlinePreview } from "../../../hooks/customerBooking/useChangeDeadlinePreview";
+import { useDepositRequirement } from "../../../hooks/customerBooking/useDepositRequirement";
 import {
   categoriseConfirmFailure,
   HANDLED_RESCHEDULE_CODES,
@@ -38,14 +41,7 @@ import {
   readSuggestedSlot,
   type RescheduleFromState,
 } from "../../../engine/wizardEntry";
-import {
-  LEGACY_BOOKING_HORIZON_DAYS,
-  UNKNOWN_PORTAL_POLICY,
-  changeAppointmentCopy,
-  type ChangeDeadlinePreview,
-  type CustomerPortalPolicy,
-} from "../../../supabase/customerBookingRules";
-import { deadlineAnchorSlot } from "../../../engine/changeDeadline";
+import { changeAppointmentCopy } from "../../../supabase/customerBookingRules";
 import { mapDenialReason, friendlyDenialMessage, isAccountRefusal } from "../../../engine/denials";
 import { logger } from "../../../lib/logger";
 import type { WizardDog, ServiceId, SlotAllocation } from "../../../types/index";
@@ -150,21 +146,6 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
   const [error, setError] = useState<string | null>(null);
   const [booked, setBooked] = useState(false);
   const [bookedIds, setBookedIds] = useState<string[]>([]);
-  const [bookingHorizonDays, setBookingHorizonDays] = useState(LEGACY_BOOKING_HORIZON_DAYS);
-  // The customer-visible policy behind step 5's change-deadline sentence. Starts
-  // "unknown", which renders no promise at all — never a guessed one.
-  const [portalPolicy, setPortalPolicy] = useState<CustomerPortalPolicy>(UNKNOWN_PORTAL_POLICY);
-  // Whether the slot on the confirm step is ALREADY past the point where this
-  // customer could change or cancel it online. Answered by the server for the
-  // exact date and slot in hand; null until it has answered, which renders no
-  // warning rather than a guessed one.
-  const [changeDeadline, setChangeDeadline] = useState<ChangeDeadlinePreview | null>(null);
-  // Whether THIS owner must pay a deposit to hold the appointment. Fetched here
-  // rather than read out of SlotSelection because a restored draft can land
-  // straight on step 5 without step 4 ever mounting. null = not established, in
-  // which case step 5 says nothing about deposits (the read fails open, so a
-  // missing flag is not evidence that no deposit is due).
-  const [depositRequired, setDepositRequired] = useState<boolean | null>(null);
   const [datePage, setDatePage] = useState(0);
   const datePageCache = useRef(new Map<string, DatePageAvailability>());
   // Deposit-required owners: the DB stamps reference + due-by at insert;
@@ -176,85 +157,12 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
   const [waitlistJoined, setWaitlistJoined] = useState(false);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
 
-  // This customer-safe read is advisory UI configuration only. The legacy
-  // 28-day state remains in place for a missing client, an RPC failure, or an
-  // unmounted wizard, so a transient read never blocks a customer booking.
-  useEffect(() => {
-    let cancelled = false;
-    if (!wizard.connected) return;
-    void wizard.resolvePortalPolicy((rpcError) => {
-      logger.error("Failed to fetch customer booking rules", rpcError, {
-        tags: { component: "BookingWizard", op: "current_customer_booking_rules" },
-      });
-    }).then((policy) => {
-      if (cancelled) return;
-      setPortalPolicy(policy);
-      setBookingHorizonDays(policy.horizonDays);
-    }).catch((rpcError) => {
-      logger.error("Failed to fetch customer booking rules", rpcError, {
-        tags: { component: "BookingWizard", op: "current_customer_booking_rules" },
-      });
-    });
-    return () => { cancelled = true; };
-  }, [wizard]);
-
-  // Is the slot in hand already past the online change deadline? Asked only on
-  // the confirm step, for the exact date and anchor slot the customer is about
-  // to commit to, and re-asked whenever either changes.
-  //
-  // September 2026: a customer booked at 10:32 for 08:30 the next morning —
-  // 22h58m ahead, so already inside the 24-hour window as she confirmed — and
-  // found out only when a change was refused 2h47m later. The confirm step said
-  // "Changes close 24 hours before your appointment", which was true and, for
-  // that booking, useless.
-  //
-  // Fail-quiet: a failed read leaves this null and the generic sentence stands.
-  // The gate is unaffected either way.
-  useEffect(() => {
-    if (!wizard.connected || step !== 5) return undefined;
-    const anchorSlot = deadlineAnchorSlot(slotAllocation);
-    if (!selectedDate || !anchorSlot) {
-      setChangeDeadline(null);
-      return undefined;
-    }
-    let cancelled = false;
-    void wizard.resolveChangeDeadlinePreview(
-      { bookingDate: selectedDate, slot: anchorSlot },
-      (rpcError) => {
-        logger.error("Failed to fetch the change-deadline preview", rpcError, {
-          tags: { component: "BookingWizard", op: "customer_change_deadline_preview" },
-        });
-      },
-    ).then((preview) => {
-      if (cancelled) return;
-      setChangeDeadline(preview);
-    }).catch((rpcError) => {
-      if (cancelled) return;
-      setChangeDeadline(null);
-      logger.error("Failed to fetch the change-deadline preview", rpcError, {
-        tags: { component: "BookingWizard", op: "customer_change_deadline_preview" },
-      });
-    });
-    return () => { cancelled = true; };
-  }, [wizard, step, selectedDate, slotAllocation]);
-
-  // Per-owner deposit rule. Best-effort and fail-open, exactly like SlotSelection's
-  // own read: the DB stamping trigger remains the authority, so a failure here
-  // only means step 5 stays quiet about deposits.
-  useEffect(() => {
-    let cancelled = false;
-    if (!wizard.connected) return;
-    void wizard.getBookingRules(humanRecord.id)
-      .then((rules) => {
-        if (!cancelled && rules) setDepositRequired(rules.depositRequired);
-      })
-      .catch((rulesError) => {
-        logger.error("Failed to fetch per-human booking rules", rulesError, {
-          tags: { component: "BookingWizard", op: "get_booking_rules" },
-        });
-      });
-    return () => { cancelled = true; };
-  }, [humanRecord.id, wizard]);
+  // Policy, change-deadline preview and deposit rule: three advisory reads that
+  // fail quiet. Called here, ahead of the focus effect, to keep effect order.
+  const portalPolicy = usePortalPolicy(wizard);
+  const bookingHorizonDays = portalPolicy.horizonDays;
+  const changeDeadline = useChangeDeadlinePreview({ wizard, enabled: step === 5, selectedDate, slotAllocation });
+  const depositRequired = useDepositRequirement(wizard, humanRecord.id);
 
   // Focus the step heading when the step changes (A2: focus management)
   useEffect(() => {
