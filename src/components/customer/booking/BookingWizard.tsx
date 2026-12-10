@@ -29,6 +29,14 @@ import {
   type ConfirmFailure,
   type RepoErrorShape,
 } from "../../../engine/confirmFailure";
+import {
+  buildTerminalSummary,
+  pickHero,
+  receiptChangeGuidance,
+  type DepositInfo,
+} from "../../../engine/bookingReceipt";
+import { estimatedTotalPounds } from "../../../engine/estimatedTotal";
+import { toggleDogSelection } from "../../../engine/wizardSelection";
 import { bookingDraftKey, draftHasDogs, type BookingDraft, type WizardStep } from "../../../engine/wizardDraft";
 import {
   isApprovalRequired,
@@ -46,7 +54,6 @@ import {
 } from "../../../supabase/customerBookingRules";
 import { deadlineAnchorSlot } from "../../../engine/changeDeadline";
 import { mapDenialReason, friendlyDenialMessage, isAccountRefusal } from "../../../engine/denials";
-import { resolveServicePricePence } from "../../../engine/bookingRules";
 import { logger } from "../../../lib/logger";
 import type { WizardDog, ServiceId, SlotAllocation } from "../../../types/index";
 import { DogSelection } from "./DogSelection";
@@ -88,38 +95,6 @@ function fmtDateForReason(dateStr: string): string {
   return new Date(dateStr + "T00:00:00").toLocaleDateString("en-GB", {
     day: "numeric", month: "short", year: "numeric",
   });
-}
-
-// What the receipt says about changing the booking just made. It reads the
-// same server answer as the confirm step's warning — the change deadline for
-// this exact visit — so the dashboard is suggested only when it can actually
-// move or cancel the booking, and WhatsApp when it cannot. With no answer,
-// both routes are offered rather than a guess.
-function receiptChangeGuidance(
-  preview: ChangeDeadlinePreview | null,
-  policy: CustomerPortalPolicy,
-): string {
-  const cancelOff = preview?.allowCancellations === false || policy.allowCancellations === false;
-  // Moving has its own switch. A server that does not report it (null) is the
-  // older one, where moving followed the cancellation answer.
-  const moveOff =
-    preview?.allowRescheduling === false ||
-    (preview?.allowRescheduling == null && cancelOff);
-  if (cancelOff && (moveOff || preview?.passed === true)) {
-    return "Need to change something? Message us on WhatsApp.";
-  }
-  if (cancelOff) {
-    return "Need to move it? You can do that from your dashboard. To cancel, message us on WhatsApp.";
-  }
-  if (preview?.allowCancellations === true) {
-    if (preview.passed) {
-      return "It's too close to the day to change online, so if anything comes up, message us on WhatsApp.";
-    }
-    return moveOff
-      ? "Need to cancel? You can do that from your dashboard. To move it, message us on WhatsApp."
-      : "Need to change something? You can move or cancel it from your dashboard.";
-  }
-  return "Need to change something? Head to your dashboard, or message us on WhatsApp.";
 }
 
 const STEP_TITLES = [
@@ -239,12 +214,7 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
   // we read them back after creation so the success screen can show the
   // payment instructions. Null = no deposit needed (or lookup failed —
   // the dashboard panel shows the same details).
-  const [depositInfo, setDepositInfo] = useState<{
-    amount: number;
-    reference: string | null;
-    dueBy: string | null;
-    bank: { accountName: string; sortCode: string; accountNumber: string } | null;
-  } | null>(null);
+  const [depositInfo, setDepositInfo] = useState<DepositInfo | null>(null);
   const [depositStatusUnknown, setDepositStatusUnknown] = useState(false);
   const [waitlistJoined, setWaitlistJoined] = useState(false);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -418,12 +388,7 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
 
   const toggleDog = (dog: WizardDog) => {
     setSlotAllocation(null);
-    setSelectedDogs((prev) => {
-      const exists = prev.find((d) => d.dogId === dog.dogId);
-      if (exists) return prev.filter((d) => d.dogId !== dog.dogId);
-      if (prev.length >= 4) return prev;
-      return [...prev, dog];
-    });
+    setSelectedDogs((prev) => toggleDogSelection(prev, dog));
   };
 
   const selectService = (dogId: string, serviceId: ServiceId) => {
@@ -909,26 +874,18 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
 
   // --- Success screens ---
   if (booked || waitlistJoined || requestSent) {
-    const dateLabel = selectedDate
-      ? new Date(selectedDate + "T00:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
-      : "";
-    const dropOff = slotAllocation?.dropOffTime || "";
-    const fmtTime = (s: string) => { const [h, m] = s.split(":").map(Number); return `${h > 12 ? h - 12 : h}:${String(m).padStart(2, "0")}${h >= 12 ? "pm" : "am"}`; };
-
-    const dogNames = selectedDogs.map((d) => d.name);
-    const dogNameStr = dogNames.length === 1
-      ? dogNames[0]
-      : dogNames.slice(0, -1).join(", ") + " & " + dogNames[dogNames.length - 1];
+    const { dogNameStr, dateLabel, timeLabel } = buildTerminalSummary({
+      dogNames: selectedDogs.map((d) => d.name),
+      selectedDate,
+      dropOffTime: slotAllocation?.dropOffTime,
+    });
     // Keep the full server-issued identity; truncating UUIDs risks collisions.
     const bookingRef = bookedIds[0] ?? "";
-    // The first chosen dog with a photo is the polaroid's subject; its service
-    // picks the mascot. With no photo anywhere, the first dog's service does.
-    const photoDog = selectedDogs
-      .map((d) => dogs.find((dog) => dog.id === d.dogId))
-      .find((dog) => !!dog?.photoPath);
-    const heroDogId = photoDog?.id ?? selectedDogs[0]?.dogId ?? null;
-    const heroPhotoPath = photoDog?.photoPath ?? null;
-    const heroServiceId = heroDogId ? services[heroDogId] ?? null : null;
+    const { photoPath: heroPhotoPath, serviceId: heroServiceId } = pickHero(
+      selectedDogs,
+      dogs,
+      services,
+    );
 
     if (requestSent) {
       return (
@@ -946,7 +903,7 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
             <p className="booking-success-subtitle">
               We&apos;ve sent your preferred time for {dogNameStr} on{" "}
               <strong>{dateLabel}</strong> at{" "}
-              <strong>{fmtTime(dropOff)}</strong> to the team. Your original
+              <strong>{timeLabel}</strong> to the team. Your original
               appointment stays booked unless they approve the change.
             </p>
             <div className="booking-success-actions">
@@ -1007,7 +964,7 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
               <>
                 We&apos;re holding {dogNameStr}&apos;s appointment on{" "}
                 <strong>{dateLabel}</strong> at{" "}
-                <strong>{fmtTime(dropOff)}</strong> until the deposit deadline
+                <strong>{timeLabel}</strong> until the deposit deadline
                 below.
               </>
             ) : depositStatusUnknown ? (
@@ -1019,7 +976,7 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
               <>
                 Can&apos;t wait to see {dogNameStr} on{" "}
                 <strong>{dateLabel}</strong> at{" "}
-                <strong>{fmtTime(dropOff)}</strong>.
+                <strong>{timeLabel}</strong>.
               </>
             )}
           </p>
@@ -1123,12 +1080,8 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
 
         {/* Running price estimate (U3: shows from step 2 once services selected) */}
         {step >= 2 && Object.keys(services).length > 0 && (() => {
-          const prices = selectedDogs
-            .filter((d) => services[d.dogId])
-            .map((d) => resolveServicePricePence(services[d.dogId] as string, d.size))
-            .filter((p): p is number => p != null);
-          if (prices.length === 0) return null;
-          const total = prices.reduce((sum, p) => sum + p, 0) / 100;
+          const total = estimatedTotalPounds(selectedDogs, services);
+          if (total === null) return null;
           return (
             <div className="booking-wizard-inline-total text-body font-semibold text-[var(--color-ink-muted)]">
               Estimated total: from {"£"}{total} (final price confirmed at your appointment)
