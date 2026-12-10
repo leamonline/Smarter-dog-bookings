@@ -1,6 +1,5 @@
 import { formatSlot } from "./formatSlot";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { MESSAGE_CHANNEL_NOTICE } from "../../../constants/salonPolicies";
 import { useLocation } from "react-router-dom";
 import { useCustomerBookingWizard } from "../../../supabase/hooks/useCustomerBookingWizard";
 import type { CustomerDog } from "../../../supabase/repositories/dogsRepo";
@@ -33,6 +32,7 @@ import {
   buildTerminalSummary,
   pickHero,
   receiptChangeGuidance,
+  terminalKind,
   type DepositInfo,
 } from "../../../engine/bookingReceipt";
 import { estimatedTotalPounds } from "../../../engine/estimatedTotal";
@@ -63,12 +63,10 @@ import { DateSelection, type DatePageAvailability } from "./DateSelection";
 import { SlotSelection } from "./SlotSelection";
 import { BookingConfirmation } from "./BookingConfirmation";
 import { BookingSummarySidebar } from "./BookingSummarySidebar";
-import { AddToCalendarButton } from "../AddToCalendarButton";
-import { DepositHoldInstructions } from "../DepositHoldInstructions";
+import { BookingTerminalScreen } from "./BookingTerminalScreen";
+import { InvalidRescheduleScreen } from "./NoticeScreens";
 import { ScribbleUnderline } from "../../ui/ScribbleUnderline.jsx";
 import { BrandStripe } from "../../ui/BrandStripe.jsx";
-import { ServiceMascot } from "../../ui/ServiceMascot.jsx";
-import { useDogPhotoUrl } from "../../../supabase/hooks/useCustomerDogPhoto";
 import { SERVICES } from "../../../constants/salon";
 import {
   initialRepeatMode,
@@ -76,7 +74,7 @@ import {
   resolveRepeatSeed,
   type RepeatEntry,
 } from "../../../engine/repeatBooking";
-import { Clipboard, PawPrint, Check, ChevronLeft, ArrowRight } from "lucide-react";
+import { PawPrint, Check, ChevronLeft } from "lucide-react";
 import "./booking-wizard.css";
 
 interface HumanRecord {
@@ -104,40 +102,6 @@ const STEP_TITLES = [
   "Choose a time",
   "Confirm booking",
 ];
-
-// Five paw prints scattered around the success screen, gently floating.
-// The booked moment's picture (flyer visual language, decisions 9 and 10):
-// the dog's own photo in the taped polaroid when the customer has added one,
-// the paw placeholder when not, and the service's mascot on the corner,
-// bouncing once. It replaced a loop of floating paws, because the approved
-// motion is three single moves and nothing that keeps going. Decorative: the
-// heading and sentence below say everything it shows.
-function SuccessFigure({ photoPath, serviceId }: { photoPath: string | null; serviceId: string | null }) {
-  const { url, onLoadError } = useDogPhotoUrl(photoPath);
-  return (
-    <div className="booking-success-figure" aria-hidden="true">
-      <div className="booking-success-polaroid">
-        <div className="booking-success-polaroid-photo">
-          {url ? <img src={url} alt="" onError={onLoadError} /> : <PawPrint size={48} />}
-        </div>
-      </div>
-      {serviceId && <ServiceMascot serviceId={serviceId} size={68} bounce />}
-    </div>
-  );
-}
-
-// Gives every terminal screen (booked / waitlisted / request sent / invalid
-// reschedule) the same branded backdrop as the rest of the wizard — without
-// it these screens fell back to the plain page background, breaking
-// continuity right at the flow's emotional high point.
-function SuccessShell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="booking-wizard">
-      <BrandStripe />
-      {children}
-    </div>
-  );
-}
 
 export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWizardProps) {
   const location = useLocation();
@@ -855,169 +819,35 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
   };
 
   if (rescheduleFrom?.invalid) {
-    return (
-      <SuccessShell>
-        <div className="booking-success booking-success--recovery">
-          <div role="alert" className="portal-alert portal-alert--error">
-            This reschedule link isn’t valid. Please return to your dashboard and choose Reschedule again.
-          </div>
-          <div className="booking-success-actions">
-            <button onClick={onComplete} className="wizard-btn wizard-btn--primary">
-              Back to dashboard
-              <ArrowRight size={16} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      </SuccessShell>
-    );
+    return <InvalidRescheduleScreen onComplete={onComplete} />;
   }
 
   // --- Success screens ---
-  if (booked || waitlistJoined || requestSent) {
+  const terminal = terminalKind({ booked, waitlistJoined, requestSent });
+  if (terminal) {
     const { dogNameStr, dateLabel, timeLabel } = buildTerminalSummary({
       dogNames: selectedDogs.map((d) => d.name),
       selectedDate,
       dropOffTime: slotAllocation?.dropOffTime,
     });
-    // Keep the full server-issued identity; truncating UUIDs risks collisions.
-    const bookingRef = bookedIds[0] ?? "";
-    const { photoPath: heroPhotoPath, serviceId: heroServiceId } = pickHero(
-      selectedDogs,
-      dogs,
-      services,
-    );
-
-    if (requestSent) {
-      return (
-        <SuccessShell>
-          <div className="booking-success booking-success--waitlist">
-            <div className="booking-success-polaroid" aria-hidden="true">
-              <div className="booking-success-polaroid-photo">
-                <Clipboard size={48} />
-              </div>
-            </div>
-            <h1 ref={stepHeadingRef} tabIndex={-1} className="booking-success-title">
-              Request sent
-              <ScribbleUnderline color="var(--color-brand-coral)" />
-            </h1>
-            <p className="booking-success-subtitle">
-              We&apos;ve sent your preferred time for {dogNameStr} on{" "}
-              <strong>{dateLabel}</strong> at{" "}
-              <strong>{timeLabel}</strong> to the team. Your original
-              appointment stays booked unless they approve the change.
-            </p>
-            <div className="booking-success-actions">
-              <button onClick={onComplete} className="wizard-btn wizard-btn--primary">
-                Back to dashboard
-                <ArrowRight size={16} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        </SuccessShell>
-      );
-    }
-
-    if (waitlistJoined && !booked) {
-      return (
-        <SuccessShell>
-          <div className="booking-success booking-success--waitlist">
-            <div className="booking-success-polaroid" aria-hidden="true">
-              <div className="booking-success-polaroid-photo">
-                <Clipboard size={48} />
-              </div>
-            </div>
-            <h1 ref={stepHeadingRef} tabIndex={-1} className="booking-success-title">
-              You&apos;re on the waitlist!
-              <ScribbleUnderline color="var(--color-brand-coral)" />
-            </h1>
-            <p className="booking-success-subtitle">
-              We&apos;ve added {dogNameStr} to the waitlist for <strong>{dateLabel}</strong>. We&apos;ll be in touch as soon as a slot opens up.
-            </p>
-            <div className="booking-success-actions">
-              <button onClick={onComplete} className="wizard-btn wizard-btn--primary">
-                Back to dashboard
-                <ArrowRight size={16} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        </SuccessShell>
-      );
-    }
-
+    const { photoPath: heroPhotoPath, serviceId: heroServiceId } = pickHero(selectedDogs, dogs, services);
     return (
-      <SuccessShell>
-        <div className="booking-success">
-          <SuccessFigure photoPath={heroPhotoPath} serviceId={heroServiceId} />
-          <h1 ref={stepHeadingRef} tabIndex={-1} className="booking-success-title">
-            {depositInfo
-              ? "Deposit needed"
-              : depositStatusUnknown
-                ? "Appointment saved"
-                : "All booked in!"}
-            <ScribbleUnderline draw />
-          </h1>
-          {!depositInfo && !depositStatusUnknown && (
-            <span className="booking-success-hand">See you soon!</span>
-          )}
-          <p className="booking-success-subtitle">
-            {depositInfo ? (
-              <>
-                We&apos;re holding {dogNameStr}&apos;s appointment on{" "}
-                <strong>{dateLabel}</strong> at{" "}
-                <strong>{timeLabel}</strong> until the deposit deadline
-                below.
-              </>
-            ) : depositStatusUnknown ? (
-              <>
-                Your appointment has been saved. Please check your dashboard for
-                any deposit step before treating it as confirmed.
-              </>
-            ) : (
-              <>
-                Can&apos;t wait to see {dogNameStr} on{" "}
-                <strong>{dateLabel}</strong> at{" "}
-                <strong>{timeLabel}</strong>.
-              </>
-            )}
-          </p>
-          {depositInfo && (
-            <div
-              role="status"
-              aria-label="Deposit needed"
-              className="wizard-card"
-              style={{ textAlign: "left", marginTop: 12 }}
-            >
-              <h2 style={{ fontSize: 16, marginTop: 0 }}>
-                Your £{depositInfo.amount} deposit
-              </h2>
-              <DepositHoldInstructions
-                amount={depositInfo.amount}
-                reference={depositInfo.reference}
-                dueBy={depositInfo.dueBy}
-                bank={depositInfo.bank}
-                compact
-              />
-            </div>
-          )}
-          {bookingRef && (
-            <div className="booking-success-ref">
-              Booking ref · <code>{bookingRef}</code>
-            </div>
-          )}
-          <div className="booking-success-actions">
-            {bookedIds.map((id) => (
-              <AddToCalendarButton key={id} bookingId={id} />
-            ))}
-            <button onClick={onComplete} className="wizard-btn wizard-btn--primary">
-              Back to dashboard
-              <ArrowRight size={16} aria-hidden="true" />
-            </button>
-          </div>
-          <p className="booking-success-footnote">
-            We&apos;ll send a reminder the day before. {MESSAGE_CHANNEL_NOTICE} {receiptChangeGuidance(changeDeadline, portalPolicy)}
-          </p>
-        </div>
-      </SuccessShell>
+      <BookingTerminalScreen
+        kind={terminal}
+        headingRef={stepHeadingRef}
+        heroPhotoPath={heroPhotoPath}
+        heroServiceId={heroServiceId}
+        depositInfo={depositInfo}
+        depositStatusUnknown={depositStatusUnknown}
+        dogNameStr={dogNameStr}
+        dateLabel={dateLabel}
+        timeLabel={timeLabel}
+        // Keep the full server-issued identity; truncating UUIDs risks collisions.
+        bookingRef={bookedIds[0] ?? ""}
+        bookedIds={bookedIds}
+        changeGuidance={receiptChangeGuidance(changeDeadline, portalPolicy)}
+        onComplete={onComplete}
+      />
     );
   }
 
