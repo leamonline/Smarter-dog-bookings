@@ -23,7 +23,20 @@ import {
   dogStepBlocker,
   type FunnelBlockedReason,
 } from "../../../engine/funnelBlockers";
-import { categoriseConfirmFailure, type ConfirmFailure } from "../../../engine/confirmFailure";
+import {
+  categoriseConfirmFailure,
+  HANDLED_RESCHEDULE_CODES,
+  type ConfirmFailure,
+  type RepoErrorShape,
+} from "../../../engine/confirmFailure";
+import { bookingDraftKey, draftHasDogs, type BookingDraft, type WizardStep } from "../../../engine/wizardDraft";
+import {
+  isApprovalRequired,
+  parseRescheduleSource,
+  readRepeatRequest,
+  readSuggestedSlot,
+  type RescheduleFromState,
+} from "../../../engine/wizardEntry";
 import {
   LEGACY_BOOKING_HORIZON_DAYS,
   UNKNOWN_PORTAL_POLICY,
@@ -51,7 +64,7 @@ import { ServiceMascot } from "../../ui/ServiceMascot.jsx";
 import { useDogPhotoUrl } from "../../../supabase/hooks/useCustomerDogPhoto";
 import { SERVICES } from "../../../constants/salon";
 import {
-  readRepeatEntries,
+  initialRepeatMode,
   repeatLandingStep,
   resolveRepeatSeed,
   type RepeatEntry,
@@ -71,48 +84,11 @@ interface BookingWizardProps {
   onCancel: () => void;
 }
 
-/**
- * Optional display state passed by BookingCard when the customer chooses
- * Reschedule. The original booking UUID in the URL is authoritative; these
- * labels may disappear across refresh/auth navigation without changing the
- * operation back into an ordinary booking.
- */
-interface RescheduleFromState {
-  id: string;
-  // Pre-formatted display labels so the wizard's banner doesn't have
-  // to re-fetch the original booking just to show what's being moved.
-  dateLabel?: string;
-  timeLabel?: string;
-  dogName?: string;
-  invalid?: boolean;
-}
-
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
 function fmtDateForReason(dateStr: string): string {
   return new Date(dateStr + "T00:00:00").toLocaleDateString("en-GB", {
     day: "numeric", month: "short", year: "numeric",
   });
 }
-
-/**
- * Errors surfaced by the booking repos. Supabase trigger failures carry a
- * Postgres `code` (P0001 for raise_exception); handleConfirm also stamps
- * that code onto a plain Error so its catch-block matcher can read it.
- */
-interface RepoErrorShape {
-  message?: string;
-  code?: string;
-  // The gates emit their reason code here since migration 20260826120000
-  // (#665). PostgREST surfaces a raised DETAIL as `details`, and supabase-js
-  // passes it through untouched.
-  details?: string | null;
-}
-
-// Reschedule rejections the wizard recognises and writes specific copy for.
-// They are ordinary outcomes, not faults, so they are not reported as errors.
-const HANDLED_RESCHEDULE_CODES = ["SDC02", "SDR01", "SDR02", "SDC04", "SDR05"];
 
 // What the receipt says about changing the booking just made. It reads the
 // same server answer as the confirm step's warning — the change deadline for
@@ -190,74 +166,42 @@ function SuccessShell({ children }: { children: React.ReactNode }) {
 
 export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWizardProps) {
   const location = useLocation();
-  const approvalMode =
-    new URLSearchParams(location.search).get("approval");
-  // Keep the original booking ID in the URL so a refresh or auth redirect
-  // cannot silently turn a reschedule into an ordinary second booking. Route
-  // state still carries the friendly labels, but is no longer authoritative.
-  const [rescheduleFrom] = useState<RescheduleFromState | null>(() => {
-    const state = location.state as { rescheduleFrom?: RescheduleFromState } | null;
-    const queryId = new URLSearchParams(location.search).get("reschedule");
-    if (queryId !== null) {
-      if (!UUID_RE.test(queryId)) return { id: queryId, invalid: true };
-      return state?.rescheduleFrom?.id === queryId
-        ? state.rescheduleFrom
-        : { id: queryId };
-    }
-    // Route state is intentionally display-only. If it says this was a
-    // reschedule but the durable query parameter has disappeared, stop here
-    // instead of silently treating the flow as a brand-new booking.
-    return state?.rescheduleFrom
-      ? { id: state.rescheduleFrom.id, invalid: true }
-      : null;
-  });
-  const approvalRequired =
-    approvalMode === "request" &&
-    rescheduleFrom !== null &&
-    !rescheduleFrom.invalid;
+  // The original booking ID lives in the URL so a refresh or auth redirect
+  // cannot silently turn a reschedule into an ordinary second booking.
+  const [rescheduleFrom] = useState<RescheduleFromState | null>(() =>
+    parseRescheduleSource(location.search, location.state),
+  );
+  const approvalRequired = isApprovalRequired(location.search, rescheduleFrom);
 
   // Persist an in-progress booking to localStorage so navigating away (back
   // button, refresh) doesn't wipe the customer's selections. Disabled during a
   // reschedule: a leftover draft from an abandoned normal booking must not
   // bleed into the visit being moved.
-  interface BookingDraft {
-    step: 1 | 2 | 3 | 4 | 5;
-    selectedDogs: WizardDog[];
-    services: Record<string, ServiceId>;
-    selectedDate: string | null;
-    slotAllocation: SlotAllocation | null;
-  }
-  const draftKey = `sdb:draft:booking:${humanRecord.id}`;
   const {
-    restored,
+    restored: draft,
     save: saveDraft,
     clear: clearDraft,
-  } = useDraftPersistence(draftKey, { enabled: !rescheduleFrom });
+  } = useDraftPersistence<BookingDraft>(bookingDraftKey(humanRecord.id), {
+    enabled: !rescheduleFrom,
+  });
   const wizard = useCustomerBookingWizard();
   const { requestDogSizeCheck } = useCustomerDogActions();
-  const draft = restored as unknown as BookingDraft | null;
 
-  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(() => draft?.step ?? 1);
+  const [step, setStep] = useState<WizardStep>(() => draft?.step ?? 1);
 
   // "Book the same groom again" (#1073). The dashboard names dogs and services
   // from the last visit in route state; nothing is trusted until the fresh dog
   // list arrives (see the effect below). Never during a reschedule, and never
   // over a draft the customer hasn't agreed to replace: with a draft in hand
   // the customer chooses, and carrying on with the draft is the safe default.
-  const [repeatEntries] = useState<RepeatEntry[]>(() => {
-    if (rescheduleFrom) return [];
-    if (new URLSearchParams(location.search).get("again") !== "1") return [];
-    return readRepeatEntries((location.state as { repeatFrom?: unknown } | null)?.repeatFrom);
-  });
-  const suggestion = !rescheduleFrom && !draft
-    ? new URLSearchParams(location.search) : null;
-  const suggestedDate = suggestion?.get("date");
-  const suggestedTime = suggestion?.get("time");
-  const validSuggestedDate = suggestedDate && /^\d{4}-\d{2}-\d{2}$/.test(suggestedDate)
-    && Number.isFinite(Date.parse(suggestedDate)) ? suggestedDate : null;
-  const draftHasDogs = (draft?.selectedDogs?.length ?? 0) > 0;
+  const [repeatEntries] = useState<RepeatEntry[]>(() =>
+    readRepeatRequest(location.search, location.state, rescheduleFrom !== null),
+  );
+  const suggestion = !rescheduleFrom && !draft ? readSuggestedSlot(location.search) : null;
+  const validSuggestedDate = suggestion?.date ?? null;
+  const suggestedTime = suggestion?.time;
   const [repeatMode, setRepeatMode] = useState<"off" | "ask" | "apply" | "done">(() =>
-    repeatEntries.length === 0 ? "off" : draftHasDogs ? "ask" : "apply",
+    initialRepeatMode(repeatEntries.length, draftHasDogs(draft)),
   );
   const [repeatSkipped, setRepeatSkipped] = useState<number | null>(null);
   const [dogs, setDogs] = useState<CustomerDog[]>([]);
