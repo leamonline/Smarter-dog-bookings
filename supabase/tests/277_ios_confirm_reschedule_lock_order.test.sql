@@ -4,7 +4,8 @@
 -- visit sync trigger; visit commands (override request and approval, visit
 -- cancel and withdraw) take the visit, then its bookings; the WhatsApp Confirm
 -- updates a visit's bookings in no fixed order. A confirm must never wait for
--- one of those rows while holding another.
+-- one of those rows while holding another. merge_humans uses NOWAIT for its
+-- resource-lock phase because it must protect both the visit and bookings.
 --
 -- Deterministic, not a race: a holder backend takes one lock (the visit, as a
 -- visit command does first, or a booking, as an ordinary write does first);
@@ -25,7 +26,7 @@ set pgtap.hosted_dblink_password = 'postgres';
 begin;
 create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
-select plan(15);
+select plan(22);
 
 create temp table _dblink_config (connstr text not null);
 insert into _dblink_config
@@ -107,7 +108,9 @@ insert into _cleanup values ($cleanup$
   delete from public.dogs
    where id in ('27700000-0000-4000-8000-000000000011',
                 '27700000-0000-4000-8000-000000000012');
-  delete from public.humans where id = '27700000-0000-4000-8000-000000000010';
+  delete from public.humans
+   where id in ('27700000-0000-4000-8000-000000000010',
+                '27700000-0000-4000-8000-000000000020');
   delete from public.staff_profiles where user_id = '27700000-0000-4000-8000-000000000003';
   delete from auth.users
    where id in ('27700000-0000-4000-8000-000000000001',
@@ -136,6 +139,10 @@ select extensions.dblink_exec('setup', $setup$
     '27700000-0000-4000-8000-000000000010',
     'Lock', 'Order', '1 Lock Lane',
     '27700000-0000-4000-8000-000000000001', now(), now(), '2026-12-test'
+  ), (
+    '27700000-0000-4000-8000-000000000020',
+    'Merge', 'Winner', '2 Lock Lane',
+    null, now(), now(), '2026-12-test'
   );
 
   insert into public.dogs (id, name, breed, human_id, size) values
@@ -244,6 +251,22 @@ select extensions.dblink_exec('customer', $fn$
   end;
   $f$;
 $fn$);
+select extensions.dblink_exec('customer', $fn$
+  create or replace function pg_temp.try_merge()
+  returns text language plpgsql as $f$
+  declare
+    v_detail text;
+  begin
+    perform public.merge_humans(
+      '27700000-0000-4000-8000-000000000020',
+      '27700000-0000-4000-8000-000000000010');
+    return '00000';
+  exception when others then
+    get stacked diagnostics v_detail = pg_exception_detail;
+    return sqlstate || '|' || coalesce(v_detail, '');
+  end;
+  $f$;
+$fn$);
 select extensions.dblink_exec('prober', $fn$
   create or replace function pg_temp.rest_free()
   returns text language plpgsql as $f$
@@ -289,6 +312,21 @@ select extensions.dblink_exec('prober', $fn$
   end;
   $f$;
 $fn$);
+select extensions.dblink_exec('prober', $fn$
+  create or replace function pg_temp.humans_free()
+  returns text language plpgsql as $f$
+  begin
+    perform 1 from public.humans
+     where id in ('27700000-0000-4000-8000-000000000010',
+                  '27700000-0000-4000-8000-000000000020')
+     order by id
+     for update nowait;
+    return 'free';
+  exception when lock_not_available then
+    return 'locked';
+  end;
+  $f$;
+$fn$);
 
 create temp table _pids (holder int, customer int);
 insert into _pids
@@ -323,10 +361,17 @@ begin
   end if;
 
   perform extensions.dblink_exec('customer', 'begin');
-  perform extensions.dblink_exec('customer',
-    $c$set local request.jwt.claim.sub = '27700000-0000-4000-8000-000000000001'$c$);
-  perform extensions.dblink_exec('customer',
-    $c$set local request.jwt.claims = '{"sub":"27700000-0000-4000-8000-000000000001","role":"authenticated"}'$c$);
+  if p_call = 'try_merge' then
+    perform extensions.dblink_exec('customer',
+      $c$set local request.jwt.claim.sub = '27700000-0000-4000-8000-000000000003'$c$);
+    perform extensions.dblink_exec('customer',
+      $c$set local request.jwt.claims = '{"sub":"27700000-0000-4000-8000-000000000003","role":"authenticated"}'$c$);
+  else
+    perform extensions.dblink_exec('customer',
+      $c$set local request.jwt.claim.sub = '27700000-0000-4000-8000-000000000001'$c$);
+    perform extensions.dblink_exec('customer',
+      $c$set local request.jwt.claims = '{"sub":"27700000-0000-4000-8000-000000000001","role":"authenticated"}'$c$);
+  end if;
   perform extensions.dblink_exec('customer', 'set local role authenticated');
   perform extensions.dblink_send_query('customer', format('select pg_temp.%s()', p_call));
 
@@ -345,6 +390,7 @@ begin
   select r.res into v_bookings
     from extensions.dblink('prober', format('select pg_temp.%s_free()',
       case p_probe when 'visit' then 'visit' when 'rest' then 'rest'
+                   when 'humans' then 'humans'
                    else 'bookings' end)) r(res text);
 
   perform extensions.dblink_exec('holder', 'rollback');
@@ -400,6 +446,68 @@ select is((select bookings from _reschedule), 'locked',
   'the blocked reschedule holds the bookings while it waits for the visit (bookings, then visit)');
 select isnt((select outcome from _reschedule), '40P01',
   'the reschedule is not ended by a deadlock');
+
+create temp table _merge_before as
+select
+  (select jsonb_agg(to_jsonb(h) order by h.id)
+     from public.humans h
+    where h.id in ('27700000-0000-4000-8000-000000000010',
+                   '27700000-0000-4000-8000-000000000020')) as humans,
+  (select jsonb_agg(to_jsonb(d) order by d.id)
+     from public.dogs d
+    where d.human_id = '27700000-0000-4000-8000-000000000010') as dogs,
+  (select jsonb_agg(to_jsonb(b) order by b.id)
+     from public.bookings b
+    where b.id in ('27700000-0000-4000-8000-000000000101',
+                   '27700000-0000-4000-8000-000000000102')) as bookings,
+  (select jsonb_agg(to_jsonb(v) order by v.id)
+     from public.booking_visits v
+    where v.human_id = '27700000-0000-4000-8000-000000000010') as visits;
+
+create temp table _merge_visit_locked as
+  select * from pg_temp.probe('try_merge', 'visit', 'humans');
+create temp table _merge_booking_locked as
+  select * from pg_temp.probe('try_merge', 'booking', 'visit');
+select diag('merge lock outcomes: visit='
+            || coalesce((select outcome from _merge_visit_locked), 'null')
+            || ', booking='
+            || coalesce((select outcome from _merge_booking_locked), 'null'));
+
+select ok(not (select blocked from _merge_visit_locked),
+  'merge does not wait while a visit is locked');
+select is((select outcome from _merge_visit_locked), 'P0001|merge_lock_conflict',
+  'visit contention returns the stable retryable merge refusal');
+select is((select bookings from _merge_visit_locked), 'free',
+  'visit contention releases partial human locks');
+
+select ok(not (select blocked from _merge_booking_locked),
+  'merge does not wait while a booking is locked');
+select is((select outcome from _merge_booking_locked), 'P0001|merge_lock_conflict',
+  'booking contention returns the stable retryable merge refusal');
+select is((select bookings from _merge_booking_locked), 'free',
+  'booking contention releases the earlier visit lock');
+
+select is(
+  (select jsonb_build_object(
+      'humans', (select jsonb_agg(to_jsonb(h) order by h.id)
+                   from public.humans h
+                  where h.id in ('27700000-0000-4000-8000-000000000010',
+                                 '27700000-0000-4000-8000-000000000020')),
+      'dogs', (select jsonb_agg(to_jsonb(d) order by d.id)
+                 from public.dogs d
+                where d.human_id = '27700000-0000-4000-8000-000000000010'),
+      'bookings', (select jsonb_agg(to_jsonb(b) order by b.id)
+                     from public.bookings b
+                    where b.id in ('27700000-0000-4000-8000-000000000101',
+                                   '27700000-0000-4000-8000-000000000102')),
+      'visits', (select jsonb_agg(to_jsonb(v) order by v.id)
+                   from public.booking_visits v
+                  where v.human_id = '27700000-0000-4000-8000-000000000010'))),
+  (select jsonb_build_object(
+      'humans', humans, 'dogs', dogs, 'bookings', bookings, 'visits', visits)
+     from _merge_before),
+  'lock-contention refusals preserve both humans, dogs, bookings, and visits'
+);
 
 select extensions.dblink_disconnect('holder');
 select extensions.dblink_disconnect('customer');

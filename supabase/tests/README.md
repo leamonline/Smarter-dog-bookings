@@ -90,6 +90,18 @@ WhatsApp reschedule gate and the capacity gate; use
 - `135_humans_directory_visibility.test.sql` — behavioural: the Humans
   directory includes genuine customers and submitted self-signups while
   excluding unfinished onboarding shells.
+- `277_ios_confirm_reschedule_lock_order.test.sql` — multi-backend:
+  characterises booking-first and visit-first write paths, and proves
+  `merge_humans` returns a stable refusal without waiting or partial mutations
+  when either resource is concurrently locked.
+- `280_merge_humans_pending_reschedule_request.test.sql` — behavioural:
+  `merge_humans` refuses before mutation when the losing customer has a pending
+  visit-bound request, and preserves both customer records, bookings, visit,
+  request and linked staff todo.
+- `281_merge_humans_financial_child_preflight.test.sql` — behavioural:
+  restrictive visit-linked financial records trigger the same stable merge
+  refusal; all related rows remain unchanged, and the existing non-legacy visit
+  refusal remains enforced.
 
 ### Planned (behavioural — follow-up)
 
