@@ -257,20 +257,30 @@ attempts return the stable contention refusal without waiting or changing
 either customer, their dogs, bookings or visits. Existing merge,
 customer-data and authorization regressions 125, 235, 239, 247, 264, 271 and
 273 pass 220 assertions. The complete local pgTAP suite passes: 106 files,
-2,184 assertions. Migration replay used a disposable local project;
-`npm run check:migrations` passed. The separate shell concurrency suite was
-not run because the host PostgreSQL client (`psql`) is unavailable; the
-focused multi-backend merge contention case ran as part of pgTAP. No production
-state was inspected or changed.
+2,186 assertions. Migration replay used a disposable local project;
+`npm run check:migrations` passed. The separate shell concurrency suite later
+passed after `psql` was installed and the suite ran against a fresh
+disposable local Supabase stack.
+
+Staging run
+[48462171626](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/48462171626)
+applied the migration successfully to `btjnxvgkpdbfrrqxvkfj` with exact
+file SHA-256 `6d214bd5f4e98b21757a78e2727a5c183cec0a3059045845a0e3499c1f6004cc`
+and ledger name `merge_humans_visit_child_preflight`.
+Production run
+[48463306933](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/48463306933)
+applied and ledger-verified the migration at `nlzhllhkigmsvrzduefz`; its
+first postcondition was replaced by a catalog reconciliation run
+[48464361607](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/48464361607),
+which succeeded without reapplying SQL and verified the live guard/helper
+and ledger state. PR #1459 then merged at `6a574d136b00d3861c66c8b8c978982c6db5d631`.
 
 This correction refuses a merge when restrictive visit-linked records exist;
 it does not make that merge succeed. Rehoming a pending request remains out of
 scope because its source visit/human identity is immutable. No application or
-Edge deployment is required for this database-function change. Production
-release is not authorized here: it requires the owner-approved, exact-target
-named-migration workflow, matching migration ledger/hash and behavioural
-postcondition evidence, plus a forward-recovery plan. The migration has not
-been applied or deployed.
+Edge deployment is required for this database-function change. The staged and
+production named-migration evidence is recorded above; forward recovery remains
+append-only and must not edit or replace this applied migration.
 
 ### Separately scoped live checks (not performed)
 

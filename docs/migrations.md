@@ -1,5 +1,34 @@
 # Migration history
 
+## Merge-human visit-child preflight guard (#1459) — applied 10 December 2026
+
+`20261210020000_merge_humans_visit_child_preflight.sql` replaces
+`public.merge_humans` with a fail-closed visit-child preflight and
+`FOR UPDATE NOWAIT` contention handling. The migration has ledger name
+`merge_humans_visit_child_preflight` and file SHA-256
+`6d214bd5f4e98b21757a78e2727a5c183cec0a3059045845a0e3499c1f6004cc`.
+
+**Staging** (`btjnxvgkpdbfrrqxvkfj`): staging-apply-migrations run
+[48462171626](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/48462171626),
+approved by `leamonline` and dispatched from `main` at PR #1459 head
+`43786b7e15c7bbd70e9d5e3b28c8fb651793f16c`, reported `outcome: applied`,
+`before.rows: 0`, and `ledgerVerified: true`.
+
+**Production** (`nlzhllhkigmsvrzduefz`): the owner-approved
+production-apply-migrations run
+[48463306933](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/48463306933)
+applied the migration and recorded `ledgerVerified: true`; its first
+postcondition proved too restrictive, so reconciliation run
+[48464361607](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/48464361607)
+verified the already-recorded ledger row and live `merge_humans` /
+`merge_has_blocking_visit_children` catalog postcondition. The reconciliation
+run ended successfully and did not reapply the SQL.
+
+The broader shell concurrency suite passed after installing `psql` and
+running against a disposable local Supabase stack; direct pgTAP also passed
+all 106 files. This migration does not activate visit-policy convergence,
+customer notification, or the wider visit-substrate retirement.
+
 ## Partly cancelled group stays editable (#1416) — production applied 7 December 2026
 
 `20261206100000_cancelled_sibling_guard_joins_only.sql`: when staff cancel one
