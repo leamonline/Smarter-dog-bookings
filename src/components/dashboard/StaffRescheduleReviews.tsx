@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { useToast } from "../../contexts/ToastContext.jsx";
-import { staffRescheduleNotificationsEnabled } from "../../supabase/staffRescheduleNotification";
 import {
-  listStaffRescheduleReviews,
   saveStaffRescheduleReview,
+  staffRescheduleNotificationsEnabled,
+  useStaffRescheduleReviewQueue,
   type StaffRescheduleReview,
-} from "../../supabase/staffRescheduleReconciliation";
+} from "../../hooks/useStaffRescheduleReviewQueue";
 
 const attemptTime = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London",
@@ -73,31 +73,7 @@ function ReviewForm({ review, onSaved }: { review: StaffRescheduleReview; onSave
 }
 
 function ReviewsPanel() {
-  const [reviews, setReviews] = useState<StaffRescheduleReview[]>([]);
-  const [unavailable, setUnavailable] = useState(false);
-  const request = useRef(0);
-
-  const refresh = useCallback(async () => {
-    const id = ++request.current;
-    try {
-      const result = await listStaffRescheduleReviews();
-      if (request.current === id) {
-        setReviews(result);
-        setUnavailable(false);
-      }
-    } catch {
-      if (request.current === id) setUnavailable(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-    const timer = setInterval(() => void refresh(), 60_000);
-    return () => {
-      request.current++;
-      clearInterval(timer);
-    };
-  }, [refresh]);
+  const { reviews, unavailable, refresh, remove } = useStaffRescheduleReviewQueue();
 
   if (!reviews.length && !unavailable) return null;
 
@@ -105,14 +81,11 @@ function ReviewsPanel() {
     <details className="mb-3 rounded-card border border-slate-200 bg-white p-3">
       <summary className="cursor-pointer font-semibold">Reschedule delivery reviews ({reviews.length})</summary>
       <p className="my-2 text-sm">Check provider evidence before recording delivery or authorising a retry. Leave uncertain attempts on hold.</p>
-      <button type="button" className="mb-2 text-sm underline" onClick={() => void refresh()}>Refresh reviews</button>
+      <button type="button" className="mb-2 text-sm underline" onClick={refresh}>Refresh reviews</button>
       {unavailable && <p role="alert">The review queue could not be refreshed.</p>}
       <ul className="space-y-2">
         {reviews.map((review) => (
-          <ReviewForm key={review.attemptId} review={review} onSaved={() => {
-            setReviews((rows) => rows.filter((row) => row.attemptId !== review.attemptId));
-            void refresh();
-          }} />
+          <ReviewForm key={review.attemptId} review={review} onSaved={() => remove(review.attemptId)} />
         ))}
       </ul>
     </details>
