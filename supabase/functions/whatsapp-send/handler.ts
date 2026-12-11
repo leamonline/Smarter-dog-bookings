@@ -1087,7 +1087,7 @@ async function handleTemplateMode(
   const components = componentList.length ? componentList : undefined;
 
   if (beforeProvider && !await beforeProvider()) {
-    return json(req, { ok: false, outcome: "not_sent", code: "reschedule_reservation_cancelled" }, 409);
+    return json(req, { ok: false, code: "reschedule_reservation_inactive" }, 409);
   }
 
   let metaRes: MetaSendSuccess;
@@ -1610,6 +1610,7 @@ export async function handleSendRequest(req: Request): Promise<Response> {
         {
           error: "This customer has opted out of WhatsApp messages",
           reason: optOut.reason,
+          ...(parsed.mode === "template" && parsed.reschedule_attempt ? { outcome: "not_sent" } : {}),
         },
         409,
       );

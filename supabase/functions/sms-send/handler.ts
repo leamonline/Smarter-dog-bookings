@@ -269,6 +269,7 @@ async function handleSend(
         req,
         {
           error: "recipient opted out",
+          ...("reschedule_attempt" in body && body.reschedule_attempt ? { outcome: "not_sent" } : {}),
           detail: "This customer has opted out of texts, so nothing was sent.",
         },
         409,
@@ -292,7 +293,7 @@ async function handleSend(
   });
 
   if (beforeProvider && !await beforeProvider()) {
-    return json(req, { ok: false, outcome: "not_sent", code: "reschedule_reservation_cancelled" }, 409);
+    return json(req, { ok: false, code: "reschedule_reservation_inactive" }, 409);
   }
 
   let twilioResult;
@@ -325,6 +326,7 @@ async function handleSend(
       req,
       {
         error: "recipient opted out",
+        ...("reschedule_attempt" in body && body.reschedule_attempt ? { outcome: "not_sent" } : {}),
         detail: "This number has asked us to stop texting. Texts to them are now switched off and the team has been flagged to check which channels they're happy with.",
       },
       409,

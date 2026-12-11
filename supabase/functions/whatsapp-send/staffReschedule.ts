@@ -112,6 +112,9 @@ export async function dispatchStaffReschedule({
           text: rescheduleSmsText(claim, dog.name),
         })
         : null;
+      // The reservation may have been cancelled by Undo or consumed by a
+      // prior request. Neither case proves that a provider call was unsent.
+      if (result?.body.code === "reschedule_reservation_inactive") continue;
       const receipt = result?.body[claim.channel === "sms" ? "twilio_sid" : "meta_message_id"];
       if (result?.ok && typeof receipt === "string" && receipt) {
         providerId = receipt;
