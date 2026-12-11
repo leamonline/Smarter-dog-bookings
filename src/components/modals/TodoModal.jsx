@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { X } from "lucide-react";
+import { useStaffRescheduleNotice } from "../../hooks/useStaffRescheduleNotice";
 import { useTodos } from "../../supabase/hooks/useTodos";
 import { HeaderIconButton } from "./shell/index.js";
 import { useToast } from "../../contexts/ToastContext.jsx";
@@ -11,6 +12,7 @@ export function RescheduleRequestTodo({
   decideRescheduleRequest,
   reportFailure,
 }) {
+  const notice = useStaffRescheduleNotice(useToast());
   const [denying, setDenying] = useState(false);
   const [decisionReason, setDecisionReason] = useState("");
   const [inFlight, setInFlight] = useState(false);
@@ -23,6 +25,7 @@ export function RescheduleRequestTodo({
       "Approved by staff",
     );
     reportFailure(result, "Couldn't approve that request — try again?");
+    if (result?.ok && result.noticeOperationId) void notice.notify(result.noticeOperationId);
     setInFlight(false);
   };
 

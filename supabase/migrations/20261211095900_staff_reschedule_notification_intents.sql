@@ -15,6 +15,7 @@ create table smarter_dog_private.staff_reschedule_operations (
   moved_revision integer not null,
   capacity_override boolean not null,
   undone_revision integer,
+  group_lines jsonb,
   created_at timestamptz not null default now()
 );
 
@@ -26,6 +27,7 @@ create table smarter_dog_private.staff_reschedule_intents (
     'pending', 'reserved', 'sending', 'sent', 'unsent', 'delivery_unknown', 'cancelled', 'awaiting_reconciliation'
   )),
   confirmation_channel text not null,
+  appointment_lines jsonb,
   delivery_channel text check (delivery_channel in ('whatsapp', 'sms')),
   primary key (operation_id, recipient_id, kind)
 );
@@ -141,6 +143,10 @@ begin
 
   if not found then
     raise exception 'staff_reschedule_not_found' using errcode = 'P0002';
+  end if;
+
+  if v_operation.group_lines is not null then
+    raise exception 'group_approval_does_not_support_undo' using errcode = '22023';
   end if;
 
   -- Lock in the same order as the move. A concurrent Undo re-reads the

@@ -51,5 +51,5 @@ export function useStaffRescheduleNotice(toast: Toast) {
     return true;
   }
 
-  return { enabled: staffRescheduleNotificationsEnabled(), move };
+  return { enabled: staffRescheduleNotificationsEnabled(), move, notify };
 }

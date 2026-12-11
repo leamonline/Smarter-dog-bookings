@@ -5,7 +5,7 @@ Issue: [#604](https://github.com/leamonline/Smarter-dog-bookings/issues/604)
 Base: `main@bcd475b26a0e7051546505842af0290ea1d8af68`
 Last verified: 2026-12-11
 Owners: Staff booking command, notification delivery and staff UI responsibilities
-Dependencies: Agreement on appointment membership and booking-operation identity, and exact template approval
+Dependencies: Exact template approval and production release verification
 Related requirements: [REQ-NOT-001, REQ-NOT-002, REQ-NOT-003](../../product/requirements.md)
 Related ADRs: [ADR 003](../../architecture/decisions/003-separate-operation-success-from-notification-delivery.md), [ADR 006](../../architecture/decisions/006-manual-target-verified-database-rollout.md)
 
@@ -150,9 +150,6 @@ require separate authority.
 
 ## Open decisions
 
-- Confirm the booking-operation identity and how existing group membership is
-  validated for a whole-appointment move. The owner decided on 11 December 2026
-  that an explicit single-dog move produces an update for that dog only.
 - Confirm the exact approved WhatsApp template, language, wording and
   parameter mapping. The owner chose SMS when WhatsApp is unavailable or
   definitively fails. Keep ambiguous delivery in reconciliation and apply
@@ -179,15 +176,18 @@ proves that Undo waits for a dispatch claim and holds the correction when the
 original send may be in flight. Both tests passed on a disposable PostgreSQL 17
 fixture schema. Full Supabase migration replay is tracked by draft PR CI.
 The [transport migration](../../../supabase/migrations/20261211102200_staff_reschedule_notification_transport.sql)
-connects the booking-detail reschedule modal to the existing staff WhatsApp
-sender. A reservation remains cancellable until the worker records its
-provider-attempt boundary. A known acceptance releases a pending correction
-after Undo; an unknown outcome remains held. Staff see appointment and message
-outcomes separately. The current bridge covers the booking-detail modal's
-single-dog move. Diary drag-and-drop, general booking edit, override approval and
-multi-row moves still need integration. The modal initiates dispatch after a
-save or Undo, so background recovery of pending intents and audited reconciliation
-still need their own integration before production enablement.
+connects booking detail, diary drag-and-drop, general booking edit and staff
+approval to the notification queue. The staff approval wrapper snapshots the
+same locked rows as the existing approval command and records one intent per
+recipient for the subset of dogs they are entitled to hear about. The booking
+edit still applies the exact editable patch in the same transaction as its
+intent.
+
+The recovery job drains pending work and expired pre-send reservations. It
+holds abandoned provider attempts as unknown. Signed WhatsApp status updates
+reporting definitive non-delivery can schedule one eligible SMS. The durable
+attempt history preserves each provider receipt and the transition to fallback.
+Staff reconciliation for ambiguous delivery remains a release dependency.
 
 The browser entry point is disabled unless the release sets
 `VITE_STAFF_RESCHEDULE_NOTIFICATIONS_ENABLED=1`. The sender also requires the

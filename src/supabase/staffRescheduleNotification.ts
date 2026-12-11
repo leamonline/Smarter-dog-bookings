@@ -23,6 +23,20 @@ export async function saveStaffRescheduleNotification(
   );
 }
 
+export async function saveStaffRescheduleEdit(
+  operationId: string, bookingId: string, revision: number, patch: Json,
+) {
+  if (!supabase) throw new Error("Staff rescheduling is unavailable.");
+  const response = await supabase.rpc("staff_reschedule_notification", {
+    p_operation_id: operationId, p_action: "edit", p_input: { bookingId, revision, patch },
+  });
+  const data = response.data;
+  const booking = data && typeof data === "object" && !Array.isArray(data) ? data.booking : null;
+  const hasNotice = data && typeof data === "object" && !Array.isArray(data) &&
+    Array.isArray(data.intents) && data.intents.length > 0;
+  return { data: booking, hasNotice, error: response.error };
+}
+
 type DispatchMessage = { message: string; variant: "success" | "info" | "error" };
 
 export async function dispatchStaffRescheduleNotification(operationId: string): Promise<DispatchMessage | null> {

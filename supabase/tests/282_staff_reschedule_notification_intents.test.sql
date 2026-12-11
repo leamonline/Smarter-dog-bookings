@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(39);
+select plan(50);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -180,6 +180,59 @@ select is((select claim->>'channel' from sms_reschedule), 'sms', 'recovery can p
 select is(public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000047', 'fallback_sms',
   (select jsonb_build_object('attemptId', claim->>'attemptId') from sms_reschedule)), 'false'::jsonb,
   'a fallback can never schedule a second SMS');
+
+-- Existing diary/edit callers can change the slot and booking fields in one write.
+select public.staff_reschedule_notification('28200000-0000-4000-8000-000000000048', 'edit',
+  '{"bookingId":"28200000-0000-4000-8000-000000000031","revision":11,"patch":{"slot":"11:30","price_override":55}}');
+select results_eq($$select slot, price_override from public.bookings where id = '28200000-0000-4000-8000-000000000031'$$,
+  $$values ('11:30'::text, 55::numeric)$$, 'ordinary edit saves the time and the edited price together');
+select is((select moved_slot from smarter_dog_private.staff_reschedule_operations
+  where id = '28200000-0000-4000-8000-000000000048'), '11:30', 'ordinary edit queues the persisted slot');
+select is((select count(*) from smarter_dog_private.staff_reschedule_intents
+  where operation_id = '28200000-0000-4000-8000-000000000048'), 1::bigint,
+  'ordinary edit creates only the selected booking notification');
+
+-- Simulate a worker lost before starting, and one lost after starting.
+update smarter_dog_private.staff_reschedule_intents set attempted_at = now() - interval '3 minutes'
+where operation_id = '28200000-0000-4000-8000-000000000047';
+update smarter_dog_private.staff_reschedule_intents set state = 'sending', attempted_at = now() - interval '3 minutes'
+where operation_id = '28200000-0000-4000-8000-000000000048';
+create temp table recovered_reschedules as select public.staff_reschedule_delivery(null, 'recover', '{}') as recovered;
+select ok((select recovered ? '28200000-0000-4000-8000-000000000047' from recovered_reschedules),
+  'a reservation lost before sending is eligible for recovery');
+select ok((select not (recovered ? '28200000-0000-4000-8000-000000000048') from recovered_reschedules),
+  'an abandoned provider attempt is excluded from the retry queue');
+select is((select state from smarter_dog_private.staff_reschedule_intents
+  where operation_id = '28200000-0000-4000-8000-000000000048'), 'delivery_unknown',
+  'the sweeper records abandoned provider work as unknown');
+
+select public.staff_reschedule_notification('28200000-0000-4000-8000-000000000049', 'move',
+  '{"bookingId":"28200000-0000-4000-8000-000000000031","revision":12,"date":"2099-01-06","slot":"10:30"}');
+create temp table delivered_attempt as select public.staff_reschedule_delivery(
+  '28200000-0000-4000-8000-000000000049', 'claim', '{}') as claim;
+select public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000049', 'start',
+  (select jsonb_build_object('attemptId', claim->>'attemptId', 'channel', 'whatsapp') from delivered_attempt));
+select public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000049', 'settle',
+  (select jsonb_build_object('attemptId', claim->>'attemptId', 'state', 'sent', 'providerId', 'synthetic-failure')
+   from delivered_attempt));
+select is(public.staff_reschedule_delivery(null, 'whatsapp_undelivered', '{"providerId":"unmatched"}'),
+  'false'::jsonb, 'an unrelated provider message cannot trigger SMS');
+select is(public.staff_reschedule_delivery(null, 'whatsapp_undelivered', '{"providerId":"synthetic-failure"}'),
+  'true'::jsonb, 'confirmed non-delivery queues SMS for an accepted WhatsApp update');
+select is(public.staff_reschedule_delivery(null, 'whatsapp_undelivered', '{"providerId":"synthetic-failure"}'),
+  'false'::jsonb, 'replayed non-delivery cannot queue SMS twice');
+select is(public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000049', 'claim', '{}')->>'channel',
+  'sms', 'the delayed fallback is recoverable as SMS');
+
+select ok(exists (
+  select 1 from smarter_dog_private.staff_reschedule_attempt_events
+  where operation_id = '28200000-0000-4000-8000-000000000049'
+    and state = 'sent' and channel = 'whatsapp' and provider_message_id = 'synthetic-failure'
+) and exists (
+  select 1 from smarter_dog_private.staff_reschedule_attempt_events
+  where operation_id = '28200000-0000-4000-8000-000000000049'
+    and state = 'reserved' and channel = 'sms' and provider_message_id is null
+), 'the WhatsApp receipt stays in history and is never attributed to SMS');
 
 select * from finish();
 rollback;
