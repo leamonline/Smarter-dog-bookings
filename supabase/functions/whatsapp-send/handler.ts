@@ -167,6 +167,7 @@ interface ManualMode {
 interface TemplateMode {
   mode: "template" | "collection";
   booking_id?: string;
+  reschedule_attempt?: { operationId: string; attemptId: string };
   to: string;
   template_name: string;
   language?: string;
@@ -1064,6 +1065,7 @@ async function handleTemplateMode(
   body: TemplateMode,
   observed: string[],
   markAccepted?: (providerId: string | null) => Promise<void>,
+  beforeProvider?: () => Promise<boolean>,
 ): Promise<Response> {
   if (!body.to || !body.template_name) {
     return json(req, { error: "to and template_name are required" }, 400);
@@ -1083,6 +1085,10 @@ async function handleTemplateMode(
     : [];
   const componentList = [...headerComponent, ...bodyComponent];
   const components = componentList.length ? componentList : undefined;
+
+  if (beforeProvider && !await beforeProvider()) {
+    return json(req, { ok: false, outcome: "not_sent", code: "reschedule_reservation_cancelled" }, 409);
+  }
 
   let metaRes: MetaSendSuccess;
   try {
@@ -1512,8 +1518,13 @@ export async function handleSendRequest(req: Request): Promise<Response> {
           supabaseUrl: SUPABASE_URL, serviceRoleKey: SERVICE_ROLE_KEY, internalSecret: SEND_INTERNAL_SECRET,
         }),
         templateId: Deno.env.get("STAFF_RESCHEDULE_META_TEMPLATE_ID") ?? "",
-        route: Deno.env.get("STAFF_RESCHEDULE_NOTIFICATION_ROUTE") ?? "",
+        route: SEND_INTERNAL_SECRET ? (Deno.env.get("STAFF_RESCHEDULE_NOTIFICATION_ROUTE") ?? "") : "",
       });
+    }
+    if ("reschedule_attempt" in parsed && (parsed.mode !== "template" || !auth.internal ||
+        parsed.template_name !== "booking_changed_v1" || parsed.language !== "en" ||
+        !parsed.reschedule_attempt?.operationId || !parsed.reschedule_attempt.attemptId)) {
+      return json(req, { ok: false, outcome: "not_sent", error: "Invalid staff reschedule attempt." }, 400);
     }
     if (parsed.mode === "template" && /^ready_for_collection_v[12]$/.test(parsed.template_name)) {
       return json(req, { ok: false, outcome: "not_sent", error: "Open the Ready booking in Today to send a collection notice." }, 409);
@@ -1637,7 +1648,23 @@ export async function handleSendRequest(req: Request): Promise<Response> {
       }, (body, status) => json(req, body, status),
       (markAccepted) => handleTemplateMode(req, supabase, parsed, observed, markAccepted));
     } else if (parsed.mode === "template") {
-      return await handleTemplateMode(req, supabase, parsed, observed);
+      const attempt = parsed.reschedule_attempt;
+      const startRescheduleAttempt = attempt ? async () => {
+        const { data, error } = await supabase.rpc("staff_reschedule_delivery", {
+          p_operation_id: attempt.operationId, p_action: "start", p_input: { attemptId: attempt.attemptId },
+        });
+        if (error) throw error;
+        return data === true;
+      } : undefined;
+      const recordRescheduleAcceptance = attempt ? async (providerId: string | null) => {
+        if (!providerId) return;
+        const { data, error } = await supabase.rpc("staff_reschedule_delivery", {
+          p_operation_id: attempt.operationId, p_action: "settle",
+          p_input: { attemptId: attempt.attemptId, state: "sent", providerId },
+        });
+        if (error || data !== true) throw error ?? new Error("Could not persist the reschedule send receipt");
+      } : undefined;
+      return await handleTemplateMode(req, supabase, parsed, observed, recordRescheduleAcceptance, startRescheduleAttempt);
     } else if (parsed.mode === "confirm_buttons") {
       return await handleConfirmButtons(req, supabase, parsed);
     } else if (parsed.mode === "flow") {

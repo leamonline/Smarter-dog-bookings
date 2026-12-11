@@ -88,14 +88,10 @@ export async function dispatchStaffReschedule({
     let providerId: string | null = null;
     if (dog?.name && human?.phone && ["auto", "whatsapp"].includes(claim.channel) &&
         channelAvailableFor(human, "whatsapp")) {
-      const started = await admin.rpc("staff_reschedule_delivery", {
-        p_operation_id: operationId, p_action: "start", p_input: { attemptId: claim.attemptId },
-      });
-      if (started.error) return reply({ ok: false, deliveryUnknown: true });
-      if (started.data !== true) continue;
       const result = await invokeInternal("whatsapp-send", {
         mode: "template", to: human.phone, human_id: claim.recipientId,
         template_name: templateName, language, params: rescheduleTemplateParams(claim, human.name, dog.name),
+        reschedule_attempt: { operationId, attemptId: claim.attemptId },
       });
       if (result.ok && typeof result.body.meta_message_id === "string" && result.body.meta_message_id) {
         providerId = result.body.meta_message_id;

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(34);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -155,6 +155,13 @@ select results_eq($$select kind, state from smarter_dog_private.staff_reschedule
   where operation_id = '28200000-0000-4000-8000-000000000046' order by kind$$,
   $$values ('correction'::text, 'pending'::text), ('move'::text, 'sent'::text)$$,
   'confirmed acceptance releases the held correction without repeating the move');
+
+select is(public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000046', 'settle',
+  (select jsonb_build_object('attemptId', claim->>'attemptId', 'state', 'sent', 'providerId', 'synthetic')
+   from started_reschedule)), 'true'::jsonb, 'a persisted provider receipt can be replayed');
+select is(public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000046', 'settle',
+  (select jsonb_build_object('attemptId', claim->>'attemptId', 'state', 'delivery_unknown')
+   from started_reschedule)), 'true'::jsonb, 'a lost response cannot overwrite a persisted provider receipt');
 
 select * from finish();
 rollback;

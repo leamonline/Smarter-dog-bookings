@@ -126,7 +126,16 @@ begin
   where operation_id = p_operation_id and attempt_id = (p_input->>'attemptId')::uuid
     and (state = 'sending' or (state = 'reserved' and v_result = 'unsent'))
   returning * into v_intent;
-  if not found then return to_jsonb(false); end if;
+  if not found then
+    -- The provider handler records acceptance before Inbox bookkeeping.
+    -- The caller may replay that receipt or lose the response afterwards.
+    return to_jsonb(exists (
+      select 1 from smarter_dog_private.staff_reschedule_intents
+      where operation_id = p_operation_id and attempt_id = (p_input->>'attemptId')::uuid
+        and state = 'sent' and (v_result = 'delivery_unknown'
+          or (v_result = 'sent' and provider_message_id = p_input->>'providerId'))
+    ));
+  end if;
 
   if v_intent.kind = 'move' and v_result in ('sent', 'unsent') then
     update smarter_dog_private.staff_reschedule_intents
