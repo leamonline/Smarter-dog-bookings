@@ -51,7 +51,7 @@ export async function dispatchStaffRescheduleNotification(operationId: string): 
     return { message: "At least one customer update failed. Check who still needs to be contacted.", variant: "error" };
   }
   if (relevant.some(({ state }) => state === "sent")) {
-    return { message: "WhatsApp accepted the customer update.", variant: "success" };
+    return { message: "The messaging provider accepted the customer update.", variant: "success" };
   }
   return null;
 }

@@ -3,7 +3,8 @@ begin;
 alter table smarter_dog_private.staff_reschedule_intents
   add column attempt_id uuid,
   add column attempted_at timestamptz,
-  add column provider_message_id text;
+  add column provider_message_id text,
+  add column whatsapp_unsent_at timestamptz;
 
 -- Staff may only operate on their own reschedule. No contact details leave
 -- this RPC, and the private command still enforces staff access and revision.
@@ -92,7 +93,8 @@ begin
 
     return jsonb_build_object(
       'attemptId', v_intent.attempt_id, 'kind', v_intent.kind, 'dogId', v_operation.dog_id,
-      'recipientId', v_intent.recipient_id, 'channel', v_intent.confirmation_channel,
+      'recipientId', v_intent.recipient_id, 'preference', v_intent.confirmation_channel,
+      'channel', coalesce(v_intent.delivery_channel, case when v_intent.confirmation_channel = 'sms' then 'sms' else 'whatsapp' end),
       'date', case when v_intent.kind = 'move' then v_operation.moved_date else v_operation.original_date end,
       'slot', case when v_intent.kind = 'move' then v_operation.moved_slot else v_operation.original_slot end
     );
@@ -105,10 +107,34 @@ begin
       return to_jsonb(false);
     end if;
     update smarter_dog_private.staff_reschedule_intents
-    set state = 'sending', attempted_at = now()
+    set state = 'sending', attempted_at = now(), delivery_channel = coalesce(p_input->>'channel', delivery_channel)
     where operation_id = p_operation_id and attempt_id = (p_input->>'attemptId')::uuid
-      and state = 'reserved';
+      and state = 'reserved'
+      and (p_input->>'channel' is null or p_input->>'channel' =
+        coalesce(delivery_channel, case when confirmation_channel = 'sms' then 'sms' else 'whatsapp' end));
     return to_jsonb(found);
+  end if;
+
+  -- Move to SMS once, after an authoritative WhatsApp refusal or before an
+  -- unavailable WhatsApp route is attempted. An old attempt cannot start
+  -- again after the channel switch, and Undo can cancel the new reservation.
+  if p_action = 'fallback_sms' then
+    update smarter_dog_private.staff_reschedule_intents
+    set state = case when kind = 'move' and v_operation.undone_revision is not null
+                     then 'cancelled' else 'pending' end,
+        delivery_channel = 'sms', whatsapp_unsent_at = now(), attempt_id = null, attempted_at = null
+    where operation_id = p_operation_id and attempt_id = (p_input->>'attemptId')::uuid
+      and state in ('reserved', 'sending')
+      and coalesce(delivery_channel, 'whatsapp') = 'whatsapp'
+      and confirmation_channel in ('auto', 'whatsapp')
+    returning * into v_intent;
+    if not found then return to_jsonb(false); end if;
+    if v_intent.state = 'cancelled' then
+      update smarter_dog_private.staff_reschedule_intents set state = 'cancelled'
+      where operation_id = p_operation_id and recipient_id = v_intent.recipient_id
+        and kind = 'correction' and state = 'awaiting_reconciliation';
+    end if;
+    return to_jsonb(true);
   end if;
 
   if p_action <> 'settle' then
@@ -139,7 +165,8 @@ begin
 
   if v_intent.kind = 'move' and v_result in ('sent', 'unsent') then
     update smarter_dog_private.staff_reschedule_intents
-    set state = case when v_result = 'sent' then 'pending' else 'cancelled' end
+    set state = case when v_result = 'sent' then 'pending' else 'cancelled' end,
+        delivery_channel = v_intent.delivery_channel
     where operation_id = p_operation_id and recipient_id = v_intent.recipient_id
       and kind = 'correction' and state = 'awaiting_reconciliation';
   end if;

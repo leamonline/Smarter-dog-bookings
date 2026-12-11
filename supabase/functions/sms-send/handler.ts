@@ -94,6 +94,7 @@ interface ManualMode {
 interface TemplateMode {
   mode: "template" | "collection";
   booking_id?: string;
+  reschedule_attempt?: { operationId: string; attemptId: string };
   to: string;
   text: string; // already rendered upstream — Twilio doesn't care about template names
   conversation_id?: string;
@@ -236,6 +237,7 @@ async function handleSend(
   supabase: SupabaseClient,
   body: SendBody,
   markAccepted?: (providerId: string | null) => Promise<void>,
+  beforeProvider?: () => Promise<boolean>,
 ): Promise<Response> {
   if (!body.to) return json(req, { error: "to is required" }, 400);
   if (!body.text || !body.text.trim()) {
@@ -288,6 +290,10 @@ async function handleSend(
     humanId: body.human_id ?? null,
     conversationId: body.conversation_id ?? null,
   });
+
+  if (beforeProvider && !await beforeProvider()) {
+    return json(req, { ok: false, outcome: "not_sent", code: "reschedule_reservation_cancelled" }, 409);
+  }
 
   let twilioResult;
   try {
@@ -416,6 +422,28 @@ export async function handleSendRequest(req: Request): Promise<Response> {
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
   try {
+    const attempt = "reschedule_attempt" in parsed ? parsed.reschedule_attempt : undefined;
+    if (attempt || (parsed.mode === "template" && parsed.template_name === "booking_changed_sms")) {
+      if (!auth.internal || parsed.mode !== "template" || parsed.template_name !== "booking_changed_sms" ||
+          !attempt?.operationId || !attempt.attemptId) {
+        return json(req, { ok: false, outcome: "not_sent", error: "Invalid staff reschedule attempt." }, 400);
+      }
+      return await handleSend(req, supabase, parsed, async (providerId) => {
+        if (!providerId) return;
+        const { data, error } = await supabase.rpc("staff_reschedule_delivery", {
+          p_operation_id: attempt.operationId, p_action: "settle",
+          p_input: { attemptId: attempt.attemptId, state: "sent", providerId },
+        });
+        if (error || data !== true) throw error ?? new Error("Could not persist the SMS receipt");
+      }, async () => {
+        const { data, error } = await supabase.rpc("staff_reschedule_delivery", {
+          p_operation_id: attempt.operationId, p_action: "start",
+          p_input: { attemptId: attempt.attemptId, channel: "sms" },
+        });
+        if (error) throw error;
+        return data === true;
+      });
+    }
     // The signed delivery webhook already claims a positively undeliverable
     // WhatsApp message before invoking this internal-only fallback.
     if (parsed.mode === "template" && parsed.template_name === "ready_for_collection_sms" && !auth.internal) {

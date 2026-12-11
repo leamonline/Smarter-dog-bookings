@@ -1651,7 +1651,7 @@ export async function handleSendRequest(req: Request): Promise<Response> {
       const attempt = parsed.reschedule_attempt;
       const startRescheduleAttempt = attempt ? async () => {
         const { data, error } = await supabase.rpc("staff_reschedule_delivery", {
-          p_operation_id: attempt.operationId, p_action: "start", p_input: { attemptId: attempt.attemptId },
+          p_operation_id: attempt.operationId, p_action: "start", p_input: { attemptId: attempt.attemptId, channel: "whatsapp" },
         });
         if (error) throw error;
         return data === true;

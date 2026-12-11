@@ -26,6 +26,7 @@ create table smarter_dog_private.staff_reschedule_intents (
     'pending', 'reserved', 'sending', 'sent', 'unsent', 'delivery_unknown', 'cancelled', 'awaiting_reconciliation'
   )),
   confirmation_channel text not null,
+  delivery_channel text check (delivery_channel in ('whatsapp', 'sms')),
   primary key (operation_id, recipient_id, kind)
 );
 
@@ -180,11 +181,11 @@ begin
   where operation_id = p_operation_id and kind = 'move' and state in ('pending', 'reserved', 'unsent');
 
   insert into smarter_dog_private.staff_reschedule_intents (
-    operation_id, recipient_id, kind, state, confirmation_channel
+    operation_id, recipient_id, kind, state, confirmation_channel, delivery_channel
   )
   select operation_id, recipient_id, 'correction',
     case when state = 'sent' then 'pending' else 'awaiting_reconciliation' end,
-    confirmation_channel
+    confirmation_channel, delivery_channel
   from smarter_dog_private.staff_reschedule_intents
   where operation_id = p_operation_id and kind = 'move'
     and state in ('sent', 'sending', 'delivery_unknown');

@@ -5,7 +5,7 @@ Issue: [#604](https://github.com/leamonline/Smarter-dog-bookings/issues/604)
 Base: `main@bcd475b26a0e7051546505842af0290ea1d8af68`
 Last verified: 2026-12-11
 Owners: Staff booking command, notification delivery and staff UI responsibilities
-Dependencies: Agreement on appointment membership and booking-operation identity, exact template approval, and fallback policy
+Dependencies: Agreement on appointment membership and booking-operation identity, and exact template approval
 Related requirements: [REQ-NOT-001, REQ-NOT-002, REQ-NOT-003](../../product/requirements.md)
 Related ADRs: [ADR 003](../../architecture/decisions/003-separate-operation-success-from-notification-delivery.md), [ADR 006](../../architecture/decisions/006-manual-target-verified-database-rollout.md)
 
@@ -154,10 +154,9 @@ require separate authority.
   validated for a whole-appointment move. The owner decided on 11 December 2026
   that an explicit single-dog move produces an update for that dog only.
 - Confirm the exact approved WhatsApp template, language, wording and
-  parameter mapping. Decide between manual contact when the approved route is
-  unavailable or definitively fails, and an explicitly approved SMS or email
-  fallback with eligibility and suppression rules. Keep ambiguous delivery in
-  reconciliation under either policy.
+  parameter mapping. The owner chose SMS when WhatsApp is unavailable or
+  definitively fails. Keep ambiguous delivery in reconciliation and apply
+  channel eligibility and suppression rules.
 
 ## Definition of done
 
@@ -192,10 +191,11 @@ still need their own integration before production enablement.
 
 The browser entry point is disabled unless the release sets
 `VITE_STAFF_RESCHEDULE_NOTIFICATIONS_ENABLED=1`. The sender also requires the
-operator to set a verified `STAFF_RESCHEDULE_META_TEMPLATE_ID` and the explicitly
-approved route. The draft recognises `STAFF_RESCHEDULE_NOTIFICATION_ROUTE=whatsapp_manual`
-for the proposed WhatsApp route with manual follow-up. Without those settings,
-it does not call Meta. It also checks the exact language, category, approved
+operator to set the explicitly approved route, plus a verified
+`STAFF_RESCHEDULE_META_TEMPLATE_ID` for WhatsApp. The draft recognises `STAFF_RESCHEDULE_NOTIFICATION_ROUTE=whatsapp_sms`
+for WhatsApp with SMS fallback. With the route disabled it contacts neither
+provider. With the route enabled and no verified Meta template, it uses only
+eligible SMS. It also checks the exact language, category, approved
 status and body against the template mirror before dispatching. Before enabling,
 reconcile migrations and generated types against
 [the separate deposit work](https://github.com/leamonline/Smarter-dog-bookings/pull/1430).

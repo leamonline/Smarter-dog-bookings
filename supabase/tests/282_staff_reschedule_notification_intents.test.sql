@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(34);
+select plan(39);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -162,6 +162,24 @@ select is(public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000046
 select is(public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000046', 'settle',
   (select jsonb_build_object('attemptId', claim->>'attemptId', 'state', 'delivery_unknown')
    from started_reschedule)), 'true'::jsonb, 'a lost response cannot overwrite a persisted provider receipt');
+
+select public.staff_reschedule_notification('28200000-0000-4000-8000-000000000047', 'move',
+  '{"bookingId":"28200000-0000-4000-8000-000000000031","revision":10,"date":"2099-01-06","slot":"10:00"}');
+create temp table whatsapp_reschedule as select public.staff_reschedule_delivery(
+  '28200000-0000-4000-8000-000000000047', 'claim', '{}') as claim;
+select is((select claim->>'channel' from whatsapp_reschedule), 'whatsapp', 'WhatsApp is the first choice');
+select is(public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000047', 'fallback_sms',
+  (select jsonb_build_object('attemptId', claim->>'attemptId') from whatsapp_reschedule)), 'true'::jsonb,
+  'an unavailable WhatsApp route schedules SMS durably');
+select is(public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000047', 'start',
+  (select jsonb_build_object('attemptId', claim->>'attemptId', 'channel', 'whatsapp') from whatsapp_reschedule)),
+  'false'::jsonb, 'the previous WhatsApp reservation cannot start');
+create temp table sms_reschedule as select public.staff_reschedule_delivery(
+  '28200000-0000-4000-8000-000000000047', 'claim', '{}') as claim;
+select is((select claim->>'channel' from sms_reschedule), 'sms', 'recovery can pick up the SMS fallback');
+select is(public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000047', 'fallback_sms',
+  (select jsonb_build_object('attemptId', claim->>'attemptId') from sms_reschedule)), 'false'::jsonb,
+  'a fallback can never schedule a second SMS');
 
 select * from finish();
 rollback;

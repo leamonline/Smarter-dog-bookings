@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { createInternalInvoker } from "../_shared/internalInvoker.ts";
-import { formatDateLong, formatTime, sanitise } from "../_shared/format.ts";
+import { formatDateLong, formatDateShort, formatTime, sanitise } from "../_shared/format.ts";
 import { greetingName, GREETING_FALLBACK } from "../_shared/customerName.ts";
 import { channelAvailableFor, fetchHumansByIds } from "../_shared/recipients.ts";
 
@@ -19,6 +19,7 @@ interface RescheduleClaim {
   kind: "move" | "correction";
   dogId: string;
   recipientId: string;
+  preference?: string;
   channel: string;
   date: string;
   slot: string;
@@ -35,8 +36,14 @@ export function rescheduleTemplateParams(claim: RescheduleClaim, humanName: stri
   ];
 }
 
-// Only the owner-selected route runs. A reachable SMS or email address never
-// implicitly authorises fallback, and template metadata must match the send.
+export function rescheduleSmsText(claim: RescheduleClaim, dogName: string): string {
+  const when = `${formatDateShort(claim.date)} at ${formatTime(claim.slot)}`;
+  const change = claim.kind === "correction" ? "is back to" : "has moved to";
+  return `Smarter Dog: ${sanitise(dogName)}'s appointment ${change} ${when}.`;
+}
+
+// The route runs only when configured. An uncertain provider result must be
+// reconciled before any fallback, even when another channel is reachable.
 export async function dispatchStaffReschedule({
   input,
   staff,
@@ -62,17 +69,18 @@ export async function dispatchStaffReschedule({
   const initial = await status();
   if (initial.error) return reply({ ok: false }, initial.error.code === "P0002" ? 404 : 503);
 
-  if (route !== "whatsapp_manual" || !templateId) return reply({ ok: false, unavailable: true });
+  if (route !== "whatsapp_sms") return reply({ ok: false, unavailable: true });
 
-  const { data: latest, error: templateError } = await admin.from("whatsapp_templates")
-    .select("meta_id,status,category,components")
-    .eq("name", templateName).eq("language", language)
-    .order("version", { ascending: false }).limit(1).maybeSingle();
-  if (templateError || latest?.meta_id !== templateId || latest.status !== "approved" ||
-      latest.category !== "UTILITY" || !Array.isArray(latest.components) ||
-      latest.components.length !== 1 || latest.components[0].type !== "BODY" ||
-      latest.components[0].text !== bodyText) {
-    return reply({ ok: false, unavailable: true });
+  let whatsappReady = false;
+  if (templateId) {
+    const { data: latest, error: templateError } = await admin.from("whatsapp_templates")
+      .select("meta_id,status,category,components")
+      .eq("name", templateName).eq("language", language)
+      .order("version", { ascending: false }).limit(1).maybeSingle();
+    whatsappReady = !templateError && latest?.meta_id === templateId && latest.status === "approved" &&
+      latest.category === "UTILITY" && Array.isArray(latest.components) &&
+      latest.components.length === 1 && latest.components[0].type === "BODY" &&
+      latest.components[0].text === bodyText;
   }
 
   for (;;) {
@@ -86,19 +94,40 @@ export async function dispatchStaffReschedule({
     const human = (await fetchHumansByIds(admin, [claim.recipientId])).get(claim.recipientId);
     let state = "unsent";
     let providerId: string | null = null;
-    if (dog?.name && human?.phone && ["auto", "whatsapp"].includes(claim.channel) &&
-        channelAvailableFor(human, "whatsapp")) {
-      const result = await invokeInternal("whatsapp-send", {
+    const canSend = (claim.preference === "auto" || claim.preference === "whatsapp" ||
+      claim.preference === "sms") && dog?.name && human?.phone;
+    if (canSend) {
+      const common = {
         mode: "template", to: human.phone, human_id: claim.recipientId,
-        template_name: templateName, language, params: rescheduleTemplateParams(claim, human.name, dog.name),
         reschedule_attempt: { operationId, attemptId: claim.attemptId },
-      });
-      if (result.ok && typeof result.body.meta_message_id === "string" && result.body.meta_message_id) {
-        providerId = result.body.meta_message_id;
+      };
+      const result = claim.channel === "whatsapp" && whatsappReady && channelAvailableFor(human, "whatsapp")
+        ? await invokeInternal("whatsapp-send", {
+          ...common, template_name: templateName, language,
+          params: rescheduleTemplateParams(claim, human.name, dog.name),
+        })
+        : claim.channel === "sms" && channelAvailableFor(human, "sms")
+        ? await invokeInternal("sms-send", {
+          ...common, template_name: "booking_changed_sms",
+          text: rescheduleSmsText(claim, dog.name),
+        })
+        : null;
+      const receipt = result?.body[claim.channel === "sms" ? "twilio_sid" : "meta_message_id"];
+      if (result?.ok && typeof receipt === "string" && receipt) {
+        providerId = receipt;
         state = "sent";
-      } else if (result.body.outcome !== "not_sent") {
+      } else if (result && result.body.outcome !== "not_sent") {
         state = "delivery_unknown";
       }
+    }
+
+    if (state === "unsent" && claim.channel === "whatsapp" && dog?.name && human &&
+        ["auto", "whatsapp"].includes(claim.preference ?? "") && channelAvailableFor(human, "sms")) {
+      const fallback = await admin.rpc("staff_reschedule_delivery", {
+        p_operation_id: operationId, p_action: "fallback_sms", p_input: { attemptId: claim.attemptId },
+      });
+      if (fallback.error) return reply({ ok: false, deliveryUnknown: true });
+      if (fallback.data === true) continue;
     }
 
     const settled = await admin.rpc("staff_reschedule_delivery", {
