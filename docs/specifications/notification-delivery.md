@@ -170,6 +170,15 @@ Failing closed before the command transaction differs from delivery failure
 after commit. The former produces no appointment mutation; the latter leaves
 the committed appointment intact and exposes delivery work.
 
+## Undo of a single-dog staff move
+
+When staff move one dog within a multi-dog appointment, the update describes
+only that dog's saved new time. Undo cancels the update if the worker has not
+started the provider attempt. If the provider accepted the update, Undo queues
+a correction for the same dog and recipient with the restored time. If provider
+acceptance is uncertain, hold the correction until reconciliation determines
+whether the original update went out.
+
 ## Channel selection and unresolved fallback
 
 The intent snapshots recipient preferences, requested channel, template/payload

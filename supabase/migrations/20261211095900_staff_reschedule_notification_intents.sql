@@ -23,7 +23,7 @@ create table smarter_dog_private.staff_reschedule_intents (
   recipient_id uuid not null,
   kind text not null check (kind in ('move', 'correction')),
   state text not null check (state in (
-    'pending', 'sending', 'sent', 'unsent', 'delivery_unknown', 'cancelled', 'awaiting_reconciliation'
+    'pending', 'reserved', 'sending', 'sent', 'unsent', 'delivery_unknown', 'cancelled', 'awaiting_reconciliation'
   )),
   confirmation_channel text not null,
   primary key (operation_id, recipient_id, kind)
@@ -114,7 +114,7 @@ begin
     case when cardinality(array_remove(v_booking.notify_human_ids, null)) > 0 then array_remove(v_booking.notify_human_ids, null)
          else array[v_owner] end
   ) as recipients(recipient_id)
-  where recipient_id is not null;
+  where recipient_id is not null and v_booking.confirmation_channel is distinct from 'none';
 
   return v_revision;
 end;
@@ -177,7 +177,7 @@ begin
   order by recipient_id for update;
 
   update smarter_dog_private.staff_reschedule_intents set state = 'cancelled'
-  where operation_id = p_operation_id and kind = 'move' and state in ('pending', 'unsent');
+  where operation_id = p_operation_id and kind = 'move' and state in ('pending', 'reserved', 'unsent');
 
   insert into smarter_dog_private.staff_reschedule_intents (
     operation_id, recipient_id, kind, state, confirmation_channel

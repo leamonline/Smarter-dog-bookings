@@ -179,7 +179,24 @@ The [two-session test](../../../supabase/tests/283_staff_reschedule_undo_concurr
 proves that Undo waits for a dispatch claim and holds the correction when the
 original send may be in flight. Both tests passed on a disposable PostgreSQL 17
 fixture schema. Full Supabase migration replay is tracked by draft PR CI.
-The new private commands have no application callers yet. Remaining slices cover grouped
-moves, dispatch and reconciliation, and staff UI integration. Verify migration
-ordering with the separate deposit work in [#1430](https://github.com/leamonline/Smarter-dog-bookings/pull/1430)
-before integration. No live provider or production database evidence was collected.
+The [transport migration](../../../supabase/migrations/20261211102200_staff_reschedule_notification_transport.sql)
+connects the booking-detail reschedule modal to the existing staff WhatsApp
+sender. A reservation remains cancellable until the worker records its
+provider-attempt boundary. A known acceptance releases a pending correction
+after Undo; an unknown outcome remains held. Staff see appointment and message
+outcomes separately. The current bridge covers the booking-detail modal's
+single-dog move. Diary drag-and-drop, general booking edit, override approval and
+multi-row moves still need integration. The modal initiates dispatch after a
+save or Undo, so background recovery of pending intents and audited reconciliation
+still need their own integration before production enablement.
+
+The browser entry point is disabled unless the release sets
+`VITE_STAFF_RESCHEDULE_NOTIFICATIONS_ENABLED=1`. The sender also requires the
+operator to set a verified `STAFF_RESCHEDULE_META_TEMPLATE_ID` and the explicitly
+approved route. The draft recognises `STAFF_RESCHEDULE_NOTIFICATION_ROUTE=whatsapp_manual`
+for the proposed WhatsApp route with manual follow-up. Without those settings,
+it does not call Meta. It also checks the exact language, category, approved
+status and body against the template mirror before dispatching. Before enabling,
+reconcile migrations and generated types against
+[the separate deposit work](https://github.com/leamonline/Smarter-dog-bookings/pull/1430).
+No live provider or production database change was made.

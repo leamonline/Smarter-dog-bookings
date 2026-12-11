@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(25);
+select plan(32);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -121,6 +121,40 @@ select is((select staff_revision from public.bookings where id = '28200000-0000-
   0, 'sibling booking was never touched by the sequence');
 select is((select count(*) from smarter_dog_private.staff_reschedule_operations),
   3::bigint, 'only the committed moves create operations');
+
+select ok(not has_function_privilege('authenticated',
+  'public.staff_reschedule_delivery(uuid,text,jsonb)', 'execute'), 'delivery RPC is service-only');
+
+select public.staff_reschedule_notification('28200000-0000-4000-8000-000000000045', 'move',
+  '{"bookingId":"28200000-0000-4000-8000-000000000031","revision":6,"date":"2099-01-06","slot":"10:00"}');
+create temp table reserved_reschedule as select public.staff_reschedule_delivery(
+  '28200000-0000-4000-8000-000000000045', 'claim', '{}') as claim;
+select is((select state from smarter_dog_private.staff_reschedule_intents
+  where operation_id = '28200000-0000-4000-8000-000000000045'), 'reserved',
+  'reserving dispatch has not yet crossed the send boundary');
+select public.staff_reschedule_notification('28200000-0000-4000-8000-000000000045', 'undo', '{}');
+select is(public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000045', 'start',
+  (select jsonb_build_object('attemptId', claim->>'attemptId') from reserved_reschedule)), 'false'::jsonb,
+  'Undo cancels the reservation before provider contact');
+select results_eq($$select kind, state from smarter_dog_private.staff_reschedule_intents
+  where operation_id = '28200000-0000-4000-8000-000000000045'$$,
+  $$values ('move'::text, 'cancelled'::text)$$, 'cancelled reservation has no correction');
+
+select public.staff_reschedule_notification('28200000-0000-4000-8000-000000000046', 'move',
+  '{"bookingId":"28200000-0000-4000-8000-000000000031","revision":8,"date":"2099-01-06","slot":"10:00"}');
+create temp table started_reschedule as select public.staff_reschedule_delivery(
+  '28200000-0000-4000-8000-000000000046', 'claim', '{}') as claim;
+select is(public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000046', 'start',
+  (select jsonb_build_object('attemptId', claim->>'attemptId') from started_reschedule)), 'true'::jsonb,
+  'only the current reservation starts a provider attempt');
+select public.staff_reschedule_notification('28200000-0000-4000-8000-000000000046', 'undo', '{}');
+select is(public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000046', 'settle',
+  (select jsonb_build_object('attemptId', claim->>'attemptId', 'state', 'sent', 'providerId', 'synthetic')
+   from started_reschedule)), 'true'::jsonb, 'provider acceptance can settle after Undo');
+select results_eq($$select kind, state from smarter_dog_private.staff_reschedule_intents
+  where operation_id = '28200000-0000-4000-8000-000000000046' order by kind$$,
+  $$values ('correction'::text, 'pending'::text), ('move'::text, 'sent'::text)$$,
+  'confirmed acceptance releases the held correction without repeating the move');
 
 select * from finish();
 rollback;

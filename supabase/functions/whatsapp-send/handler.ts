@@ -71,6 +71,8 @@
 // ============================================================
 
 import { bookingEntryInteractive } from "../_shared/bookingEntry.ts";
+import { createInternalInvoker } from "../_shared/internalInvoker.ts";
+import { dispatchStaffReschedule, type StaffRescheduleSend } from "./staffReschedule.ts";
 import { realFirstName } from "../_shared/customerName.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { withStaffCollectionClaim } from "../_shared/staffCollectionClaim.ts";
@@ -233,6 +235,7 @@ type SendBody = (
   | FlowMode
   | BookEntryMode
   | ListMode
+  | StaffRescheduleSend
 ) & {
   ai_initiated?: boolean;
   /**
@@ -1497,6 +1500,21 @@ export async function handleSendRequest(req: Request): Promise<Response> {
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
   try {
+    if (parsed.mode === "staff_reschedule") {
+      if (!auth.userId) return json(req, { ok: false }, 403);
+      const staff = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        global: { headers: { Authorization: req.headers.get("authorization")! } },
+      });
+      return await dispatchStaffReschedule({
+        input: parsed, staff, admin: supabase,
+        reply: (body, status) => json(req, body, status),
+        invokeInternal: createInternalInvoker({
+          supabaseUrl: SUPABASE_URL, serviceRoleKey: SERVICE_ROLE_KEY, internalSecret: SEND_INTERNAL_SECRET,
+        }),
+        templateId: Deno.env.get("STAFF_RESCHEDULE_META_TEMPLATE_ID") ?? "",
+        route: Deno.env.get("STAFF_RESCHEDULE_NOTIFICATION_ROUTE") ?? "",
+      });
+    }
     if (parsed.mode === "template" && /^ready_for_collection_v[12]$/.test(parsed.template_name)) {
       return json(req, { ok: false, outcome: "not_sent", error: "Open the Ready booking in Today to send a collection notice." }, 409);
     }
