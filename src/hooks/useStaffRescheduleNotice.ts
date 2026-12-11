@@ -8,18 +8,19 @@ import {
 type Toast = { show: (message: string, variant: string, undo?: () => void) => void };
 type Move = { bookingId: string; revision: number; date: string; slot: string; capacityOverride: boolean };
 
+export async function notifyStaffReschedule(toast: Toast, id: string) {
+  try {
+    const result = await dispatchStaffRescheduleNotification(id);
+    if (result) toast.show(result.message, result.variant);
+  } catch {
+    toast.show("Check the customer update before sending again.", "error");
+  }
+}
+
 export function useStaffRescheduleNotice(toast: Toast) {
   const attempt = useRef<{ key: string; id: string } | null>(null);
   const inProgress = useRef(false);
-
-  async function notify(id: string) {
-    try {
-      const result = await dispatchStaffRescheduleNotification(id);
-      if (result) toast.show(result.message, result.variant);
-    } catch {
-      toast.show("Check the customer update before sending again.", "error");
-    }
-  }
+  const notify = (id: string) => notifyStaffReschedule(toast, id);
 
   async function move(input: Move) {
     if (inProgress.current) return false;
