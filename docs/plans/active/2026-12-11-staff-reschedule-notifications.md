@@ -15,6 +15,9 @@ After a staff-initiated appointment move, staff can see whether the appointment
 moved and what happened to customer contact. One committed move creates one logical
 reschedule notification for each intended recipient. A multi-dog appointment
 produces one message per recipient with the affected dogs and their saved times.
+When staff explicitly move one dog within a multi-dog appointment, the update
+covers only that dog and uses its saved new time. The other dogs keep their
+existing slots and are omitted from the message.
 
 The owner directed on 11 December to pursue #604 separately. The recorded
 [#620 STOP](../../research/2026-08-09-reschedule-automation-go-no-go.md) continues
@@ -30,7 +33,11 @@ A saved move can leave the customer expecting the old appointment time.
 [`useBookings.updateBooking`](../../../src/supabase/hooks/useBookings.ts) writes
 one booking row, using its staff revision when available. Its full update path
 also carries service, confirmation and financial fields, so a new move command
-must preserve the existing write and conflict behaviour. Staff approval goes
+must preserve the existing write and conflict behaviour. The
+[booking detail reschedule flow](../../../src/components/modals/booking-detail/BookingDetailOverlays.jsx)
+passes the selected booking to this writer and exposes an Undo action that
+performs a second write. The delivery flow must account for that reversal so
+an already reversed move is not later announced as current. Staff approval goes
 through `decide_customer_override_reschedule_request`, introduced in the
 [override approval migration](../../../supabase/migrations/20260728133020_customer_override_reschedule_approval.sql).
 Re-read the effective definitions and callers before adding or switching a path.
@@ -50,8 +57,10 @@ defines the additional operation and delivery guarantees #604 requires.
   command and server-validated booking membership. Accept an idempotency key for
   replay, persist the committed operation identity, and reject reuse of the key
   with a different request. Confirm the existing meaning of `bookings.group_id`
-  before using it to validate multi-dog membership. Include true single bookings
-  and state explicitly how a deliberate partial move of a group is represented.
+  before using it to validate multi-dog membership. For an explicit single-dog
+  move, validate the selected booking ID and use that single row as the operation's
+  affected set, even when the row belongs to a larger booking group. Build the
+  intent's dog and time snapshot from the row that actually moved.
   On ambiguous membership, show staff a review path. Use neither same-customer
   and same-day heuristics nor a new dependency on `booking_visits`.
 - Lock affected rows in the established order and check expected revisions.
@@ -94,7 +103,10 @@ contracts during rollout.
 2. Add the server mutation and durable intent in one reviewable database slice.
    Start the regression suite with persisted rows for single- and multi-dog
    moves, replay, retries with changed input, stale revisions, capacity refusals,
-   ambiguous membership, no-ops and unrelated field preservation. Add a
+   ambiguous membership, no-ops and unrelated field preservation. For a selected
+   dog within a group, assert that only its row moved and only that dog and its
+   persisted new time appear in the intent. Cover Undo before and after the
+   provider boundary. Add a
    two-session test for simultaneous operation replay and a competing move.
    Replay migrations locally, run pgTAP and run `npm run test:db:concurrency`.
 3. Add dispatcher and reconciliation against a synthetic provider first. Prove
@@ -128,11 +140,13 @@ require separate authority.
 
 ## Open decisions
 
-- Confirm the revised #604 membership contract. The proposed unit is a committed
-  staff booking operation, with a single booking row or an explicitly validated
-  set of booking rows. Decide how the current UI should treat moving only part
-  of a multi-dog appointment. This is a prerequisite for changing booking
-  writes.
+- Confirm the booking-operation identity and how existing group membership is
+  validated for a whole-appointment move. The owner decided on 11 December 2026
+  that an explicit single-dog move produces an update for that dog only.
+- Agree the delivery behaviour for Undo when the original message may already
+  have reached the customer. Preserve the existing Undo action, keep ambiguous
+  delivery in reconciliation and distinguish an unsent message from an
+  accepted one.
 - Confirm the exact approved WhatsApp template, language, wording and
   parameter mapping. Decide between manual contact when the approved route is
   unavailable or definitively fails, and an explicitly approved SMS or email
@@ -150,7 +164,8 @@ continues to govern Tranche B.
 
 ## Checkpoint
 
-Discovery is pinned to the base above. This branch contains the separate
-implementation plan. The next code slice is the booking membership and
-idempotency test suite after agreement on the operation boundary. No live
-provider or database evidence was collected during this planning pass.
+Discovery is pinned to the base above. The selected-dog rule is recorded and the
+booking detail flow has a verified single-row entry point. The next code slice
+is the booking membership and idempotency test suite after agreement on the
+operation boundary. No live provider or database evidence was collected during
+this planning pass.
