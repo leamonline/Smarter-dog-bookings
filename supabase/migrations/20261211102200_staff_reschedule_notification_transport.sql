@@ -36,6 +36,7 @@ begin
       case when new.attempt_id is null then coalesce(old.delivery_channel, 'whatsapp')
            else coalesce(new.delivery_channel, case when new.confirmation_channel = 'sms' then 'sms' else 'whatsapp' end) end,
       case when new.attempt_id is null and new.delivery_channel = 'sms' and new.state = 'pending'
+           and old.delivery_channel is distinct from new.delivery_channel
            then 'sms_fallback_queued' else new.state end,
       case when new.attempt_id is null then coalesce(old.provider_message_id, new.failed_whatsapp_message_id)
            else new.provider_message_id end
@@ -217,6 +218,35 @@ begin
 end;
 $$;
 
+-- A newer outcome must wait while the same recipient may already be
+-- receiving a message for an earlier state of any of these booking rows.
+create function smarter_dog_private.staff_reschedule_has_unresolved_predecessor(
+  p_operation smarter_dog_private.staff_reschedule_operations, p_recipient_id uuid
+)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from smarter_dog_private.staff_reschedule_intents i
+    join smarter_dog_private.staff_reschedule_operations prior on prior.id = i.operation_id
+    cross join lateral jsonb_to_recordset(coalesce(prior.group_lines, jsonb_build_array(jsonb_build_object(
+      'bookingId', prior.booking_id, 'revision', prior.moved_revision
+    )))) previous("bookingId" uuid, revision integer)
+    join jsonb_to_recordset(coalesce(p_operation.group_lines, jsonb_build_array(jsonb_build_object(
+      'bookingId', p_operation.booking_id, 'revision', p_operation.moved_revision
+    )))) current_line("bookingId" uuid, revision integer)
+      on current_line."bookingId" = previous."bookingId" and current_line.revision > previous.revision
+    where prior.id <> p_operation.id and i.recipient_id = p_recipient_id
+      and i.state in ('sending', 'delivery_unknown')
+  );
+$$;
+revoke all on function smarter_dog_private.staff_reschedule_has_unresolved_predecessor(
+  smarter_dog_private.staff_reschedule_operations, uuid
+) from public, anon, authenticated, service_role;
+
 -- Only the existing authenticated Edge sender invokes this service RPC.
 -- Claim and settlement lock the booking before the intent, as Undo does.
 create function public.staff_reschedule_delivery(p_operation_id uuid, p_action text, p_input jsonb)
@@ -246,6 +276,7 @@ begin
           select 1 from smarter_dog_private.staff_reschedule_intents i
           where i.operation_id = o.id and (i.state = 'pending'
             or (i.state = 'reserved' and i.attempted_at < now() - interval '2 minutes'))
+          and not smarter_dog_private.staff_reschedule_has_unresolved_predecessor(o, i.recipient_id)
         )
         order by o.created_at, o.id limit 10
       ) queued);
@@ -309,6 +340,7 @@ begin
     where operation_id = p_operation_id and (state = 'pending'
       or (state = 'reserved' and attempted_at < now() - interval '2 minutes'))
       and kind = case when v_operation.undone_revision is null then 'move' else 'correction' end
+      and not smarter_dog_private.staff_reschedule_has_unresolved_predecessor(v_operation, recipient_id)
     order by recipient_id limit 1 for update;
     if not found then return null; end if;
 

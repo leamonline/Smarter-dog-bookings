@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(50);
+select plan(63);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -104,7 +104,8 @@ select results_eq($$select o.dog_id, o.original_date, o.original_slot, i.recipie
 select is(smarter_dog_private.move_staff_booking_with_notification(
   '28200000-0000-4000-8000-000000000044', '28200000-0000-4000-8000-000000000031',
   4, '2099-01-08', '11:00'), 5, 'staff can move the dog again');
-update smarter_dog_private.staff_reschedule_intents set state = 'delivery_unknown'
+update smarter_dog_private.staff_reschedule_intents set state = 'delivery_unknown', attempted_at = now(),
+  attempt_id = '28200000-0000-4000-8000-000000000144', delivery_channel = 'whatsapp'
 where operation_id = '28200000-0000-4000-8000-000000000044';
 
 select is(smarter_dog_private.undo_staff_booking_move_with_notification('28200000-0000-4000-8000-000000000044'),
@@ -127,6 +128,13 @@ select ok(not has_function_privilege('authenticated',
 
 select public.staff_reschedule_notification('28200000-0000-4000-8000-000000000045', 'move',
   '{"bookingId":"28200000-0000-4000-8000-000000000031","revision":6,"date":"2099-01-06","slot":"10:00"}');
+select is(public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000045','claim','{}'),
+  null::jsonb, 'a newer update cannot overtake an uncertain earlier attempt to the same recipient');
+select is(public.staff_reschedule_reconciliation('confirmed_unsent',
+  '{"operationId":"28200000-0000-4000-8000-000000000044","attemptId":"28200000-0000-4000-8000-000000000144",
+    "evidence":"synthetic-declined-attempt","reason":"Provider confirms the undone update was not sent"}')->>'state',
+  'cancelled', 'confirmed non-delivery closes a reversed move without a retry');
+
 create temp table reserved_reschedule as select public.staff_reschedule_delivery(
   '28200000-0000-4000-8000-000000000045', 'claim', '{}') as claim;
 select is((select state from smarter_dog_private.staff_reschedule_intents
@@ -195,7 +203,8 @@ select is((select count(*) from smarter_dog_private.staff_reschedule_intents
 -- Simulate a worker lost before starting, and one lost after starting.
 update smarter_dog_private.staff_reschedule_intents set attempted_at = now() - interval '3 minutes'
 where operation_id = '28200000-0000-4000-8000-000000000047';
-update smarter_dog_private.staff_reschedule_intents set state = 'sending', attempted_at = now() - interval '3 minutes'
+update smarter_dog_private.staff_reschedule_intents set state = 'sending', attempted_at = now() - interval '3 minutes',
+  attempt_id = '28200000-0000-4000-8000-000000000148', delivery_channel = 'whatsapp'
 where operation_id = '28200000-0000-4000-8000-000000000048';
 create temp table recovered_reschedules as select public.staff_reschedule_delivery(null, 'recover', '{}') as recovered;
 select ok((select recovered ? '28200000-0000-4000-8000-000000000047' from recovered_reschedules),
@@ -208,6 +217,9 @@ select is((select state from smarter_dog_private.staff_reschedule_intents
 
 select public.staff_reschedule_notification('28200000-0000-4000-8000-000000000049', 'move',
   '{"bookingId":"28200000-0000-4000-8000-000000000031","revision":12,"date":"2099-01-06","slot":"10:30"}');
+select public.staff_reschedule_reconciliation('confirmed_unsent',
+  '{"operationId":"28200000-0000-4000-8000-000000000048","attemptId":"28200000-0000-4000-8000-000000000148",
+    "evidence":"synthetic-declined-attempt","reason":"Provider confirms no send for the superseded time"}');
 create temp table delivered_attempt as select public.staff_reschedule_delivery(
   '28200000-0000-4000-8000-000000000049', 'claim', '{}') as claim;
 select public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000049', 'start',
@@ -233,6 +245,67 @@ select ok(exists (
   where operation_id = '28200000-0000-4000-8000-000000000049'
     and state = 'reserved' and channel = 'sms' and provider_message_id is null
 ), 'the WhatsApp receipt stays in history and is never attributed to SMS');
+
+select set_config('request.jwt.claim.sub', '28200000-0000-4000-8000-000000000002', true);
+select throws_ok($$select public.staff_reschedule_reconciliation('list', '{}')$$,
+  '42501', 'staff_required', 'a non-staff user cannot list delivery reviews');
+select set_config('request.jwt.claim.sub', '28200000-0000-4000-8000-000000000001', true);
+
+-- Turn the already-reserved SMS fallback into an uncertain provider attempt.
+create temp table reviewable_sms as
+select attempt_id from smarter_dog_private.staff_reschedule_intents
+where operation_id = '28200000-0000-4000-8000-000000000049';
+select public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000049','start',
+  (select jsonb_build_object('attemptId', attempt_id, 'channel', 'sms') from reviewable_sms));
+select public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000049','settle',
+  (select jsonb_build_object('attemptId', attempt_id, 'state', 'delivery_unknown') from reviewable_sms));
+
+select ok(exists (
+  select 1 from jsonb_array_elements(public.staff_reschedule_reconciliation('list', '{}')) item
+  where item->>'attemptId' = (select attempt_id::text from reviewable_sms)
+    and item->>'channel' = 'sms' and item->>'dogs' = 'Luna'
+), 'staff see the exact uncertain attempt and affected dog');
+select throws_ok(
+  format($$select public.staff_reschedule_reconciliation('delivered',
+    jsonb_build_object('operationId','28200000-0000-4000-8000-000000000049','attemptId',%L,'reason','Checked receipt'))$$,
+    (select attempt_id from reviewable_sms)),
+  '22023', 'staff_reschedule_review_requires_evidence_and_reason', 'review requires provider evidence');
+
+select is(public.staff_reschedule_reconciliation('delivered',
+  (select jsonb_build_object('operationId','28200000-0000-4000-8000-000000000049','attemptId',attempt_id,
+    'evidence','synthetic-delivery-receipt','reason','Delivery confirmed in provider records') from reviewable_sms))->>'state',
+  'sent', 'confirmed delivery closes the intent');
+select results_eq($$select actor_id, outcome, resulting_state, evidence_reference
+  from smarter_dog_private.staff_reschedule_reviews where attempt_id = (select attempt_id from reviewable_sms)$$,
+  $$values ('28200000-0000-4000-8000-000000000001'::uuid, 'delivered'::text, 'sent'::text, 'synthetic-delivery-receipt'::text)$$,
+  'review stores the staff identity, decision and provider evidence');
+select is((select staff_revision from public.bookings where id = '28200000-0000-4000-8000-000000000031'),
+  13, 'recording delivery leaves the booking untouched');
+select throws_ok(
+  format($$select public.staff_reschedule_reconciliation('confirmed_unsent',
+    jsonb_build_object('operationId','28200000-0000-4000-8000-000000000049','attemptId',%L,
+    'evidence','synthetic','reason','Repeated review'))$$, (select attempt_id from reviewable_sms)),
+  '40001', 'staff_reschedule_review_changed', 'a reviewed attempt cannot be queued again');
+
+select public.staff_reschedule_notification('28200000-0000-4000-8000-000000000050', 'move',
+  '{"bookingId":"28200000-0000-4000-8000-000000000031","revision":13,"date":"2099-01-06","slot":"11:00"}');
+create temp table reviewable_whatsapp as select public.staff_reschedule_delivery(
+  '28200000-0000-4000-8000-000000000050','claim','{}')->>'attemptId' as attempt_id;
+select public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000050','start',
+  (select jsonb_build_object('attemptId', attempt_id, 'channel','whatsapp') from reviewable_whatsapp));
+select public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000050','settle',
+  (select jsonb_build_object('attemptId',attempt_id,'state','delivery_unknown') from reviewable_whatsapp));
+select is(public.staff_reschedule_reconciliation('confirmed_unsent',
+  (select jsonb_build_object('operationId','28200000-0000-4000-8000-000000000050','attemptId',attempt_id,
+    'evidence','synthetic-provider-check','reason','Provider confirmed the update was never sent') from reviewable_whatsapp))->>'state',
+  'pending', 'confirmed non-delivery authorises one retry');
+create temp table reviewed_retry as select public.staff_reschedule_delivery(
+  '28200000-0000-4000-8000-000000000050','claim','{}') as claim;
+select is((select claim->>'channel' from reviewed_retry), 'sms', 'confirmed WhatsApp non-delivery uses the approved fallback');
+select ok((select claim->>'attemptId' from reviewed_retry) <> (select attempt_id from reviewable_whatsapp),
+  'the authorised retry gets a fresh attempt ID');
+select is((select staff_revision from public.bookings where id = '28200000-0000-4000-8000-000000000031'),
+  14, 'authorising another delivery does not repeat the booking move');
 
 select * from finish();
 rollback;

@@ -187,7 +187,12 @@ The recovery job drains pending work and expired pre-send reservations. It
 holds abandoned provider attempts as unknown. Signed WhatsApp status updates
 reporting definitive non-delivery can schedule one eligible SMS. The durable
 attempt history preserves each provider receipt and the transition to fallback.
-Staff reconciliation for ambiguous delivery remains a release dependency.
+The [staff reconciliation migration](../../../supabase/migrations/20261211111932_staff_reschedule_reconciliation.sql)
+adds a review queue to the staff diary. The decision records the staff ID,
+prior attempt, evidence, reason and result. It either records delivery or
+confirms non-delivery and opens one eligible retry. Reversed or superseded
+updates close without a retry. A newer update for the same recipient and
+booking waits while an earlier outcome is uncertain.
 
 The browser entry point is disabled unless the release sets
 `VITE_STAFF_RESCHEDULE_NOTIFICATIONS_ENABLED=1`. The sender also requires the
@@ -196,7 +201,8 @@ operator to set the explicitly approved route, plus a verified
 for WhatsApp with SMS fallback. With the route disabled it contacts neither
 provider. With the route enabled and no verified Meta template, it uses only
 eligible SMS. It also checks the exact language, category, approved
-status and body against the template mirror before dispatching. Before enabling,
-reconcile migrations and generated types against
+status and body against the template mirror before dispatching. The [template verification record](../../whatsapp-templates/booking_changed_v1.md)
+separates the historical approved wording from the missing current Meta
+record. Before enabling, reconcile migrations and generated types against
 [the separate deposit work](https://github.com/leamonline/Smarter-dog-bookings/pull/1430).
 No live provider or production database change was made.
