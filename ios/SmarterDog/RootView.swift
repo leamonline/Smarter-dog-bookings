@@ -59,8 +59,8 @@ struct RootView: View {
             guard phase == .active, case .customer = auth.phase else { return }
             Task { await pushDelegate?.refreshCustomerPush() }
         }
-        .onAppear {
-            auth.beforeSignOut = { [weak auth, pushDelegate] in
+        .onAppear { [auth, pushDelegate] in
+            auth.beforeSignOut = { [weak auth] in
                 guard case .customer = auth?.phase else { return }
                 await pushDelegate?.disableCustomerPush()
             }

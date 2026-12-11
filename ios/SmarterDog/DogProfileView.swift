@@ -76,8 +76,8 @@ struct DogProfileView: View {
                 reduceMotion: reduceMotion
             )
             if photoClient != nil {
-                PhotosPicker(selection: $picker, matching: .images) {
-                    Text(photoPath == nil ? "Add a photo" : "Change photo")
+                PhotosPicker(selection: $picker, matching: .images) { [hasPhoto = photoPath != nil] in
+                    Text(hasPhoto ? "Change photo" : "Add a photo")
                         .font(V2Font.link)
                         .foregroundStyle(V2Color.brandBlue)
                         .frame(minHeight: 44)
