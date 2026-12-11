@@ -33,7 +33,14 @@ export function useChangeDeadlinePreview({
   const [changeDeadline, setChangeDeadline] = useState<ChangeDeadlinePreview | null>(null);
 
   useEffect(() => {
-    if (!wizard.connected || !enabled) return undefined;
+    if (!wizard.connected) return undefined;
+    if (!enabled) {
+      // Leaving the confirm step: the answer was for that date and slot. Keep
+      // it and the customer who goes Back, picks another day and returns sees
+      // the old day's warning until the new answer lands.
+      setChangeDeadline(null);
+      return undefined;
+    }
     const anchorSlot = deadlineAnchorSlot(slotAllocation);
     if (!selectedDate || !anchorSlot) {
       setChangeDeadline(null);
