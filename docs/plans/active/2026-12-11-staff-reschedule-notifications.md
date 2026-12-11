@@ -18,6 +18,10 @@ produces one message per recipient with the affected dogs and their saved times.
 When staff explicitly move one dog within a multi-dog appointment, the update
 covers only that dog and uses its saved new time. The other dogs keep their
 existing slots and are omitted from the message.
+If staff undo the move before the message goes out, cancel that recipient's
+original message. If it was sent, queue a correction for the same recipient
+and dog, using the restored appointment time. If delivery is uncertain, hold
+the correction until reconciliation establishes whether the original went out.
 
 The owner directed on 11 December to pursue #604 separately. The recorded
 [#620 STOP](../../research/2026-08-09-reschedule-automation-go-no-go.md) continues
@@ -106,14 +110,20 @@ contracts during rollout.
    ambiguous membership, no-ops and unrelated field preservation. For a selected
    dog within a group, assert that only its row moved and only that dog and its
    persisted new time appear in the intent. Cover Undo before and after the
-   provider boundary. Add a
-   two-session test for simultaneous operation replay and a competing move.
+   provider boundary. Add a two-session test for simultaneous operation replay
+   and a competing move.
    Replay migrations locally, run pgTAP and run `npm run test:db:concurrency`.
 3. Add dispatcher and reconciliation against a synthetic provider first. Prove
    single claim under concurrency, deterministic routing, accepted, rejected and
    ambiguous outcomes, and retry without further booking writes. Before wiring
    live routing, attach the approved Meta template and fallback decision. Run
    `npm run check:edge-types` and focused Deno tests for changed Edge code.
+   Claim a still-pending intent under its row lock before the provider call.
+   Before claiming a queued move or correction, reconcile stale operations
+   against the current booking so a later move cannot be followed by an obsolete
+   message. If a claim races with Undo, resolve the original attempt first.
+   Release the held correction only if the original send is established, and
+   cancel it if the original is conclusively unsent.
 4. Wire staff entry points and delivery state through the reviewed server
    contract. Add focused component and browser coverage for move success with
    delivery failure, retry and inaccessible delivery status. Re-run the
@@ -143,10 +153,6 @@ require separate authority.
 - Confirm the booking-operation identity and how existing group membership is
   validated for a whole-appointment move. The owner decided on 11 December 2026
   that an explicit single-dog move produces an update for that dog only.
-- Agree the delivery behaviour for Undo when the original message may already
-  have reached the customer. Preserve the existing Undo action, keep ambiguous
-  delivery in reconciliation and distinguish an unsent message from an
-  accepted one.
 - Confirm the exact approved WhatsApp template, language, wording and
   parameter mapping. Decide between manual contact when the approved route is
   unavailable or definitively fails, and an explicitly approved SMS or email
@@ -164,8 +170,12 @@ continues to govern Tranche B.
 
 ## Checkpoint
 
-Discovery is pinned to the base above. The selected-dog rule is recorded and the
-booking detail flow has a verified single-row entry point. The next code slice
-is the booking membership and idempotency test suite after agreement on the
-operation boundary. No live provider or database evidence was collected during
-this planning pass.
+Discovery is pinned to the base above. The draft
+[single-row move and Undo migration](../../../supabase/migrations/20261211095900_staff_reschedule_notification_intents.sql)
+persists booking changes and per-recipient intents in one transaction. The
+[pgTAP contract](../../../supabase/tests/282_staff_reschedule_notification_intents.test.sql)
+covers selected-dog scope, revision checks, replay and the three Undo outcomes.
+The new private commands have no application callers yet. Remaining slices cover grouped
+moves, dispatch and reconciliation, and staff UI integration. Verify migration
+ordering with the separate deposit work in [#1430](https://github.com/leamonline/Smarter-dog-bookings/pull/1430)
+before integration. No live provider or production database evidence was collected.
