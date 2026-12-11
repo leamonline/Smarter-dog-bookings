@@ -175,6 +175,10 @@ Discovery is pinned to the base above. The draft
 persists booking changes and per-recipient intents in one transaction. The
 [pgTAP contract](../../../supabase/tests/282_staff_reschedule_notification_intents.test.sql)
 covers selected-dog scope, revision checks, replay and the three Undo outcomes.
+The [two-session test](../../../supabase/tests/283_staff_reschedule_undo_concurrency.test.sql)
+proves that Undo waits for a dispatch claim and holds the correction when the
+original send may be in flight. Both tests passed on a disposable PostgreSQL 17
+fixture schema. Full Supabase migration replay is tracked by draft PR CI.
 The new private commands have no application callers yet. Remaining slices cover grouped
 moves, dispatch and reconciliation, and staff UI integration. Verify migration
 ordering with the separate deposit work in [#1430](https://github.com/leamonline/Smarter-dog-bookings/pull/1430)
