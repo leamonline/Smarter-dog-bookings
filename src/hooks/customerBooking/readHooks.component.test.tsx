@@ -110,6 +110,19 @@ describe("useChangeDeadlinePreview", () => {
     expect(result.current).toBeNull();
   });
 
+  it("drops a stale answer when it is switched off, so another date never inherits it", async () => {
+    const fn = vi.fn().mockResolvedValue(preview);
+    const w = wiz({ resolveChangeDeadlinePreview: fn });
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) =>
+        useChangeDeadlinePreview({ wizard: w, enabled, selectedDate: "2099-06-15", slotAllocation: allocation }),
+      { initialProps: { enabled: true } },
+    );
+    await waitFor(() => expect(result.current).toEqual(preview));
+    rerender({ enabled: false });
+    expect(result.current).toBeNull();
+  });
+
   it("re-asks when the date changes", async () => {
     const fn = vi.fn().mockResolvedValue(preview);
     const w = wiz({ resolveChangeDeadlinePreview: fn });
