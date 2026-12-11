@@ -51,7 +51,7 @@ final class SupabaseMessengerClient: SalonMessengerClient, @unchecked Sendable {
             .limit(200)
             .execute()
             .value
-        try? await supabase
+        _ = try? await supabase
             .rpc("mark_app_messages_read", params: MarkParams(p_conversation_id: id))
             .execute()
         return rows.compactMap { row in

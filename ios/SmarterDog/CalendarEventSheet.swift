@@ -32,7 +32,9 @@ struct CalendarAddSheet: UIViewControllerRepresentable {
 
     final class Coordinator: NSObject, EKEventEditViewDelegate {
         func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) {
-            controller.dismiss(animated: true)
+            Task { @MainActor in
+                controller.dismiss(animated: true)
+            }
         }
     }
 }
