@@ -1,5 +1,5 @@
 // src/components/ui/AccessibleModal.tsx
-import { useRef, useEffect, useState, type ReactNode, type Ref } from "react";
+import { useRef, useEffect, useState, type ReactNode, type Ref, type RefObject } from "react";
 import {
   FocusScope,
   mergeProps,
@@ -36,6 +36,13 @@ interface AccessibleModalProps {
    * clickable, focus moves freely, Escape and the close button dismiss.
    */
   modal?: boolean;
+  /**
+   * The element focus returns to on close. Leave unset to return focus to
+   * whatever was focused when the dialog opened. Set it when the opener may
+   * not hold focus: Safari and iPad do not focus a button on click or tap,
+   * so without this focus falls to the page instead of the opener (#1444).
+   */
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
 interface ModalDialogProps {
@@ -137,6 +144,7 @@ export function AccessibleModal({
   overlayClassName = "flex items-center justify-center",
   overlayRef,
   modal = true,
+  returnFocusRef,
 }: AccessibleModalProps) {
   const [hiddenBySiblingModal, setHiddenBySiblingModal] = useState(false);
   const stackEntryRef = useRef<DialogStackEntry | undefined>(undefined);
@@ -207,7 +215,7 @@ export function AccessibleModal({
         style={{ zIndex }}
         onClick={modal ? onClose : undefined}
       >
-        <FocusScope contain={modal} restoreFocus autoFocus>
+        <FocusScope contain={modal} restoreFocus={returnFocusRef ?? true} autoFocus>
           <ModalDialog titleId={titleId} className={className} modal={modal}>
             {children}
           </ModalDialog>

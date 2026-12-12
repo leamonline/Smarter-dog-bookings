@@ -22,13 +22,13 @@ import { fileURLToPath } from "node:url";
  * The ceilings. Keep one line per ratchet: --lower rewrites the numbers in place.
  */
 export const CEILINGS = {
-  rawFormControls: { input: 61, textarea: 17, select: 19 },
-  rawButtons: { raw: 440, legacy: 0 },
-  hardCodedColours: { literals: 85 },
+  rawFormControls: { input: 60, textarea: 16, select: 19 },
+  rawButtons: { raw: 423, legacy: 0 },
+  hardCodedColours: { literals: 81 },
   offScale: { shadow: 33, radius: 3, card16: 0, tile12: 0 },
-  smallText: { underFloor: 26, namedSizes: 0 },
+  smallText: { underFloor: 25, namedSizes: 0 },
   handRolledDialogs: { overlays: 0 },
-  menusAndToggles: { menuItems: 4, toggles: 29 },
+  menusAndToggles: { menuItems: 4, toggles: 28 },
 } as const;
 
 export type RatchetId = keyof typeof CEILINGS;

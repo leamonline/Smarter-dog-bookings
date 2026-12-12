@@ -1,45 +1,41 @@
 import { useLayoutEffect, useState } from "react";
-import { STACK_STRIP_HEIGHT } from "./stackLayout";
 
-/**
- * The lifted card's real height, measured: its strip plus whatever its full
- * view holds. Nothing else in the stack is measured — every resting card is
- * the same height by construction — and nothing assumes a phone or a nav bar.
- */
-export function useLiftedHeight(listRef, liftedId) {
-  const [height, setHeight] = useState(0);
+export function useStripHeights(listRef, groups) {
+  const [heights, setHeights] = useState({});
   useLayoutEffect(() => {
-    const list = listRef.current;
-    if (!list || !liftedId) {
-      setHeight(0);
-      return undefined;
-    }
-    const card = [...list.children].find((el) => el.dataset.bookingId === liftedId);
-    const details = card?.querySelector("[data-stack-details]");
+    const heads = [...listRef.current?.querySelectorAll("[data-stack-head]") ?? []];
     const measure = () => {
-      const next = STACK_STRIP_HEIGHT + (details?.getBoundingClientRect().height || 0);
-      setHeight((old) => (old === next ? old : next));
+      setHeights((previous) => {
+        const next = {};
+        for (const head of heads) {
+          const card = head.closest("[data-stack-card]");
+          const id = card.dataset.bookingId;
+          const height = Math.ceil(head.getBoundingClientRect().height);
+          if (!height) continue;
+          const resting = card.dataset.lifted === "true" ? previous[id]?.resting ?? height : height;
+          next[id] = { resting, height };
+        }
+        return Object.keys(previous).length === Object.keys(next).length
+          && Object.keys(next).every((id) => previous[id]?.height === next[id].height
+            && previous[id]?.resting === next[id].resting) ? previous : next;
+      });
     };
     measure();
-    const observer = typeof ResizeObserver !== "undefined" && details ? new ResizeObserver(measure) : null;
-    observer?.observe(details);
-    return () => observer?.disconnect();
-  }, [listRef, liftedId]);
-  return height;
+    if (typeof ResizeObserver === "undefined" || heads.length === 0) return undefined;
+    const observer = new ResizeObserver(measure);
+    heads.forEach((head) => observer.observe(head));
+    return () => observer.disconnect();
+  }, [listRef, groups]);
+  return heights;
 }
 
-/**
- * Where a lifted card goes: the top of what is visible now, in the list's
- * own coordinates, taken once so scrolling the open card moves nothing.
- */
-export function measureLiftFrame(list, { topMargin = 8 } = {}) {
+export function measureLiftFrame(list) {
   const main = list.closest("main") || document.documentElement;
   const mainRect = main.getBoundingClientRect();
-  const listRect = list.getBoundingClientRect();
-  const visibleTop = Math.max(mainRect.top, 0);
-  // Whole pixels: a fractional transform blurs text and shaves a 44px button
-  // to 43.9999px.
+  const listTop = list.getBoundingClientRect().top;
+  const clearance = parseFloat(getComputedStyle(list).scrollPaddingBottom) || 0;
   return {
-    top: Math.round(visibleTop + topMargin - listRect.top),
+    top: Math.round(mainRect.top - listTop + 8),
+    bottom: Math.round(mainRect.bottom - listTop - clearance),
   };
 }

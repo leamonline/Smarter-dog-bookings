@@ -1,101 +1,93 @@
-import { ChevronDown, X } from "lucide-react";
+import { X } from "lucide-react";
+import { Button, IconButton, PageHeaderSegmented } from "../../../ui/index.js";
 
-const HEADER_CLASS =
-  "flex min-h-11 w-full shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-3 text-left text-sm font-bold text-brand-ink transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-ink";
-
-// The two sections own their scrolling differently, on purpose.
+// The two tabs own their scrolling differently, on purpose.
 //
-// Booking is a self-contained pane: it pins its own date strip and draft-offer
-// footer and scrolls the slot list between them. Giving its frame a scrollbar
-// too would stack two scrollers and push "Insert into reply" below the fold.
+// Appointment is a self-contained pane: it pins its own date strip and
+// draft-offer footer and scrolls the slot list between them. Giving its frame
+// a scrollbar too would stack two scrollers and push "Insert into reply" below
+// the fold.
 //
 // Customer is a plain document, so its frame is the scroller.
 const BOOKING_BODY_CLASS = "flex min-h-0 flex-1 flex-col overflow-hidden";
 const CUSTOMER_BODY_CLASS = "min-h-0 flex-1 overflow-y-auto overscroll-contain";
 
+const TABS = [
+  { value: "booking", label: "Appointment" },
+  { value: "customer", label: "Customer" },
+];
+
 /**
- * The workspace's third pane: Booking above Customer, one section open at a
- * time. Both headers stay pinned so either is one tap away; only the open
- * body scrolls.
+ * The workspace's third pane, docked at 1440px and a slide-over below it:
+ * the customer's name and dog, a Close button, then Appointment and Customer
+ * tabs. It opens on whichever one staff tapped.
  *
- * A booking suggestion is advisory only — it labels the Booking header and
- * never expands it. Dismissal is held by the caller for the session.
+ * An appointment suggestion is advisory only. It shows a line under the tabs
+ * and never switches tab. Dismissal is held by the caller for the session.
  */
 export function BookingCustomerPane({
+  title = "",
+  subtitle = "",
   expandedSection = "customer",
   bookingSuggested = false,
   suggestionDismissed = false,
   onExpand,
   onDismissSuggestion,
+  onClose,
   bookingPane,
   customerPane,
 }) {
   const showSuggestion = bookingSuggested && !suggestionDismissed;
   const bookingOpen = expandedSection === "booking";
-  const customerOpen = expandedSection === "customer";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-white">
-      <div className="flex shrink-0 items-stretch border-b border-slate-200">
-        <button
-          type="button"
-          onClick={() => onExpand?.("booking")}
-          aria-expanded={bookingOpen}
-          aria-controls="inbox-context-booking"
-          className={`${HEADER_CLASS} flex-1 border-b-0`}
-        >
-          <ChevronDown
-            aria-hidden="true"
-            size={15}
-            className={`shrink-0 transition-transform ${bookingOpen ? "" : "-rotate-90"}`}
-          />
-          Booking
-          {showSuggestion ? (
-            // Yellow, reserved in this pane for "needs your attention" —
-            // the text alone says what it means, so no extra dot on top.
-            <span className="ml-auto inline-flex items-center rounded-full bg-brand-yellow/25 px-2 py-0.5 text-micro font-bold text-brand-ink">
-              Booking suggested
-            </span>
+      <div className="shrink-0 border-b border-slate-200 px-4 pb-3 pt-3">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1 pt-1">
+            <h2 id="inbox-context-title" className="truncate font-display text-lg font-bold leading-tight text-brand-ink">
+              {title || "Customer"}
+            </h2>
+            {subtitle ? (
+              <p className="mt-0.5 truncate text-sm text-ink-muted">{subtitle}</p>
+            ) : null}
+          </div>
+          {onClose ? (
+            // Docked at 1440px the pane is part of the layout, so there is
+            // nothing to close.
+            <IconButton label="Close panel" variant="ghost" onClick={onClose} className="shrink-0 wide:hidden">
+              <X aria-hidden="true" size={18} />
+            </IconButton>
           ) : null}
-        </button>
+        </div>
+        <PageHeaderSegmented
+          ariaLabel="Panel view"
+          className="mt-3"
+          value={bookingOpen ? "booking" : "customer"}
+          onChange={(value) => onExpand?.(value)}
+          options={TABS}
+        />
         {showSuggestion ? (
-          <button
-            type="button"
-            onClick={onDismissSuggestion}
-            aria-label="Dismiss suggestion"
-            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-slate-500 transition-colors hover:bg-slate-50 hover:text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-ink"
-          >
-            <X aria-hidden="true" size={15} />
-          </button>
+          <div className="mt-2 flex items-center gap-2">
+            <p className="min-w-0 flex-1 text-xs font-semibold text-brand-ink">
+              The customer may want an appointment.
+            </p>
+            <Button variant="quiet" size="sm" onClick={onDismissSuggestion} aria-label="Dismiss appointment suggestion">
+              Dismiss
+            </Button>
+          </div>
         ) : null}
       </div>
 
       {bookingOpen ? (
-        <div id="inbox-context-booking" className={BOOKING_BODY_CLASS}>
+        <div id="inbox-context-booking" role="region" aria-label="Appointment" className={BOOKING_BODY_CLASS}>
           {bookingPane}
         </div>
-      ) : null}
-
-      <button
-        type="button"
-        onClick={() => onExpand?.("customer")}
-        aria-expanded={customerOpen}
-        aria-controls="inbox-context-customer"
-        className={`${HEADER_CLASS} border-t`}
-      >
-        <ChevronDown
-          aria-hidden="true"
-          size={15}
-          className={`shrink-0 transition-transform ${customerOpen ? "" : "-rotate-90"}`}
-        />
-        Customer
-      </button>
-
-      {customerOpen ? (
-        <div id="inbox-context-customer" className={CUSTOMER_BODY_CLASS}>
+      ) : (
+        <div id="inbox-context-customer" role="region" aria-label="Customer" className={CUSTOMER_BODY_CLASS}>
           {customerPane}
         </div>
-      ) : null}
+      )}
     </div>
   );
 }

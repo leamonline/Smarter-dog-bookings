@@ -12,6 +12,7 @@ import { initSentry, tagMount } from "./lib/sentry.js";
 import { installChunkReloadHandler } from "./lib/chunkReload.js";
 import { suppressIOSFocusZoom } from "./lib/iosFocusZoom.js";
 import { resolveLegacyRedirect, resolveMount } from "./routing/entrypoints";
+import { installBuildFreshnessCheck, removeLegacyServiceWorkers } from "./lib/buildFreshness";
 
 initSentry();
 installChunkReloadHandler();
@@ -42,6 +43,14 @@ if (legacyRedirect) {
   // which entrypoints.test.ts pins.
   const { mount, basename } = resolveMount(pathname);
   tagMount(mount);
+
+  // Customers only: staff keep their installed PWA and its /staff/ worker.
+  // A customer still holding a pre-September whole-site worker, or an old
+  // bundle in a long-lived tab, is moved onto the current build.
+  if (mount === "customer") {
+    void removeLegacyServiceWorkers();
+    installBuildFreshnessCheck();
+  }
 
   const screen = () => {
     if (supabaseConfigError) {

@@ -47,7 +47,7 @@ export function PullToRefresh({ onRefresh, children, className = "" }) {
       reset();
       if (!refreshRef.current || event.touches.length !== 1 || !isAtTop(event.target)) return;
       // Editing or dragging within appointment actions belongs to that control.
-      if (event.target.closest("input, textarea, select, [data-stack-details]")) return;
+      if (event.target.closest('input, textarea, select, .day-wallet-frame[data-lifted="true"]')) return;
       gesture = { x: event.touches[0].clientX, y: event.touches[0].clientY, distance: 0 };
     };
     const move = (event) => {

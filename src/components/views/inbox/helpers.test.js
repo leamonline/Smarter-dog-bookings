@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   displayName,
+  freeRepliesFor,
   findOpenWindowConversation,
   formatConversationalDate,
   formatDayToken,
@@ -121,5 +122,21 @@ describe("displayName", () => {
     });
     expect(label).not.toMatch(/new member|pending/i);
     expect(label).toMatch(/07791/);
+  });
+});
+
+describe("freeRepliesFor", () => {
+  const now = Date.parse("2026-12-09T10:00:00Z");
+  it("counts down the 24-hour reply window in hours and minutes", () => {
+    const lastInbound = new Date(now - (14 * 60 + 16) * 60 * 1000).toISOString();
+    expect(freeRepliesFor(lastInbound, now)).toBe("Free replies for 9h 44m");
+  });
+  it("shows minutes alone in the last hour", () => {
+    const lastInbound = new Date(now - (23 * 60 + 35) * 60 * 1000).toISOString();
+    expect(freeRepliesFor(lastInbound, now)).toBe("Free replies for 25m");
+  });
+  it("returns nothing once the window has closed or with no inbound message", () => {
+    expect(freeRepliesFor(new Date(now - 25 * 60 * 60 * 1000).toISOString(), now)).toBeNull();
+    expect(freeRepliesFor(null, now)).toBeNull();
   });
 });

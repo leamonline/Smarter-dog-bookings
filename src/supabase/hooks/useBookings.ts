@@ -32,6 +32,7 @@ export type StaffBookingInput = Partial<Booking> &
     staff_capacity_override?: boolean;
     notify_human_ids?: string[];
     confirmation_channel?: string;
+    whatsapp_conversation_id?: string;
   };
 
 /** An edited booking; the reschedule/edit flows may set the snake_case override flag. */
@@ -207,6 +208,11 @@ function toInsertPayload(
     // insert path (customer RPC, AI agent) keeps.
     ...(booking.confirmation_channel
       ? { confirmation_channel: booking.confirmation_channel }
+      : {}),
+    // Book from Inbox: the WhatsApp chat the booking was made from. The chat
+    // shows a staff note for it, and the booking links back to the chat.
+    ...(booking.whatsapp_conversation_id
+      ? { whatsapp_conversation_id: booking.whatsapp_conversation_id }
       : {}),
   };
 }

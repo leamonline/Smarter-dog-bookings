@@ -5,9 +5,10 @@
 // No React, no Supabase — keeps the tree leaf-light.
 // ============================================================
 
+import { conversationWhatsappStop } from "../../../engine/whatsappReenable";
 import { titleCase } from "../../../utils/text";
 import { formatPhoneForDisplay } from "../../../utils/phone.js";
-import { isPlaceholderName } from "../../../../supabase/functions/_shared/customerName";
+import { isPlaceholderName } from "../../../engine/customerName";
 
 // "09:30" if today, "Yesterday" if yesterday, "12 May" otherwise.
 export function formatWhen(iso) {
@@ -145,6 +146,16 @@ export function windowCountdown(lastInboundAt, nowMs = Date.now()) {
   return `Free-form replies available for ${mins}m`;
 }
 
+// "Free replies for 9h 44m" — the composer's reply-window pill.
+export function freeRepliesFor(lastInboundAt, nowMs = Date.now()) {
+  if (!lastInboundAt) return null;
+  const remaining = windowRemainingMs(lastInboundAt, nowMs);
+  if (remaining <= 0) return null;
+  const hours = Math.floor(remaining / (60 * 60 * 1000));
+  const mins = Math.floor((remaining % (60 * 60 * 1000)) / (60 * 1000));
+  return `Free replies for ${hours >= 1 ? `${hours}h ${mins}m` : `${mins}m`}`;
+}
+
 export function windowTimeLeft(lastInboundAt, nowMs = Date.now()) {
   const remaining = windowRemainingMs(lastInboundAt, nowMs);
   if (remaining <= 0) return null;
@@ -195,7 +206,7 @@ export function isWindowClosingSoon(conv, nowMs = Date.now()) {
 }
 
 export function inboxWindowBadge(conv, nowMs = Date.now()) {
-  if ((conv?.channel ?? "whatsapp") !== "whatsapp") return null;
+  if ((conv?.channel ?? "whatsapp") !== "whatsapp" || conversationWhatsappStop(conv).kind !== "none") return null;
   if (!isAwaitingReply(conv)) return null;
   if (!isWindowOpen(conv.last_inbound_at, nowMs)) {
     return {

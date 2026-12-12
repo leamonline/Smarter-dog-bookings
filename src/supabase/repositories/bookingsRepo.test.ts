@@ -5,6 +5,7 @@ import {
   createMany,
   hasCustomerBookingsBefore,
   listCustomerBookings,
+  listDepositStamps,
   listOlderCustomerBookings,
   rescheduleCustomerBooking,
 } from "./bookingsRepo";
@@ -314,6 +315,23 @@ describe("customer dashboard reads", () => {
     const from = vi.fn(() => q);
     return { client: { from } as unknown as SupabaseClient, from, calls };
   }
+
+  it("reads identity, names and settlement for every saved ID under the customer client", async () => {
+    const { client, calls, from } = fakeQueryClient({ data: [dbRow], error: null });
+    const { rows } = await listDepositStamps(client, [TARGET, SIBLING]);
+    expect(from).toHaveBeenCalledWith("bookings");
+    expect(calls.in).toEqual([["id", [TARGET, SIBLING]]]);
+    const columns = String(calls.select[0][0]).split(", ");
+    expect(columns).toEqual(expect.arrayContaining([
+      "id", "dog_id", "dogs(name)", "group_id", "booking_date", "slot", "status", "payment",
+      "deposit_received_at", "deposit_required", "deposit_amount", "deposit_reference", "deposit_due_by",
+    ]));
+    expect(rows).toEqual([{
+      id: TARGET, dogId: DOG, dog: { name: "Alfie" }, groupId: GROUP, bookingDate: "2099-06-15",
+      slot: "09:00", status: "Booked", payment: "Due at Pick-up", depositReceivedAt: null,
+      depositRequired: true, depositAmount: 10, depositReference: "SDG-7K3M", depositDueBy: dbRow.deposit_due_by,
+    }]);
+  });
 
   it("maps a snake_case row (with joined dog) to the app shape", async () => {
     const { client } = fakeQueryClient({ data: [dbRow], error: null });

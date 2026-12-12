@@ -8,6 +8,20 @@
 These flows describe observable product behaviour. They do not authorise policy
 activation, production writes or customer contact.
 
+## Staff checks in a household
+
+In web Today, tap the card for dogs with the same owner and appointment time.
+Check the safety notes before taking the dogs in. Choose **Check in both** or
+**Check in all** for the arriving household, or use an individual dog's action
+when someone is missing. **Didn't show** requires confirmation on that dog's
+card. Staff can take the outstanding balances together by confirming the
+itemised amount and choosing a payment method.
+
+The dogs keep their place in the diary as their status changes. Close the
+focused card, swipe its header down or tap the tucked cards to return to the
+same place in the schedule. Find unpaid grooms and dogs due back in Reports
+under **Later**. See the [Today command centre](../today-command-centre.md#the-stack-viewstodaystack--a-wallet).
+
 ## Staff calendar subscription
 
 Staff can subscribe to the appointment feed from Settings. Each event is titled
@@ -62,9 +76,24 @@ one live boundary.
 ### Current
 
 The customer dashboard lists every upcoming appointment in date/time order,
-including every dog, service, drop-off time and outstanding per-dog deposit.
+including every dog, service and drop-off time.
 Cards follow the existing customer command boundary: booking group plus date;
 ungrouped bookings remain separate even when their times or visit IDs match.
+
+The receipt and dashboard show one bank transfer per outstanding reference
+within that appointment. Each instruction names the dogs covered, totals
+their saved amounts (currently £10 per dog when unset) and gives the saved
+deadline in London time. Received and settled deposits are excluded. Separate
+references stay separate even if the deadlines match. Copy controls and
+bank details follow the existing salon settings.
+
+The receipt checks every saved booking and dog ID against a fresh customer
+read, including on a refresh of the same browser history entry. If the read
+fails, membership is incomplete or a shared reference has conflicting
+deadlines, the customer sees **Appointment saved** and **Check deposit again**
+without a payment amount. Rechecking only reads. A dashboard card with
+uncertain deposit details can also refresh its booking data.
+
 Reschedule and cancellation confirmations name the dogs on the selected card.
 This display correction is tracked in [issue #854](https://github.com/leamonline/Smarter-dog-bookings/issues/854)
 and does not switch customer reads or writes to the dormant visit commands.
@@ -189,6 +218,36 @@ with append-only attempts, and staff reschedule does not create that intent.
   convergence.
 
 **Requirements:** `REQ-AI-001`, `REQ-CAP-002`, `REQ-UX-001`.
+
+### Inbox triage
+
+The list has two views: **Inbox N** (every open conversation, newest first) and
+**Done**. There is no separate filter menu; search covers names and message text
+in both views. A row whose last message failed keeps its **Not sent** status word;
+a stopped WhatsApp number is shown only in the thread's banner, not on the row.
+The navigation badge counts open WhatsApp and SMS conversations with unread
+messages.
+
+Opening a row with a failed send focuses the failed message. When WhatsApp
+requires a template, staff can open the approved template picker. A stopped
+number offers no WhatsApp send action.
+
+To act on several chats, long-press a row (or use the **Select chats** button,
+which keyboard users reach first). The list header then reads **N selected**,
+tapping rows adds or removes them, and the footer offers **Mark N as done** (or
+**Reopen N** in Done) with an undo toast. Cancel or Escape leaves selection.
+
+### Conversation context
+
+**Customer details** in the thread header (inside **More actions** on a phone)
+opens the context panel, which has two tabs. **Appointment** shows the next
+appointment, or "No upcoming appointment" with **Available appointments**, and
+an **Another appointment** card for offering times or booking. Book hands off
+to the New booking drawer as described in the
+[booking pane spec](../booking-pane-actions-spec.md). **Customer** shows contact,
+dogs, grooming and customer notes, history, trusted contacts and address. When
+the AI suggests an appointment, More actions carries a dot and the panel shows
+a dismissible suggestion line.
 
 ### Completing a conversation
 
@@ -385,8 +444,7 @@ named object in that dog's folder in the private `dog-photos` bucket, and
 Removing a photo is in the dog's Edit form. Customers can only use the folders
 of their own non-archived dogs; staff can read and delete any photo. Staff see
 the photo, so they can match the dog at the door, beside the name on the dog
-card and inside a Today card's drawer (not its header, which the stack keeps to
-its top 96px; collapsed cards do not sign the photo). Staff can also add or
+card and inside a focused Today card. Collapsed cards do not sign the photo. Staff can also add or
 replace a photo on an owner's behalf, with the camera button in the dog card's
 header (the same resize and re-encode, a new random name in the dog's folder,
 `dogs.photo_path` set by an ordinary staff update, the previous file deleted

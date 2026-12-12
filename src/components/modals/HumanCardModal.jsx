@@ -241,6 +241,8 @@ export function HumanCardModal({
             onApproveSignup={handleApproveSignup}
             onRejectSignup={() => setPendingReject(true)}
             claimedHuman={signupLink.claimedHuman}
+            claimLookup={signupLink.claimLookup}
+            onRetryClaimLookup={signupLink.retryClaimLookup}
             onLinkClaimedSignup={signupLink.openClaimLink}
           />
         }

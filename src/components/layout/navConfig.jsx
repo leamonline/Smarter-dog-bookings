@@ -161,3 +161,13 @@ const PAPER_SECTIONS = new Set(["today"]);
 export function sectionSurfaceClass(pathname) {
   return PAPER_SECTIONS.has(sectionKeyFor(pathname)) ? "bg-brand-paper" : "";
 }
+
+export function navLabelFor(item, unread, pendingSignups) {
+  if (item.to === "/inbox" && unread > 0) {
+    return `${item.label} — ${unread} unread ${unread === 1 ? "conversation" : "conversations"}`;
+  }
+  if (item.to === "/humans" && pendingSignups > 0) {
+    return `${item.label} — ${pendingSignups} ${pendingSignups === 1 ? "sign-up" : "sign-ups"} waiting for approval`;
+  }
+  return item.label;
+}

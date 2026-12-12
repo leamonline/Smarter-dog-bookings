@@ -4,6 +4,16 @@
 **Date:** 2026-08-04
 **Scope:** the Booking section of the inbox context pane (`/inbox` → third column / drawer)
 
+## Inbox redesign (9 December 2026)
+
+The pane is now the **Appointment** tab of the conversation context panel
+(PR #1448). It shows the next appointment, or "No upcoming appointment" with an
+**Available appointments** button, then an **Another appointment** card with
+two rows: **Available appointments** (the offer flow) and **Book appointments**
+(the hand-off below). While either mode is open the next appointment collapses
+to a one-line summary. The flows and their rules are unchanged; only the entry
+points moved. Where this spec names "Book from Inbox", read "Book appointments".
+
 ## December 2026 update: Book from Inbox hands off to New booking
 
 The owner chose a simpler Phase 2 on 3 December 2026. The pane does not write
@@ -29,10 +39,32 @@ bookings itself:
    bookings and clears the pane; staff stay on the same chat, and the chat's
    status is not changed.
 
-Prerequisites D and G below are therefore not needed for this flow. A
-staff-only note in the thread ("Booked Mon 8 Dec 09:00 by Sam") is agreed as a
-follow-up; it needs the staff booking RPC to record the conversation, which is a
-migration and ships separately.
+Prerequisites D and G below are therefore not needed for this flow.
+
+### Staff note in the thread (part 2)
+
+A booking saved through this hand-off records the chat in
+`bookings.whatsapp_conversation_id`, and the thread shows a staff-only line at
+the moment it was saved: "Booked Luna + Biscuit for Mon 7 Dec 09:00, by Sam"
+(plus "(since cancelled)" once every booking in it is cancelled). It links to
+the booking. One note per save, grouped by the booking's visit and time, so two saves
+never merge; a repeat booking shows one note per date.
+
+- The note is read from the bookings, not stored or sent. The customer never
+  sees it.
+- The drawer only sends the chat when every dog still belongs to the chat's
+  customer (`sourceHumanId`, which survives park/resume unchanged), because
+  staff can change the customer there. The
+  database refuses a chat that is not with the dog's owner.
+- One dog goes through the direct insert (which could always set the column);
+  several go through `create_staff_booking_group`, which reads the field since
+  migration `20261209070000_staff_booking_group_conversation_link`.
+- Bookings the WhatsApp assistant made are left out: the thread already shows
+  its "Booking created" card for those.
+- Linking also means these bookings behave like the assistant's do elsewhere:
+  the booking shows "Created from WhatsApp · open thread", the "on the way"
+  and "confirmed in chat" signals read this chat, and a quiet chat with a
+  confirmed booking can be suggested for closing after 7 days.
 
 ## Why
 
@@ -63,7 +95,7 @@ This spec replaces that with two explicit staff-driven actions.
 
 ### Entry
 
-The inbox shows upcoming confirmed bookings first. The diary stays closed until staff choose **Suggest appointment times**. View booking and Reschedule open the existing booking detail (Reschedule also opens its reschedule step). Creating a booking from the inbox is still unavailable.
+The Appointment tab shows the next confirmed appointment first. The diary stays closed until staff choose **Available appointments** or **Book appointments**. View booking and Reschedule open the existing booking detail (Reschedule also opens its reschedule step). Booking from the inbox hands off to the New booking drawer (see the December update above).
 
 The pane opens with two actions where "Choose a request first" currently sits:
 

@@ -1,7 +1,7 @@
 // What happens to a £10 app deposit when a booking ends.
 //
 // This is the same rule as smarter_dog_private.square_deposit_outcome in
-// migration 20261208100000. The database is what cancel, reschedule and
+// migration 20261212153400. The database is what cancel, reschedule and
 // no-show actually run. This copy exists so the rule can be read and tested
 // without Postgres. Change one, change the other.
 //

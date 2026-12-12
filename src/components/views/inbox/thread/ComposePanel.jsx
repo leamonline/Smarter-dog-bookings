@@ -10,10 +10,12 @@
 // Enter = send, Shift+Enter = newline. Matches WhatsApp.
 // ============================================================
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { isWindowOpen, windowCountdown } from "../helpers.js";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { freeRepliesFor, isWindowOpen, windowCountdown } from "../helpers.js";
+import { Clock3 } from "lucide-react";
 import { Button } from "../../../ui/Button.jsx";
 import { Select } from "../../../ui/Select.jsx";
+import { Textarea } from "../../../ui/Textarea.jsx";
 import { TemplatePicker } from "./TemplatePicker.jsx";
 import { GenerateReplyButton } from "./GenerateReplyButton.jsx";
 
@@ -42,6 +44,9 @@ export function ComposePanel({
   // An in-app reply has no Meta 24-hour window. The box stays a free-text
   // reply, and replyNote says where it will go.
   forceFreeText = false,
+  forceTemplate = false,
+  onDismissTemplate,
+  templatePanelRef,
   replyNote = null,
   allowGenerate = true,
   channelLabel,
@@ -57,6 +62,7 @@ export function ComposePanel({
     currentDraft.current = { value, channelLabel, conversationId: conversation?.id };
   }, [value, channelLabel, conversation?.id]);
   const lastInboundAt = conversation?.last_inbound_at;
+  const replyFieldId = `inbox-reply-${useId().replace(/:/g, "")}`;
 
   const setTextareaRef = useCallback((node) => {
     internalTextareaRef.current = node;
@@ -117,6 +123,7 @@ export function ComposePanel({
   const freeText = forceFreeText || smsThread;
   const windowOpen = freeText || isWindowOpen(lastInboundAt, nowMs);
   const countdown = !freeText && windowOpen ? windowCountdown(lastInboundAt, nowMs) : null;
+  const freeReplies = !freeText && windowOpen ? freeRepliesFor(lastInboundAt, nowMs) : null;
 
   async function handleSend() {
     const trimmed = value.trim();
@@ -174,19 +181,22 @@ export function ComposePanel({
         <option value="sms" disabled={!smsChoiceAvailable}>SMS{!smsChoiceAvailable ? " (unavailable)" : ""}</option>
       </Select>
     </label>
-  ) : channelLabel ? <span>Reply via {channelLabel}</span> : null;
+  ) : channelLabel ? <span className="text-label text-ink-muted">Reply on {channelLabel}</span> : null;
 
-  if (!windowOpen) {
+  if (!windowOpen || forceTemplate) {
     // Bound the template picker so its banner + fields + preview can't push
     // the thread off-screen on short viewports — it scrolls internally
     // instead of overflowing the detail pane.
     return (
-      <div className="compose-fields min-h-0 p-3 bg-white border-t border-slate-200 max-h-[60%] overflow-y-auto">
+      <div ref={templatePanelRef} className="compose-fields min-h-0 p-3 bg-white border-t border-slate-200 max-h-[60%] overflow-y-auto">
         {(channelControl || replyNote) && (
           <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 text-caption font-semibold text-ink-muted">
             {channelControl}
             {replyNote && <span>{replyNote}</span>}
           </div>
+        )}
+        {forceTemplate && windowOpen && (
+          <Button variant="quiet" size="sm" onClick={onDismissTemplate}>Back to reply</Button>
         )}
         <TemplatePicker
           conversation={conversation}
@@ -199,12 +209,20 @@ export function ComposePanel({
   }
 
   return (
-    <div className="compose-fields shrink-0 px-2 py-1.5 md:p-3 bg-white border-t border-slate-200">
-      {(channelLabel || replyNote || countdown) && (
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 text-caption font-semibold text-ink-muted">
+    <div className="compose-fields shrink-0 px-2 py-2 md:px-4 md:py-3 bg-white border-t border-slate-200">
+      {(channelControl || replyNote || freeReplies) && (
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-caption font-semibold text-ink-muted">
           {channelControl}
           {replyNote && <span>{replyNote}</span>}
-          {countdown && <span aria-label={`WhatsApp reply window: ${countdown}`}>{countdown}</span>}
+          {freeReplies && (
+            <span
+              className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-caption font-semibold text-brand-ink"
+              aria-label={`WhatsApp reply window: ${countdown}`}
+            >
+              <Clock3 size={13} aria-hidden="true" />
+              {freeReplies}
+            </span>
+          )}
         </div>
       )}
       {error && (
@@ -212,9 +230,17 @@ export function ComposePanel({
           {error}
         </div>
       )}
-      <div className="flex items-end gap-1.5">
-        <textarea
+      {/* Safari offers "AutoFill Contact" above the keyboard when a field's
+          id, name or label looks like contact details; autoComplete="off"
+          and a neutral name keep that bar away. */}
+      <Textarea
           ref={setTextareaRef}
+          id={replyFieldId}
+          name="inbox-reply-body"
+          autoComplete="off"
+          autoCorrect="on"
+          spellCheck
+          enterKeyHint="send"
           value={value}
           onChange={(event) => {
             currentDraft.current = { value: event.target.value, channelLabel, conversationId: conversation?.id };
@@ -227,9 +253,11 @@ export function ComposePanel({
           disabled={inFlight}
           rows={1}
           maxLength={2000}
-          className="box-border max-h-[clamp(24px,calc(var(--fill-visible-height,600px)*0.25),138px)] min-h-11 flex-1 min-w-0 text-base md:text-sm p-2 bg-white border border-slate-200 rounded-tile font-[inherit] resize-none disabled:opacity-50 focus:outline-none focus:border-brand-yellow"
+          size="sm"
+          className="box-border max-h-[clamp(24px,calc(var(--fill-visible-height,600px)*0.25),138px)] min-h-11 w-full min-w-0 rounded-tile !resize-none"
         />
-        <div className="flex min-h-11 shrink-0 items-center gap-1.5">
+      <div className="mt-2 flex min-h-11 items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           {allowGenerate !== false && (
             <GenerateReplyButton
               hasPendingDraft={hasPendingDraft}
@@ -239,21 +267,21 @@ export function ComposePanel({
               onGenerate={handleGenerate}
             />
           )}
-          <Button
-            variant="primary"
-            size="sm"
-            type="button"
-            onClick={handleSend}
-            disabled={inFlight || !value.trim()}
-            className="min-h-11 shrink-0 px-2.5 shadow-none sm:px-4"
-          >
-            Send
-          </Button>
+          <p className="compose-enter-hint hidden text-caption text-ink-muted md:block">
+            Enter to send · Shift+Enter for new line
+          </p>
         </div>
+        <Button
+          variant="primary"
+          size="sm"
+          type="button"
+          onClick={handleSend}
+          disabled={inFlight || !value.trim()}
+          className="min-h-11 shrink-0 px-5 shadow-none"
+        >
+          Send
+        </Button>
       </div>
-      <p className="mt-1 hidden text-caption text-ink-muted md:block">
-        Enter to send · Shift+Enter for new line
-      </p>
     </div>
   );
 }

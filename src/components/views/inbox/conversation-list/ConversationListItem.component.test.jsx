@@ -61,7 +61,7 @@ describe("ConversationListItem", () => {
     expect(screen.getByText("Template needed")).toBeInTheDocument();
   });
 
-  it("shows a failed-send chip with the latest delivery reason", () => {
+  it("shows a failed-send chip and fallback preview without raw provider text", () => {
     render(
       <ConversationListItem
         conv={baseConversation({
@@ -73,9 +73,10 @@ describe("ConversationListItem", () => {
       />,
     );
 
-    const failed = screen.getByRole("button", { name: /Latest failed send: Meta rejected it/ });
-    expect(failed).toHaveTextContent("Failed send");
-    expect(failed).toHaveAttribute("title", "Latest failed send: Meta rejected it");
+    const row = screen.getByRole("button", { name: /Sarah Jones/ });
+    expect(row).toHaveTextContent("Not sent");
+    expect(row).toHaveTextContent("Last message not sent");
+    expect(row).not.toHaveTextContent("Meta rejected it");
   });
 
   it("renders one winning status plus an independent closing-window constraint", () => {
@@ -96,7 +97,8 @@ describe("ConversationListItem", () => {
     );
 
     expect(screen.getByText("Draft pending")).toBeInTheDocument();
-    expect(screen.getByLabelText("3 unread messages")).toHaveTextContent("Unread");
+    expect(screen.getByRole("button", { name: /3 unread messages/ })).toBeInTheDocument();
+    expect(screen.queryByText("Unread", { exact: true })).toBeNull();
     expect(screen.getByText(/left/)).toBeInTheDocument();
   });
 
@@ -143,7 +145,6 @@ describe("ConversationListItem", () => {
   });
 
   it.each([
-    ["Closed", { closed_at: "2026-06-12T10:00:00Z" }],
     ["Snoozed", { state: "snoozed" }],
     ["Taken over", { state: "human_takeover" }],
   ])("renders the %s lifecycle status", (label, overrides) => {
@@ -158,9 +159,9 @@ describe("ConversationListItem", () => {
     expect(screen.getByText(label)).toBeInTheDocument();
   });
 
-  it("exposes the absolute date on the relative timestamp", () => {
+  it("exposes the absolute London date and time on the row time", () => {
     const lastAt = "2026-06-12T09:00:00Z";
-    const absolute = new Date(lastAt).toLocaleString("en-GB");
+    const absolute = "12 Jun 2026, 10:00";
 
     render(
       <ConversationListItem
@@ -175,55 +176,85 @@ describe("ConversationListItem", () => {
     expect(timestamp).toHaveAttribute("aria-label", absolute);
   });
 
-  it("keeps the compact row and checkbox target touch-safe", () => {
+  it("shows the time its day heading asks for", () => {
+    render(
+      <ConversationListItem
+        conv={baseConversation({ last_message_at: "2026-06-12T09:00:00Z" })}
+        timeLabel="10:00"
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("10:00")).toHaveAttribute("data-inbox-timestamp");
+  });
+
+  it("shows the last message time on a closed chat, never when it was closed", () => {
+    render(
+      <ConversationListItem
+        conv={baseConversation({
+          last_message_at: "2026-12-08T15:48:00Z",
+          closed_at: "2026-12-09T05:32:00Z",
+        })}
+        timeLabel="15:48"
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("15:48")).toBeInTheDocument();
+    expect(screen.queryByText("05:32")).toBeNull();
+    expect(screen.queryByText("Closed")).toBeNull();
+    expect(screen.getByText("Sarah Jones").className).not.toContain("line-through");
+  });
+
+  it("keeps the row touch-safe and has no checkbox column", () => {
     render(
       <ConversationListItem
         conv={baseConversation()}
         isSelected={false}
         onSelect={vi.fn()}
-        onToggleSelect={vi.fn()}
       />,
     );
 
     expect(screen.getByRole("button").closest("div")).toHaveClass("min-h-16");
-    expect(screen.getByRole("checkbox").parentElement).toHaveClass("min-h-11", "min-w-11");
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
-  it("tints unread rows yellow and leaves read rows white", () => {
+  it("marks the open chat with a blue ring over the sky tint and aria-current, never yellow", () => {
+    render(<ConversationListItem conv={baseConversation()} isSelected onSelect={vi.fn()} />);
+    const row = screen.getByRole("button");
+    expect(row).toHaveAttribute("aria-current", "true");
+    expect(row.className).toContain("bg-sd-sky-tint");
+    expect(row.className).not.toMatch(/yellow|border-l/);
+  });
+
+  it("emphasises an unread name and exposes its unread count without a visible chip", () => {
+    const { rerender } = render(
+      <ConversationListItem conv={baseConversation({ unread_count: 3 })} onSelect={vi.fn()} />,
+    );
+    expect(screen.getByRole("button", { name: /Sarah Jones.*3 unread messages/ })).toBeInTheDocument();
+    expect(screen.getByText("Sarah Jones")).toHaveClass("font-bold");
+    expect(screen.queryByText("Unread", { exact: true })).toBeNull();
+
+    rerender(<ConversationListItem conv={baseConversation()} onSelect={vi.fn()} />);
+    expect(screen.getByText("Sarah Jones")).not.toHaveClass("font-bold");
+    expect(screen.queryByText(/unread messages/)).toBeNull();
+  });
+
+  it("starts the preview with You: when the last message went out", () => {
     const { rerender } = render(
       <ConversationListItem
-        conv={baseConversation({ unread_count: 3 })}
-        isSelected={false}
+        conv={baseConversation({ last_message_text: "See you at 10", last_message_direction: "outbound" })}
         onSelect={vi.fn()}
       />,
     );
-    expect(screen.getByRole("button").className).toContain("brand-yellow");
+    expect(screen.getByText("You:", { exact: false }).textContent).toBe("You: ");
+    expect(screen.getByText("See you at 10", { exact: false }).textContent).toBe("You: See you at 10");
 
     rerender(
       <ConversationListItem
-        conv={baseConversation({ unread_count: 0 })}
-        isSelected={false}
+        conv={baseConversation({ last_message_text: "Thanks!", last_message_direction: "inbound" })}
         onSelect={vi.fn()}
       />,
     );
-    const readRow = screen.getByRole("button");
-    expect(readRow.className).toContain("bg-white");
-    expect(readRow.className).not.toContain("brand-yellow");
-  });
-
-  it("marks a closed conversation without striking through the name", () => {
-    render(
-      <ConversationListItem
-        conv={baseConversation({ closed_at: "2026-06-12T10:00:00Z" })}
-        isSelected={false}
-        onSelect={vi.fn()}
-      />,
-    );
-    expect(screen.getByText("Closed")).toBeInTheDocument();
-    // The name is muted, NOT struck through (strikethrough reads as deleted).
-    const name = screen.getByText("Sarah Jones");
-    expect(name.className).not.toContain("line-through");
-    expect(name.className).toContain("text-brand-ink/70");
+    expect(screen.queryByText("You:", { exact: false })).toBeNull();
   });
 
   it("never shows a 'Handled by staff' badge for human-takeover threads", () => {
@@ -253,7 +284,7 @@ describe("ConversationListItem", () => {
     expect(screen.queryByText(/at 9am/)).not.toBeInTheDocument();
   });
 
-  it("aligns our messages left and the customer's right", () => {
+  it("aligns both message previews to the left", () => {
     const { rerender } = render(
       <ConversationListItem
         conv={baseConversation({ last_message_text: "Our reply", last_message_direction: "outbound" })}
@@ -270,7 +301,7 @@ describe("ConversationListItem", () => {
         onSelect={vi.fn()}
       />,
     );
-    expect(screen.getByText("Their message").className).toContain("text-right");
+    expect(screen.getByText("Their message").className).toContain("text-left");
   });
 
   it("treats the fallback preview as the customer's even when we replied last (pre-migration)", () => {
@@ -284,9 +315,7 @@ describe("ConversationListItem", () => {
         onSelect={vi.fn()}
       />,
     );
-    // The only text available is last_customer_text (the customer's), so it
-    // must align as theirs (right), not as ours.
-    expect(screen.getByText("Can I book Bella in?").className).toContain("text-right");
+    expect(screen.getByText("Can I book Bella in?").className).toContain("text-left");
   });
 
   it("never leaks template/flow codes in the preview", () => {
@@ -350,4 +379,14 @@ it("marks a thread that includes the app, and does not ask for a WhatsApp templa
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("leaves Stopped to the thread banner and offers no window action when a number said STOP", () => {
+  // Owner, 9 Dec 2026: rows keep "Not sent" but not "Stopped".
+  render(<ConversationListItem
+    conv={baseConversation({ whatsapp_opted_out_at: "2026-06-12T09:00:00Z" })}
+    onSelect={vi.fn()}
+  />);
+  expect(screen.queryByText("Stopped")).toBeNull();
+  expect(screen.queryByText("Template needed")).toBeNull();
 });

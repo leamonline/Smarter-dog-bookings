@@ -56,6 +56,24 @@ export interface ConfirmFailure {
   detail: string;
 }
 
+/**
+ * Errors surfaced by the booking repos. Supabase trigger failures carry a
+ * Postgres `code` (P0001 for raise_exception); handleConfirm also stamps
+ * that code onto a plain Error so its catch-block matcher can read it.
+ */
+export interface RepoErrorShape {
+  message?: string;
+  code?: string;
+  // The gates emit their reason code here since migration 20260826120000
+  // (#665). PostgREST surfaces a raised DETAIL as `details`, and supabase-js
+  // passes it through untouched.
+  details?: string | null;
+}
+
+// Reschedule rejections the wizard recognises and writes specific copy for.
+// They are ordinary outcomes, not faults, so they are not reported as errors.
+export const HANDLED_RESCHEDULE_CODES = ["SDC02", "SDR01", "SDR02", "SDC04", "SDR05"];
+
 /** The shape the wizard's catch block already works with. */
 export interface CaughtConfirmError {
   code?: string | null;

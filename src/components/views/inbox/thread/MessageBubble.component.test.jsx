@@ -81,11 +81,15 @@ describe("MessageBubble — special message rendering", () => {
       />,
     );
 
-    // The "Template" marker + friendly label are shown…
-    expect(screen.getByText("Template")).toBeInTheDocument();
-    expect(screen.getByText("Ready for Collection")).toBeInTheDocument();
-    // …and the body is the actual message the customer received…
-    expect(container.textContent).toContain("ready for collection in 10 mins");
+    // One line: the friendly label and "sent"…
+    expect(screen.getByText("Ready for collection")).toBeInTheDocument();
+    expect(container.textContent).toContain("Ready for collection sent");
+    // …and Show reveals the actual message the customer received…
+    const show = screen.getByRole("button", { name: /^Show/ });
+    expect(show).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(show);
+    expect(show).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/ready for collection in 10 mins/)).toBeVisible();
     // …with no internal placeholder syntax leaking through.
     expect(container.textContent).not.toContain("[template:");
   });
@@ -97,6 +101,7 @@ describe("MessageBubble — special message rendering", () => {
       />,
     );
     expect(screen.getByText("Template message")).toBeInTheDocument();
+    expect(container.textContent).toContain("Template message sent");
     expect(container.textContent).not.toContain("[template:");
   });
 
@@ -174,17 +179,26 @@ describe("MessageBubble — special message rendering", () => {
     expect(bubble.textContent).toContain(url);
   });
 
-  it("wraps template and system bodies the same way, since they render in the same bubble", () => {
+  it("wraps template and system bodies the same way, since both shrink to the same line", () => {
     const url = `https://smarterdog.vercel.app/customer/${"b".repeat(80)}`;
     for (const content of [`[template:some_new_template] ${url}`, `[flow:1771222127176573] ${url}`]) {
-      const { container, unmount } = render(
+      const { unmount } = render(
         <MessageBubble message={{ ...base, direction: "outbound", content }} />,
       );
-      const bubble = container.firstChild.firstChild;
-      expect(bubble.className, content).toContain("wrap-anywhere");
-      expect(bubble.textContent, content).toContain(url);
+      const body = screen.getByText(url, { exact: false });
+      expect(body.className, content).toContain("wrap-anywhere");
       unmount();
     }
+  });
+
+  it("writes a staff message on charcoal with You, the time and its delivery", () => {
+    const { container } = render(
+      <MessageBubble message={{ ...base, direction: "outbound", content: "See you at 10", status: "read", sent_at: "2026-12-08T19:05:00Z" }} />,
+    );
+    const bubble = container.firstChild.firstChild;
+    expect(bubble.className).toContain("bg-brand-ink");
+    expect(bubble.className).toContain("text-white");
+    expect(bubble.textContent).toContain("You · 19:05 · Read");
   });
 
   it("leaves a plain text message exactly as-is", () => {
@@ -549,7 +563,7 @@ describe("MessageBubble — special message rendering", () => {
     });
   });
 
-  it("makes failed outbound sends prominent and names the failure reason", () => {
+  it("keeps diagnostic text in the Details disclosure", () => {
     render(
       <MessageBubble
         message={{
@@ -562,8 +576,10 @@ describe("MessageBubble — special message rendering", () => {
       />,
     );
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Message failed");
-    expect(screen.getByRole("alert")).toHaveTextContent("Meta rejected this template");
+    expect(screen.getByRole("alert")).toHaveTextContent("WhatsApp didn't deliver this message.");
+    expect(screen.getByText("Meta rejected this template").closest("details")).not.toHaveAttribute("open");
+    fireEvent.click(screen.getByText("Details"));
+    expect(screen.getByText("Meta rejected this template").closest("details")).toHaveAttribute("open");
   });
 
   it("confirms before creating a new send and marks the original attempt", async () => {
@@ -578,7 +594,7 @@ describe("MessageBubble — special message rendering", () => {
     };
     const onRetry = vi.fn().mockResolvedValue({ ok: true });
 
-    render(<MessageBubble message={failedMessage} onRetry={onRetry} />);
+    render(<MessageBubble message={failedMessage} onRetry={onRetry} conversation={{ last_inbound_at: new Date().toISOString() }} />);
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(onRetry).not.toHaveBeenCalled();
 
@@ -601,7 +617,7 @@ describe("MessageBubble — special message rendering", () => {
       status: "failed",
     };
 
-    render(<MessageBubble message={failedMessage} onRetry={onRetry} />);
+    render(<MessageBubble message={failedMessage} onRetry={onRetry} conversation={{ last_inbound_at: new Date().toISOString() }} />);
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     const sendAgain = screen.getByRole("button", { name: "Send again" });
     fireEvent.click(sendAgain);
@@ -626,7 +642,7 @@ describe("MessageBubble — special message rendering", () => {
     };
     const onRetry = vi.fn();
 
-    render(<MessageBubble message={failedMessage} onRetry={onRetry} />);
+    render(<MessageBubble message={failedMessage} onRetry={onRetry} conversation={{ last_inbound_at: new Date().toISOString() }} />);
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
@@ -648,7 +664,7 @@ describe("MessageBubble — special message rendering", () => {
       reason: "The WhatsApp reply window is closed",
     });
 
-    render(<MessageBubble message={failedMessage} onRetry={onRetry} />);
+    render(<MessageBubble message={failedMessage} onRetry={onRetry} conversation={{ last_inbound_at: new Date().toISOString() }} />);
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     fireEvent.click(screen.getByRole("button", { name: "Send again" }));
 
@@ -659,7 +675,7 @@ describe("MessageBubble — special message rendering", () => {
     // synchronously here is a race (it was flaky in CI); wait for the
     // settled UI instead of the settled mock.
     await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent("Meta callback timed out");
+      expect(screen.getByRole("alert")).toHaveTextContent("WhatsApp didn't deliver this message.");
       expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
     });
   });
@@ -680,8 +696,25 @@ describe("MessageBubble — special message rendering", () => {
         message={{ ...base, direction: "outbound", status: "failed", content: "See you at 9", retry_elsewhere: true }}
       />,
     );
-    expect(screen.getByText(/Message failed/)).toBeTruthy();
+    expect(screen.getByText(/WhatsApp didn.t deliver this message/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
     expect(screen.getByText(/Open that one in the list to send it again/)).toBeTruthy();
   });
+});
+
+it.each([false, true])("offers template recovery only for reachable WhatsApp (stopped: %s)", (stopped) => {
+  const openTemplates = vi.fn();
+  render(<MessageBubble
+    message={{ direction: "outbound", status: "failed", error_message: '[{"code":131047}]' }}
+    conversation={{ last_inbound_at: new Date().toISOString(), whatsapp_opted_out_at: stopped ? "2026-12-01" : null }}
+    onRetry={vi.fn()}
+    onOpenTemplates={openTemplates}
+  />);
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  const template = screen.queryByRole("button", { name: "Choose a template" });
+  if (stopped) expect(template).toBeNull();
+  else {
+    fireEvent.click(template);
+    expect(openTemplates).toHaveBeenCalledOnce();
+  }
 });

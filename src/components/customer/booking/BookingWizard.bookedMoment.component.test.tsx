@@ -10,7 +10,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   from: vi.fn(),
-  depositRows: vi.fn(),
   createMany: vi.fn(),
   listOnDateForCapacity: vi.fn(),
   listBlockedSeats: vi.fn(),
@@ -57,16 +56,10 @@ vi.mock("../../../supabase/repositories/bookingsRepo", () => ({
   getDepositSettings: mocks.getDepositSettings,
   requestCustomerOverrideReschedule: vi.fn(),
   rescheduleCustomerBooking: vi.fn(),
-  listDepositStamps: async (
-    client: { from: (table: string) => { select: (cols: string) => { in: (col: string, ids: string[]) => Promise<{ data: unknown[] | null; error: Error | null }> } } },
-    ids: string[],
-  ) => {
-    const { data, error } = await client
-      .from("bookings")
-      .select("deposit_required, deposit_reference, deposit_due_by, deposit_amount")
-      .in("id", ids);
-    return { rows: data ?? [], error: error ?? null };
-  },
+  listDepositStamps: async () => ({ rows: [{
+    id: "booking-1", dogId: "dog-1", dog: { name: "Alfie" }, bookingDate: "2099-06-15",
+    slot: "09:00", status: "Booked", depositRequired: false,
+  }], error: null }),
 }));
 
 vi.mock("../../../engine/capacity", () => ({
@@ -140,11 +133,6 @@ describe("BookingWizard — the booked moment", () => {
     mocks.listImmediateSlots.mockResolvedValue({ date: null, slots: [] });
     mocks.createMany.mockResolvedValue({ ids: ["booking-1"], error: null });
     mocks.getDepositSettings.mockResolvedValue({ bank: null, releaseHours: 12 });
-    mocks.depositRows.mockResolvedValue({
-      data: [{ deposit_required: false, deposit_reference: null, deposit_due_by: null, deposit_amount: null }],
-      error: null,
-    });
-    mocks.from.mockReturnValue({ select: vi.fn(() => ({ in: mocks.depositRows })) });
     mocks.changeDeadlinePreview.mockResolvedValue({
       data: { deadline: "2099-06-14T09:00:00", passed: false, allowCancellations: true, minCancellationHours: 24 },
       error: null,

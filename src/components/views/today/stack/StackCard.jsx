@@ -1,19 +1,3 @@
-// One dog on the day list. This is the half that knows things: it reads the
-// delivery-failure hooks, asks the engine (`tokenActions`) which moves are
-// legal, and holds the check-out chain's open state. It hands plain data to
-// <DayCard> (ui/DayCard.jsx), which draws the strip, the face and the lifted
-// view, and supplies the lifted view's contents as children.
-//
-// The lifted view, top to bottom: what staff must know before handling the
-// dog (safety, delivery problems), the notes, the photo, the owner's contact
-// details, then three actions —
-//
-//   Call / WhatsApp the owner
-//   Check in → Mark ready → Check out   (one slot that moves with the dog)
-//   Take payment                         (the existing invoice)
-//
-// — and a quiet "More" row for everything else the engine allows. There is no
-// Confirm button: confirmation comes from the owner answering the reminder.
 import { useMemo, useState } from "react";
 import { money, ownerSurname, stackConfirmation } from "../../../../engine/dayStack";
 import { bookedLine } from "../../../../engine/bookingCreator";
@@ -21,12 +5,13 @@ import { needsRearranging, REARRANGE_LABEL } from "../../../../engine/closedDay"
 import { STATUS_TONES } from "../../../../constants/statusPalette";
 import { tokenActions } from "../../../../engine/salonBoard";
 import { orderSafetyFacts } from "../../../../engine/safetyOrder";
-import { DayCard, resolveDayStatus } from "../../../ui";
+import { Button, DayCard, resolveDayStatus } from "../../../ui";
 import { firstName, telephoneHref } from "../parts.jsx";
 import { titleCase } from "../../../../utils/text";
 import { StaffDogPhoto } from "../../../shared/StaffDogPhoto.jsx";
 import { StackActions } from "./StackActions.jsx";
 import { CheckoutChain } from "./CheckoutChain.jsx";
+import { ConfirmDialog } from "../../../modals/ConfirmDialog.jsx";
 import { PriceField } from "./PriceField.jsx";
 import {
   useBookingDeliveryFailure,
@@ -49,11 +34,11 @@ const PROGRESS = new Set(["checkIn", "ready", "undoNoShow"]);
 // Baseline, not the default stretch: the price is a 44px tap target with its
 // text centred, and under stretch the label sat at the top of that box while
 // the figure sat in the middle — the price looked dropped below its label.
-function DetailRow({ label, children }) {
+export function DetailRow({ label, children }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 py-[5px]">
+    <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-2 py-1">
       <span style={{ color: "var(--card-meta)" }}>{label}</span>
-      <div className="text-right">{children}</div>
+      <div className="min-w-0 [overflow-wrap:anywhere]">{children}</div>
     </div>
   );
 }
@@ -66,8 +51,39 @@ function GroupLabel({ children }) {
   );
 }
 
+export function dogSafetyFacts(welfare) {
+  return orderSafetyFacts(
+    [welfare?.pregnant ? "Pregnant" : null, ...(welfare?.alerts || [])].filter(Boolean),
+  );
+}
+
+export function SafetyNote({ facts, dogName }) {
+  if (!facts.length) return null;
+  return (
+    <p className="mt-1 rounded bg-brand-coral-light p-3 text-body text-brand-coral-text">
+      <strong>Safety note{dogName ? ` for ${dogName}` : ""}: </strong>{facts.join(", ")}
+    </p>
+  );
+}
+
+export function cardDogName(display) {
+  return titleCase(display.dogMissing ? "Unnamed booking" : display.dogName);
+}
+
+export function useUndeliveredNotice(booking) {
+  const deliveryFailures = useBookingDeliveryFailure(booking.id);
+  const unreachableHumans = useUnreachableHumans();
+  return undeliveredNotice(
+    deliveryFailures, booking._ownerId,
+    (humanId) => Boolean(humanId) && unreachableHumans.has(humanId),
+  );
+}
+
 export function StackCard({
   row,
+  dateLabel,
+  detailsOnly = false,
+  inlineCheckIn = false,
   display,
   welfare,
   payment,
@@ -98,15 +114,8 @@ export function StackCard({
   onOpenInvoice,
 }) {
   const { booking, timing, urgent, readyOverdue } = row;
-  const deliveryFailures = useBookingDeliveryFailure(booking.id);
-  const unreachableHumans = useUnreachableHumans();
-  const undelivered = undeliveredNotice(
-    deliveryFailures,
-    booking._ownerId,
-    (humanId) => Boolean(humanId) && unreachableHumans.has(humanId),
-  );
-  // The token's entry has typed replies and failed reminders folded in, so
-  // the card's colour and the attention strip's "to confirm" count agree.
+  const undelivered = useUndeliveredNotice(booking);
+  // The token's entry includes typed replies and failed reminders.
   const confirmation = stackConfirmation(token?.entry ?? null);
   const tone = resolveDayStatus(booking.status, booking.cancelReason, confirmation);
   // On a closed day a live booking is still in the diary: it is not moved or
@@ -117,17 +126,15 @@ export function StackCard({
   const cardTone = rearrange
     ? { key: "rearrange", ...STATUS_TONES.noShow, label: REARRANGE_LABEL, needsAttention: true }
     : tone;
-  const dogName = titleCase(display.dogMissing ? "Unnamed booking" : display.dogName);
+  const dogName = cardDogName(display);
   const ownerName = display.ownerMissing ? "" : titleCase(display.owner);
   const booked = bookedLine(booking);
 
-  const safetyFacts = orderSafetyFacts(
-    [welfare?.pregnant ? "Pregnant" : null, ...(welfare?.alerts || [])].filter(Boolean),
-  );
+  const safetyFacts = dogSafetyFacts(welfare);
+  const [confirmNoShow, setConfirmNoShow] = useState(false);
 
-  // Money only matters once the dog is ready to leave. Before that it is a
-  // number nobody can act on.
-  const showBalance = tone.key === "ready";
+  // Surface outstanding balances at handover and on collected cards.
+  const showBalance = tone.key === "ready" || tone.key === "collected";
   // A no-show is a terminal appointment: no price to edit, no invoice to take
   // money on. "They turned up" brings the controls back with the booking.
   const noShow = tone.key === "noShow";
@@ -165,21 +172,22 @@ export function StackCard({
   const showChain = allActions.some((action) => action.id === "collected");
   const owes = amountDue != null && amountDue > 0;
   const groups = useMemo(() => {
-    const shown = allActions.filter((action) => !NOT_ON_CARD.has(action.id));
+    const shown = allActions.filter((action) => !NOT_ON_CARD.has(action.id) && action.id !== "didntShow");
     return {
       // Call first, then WhatsApp: the order staff asked for.
       contact: ["call", "message"]
         .map((id) => shown.find((action) => action.id === id))
         .filter(Boolean),
-      progress: shown.filter((action) => PROGRESS.has(action.id)),
+      progress: shown.filter((action) => PROGRESS.has(action.id) && !(inlineCheckIn && action.id === "checkIn")),
       // "Take £42 payment" before Ready; "View payment" whenever nothing is
       // owed, Ready included. Only money still to take goes through the chain.
       payment: shown.filter((action) => action.id === "payment" && !(showChain && owes)),
       more: shown.filter((action) => !CONTACT.has(action.id)
         && !PROGRESS.has(action.id)
-        && !CHAINED.has(action.id)),
+        && !CHAINED.has(action.id)
+        && !(detailsOnly && (action.id === "dogFile" || action.id === "humanFile"))),
     };
-  }, [allActions, showChain, owes]);
+  }, [allActions, showChain, owes, detailsOnly, inlineCheckIn]);
 
   const balance = hasBalance
     ? { kind: "due", text: money(amountDue) }
@@ -189,44 +197,9 @@ export function StackCard({
         ? { kind: "unknown" }
         : null;
 
-  return (
-    <DayCard
-      id={row.id}
-      tone={cardTone}
-      flag={rearrange ? REARRANGE_LABEL : null}
-      status={booking.status}
-      cancelReason={booking.cancelReason}
-      time={row.time}
-      spokenTime={booking.slot}
-      confirmation={confirmation}
-      dogName={dogName}
-      ownerName={ownerName}
-      ownerSurname={ownerSurname(ownerName)}
-      subtitle={row.subtitle}
-      timing={timing}
-      countdown={!!row.countdown}
-      urgent={urgent}
-      readyOverdue={readyOverdue}
-      onTheWay={onTheWay}
-      balance={balance}
-      safetyFacts={safetyFacts}
-      undelivered={undelivered}
-      face={booking.notes || welfare?.groomNotes || null}
-      dimmed={dimmed}
-      lifted={lifted}
-      inPile={inPile}
-      clip={clip}
-      stackStyle={stackStyle}
-      onToggle={onToggle}
-      onClose={onClose}
-      headRef={headRef}
-      detailsRef={detailsRef}
-    >
-      {safetyFacts.length > 0 && (
-        <p className="mt-1 rounded bg-brand-coral-light p-3 text-body text-brand-coral-text">
-          <strong>Safety note: </strong>{safetyFacts.join(", ")}
-        </p>
-      )}
+  const details = (
+    <>
+      {detailsOnly ? null : <SafetyNote facts={safetyFacts} />}
       {undelivered && (
         <p
           data-undelivered-detail
@@ -235,18 +208,6 @@ export function StackCard({
         >
           <strong>{undelivered.chip}: </strong>
           {undelivered.detail}
-          {undelivered.callOwner && display.ownerPhone ? (
-            <>
-              {" "}
-              <a
-                href={`tel:${display.ownerPhone.replace(/\s/g, "")}`}
-                className="font-semibold underline underline-offset-2"
-                onClick={(e) => e.stopPropagation()}
-              >
-                Call {display.ownerPhone}
-              </a>
-            </>
-          ) : null}
         </p>
       )}
 
@@ -278,18 +239,10 @@ export function StackCard({
         <StaffDogPhoto path={photoPath} dogName={dogName} size={96} rounded="rounded-lg" className="mt-3" />
       ) : null}
 
-      <div data-stack-contact className="my-3 text-sm">
-        {ownerName ? <DetailRow label="Owner">{ownerName}</DetailRow> : null}
-        {display.ownerPhone ? (
-          <DetailRow label="Phone">
-            <a
-              href={`tel:${display.ownerPhone.replace(/\s/g, "")}`}
-              className="underline underline-offset-2"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {display.ownerPhone}
-            </a>
-          </DetailRow>
+      <div data-stack-contact className="my-3 grid max-w-3xl gap-x-6 text-sm min-[600px]:grid-cols-2">
+        {!detailsOnly && ownerName ? <DetailRow label="Owner">{ownerName}</DetailRow> : null}
+        {!detailsOnly && display.ownerPhone ? (
+          <DetailRow label="Phone"><span className="select-text">{display.ownerPhone}</span></DetailRow>
         ) : null}
         {lastVisit ? <DetailRow label="Last visit">{lastVisit}</DetailRow> : null}
         {booked ? (
@@ -317,7 +270,7 @@ export function StackCard({
 
       <StackActions
         group="contact"
-        actions={groups.contact}
+        actions={detailsOnly ? [] : groups.contact}
         onSelect={(action) => {
           if (action.href) return;
           onAction?.(token, action);
@@ -392,6 +345,66 @@ export function StackCard({
           ) : null}
         </div>
       ) : null}
+      {allActions.some((action) => action.id === "didntShow") && (
+        <footer className="mt-5 border-t border-black/10 pt-3" data-stack-no-show>
+          <Button variant="quiet" disabled={busy} onClick={() => setConfirmNoShow(true)}
+            className="min-h-11 rounded-md! bg-brand-coral-light! px-3! text-brand-coral-text! hover:bg-brand-coral/15! disabled:opacity-50">
+            Didn't show<span className="sr-only"> — {dogName}</span>
+          </Button>
+          {lifted && confirmNoShow && (
+            <ConfirmDialog
+              title={`Mark ${dogName} as a no-show?`}
+              body="This records that the dog didn't attend."
+              confirmLabel="Mark as no-show"
+              tone="danger"
+              onClose={() => setConfirmNoShow(false)}
+              onConfirm={() => {
+                setConfirmNoShow(false);
+                onAction?.(token, { id: "didntShow" });
+              }}
+            />
+          )}
+        </footer>
+      )}
+    </>
+  );
+
+  if (detailsOnly) return details;
+
+  return (
+    <DayCard
+      id={row.id}
+      tone={cardTone}
+      flag={rearrange ? REARRANGE_LABEL : null}
+      status={booking.status}
+      cancelReason={booking.cancelReason}
+      time={row.time}
+      spokenTime={booking.slot}
+      confirmation={confirmation}
+      dogName={dogName}
+      ownerName={ownerName}
+      ownerSurname={ownerSurname(ownerName)}
+      subtitle={row.subtitle}
+      timing={timing}
+      countdown={!!row.countdown}
+      urgent={urgent}
+      readyOverdue={readyOverdue}
+      onTheWay={onTheWay}
+      balance={balance}
+      safetyFacts={safetyFacts}
+      undelivered={undelivered}
+      dateLabel={dateLabel}
+      dimmed={dimmed}
+      lifted={lifted}
+      inPile={inPile}
+      clip={clip}
+      stackStyle={stackStyle}
+      onToggle={onToggle}
+      onClose={onClose}
+      headRef={headRef}
+      detailsRef={detailsRef}
+    >
+      {details}
     </DayCard>
   );
 }

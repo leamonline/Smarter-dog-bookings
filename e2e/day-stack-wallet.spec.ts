@@ -1,7 +1,3 @@
-// The wallet geometry, proven in a real browser: every card the same height,
-// overlapped so exactly a 72px strip shows, the last card in full; a tapped
-// card lifts to the top of what is visible with a labelled way back below it;
-// and every way of putting it back restores the scroll position.
 import { expect, test, type Page } from "@playwright/test";
 
 const SAMPLE_NOW = new Date("2026-07-14T09:15:00+01:00");
@@ -31,15 +27,23 @@ async function settled(page: Page) {
   ));
 }
 
-test("every card is the same height, overlapped by exactly a 72px strip, and the last shows in full", async ({ page }) => {
+test("the resting cards overlap without leaving an empty face on the last card", async ({ page }) => {
   await open(page, MONDAY);
+  await page.evaluate(() => document.fonts.ready);
+  await expect.poll(async () => {
+    const cards = await geometry(page);
+    const firstStrip = await page.locator("[data-stack-head]").first().boundingBox();
+    return Math.abs(cards[1].top - cards[0].top - firstStrip!.height);
+  }).toBeLessThan(1);
   const cards = await geometry(page);
-  // Transformed rectangles can differ by ~0.00002px on high-DPI tablets.
-  for (const card of cards) expect(card.height).toBeCloseTo(128, 3);
+  const strips = await page.locator("[data-stack-head]").evaluateAll((nodes) =>
+    nodes.map((node) => node.getBoundingClientRect().height),
+  );
   for (let i = 1; i < cards.length; i += 1) {
-    expect(cards[i].top - cards[i - 1].top).toBeCloseTo(72, 0);
+    expect(Math.abs(cards[i].top - cards[i - 1].top - strips[i - 1])).toBeLessThan(1);
+    expect(Math.abs(cards[i - 1].bottom - cards[i].top - 8)).toBeLessThan(1);
   }
-  // The last card is not covered by anything: its bottom edge is its own.
+  expect(cards.at(-1)!.height).toBeCloseTo(strips.at(-1)!, 0);
   const last = page.locator("[data-stack-card]").last();
   await last.scrollIntoViewIfNeeded();
   expect(await last.evaluate((node) => {
@@ -65,37 +69,95 @@ test("nothing in any strip is covered by the card on top of it", async ({ page }
   expect(covered).toEqual([]);
 });
 
-test("a lifted card goes to the top of the screen, the way back stays beside it, and closing restores the scroll", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await open(page, MONDAY);
-  const main = page.locator("main");
-  const last = page.locator("[data-stack-card]").last();
-  await last.locator("[data-stack-head]").scrollIntoViewIfNeeded();
-  const before = await main.evaluate((node) => node.scrollTop);
+for (const { width, height, topInset } of [
+  { width: 390, height: 844, topInset: 59 },
+  { width: 626, height: 790, topInset: 48 },
+  { width: 1280, height: 900, topInset: 0 },
+]) {
+  test(`the deck lifts, tucks and restores without overflow at ${width}px`, async ({ page, context, browserName }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, MONDAY);
+    await page.addStyleTag({ content: `:root { --staff-safe-top: ${topInset}px; }` });
+    const main = page.locator("main");
+    const last = page.locator("[data-stack-card]").last();
+    const head = last.locator("[data-stack-head]");
+    await head.scrollIntoViewIfNeeded();
+    const before = await main.evaluate((node) => node.scrollTop);
+    const controls = [page.getByRole("button", { name: /^New booking/ }).first(), page.getByRole("link", { name: "Reports" })];
+    for (const control of controls) {
+      const box = await control.boundingBox();
+      expect(box?.y).toBeGreaterThanOrEqual(topInset);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    }
 
-  await last.locator("[data-stack-head]").click();
-  await settled(page);
-  const scrollport = (await main.boundingBox())!;
-  const lifted = (await last.boundingBox())!;
-  expect(lifted.y).toBeGreaterThanOrEqual(scrollport.y);
-  expect(lifted.y).toBeLessThan(scrollport.y + 40);
+    await head.click();
+    await settled(page);
+    const scrollport = (await main.boundingBox())!;
+    const lifted = (await last.boundingBox())!;
+    const pile = page.getByRole("button", { name: /^Return to the day/ });
+    const pileBox = (await pile.boundingBox())!;
+    expect(lifted.y).toBeCloseTo(scrollport.y + 8, 0);
+    expect(pileBox.y + pileBox.height).toBeCloseTo(scrollport.y + scrollport.height - 8, 0);
+    expect(lifted.y + lifted.height).toBeLessThanOrEqual(pileBox.y);
+    expect(lifted.x).toBeGreaterThanOrEqual(0);
+    expect(lifted.x + lifted.width).toBeLessThanOrEqual(width);
+    expect(await main.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(width);
+    expect(await main.evaluate((node) => node.scrollTop)).toBeCloseTo(before, 0);
+    await expect(page.getByText("Back to the day", { exact: true })).toHaveCount(0);
+    await pile.click();
+    await settled(page);
+    await expect(head).toBeFocused();
+    expect(await main.evaluate((node) => node.scrollTop)).toBeCloseTo(before, 0);
 
-  // The return control covers the clipped edges and stays with the open card.
-  const pile = page.getByRole("button", { name: /^Back to the day/ });
-  await expect(pile.getByText("Back to the day")).toBeVisible();
-  const pileBox = (await pile.boundingBox())!;
-  expect(pileBox.y - (lifted.y + lifted.height)).toBeGreaterThanOrEqual(11);
-  expect(pileBox.y - (lifted.y + lifted.height)).toBeLessThanOrEqual(24);
-  for (const card of await page.locator("[data-in-pile='true']").all()) {
-    expect(await card.evaluate((node) => getComputedStyle(node).clipPath)).toMatch(/inset/);
-  }
-
-  await pile.click();
-  await settled(page);
-  await expect(page.locator("[data-in-pile='true']")).toHaveCount(0);
-  expect(await main.evaluate((node) => node.scrollTop)).toBeCloseTo(before, 0);
-  await expect(last.locator("[data-stack-head]")).toBeFocused();
-});
+    const max = page.locator("[data-stack-card]").filter({ hasText: "Max" }).first();
+    const maxHead = max.locator("[data-stack-head]");
+    await maxHead.scrollIntoViewIfNeeded();
+    const maxBefore = await main.evaluate((node) => node.scrollTop);
+    await maxHead.click();
+    await settled(page);
+    const contact = max.locator("[data-stack-contact]");
+    const owner = (await contact.getByText("Owner", { exact: true }).boundingBox())!;
+    const phone = (await contact.getByText("Phone", { exact: true }).boundingBox())!;
+    if (width === 390) {
+      expect(phone.y).toBeGreaterThan(owner.y);
+    } else {
+      expect(phone.y).toBeCloseTo(owner.y, 0);
+      expect(phone.x).toBeGreaterThan(owner.x);
+    }
+    await expect(contact.getByText("07700 900112")).not.toHaveAttribute("href");
+    const beforeDrawerScroll = await pile.boundingBox();
+    await max.locator(".wallet-details-scroll").evaluate((node) => { node.scrollTop = node.scrollHeight; });
+    expect((await pile.boundingBox())!.y).toBeCloseTo(beforeDrawerScroll!.y, 0);
+    expect(await main.evaluate((node) => node.scrollTop)).toBeCloseTo(maxBefore, 0);
+    if (width === 1280) {
+      await max.getByRole("button", { name: "Close Max" }).click();
+      await expect(maxHead).toBeFocused();
+      return;
+    }
+    const box = (await maxHead.boundingBox())!;
+    const x = Math.round(box.x + box.width / 2);
+    const y = Math.round(box.y + 25);
+    if (browserName === "chromium") {
+      // Real browser input on Chromium, including pointer capture and touch-action.
+      const touchSession = await context.newCDPSession(page);
+      await touchSession.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+      await touchSession.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      await touchSession.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + 35 }] });
+      await touchSession.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + 100 }] });
+      await touchSession.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await touchSession.detach();
+    } else {
+      // WebKit's Playwright protocol does not expose a multi-step touch gesture.
+      for (const [type, clientY] of [["pointerdown", y], ["pointermove", y + 95], ["pointerup", y + 100]] as const) {
+        await maxHead.dispatchEvent(type, { pointerType: "touch", isPrimary: true, pointerId: 1, clientX: x, clientY });
+      }
+    }
+    await expect(maxHead).toHaveAttribute("aria-expanded", "false");
+    await expect(maxHead).toBeFocused();
+    await expect(page.locator("[data-refresh-indicator]")).toHaveCount(0);
+    expect(await main.evaluate((node) => node.scrollTop)).toBeCloseTo(maxBefore, 0);
+  });
+}
 
 test("the browser's Back button puts the card back and leaves the page where it was", async ({ page }) => {
   await open(page, MONDAY);
@@ -107,23 +169,6 @@ test("the browser's Back button puts the card back and leaves the page where it 
   await expect(card).toHaveAttribute("data-lifted", "false");
   expect(page.url()).toBe(url);
   await expect(page.locator("[data-day-stack]")).toBeVisible();
-});
-
-test("a tall phone keeps the labelled return control next to a short card", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 1200 });
-  await open(page);
-  const card = page.locator("[data-stack-card]").last();
-  await card.locator("[data-stack-head]").click();
-  await settled(page);
-  const lifted = (await card.boundingBox())!;
-  const pile = page.getByRole("button", { name: /^Back to the day/ });
-  const box = (await pile.boundingBox())!;
-  expect(box.y - (lifted.y + lifted.height)).toBeGreaterThanOrEqual(11);
-  expect(box.y - (lifted.y + lifted.height)).toBeLessThanOrEqual(24);
-  await expect(pile.getByText("Back to the day")).toBeVisible();
-  await pile.click();
-  await expect(card).toHaveAttribute("data-lifted", "false");
-  await expect(card.locator("[data-stack-head]")).toBeFocused();
 });
 
 test("closing with the Close button steps back over the history entry the lift made", async ({ page }) => {
@@ -178,7 +223,7 @@ test("pull distance separates actual cards and cancellation restores the stack",
   await touch(page, "touchcancel");
   await expect.poll(async () => {
     const rows = await geometry(page); return rows[2].top - rows[1].top;
-  }).toBeCloseTo(72, 0);
+  }).toBeCloseTo(initial[2].top - initial[1].top, 0);
   await expect(page.locator("[data-refresh-indicator]")).toHaveCount(0);
 });
 

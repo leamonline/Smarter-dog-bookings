@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { FocusScope } from "react-aria";
+import { useMediaQuery } from "../../../../hooks/useMediaQuery";
 import { useRailDocked } from "./dockedRail";
 
-const MOBILE_BACK_CLASS =
-  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 text-sm font-semibold text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-ink focus-visible:ring-offset-2";
+// Below `md` the context is a full-screen pane of its own, so closing it is a
+// step back (kept in step with browser history), not a dismissal.
+const PHONE_QUERY = "(max-width: 767px)";
 
 export function InboxWorkspaceShell({
   rootRef,
   fillHeight,
   mobilePane,
   contextOpen,
-  contextSection,
   conversationPane,
   threadPane,
   contextPane,
@@ -41,6 +42,12 @@ export function InboxWorkspaceShell({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [contextIsOverlay, dismissContext]);
 
+  const phone = useMediaQuery(PHONE_QUERY);
+  const closeContext = phone ? onPaneBack : dismissContext;
+  const contextContent = typeof contextPane === "function"
+    ? contextPane({ onClose: closeContext })
+    : contextPane;
+
   const listRef = useRef(null);
   const listScroll = useRef(0);
   useLayoutEffect(() => {
@@ -56,7 +63,6 @@ export function InboxWorkspaceShell({
   const contextTabletVisibility = contextOpen
     ? "md:visible md:translate-x-0 md:pointer-events-auto"
     : "md:invisible md:translate-x-full md:pointer-events-none";
-  const contextTitle = contextSection === "booking" ? "Booking" : "Customer";
   const minimumHeightClass = fillHeight != null && fillHeight < 360
     ? "min-h-0"
     : "min-h-[360px]";
@@ -101,7 +107,7 @@ export function InboxWorkspaceShell({
           />
         )}
 
-        {/* The context pane keeps its own section headers pinned and scrolls
+        {/* The context pane keeps its own title and tabs pinned and scrolls
             only the open body, so this frame must not become a second scroller. */}
         <section
           role="region"
@@ -109,13 +115,7 @@ export function InboxWorkspaceShell({
           className={`${contextMobileVisibility} ${contextTabletVisibility} absolute inset-y-0 right-0 z-30 flex w-full min-h-0 flex-col overflow-hidden overscroll-contain bg-white shadow-xl transition-transform duration-200 md:w-[min(520px,100%)] md:border-l md:border-slate-200 lg:w-[380px] wide:static wide:z-auto wide:visible wide:w-auto wide:translate-x-0 wide:pointer-events-auto wide:shadow-none motion-reduce:transition-none motion-reduce:duration-0`}
         >
           <FocusScope contain={contextIsOverlay}>
-            <div className="sticky top-0 z-10 flex min-h-11 shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-2 md:hidden">
-              <button type="button" className={MOBILE_BACK_CLASS} onClick={onPaneBack}>
-                Back to message thread
-              </button>
-              <span className="truncate text-sm font-semibold text-slate-700">{contextTitle}</span>
-            </div>
-            {contextPane}
+            {contextContent}
           </FocusScope>
         </section>
       </div>

@@ -1,10 +1,23 @@
 # Changelog
 
+## Unreleased — customer deposit instructions
+
+- The booking receipt and dashboard now show one transfer per reference for the [outstanding dogs in each appointment](docs/product/user-flows.md#flow-02--customer-changes-an-appointment). Two £10 holds under one reference request £20 once. If the payment details cannot be verified, the customer can check again without rebooking.
+
+## Unreleased — staff Inbox triage
+
+- The Inbox opens on Needs you, with failed sends and drafts requiring review first. Failed sends explain the recovery available, stopped WhatsApp numbers stay in All open, and unread conversations are marked by a dot and bold name.
+- The staff navigation badge counts open unread conversations.
+
+## Unreleased — restore the legacy privacy-policy link
+
+- Legacy `/privacy-policy` links, with or without a trailing slash, permanently redirect to the current `/privacy` page ([#1437](https://github.com/leamonline/Smarter-dog-bookings/issues/1437)).
+
 ## Unreleased — £10 deposits from the iPhone app
 
-- A customer who has been asked for a deposit can pay the £10 in the iPhone app by Apple Pay or card, through Square. The app is not using an App Store purchase. The switch is off until `IOS_DEPOSITS_ENABLED` is set to true, and no Square secret is stored in the repository.
+- A Debug build started with `-sandboxDeposits` can show the Square test payment screen for a booking with a deposit due. Customer builds still tell the customer that the salon will be in touch about payment. Card entry and Apple Pay are still to come.
 - Cancel on an earlier day and the £10 is refunded. Cancel on the day, or not show up, and the salon keeps it (the same-day no-show rule, ADR 015). Move the appointment and the same £10 stays on the new booking. Staff can waive a deposit that has not been paid, or refund one that has, including one the rules had kept.
-- Needs migration `20261208100000` applied before the switch is turned on. Do not turn the switch on until the Square sandbox secrets are set. See [docs/ios-deposits.md](docs/ios-deposits.md).
+- Square payments remain switched off. See the [sandbox and rollout instructions](docs/ios-deposits.md) for migration `20261212153400` and the payment and refund checks required before activation.
 
 ## Unreleased — booking messages
 

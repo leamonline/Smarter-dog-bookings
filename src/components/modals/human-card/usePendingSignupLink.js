@@ -45,6 +45,11 @@ export function usePendingSignupLink({
   const [pendingLink, setPendingLink] = useState(null);
   const [linking, setLinking] = useState(false);
   const [claimedHuman, setClaimedHuman] = useState(null);
+  // "none" (no claim) | "loading" | "found" | "missing". Approve stays hidden
+  // until a claim resolves: approving a claimed shell creates a duplicate
+  // customer still called "New member / Pending 07…".
+  const [claimLookup, setClaimLookup] = useState("none");
+  const [claimAttempt, setClaimAttempt] = useState(0);
   const [pendingClaimLink, setPendingClaimLink] = useState(false);
 
   const handlePhoneTaken = useCallback(
@@ -112,27 +117,43 @@ export function usePendingSignupLink({
   useEffect(() => {
     let cancelled = false;
     setClaimedHuman(null);
-    if (!claimsHumanId) return () => {
-      cancelled = true;
-    };
+    if (!claimsHumanId) {
+      setClaimLookup("none");
+      return () => {
+        cancelled = true;
+      };
+    }
     const cached = getHumanByIdOrName(humans, claimsHumanId);
     if (cached?.id) {
       setClaimedHuman(cached);
+      setClaimLookup("found");
     } else if (fetchHumanById) {
+      setClaimLookup("loading");
       fetchHumanById(claimsHumanId)
         .then((entry) => {
-          if (!cancelled && entry?.id) setClaimedHuman(entry);
+          if (cancelled) return;
+          if (entry?.id) {
+            setClaimedHuman(entry);
+            setClaimLookup("found");
+          } else {
+            setClaimLookup("missing");
+          }
         })
         .catch(() => {
-          /* header falls back to the plain Approve / Reject pair */
+          if (!cancelled) setClaimLookup("missing");
         });
+    } else {
+      setClaimLookup("missing");
     }
     return () => {
       cancelled = true;
     };
-  }, [claimsHumanId, humans, fetchHumanById]);
+  }, [claimsHumanId, humans, fetchHumanById, claimAttempt]);
 
   const claimedName = nameOf(claimedHuman);
+  // Before the effect has run on a claimed shell, the state still says "none";
+  // count that render as loading so Approve never flashes up.
+  const effectiveLookup = claimsHumanId && claimLookup === "none" ? "loading" : claimLookup;
 
   const handleConfirmClaimLink = useCallback(async () => {
     if (!claimedHuman?.id || !onLinkPendingSignup || linking) return;
@@ -165,6 +186,10 @@ export function usePendingSignupLink({
     // Only offer the claim link when the parent wired the RPC.
     claimedHuman: onLinkPendingSignup ? claimedHuman : null,
     claimedName,
+    // Without the link RPC a found claim can't be acted on, so it counts as
+    // unresolved: Approve still stays hidden.
+    claimLookup: !onLinkPendingSignup && effectiveLookup === "found" ? "missing" : effectiveLookup,
+    retryClaimLookup: useCallback(() => setClaimAttempt((n) => n + 1), []),
     pendingClaimLink,
     openClaimLink: useCallback(() => setPendingClaimLink(true), []),
     closeClaimLink: useCallback(() => setPendingClaimLink(false), []),

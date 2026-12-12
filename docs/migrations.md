@@ -1,5 +1,34 @@
 # Migration history
 
+## Merge-human visit-child preflight guard (#1459) — applied 10 December 2026
+
+`20261210020000_merge_humans_visit_child_preflight.sql` replaces
+`public.merge_humans` with a fail-closed visit-child preflight and
+`FOR UPDATE NOWAIT` contention handling. The migration has ledger name
+`merge_humans_visit_child_preflight` and file SHA-256
+`6d214bd5f4e98b21757a78e2727a5c183cec0a3059045845a0e3499c1f6004cc`.
+
+**Staging** (`btjnxvgkpdbfrrqxvkfj`): staging-apply-migrations run
+[48462171626](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/48462171626),
+approved by `leamonline` and dispatched from `main` at PR #1459 head
+`43786b7e15c7bbd70e9d5e3b28c8fb651793f16c`, reported `outcome: applied`,
+`before.rows: 0`, and `ledgerVerified: true`.
+
+**Production** (`nlzhllhkigmsvrzduefz`): the owner-approved
+production-apply-migrations run
+[48463306933](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/48463306933)
+applied the migration and recorded `ledgerVerified: true`; its first
+postcondition proved too restrictive, so reconciliation run
+[48464361607](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/48464361607)
+verified the already-recorded ledger row and live `merge_humans` /
+`merge_has_blocking_visit_children` catalog postcondition. The reconciliation
+run ended successfully and did not reapply the SQL.
+
+The broader shell concurrency suite passed after installing `psql` and
+running against a disposable local Supabase stack; direct pgTAP also passed
+all 106 files. This migration does not activate visit-policy convergence,
+customer notification, or the wider visit-substrate retirement.
+
 ## Partly cancelled group stays editable (#1416) — production applied 7 December 2026
 
 `20261206100000_cancelled_sibling_guard_joins_only.sql`: when staff cancel one
@@ -48,6 +77,32 @@ refuses to run where the approval function predates #1384's Reconfirmed fix. `20
 out of order in [`supabase/migration-ledger-exceptions.json`](../supabase/migration-ledger-exceptions.json).
 `check:migrations` now refuses any other migration added behind `main`'s newest one, and
 `scripts/migration-ledger.mjs` compares exported ledgers across both environments.
+
+## Book from Inbox links staff bookings to the chat (#1412) — production applied 9 December 2026
+
+`20261209070000_staff_booking_group_conversation_link.sql` lets
+`create_staff_booking_group` take an optional `whatsapp_conversation_id` per
+row, so a booking made through Book from Inbox records the chat it came from
+and the thread can show a staff-only "Booked … by …" note. The chat must
+exist (`42704`) and belong to the dog's owner (`22023`); rows without it
+insert exactly as before. Rollback: re-run the function block from
+`20260726144000_booking_visit_foundation.sql`. Owner approved applying it in
+the project thread on 7 December 2026.
+
+**Staging:** not applied. Proven on CI's disposable database instead: pgTAP
+`279` and the full suite passed on PR head `8d479146`.
+
+**Production** (`nlzhllhkigmsvrzduefz`): the **Apply named migrations to
+production** workflow,
+[run 48249153174](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/48249153174),
+dispatched from main and approved by the owner, applied it at 07:13 GMT on
+9 December from PR #1412 head `8d479146f04772c7b892f8f66442437ff32ebe59`.
+Receipt: `outcome: applied`, `before.rows: 0`, `ledgerVerified: true`,
+`postcondition: true` (the function source names `whatsapp_conversation_id`).
+File SHA-256
+`4a4d0d944294d11a99732737ad6065617fd03ed7b30e936e8f2fa3081653ba84`, matching
+the committed file. An earlier approved run (47725232258) stopped before
+applying anything because main changed the workflow after dispatch.
 
 ## Same-day customer cancellation is a no-show (#1300) — production applied 24 November 2026
 

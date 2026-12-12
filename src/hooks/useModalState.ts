@@ -36,6 +36,8 @@ export interface NewBookingData {
   capacityOverride?: boolean;
   // WhatsApp hand-off: the conversation + message the booking came from.
   sourceConversationId?: string;
+  // The chat's customer: the only owner whose dogs may be linked to the chat.
+  sourceHumanId?: string;
   sourceMessageText?: string;
   ownerName?: string;
   // Called once with the saved bookings when this drawer session books
@@ -57,6 +59,9 @@ export interface PendingBooking {
   // Carried from the session that was parked (e.g. Book from Inbox) so the
   // resumed booking still reports back when it saves.
   onBooked?: (bookings: unknown[]) => void;
+  // The WhatsApp chat a Book from Inbox session came from, and its customer.
+  sourceConversationId?: string;
+  sourceHumanId?: string;
 }
 
 export interface CollectionNoticeRequest {

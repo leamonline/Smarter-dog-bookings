@@ -2,8 +2,8 @@
  * useInboxListState — the conversation list's mode, search and bulk
  * selection (Debt 10). Extracted from InboxWorkspaceController.jsx.
  *
- * The list mode lives in the URL as `?filter=<mode>` (absent = "all"), so a
- * filtered inbox is a shareable, back-button-friendly address and the
+ * The view lives in the URL as `?filter=done` (absent = Inbox), so Done is a
+ * shareable, back-button-friendly address and the
  * controller no longer owns a cascade of mode state. Search and the bulk
  * selection stay local: a search is a transient query, and a selection must
  * never outlive the rows the staff member can see.
@@ -31,7 +31,7 @@ export interface UseInboxListStateOptions<T extends InboxListConversation> {
 export function useInboxListState<T extends InboxListConversation>({
   conversations,
 }: UseInboxListStateOptions<T>) {
-  // ── Mode: one of the six chips, read from the URL ──────────────
+  // ── View: Inbox or Done, read from the URL ──────────────────────
   const [searchParams, setSearchParams] = useSearchParams();
   const listFilter = parseInboxListFilter(searchParams.get(INBOX_FILTER_PARAM));
 
@@ -48,13 +48,6 @@ export function useInboxListState<T extends InboxListConversation>({
       );
     },
     [setSearchParams],
-  );
-
-  // Clicking the active chip clears the filter (back to "all"); "done" is
-  // its own filter and toggles the same way.
-  const toggleFilter = useCallback(
-    (next: InboxListFilter) => setListFilter(listFilter === next ? "all" : next),
-    [listFilter, setListFilter],
   );
 
   // ── Search: free text across the FULL message history ──────────
@@ -99,13 +92,14 @@ export function useInboxListState<T extends InboxListConversation>({
     filteredCount: filteredConversations.length,
   });
 
-  // ── Multi-select for bulk close ────────────────────────────────
-  // A Set of conversation ids ticked via the per-row checkboxes; >0 reveals
-  // the floating action bar. Cleared whenever the filter or search mode
-  // changes, so a hidden row can never be closed by a selection the staff
-  // member can no longer see.
+  // ── Select several (long-press a row, or "Select chats") ──────────
+  // `selecting` is the mode; `selectedIds` the chats picked in it. Both are
+  // cleared whenever the view or search mode changes, so a hidden row can
+  // never be closed by a selection the staff member can no longer see.
+  const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   useEffect(() => {
+    setSelecting(false);
     setSelectedIds(new Set());
   }, [listFilter, isSearching]);
 
@@ -117,12 +111,20 @@ export function useInboxListState<T extends InboxListConversation>({
       return next;
     });
   }, []);
-  const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
+  // Long-press starts the mode with that chat picked; "Select chats" starts
+  // it with none.
+  const startSelecting = useCallback((id?: string) => {
+    setSelecting(true);
+    setSelectedIds(id ? new Set([id]) : new Set());
+  }, []);
+  const clearSelection = useCallback(() => {
+    setSelecting(false);
+    setSelectedIds(new Set());
+  }, []);
 
   return {
     listFilter,
     setListFilter,
-    toggleFilter,
     searchQuery,
     setSearchQuery,
     clearSearch,
@@ -135,7 +137,9 @@ export function useInboxListState<T extends InboxListConversation>({
     displayedConversations,
     filterCounts,
     conversationSummary,
+    selecting,
     selectedIds,
+    startSelecting,
     toggleSelect,
     clearSelection,
   };

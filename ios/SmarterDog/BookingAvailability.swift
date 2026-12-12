@@ -221,6 +221,24 @@ enum DatePlanner {
         return offered.isEmpty ? .full : .open
     }
 
+    /// Whether the day is open, full or closed for a group of dogs: full when no arrangement
+    /// fits them all (`DateSelection` with `findGroupedSlots`).
+    static func state(of date: String, dogs: [GroupDog], calendar: SalonCalendar) -> DayState {
+        guard calendar.isOpen(date) else { return .closed }
+        guard let bookings = calendar.bookings(on: date) else { return .open }
+        let found = CapacityEngine.groupedAllocations(
+            dogs: dogs,
+            bookings: bookings,
+            activeSlots: BookingSlots.canonical,
+            overrides: calendar.blockedSeats(on: date)
+        )
+        return found.isEmpty ? .full : .open
+    }
+
+    static func options(for dates: [String], dogs: [GroupDog], calendar: SalonCalendar) -> [DateOption] {
+        dates.map { DateOption(date: $0, state: state(of: $0, dogs: dogs, calendar: calendar)) }
+    }
+
     static func options(for dates: [String], size: DogSize, calendar: SalonCalendar) -> [DateOption] {
         dates.map { DateOption(date: $0, state: state(of: $0, size: size, calendar: calendar)) }
     }
@@ -305,5 +323,38 @@ enum DatePlanner {
         )
         let fits = slots.filter { offered.contains($0) }
         return fits.isEmpty ? nil : LastMinuteOffer(date: date, slots: fits)
+    }
+
+    /// The flagged slots on one date, tidied and sorted.
+    static func flaggedSlots(rows: [ImmediateSlotRow], on date: String) -> [String] {
+        let slots = rows.compactMap { row -> String? in
+            guard row.setting_date.map({ String($0.prefix(10)) }) == date, let slot = row.slot else { return nil }
+            return String(slot.prefix(5))
+        }
+        return Array(Set(slots)).sorted()
+    }
+
+    /// Today's opening for a group: offered when at least one arrangement sits wholly on
+    /// flagged slots. `slots` are the drop-off times of those arrangements.
+    static func lastMinute(
+        rows: [ImmediateSlotRow],
+        dogs: [GroupDog],
+        calendar: SalonCalendar
+    ) -> LastMinuteOffer? {
+        guard let date = rows.lazy.compactMap({ $0.setting_date.map { String($0.prefix(10)) } }).first else { return nil }
+        let flagged = flaggedSlots(rows: rows, on: date)
+        guard !flagged.isEmpty else { return nil }
+        guard calendar.bookings(on: date) != nil else {
+            return LastMinuteOffer(date: date, slots: flagged)
+        }
+        let times = TimePlanner.arrangements(
+            date: date,
+            dogs: dogs,
+            calendar: calendar,
+            lastMinuteRows: rows,
+            isLastMinute: true
+        ).map(\.dropOffTime)
+        let unique = Array(Set(times)).sorted()
+        return unique.isEmpty ? nil : LastMinuteOffer(date: date, slots: unique)
     }
 }

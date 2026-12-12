@@ -2,12 +2,19 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { resolveSentryBuild } from "./vite.sentry.js";
 import { isHostedSamplePreview } from "./scripts/lib/preview-guard.mjs";
 
 const sentry = resolveSentryBuild();
+
+// The id the customer portal compares with /app/version.json to notice it is
+// out of date (src/lib/buildFreshness.ts). Only "different" matters, never
+// "newer", so a rollback reloads clients onto the rolled-back build too.
+// The dev server has no version file; buildFreshness turns itself off there.
+const buildId =
+  process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || `local-${Date.now()}`;
 
 // The booking app shares an origin with the marketing site, where "/" is the
 // marketing page. So the booking shell also gets a home of its own that no
@@ -27,17 +34,34 @@ function emitNamespacedShell() {
   };
 }
 
+// The deployed build id, beside the namespaced shell. JSON is outside the
+// precache globs, and vercel.json serves it no-store, so a fetch always
+// reaches the current deployment.
+function emitVersionFile(id) {
+  return {
+    name: "smarterdog-version-file",
+    apply: "build",
+    writeBundle(options) {
+      const outDir = options.dir ?? resolve("dist");
+      mkdirSync(resolve(outDir, "app"), { recursive: true });
+      writeFileSync(resolve(outDir, "app/version.json"), `${JSON.stringify({ buildId: id })}\n`);
+    },
+  };
+}
+
 export default defineConfig({
   // The release the browser SDK tags events with. Same value the upload used,
   // so Sentry can pair an event with its source maps. Empty = untagged.
   define: {
     "import.meta.env.VITE_SENTRY_RELEASE": JSON.stringify(sentry.release),
+    "import.meta.env.VITE_BUILD_ID": JSON.stringify(buildId),
     "import.meta.env.VITE_STAFF_SAMPLE_PREVIEW": JSON.stringify(isHostedSamplePreview(process.env)),
   },
   plugins: [
     react(),
     tailwindcss(),
     emitNamespacedShell(),
+    emitVersionFile(buildId),
     VitePWA({
       registerType: "autoUpdate",
       // Staff-only. The installed staff PWA is what needs precaching; the

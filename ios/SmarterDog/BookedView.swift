@@ -33,7 +33,7 @@ struct BookedView: View {
                     if CustomerFeature.showsVisitReminder, reminders != nil { reminderCard }
                     AddToCalendarLink(
                         title: "Add to Calendar",
-                        eventTitle: "\(booked.dogName) · \(booked.service)",
+                        eventTitle: booked.eventTitle,
                         dateISO: booked.bookingDateISO ?? "",
                         slot: booked.dropOffSlot ?? "",
                         offsetMinutes: pickupOffsetMinutes,
@@ -119,9 +119,11 @@ struct BookedView: View {
 
     private var facts: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("\(booked.dogName) · \(booked.service)")
-                .font(V2Font.cardTitle)
-                .foregroundStyle(V2Color.ink)
+            ForEach(Array(booked.dogLines.enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .font(V2Font.cardTitle)
+                    .foregroundStyle(V2Color.ink)
+            }
             Text(booked.whenText)
                 .font(V2Font.meta)
                 .foregroundStyle(V2Color.inkSoft)
@@ -199,6 +201,20 @@ struct BookedView: View {
             whenText: "Tuesday 1 December 2026 at 9:30am",
             deposit: .due(amountPence: 1000), bookingIds: ["preview"],
             bookingDateISO: "2026-12-01", dropOffSlot: "09:30"
+        ),
+        pickupOffsetMinutes: 150,
+        onDone: {}
+    )
+}
+
+#Preview("Booked, two dogs") {
+    BookedView(
+        booked: BookedSummary(
+            dogName: "Biscuit and Rex", service: "Full Groom",
+            whenText: "Tuesday 1 December 2026 at 9:30am",
+            deposit: .due(amountPence: 2000), bookingIds: ["preview-1", "preview-2"],
+            bookingDateISO: "2026-12-01", dropOffSlot: "09:30",
+            dogs: [BookedDog(name: "Biscuit", service: "Full Groom"), BookedDog(name: "Rex", service: "Bath & Brush")]
         ),
         pickupOffsetMinutes: 150,
         onDone: {}

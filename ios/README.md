@@ -115,6 +115,8 @@ The booking screens normally show made-up data (`-sampleBooking`). To run the re
 4. Run. A red banner reads "LIVE BOOKING · STAGING". Work through the flow to the summary and tap **Confirm booking**. A real booking is made on staging and the booked screen appears. If the customer is tagged as deposit-required, the booked screen says a deposit is due; the app takes no payment.
 5. To cancel, tap **My bookings** at the top right. Each upcoming visit that can be cancelled online (every dog in it still "Booked", and before drop-off) has a **Cancel** button. Pick a reason and tap **Confirm cancellation**. A cancel made on the appointment's own day is saved as a No-show for staff (ADR 015); the app shows no warning about that, by the owner's decision. Real cancellation is only available in this mode.
 
+To look at the one-screen booking with several dogs, launch a Debug build with `-sampleBookGroom`. It uses made-up dogs, no sign-in and no network, and Confirm "books" in memory. Add `-samplePreset pick` to start with Biscuit and Rex chosen, `-samplePreset times` to also pick 8:30am on the first open day (which splits them across two slots), or `-samplePreset together` for 9:30am. `-sampleBookedGroup` shows the booked screen for a two-dog visit.
+
 To look at the booked screen without any network or sign-in, launch a Debug build with `-sampleBooked`. It shows the "You're booked." moment with made-up details, including a deposit line. Turn on Reduce Motion in Settings, Accessibility to check it appears without movement.
 
 ### Trying staff Today on staging (Debug only)

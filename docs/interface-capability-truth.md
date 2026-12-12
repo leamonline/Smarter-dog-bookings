@@ -81,8 +81,7 @@ test. Observation against live events began on 28 August 2026.
 ## Phone inbox decision controls
 
 Pending AI drafts keep their decision buttons below a separately scrolling draft
-body and above the reply composer. Draft actions and inbox filter chips have
-44px minimum touch targets. Conversation filters scroll within the list pane
-with a trailing fade; unknown waiting time uses neutral styling. The compact
+body and above the reply composer. Draft actions and the Inbox / Done views have
+44px minimum touch targets. Unknown waiting time uses neutral styling. The compact
 inbox header leaves more room for the conversation. Sending, rejecting and
 booking-action guards retain their existing semantics.

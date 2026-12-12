@@ -8,7 +8,7 @@
 // hook everywhere would waste realtime slots and render time.
 //
 // What it does:
-//   - Fetches sum(unread_count) from whatsapp_conversations once
+//   - Counts open conversations with an unread message using a head-only query
 //   - Subscribes to whatsapp_conversations UPDATE/INSERT events and
 //     refreshes when the count might have changed
 //   - Returns { unread, loading }
@@ -34,19 +34,16 @@ import { supabase } from "../client";
 import { CHANNELS } from "../realtimeChannels";
 import { registerResume } from "../refreshOnResume.js";
 import { logger } from "../../lib/logger";
-import { e2eFixtureCount } from "./e2eFixtureCounts";
+import { SAMPLE_WHATSAPP_CONVERSATIONS } from "../../data/sample";
 
 export interface WhatsAppUnreadState {
   unread: number;
   loading: boolean;
 }
 
-const e2eUnread = e2eFixtureCount(
-  import.meta.env.VITE_E2E_WHATSAPP_UNREAD,
-  import.meta.env.VITE_FORCE_OFFLINE === "1",
-);
+const sampleUnread = SAMPLE_WHATSAPP_CONVERSATIONS.filter((row) => !row.closed_at && row.unread_count > 0).length;
 let state: WhatsAppUnreadState = {
-  unread: e2eUnread,
+  unread: supabase ? 0 : sampleUnread,
   loading: true,
 };
 let channel: RealtimeChannel | null = null;
@@ -62,12 +59,13 @@ async function refresh(): Promise<void> {
     if (state.loading) setState({ loading: false });
     return;
   }
-  // Active conversations only, matching the inbox Unread filter's scope.
-  // The number is still a sum of unread messages, not a conversation count.
-  const { data, error } = await supabase
+  // Draft, booking, failure and app signals belong to the full triage read.
+  // Navigation stays on one head-only query for open unread WhatsApp/SMS conversations.
+  const { count, error } = await supabase
     .from("whatsapp_conversations")
-    .select("unread_count")
-    .is("closed_at", null);
+    .select("id", { count: "exact", head: true })
+    .is("closed_at", null)
+    .gt("unread_count", 0);
 
   if (error) {
     logger.warn("useWhatsAppUnread refresh failed", {
@@ -77,8 +75,7 @@ async function refresh(): Promise<void> {
     setState({ loading: false });
     return;
   }
-  const total = (data ?? []).reduce((s, r) => s + (r.unread_count || 0), 0);
-  setState({ unread: total, loading: false });
+  setState({ unread: count ?? 0, loading: false });
 }
 
 function startChannel() {

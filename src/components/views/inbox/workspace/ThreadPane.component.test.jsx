@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadPane } from "./ThreadPane.jsx";
 
@@ -55,21 +56,32 @@ function defaultProps(overrides = {}) {
 }
 
 describe("ThreadPane", () => {
-  it("flags a booking suggestion on the Booking trigger without opening anything", () => {
+  it("flags a booking suggestion on More actions without opening anything", () => {
     const props = defaultProps({ bookingSuggested: true });
     render(<ThreadPane {...props} />);
 
-    const booking = screen.getByRole("button", { name: /^Booking/ });
-    expect(booking).toHaveAccessibleName("Booking (suggested)");
+    const more = screen.getByRole("button", { name: "More actions (appointment suggested)" });
     expect(props.onOpenBooking).not.toHaveBeenCalled();
 
-    fireEvent.click(booking);
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Appointments (suggested)" }));
     expect(props.onOpenBooking).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves the Booking trigger unlabelled when nothing is suggested", () => {
+  it("leaves More actions unlabelled when nothing is suggested", () => {
     render(<ThreadPane {...defaultProps({ bookingSuggested: false })} />);
-    expect(screen.getByRole("button", { name: /^Booking/ })).toHaveAccessibleName("Booking");
+    expect(screen.getByRole("button", { name: "More actions" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("shows the customer, WhatsApp and the conversation state, with Customer details", () => {
+    const props = defaultProps({ conversation: { id: "conv-1", phone_e164: "+447700900111", humans: { name: "Jo", surname: "Bennett" }, closed_at: "2026-12-09T05:32:00Z" } });
+    render(<ThreadPane {...props} />);
+    expect(screen.getByRole("heading", { name: "Jo Bennett" })).toBeInTheDocument();
+    expect(screen.getByText("Closed")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Customer details" }));
+    expect(props.onOpenCustomer).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.getByRole("menuitem", { name: "Reopen conversation" })).toBeInTheDocument();
   });
 
   it("renders the complete loaded message history in chronological order", () => {
@@ -88,6 +100,43 @@ describe("ThreadPane", () => {
     expect(log.textContent.indexOf("Oldest message")).toBeLessThan(
       log.textContent.indexOf("Newest message"),
     );
+  });
+
+  it("shows a staff-only note where a booking was saved from this chat", () => {
+    render(
+      <MemoryRouter>
+        <ThreadPane
+          {...defaultProps({
+            messages: [
+              message("m-1", "Can Luna come Monday?", "2026-12-04T10:00:00Z"),
+              message("m-2", "Thanks!", "2026-12-04T10:30:00Z"),
+            ],
+            dogNamesById: { "dog-luna": "Luna" },
+            linkedBookings: [
+              {
+                id: "b-1",
+                booking_date: "2026-12-07",
+                slot: "09:00",
+                dog_id: "dog-luna",
+                status: "Booked",
+                source: null,
+                created_at: "2026-12-04T10:15:00Z",
+                created_by_name: "Sam",
+                created_by_role: "staff",
+              },
+            ],
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    const note = screen.getByRole("link", { name: /Booked Luna for Mon 7 Dec 09:00, by Sam/ });
+    expect(note).toHaveTextContent("Only staff see this");
+    expect(note).toHaveAttribute("href", "/today?booking=b-1&date=2026-12-07");
+    const log = screen.getByRole("log", { name: "Conversation messages" });
+    const text = log.textContent;
+    expect(text.indexOf("Can Luna come Monday?")).toBeLessThan(text.indexOf("Booked Luna"));
+    expect(text.indexOf("Booked Luna")).toBeLessThan(text.indexOf("Thanks!"));
   });
 
   it("only follows new messages when the reader was within 80px of the bottom", async () => {

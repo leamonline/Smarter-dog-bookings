@@ -123,4 +123,33 @@ describe("usePendingSignupLink — claim path", () => {
     await waitFor(() => expect(plain.result.current.claimedHuman).toBeNull());
     expect(plain.result.current.claimedName).toBe("");
   });
+
+  it("reports the claim as loading, then found", async () => {
+    let release;
+    const fetchHumanById = vi.fn(() => new Promise((r) => { release = r; }));
+    const { result } = renderLink({ humans: {}, fetchHumanById });
+    await waitFor(() => expect(result.current.claimLookup).toBe("loading"));
+    await act(async () => release(clare));
+    await waitFor(() => expect(result.current.claimLookup).toBe("found"));
+  });
+
+  it("reports the claim as missing when the fetch finds nothing or fails, and retries", async () => {
+    const fetchHumanById = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(clare);
+    const { result } = renderLink({ humans: {}, fetchHumanById });
+    await waitFor(() => expect(result.current.claimLookup).toBe("missing"));
+    act(() => result.current.retryClaimLookup());
+    await waitFor(() => expect(result.current.claimLookup).toBe("found"));
+    expect(fetchHumanById).toHaveBeenCalledTimes(2);
+  });
+
+  it("treats a found claim as unresolved when linking isn't wired", async () => {
+    const { result } = renderLink({ onLinkPendingSignup: undefined });
+    await waitFor(() => expect(result.current.claimLookup).toBe("missing"));
+    expect(result.current.claimedHuman).toBeNull();
+  });
+
+  it("reports no claim for an ordinary signup", async () => {
+    const { result } = renderLink({ human: { ...shell, claimsHumanId: null } });
+    await waitFor(() => expect(result.current.claimLookup).toBe("none"));
+  });
 });

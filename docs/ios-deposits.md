@@ -39,10 +39,12 @@ Square later confirms it, the rule above runs against the booking as it stands.
 Do this on the **sandbox** first. Production Square and the live database come
 last, and only after a sandbox payment and a sandbox refund have both worked.
 
-1. Apply migration `20261208100000_square_deposit_payments.sql` to the
+1. Apply migration `20261212153400_square_deposit_payments.sql` to the
    database you are testing. Use the usual gated migration workflow. Merging
    this change does **not** apply it, and it must not be applied to production
-   until you intend to.
+   until you intend to. The table comment still refers to the original draft
+   timestamp `20261208100000`. The pending migration was renamed to follow
+   main. Both timestamps refer to the same SQL, so apply it only once.
 2. In [Square Developer](https://developer.squareup.com/apps), create an
    application. Open its **Sandbox** settings and copy:
    - the sandbox access token

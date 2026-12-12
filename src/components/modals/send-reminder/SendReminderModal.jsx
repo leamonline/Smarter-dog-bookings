@@ -25,7 +25,7 @@ import { SmsComposer } from "./SmsComposer.jsx";
 import { computeAvailability } from "./channelAvailability.js";
 import { EmailComposer } from "./EmailComposer.jsx";
 import { ModalShell } from "../../ui";
-import { realFirstName } from "../../../../supabase/functions/_shared/customerName";
+import { realFirstName } from "../../../engine/customerName";
 
 const CHANNEL_LABEL = { whatsapp: "WhatsApp", sms: "SMS", email: "Email" };
 

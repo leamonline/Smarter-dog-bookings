@@ -1,96 +1,55 @@
 import { describe, expect, it } from "vitest";
-import {
-  PILE_EDGE,
-  PILE_MAX_EDGES,
-  PILE_PEEK,
-  PILE_TAP_MIN,
-  STACK_CARD_HEIGHT,
-  STACK_STRIP_HEIGHT,
-  stackLayout,
-} from "./stackLayout";
+import { stackLayout, STACK_STRIP_HEIGHT } from "./stackLayout";
+
+const strip = STACK_STRIP_HEIGHT;
+const frame = { top: -40, bottom: 620 };
 
 describe("the resting stack", () => {
-  it("overlaps every card by the same amount, so exactly a 72px strip of each shows", () => {
-    const { positions, clips } = stackLayout({ count: 5 });
-    expect(STACK_STRIP_HEIGHT).toBe(72);
-    expect(positions).toEqual([0, 72, 144, 216, 288]);
-    expect(clips).toEqual([null, null, null, null, null]);
+  it("allows taller household strips and ends at the final strip's bottom", () => {
+    expect(stackLayout({ heights: [strip, 124, strip] })).toEqual({
+      positions: [0, 72, 196], height: 268, pile: null,
+    });
   });
 
-  it("shows the last card in full", () => {
-    const { positions, height } = stackLayout({ count: 3 });
-    expect(height - positions[2]).toBe(STACK_CARD_HEIGHT);
+  it("fits a one-card or empty day", () => {
+    expect(stackLayout({ heights: [strip] })).toEqual({ positions: [0], height: strip, pile: null });
+    expect(stackLayout({ heights: [] })).toEqual({ positions: [], height: 0, pile: null });
   });
 
-  it("is one card tall for a one-dog day", () => {
-    expect(stackLayout({ count: 1 })).toMatchObject({ positions: [0], height: STACK_CARD_HEIGHT, pile: null });
-  });
-
-  it("is empty for an empty day", () => {
-    expect(stackLayout({ count: 0 })).toEqual({ positions: [], clips: [], height: 0, pile: null });
-  });
-
-  it("spreads with a pull-to-refresh gesture and settles back when it ends", () => {
-    const half = stackLayout({ count: 3, pullProgress: 0.5 });
-    const full = stackLayout({ count: 3, pullProgress: 1 });
-    expect(half.positions[1]).toBeGreaterThan(STACK_STRIP_HEIGHT);
-    expect(full.positions[1]).toBeGreaterThan(STACK_CARD_HEIGHT);
-    expect(stackLayout({ count: 3, pullProgress: 0 }).positions[1]).toBe(STACK_STRIP_HEIGHT);
+  it("spreads with pull-to-refresh and settles back when it ends", () => {
+    const heights = [strip, strip, strip];
+    const half = stackLayout({ heights, pullProgress: 0.5 });
+    const full = stackLayout({ heights, pullProgress: 1.5 });
+    expect(half.positions[1]).toBeGreaterThan(strip);
+    expect(full.positions[1]).toBeGreaterThan(half.positions[1]);
+    expect(full).toEqual(stackLayout({ heights, pullProgress: 1 }));
+    expect(stackLayout({ heights }).positions[1]).toBe(strip);
   });
 });
 
 describe("a lifted card", () => {
-  const frame = { top: 300 };
-
-  it("moves to the top of what is visible", () => {
-    const { positions } = stackLayout({ count: 4, liftedIndex: 2, liftedHeight: 400, frame });
-    expect(positions[2]).toBe(300);
+  it("moves to the top of the viewport even above the list, without shrinking its resting flow", () => {
+    const layout = stackLayout({ heights: [strip, strip, 130], liftedIndex: 2, frame });
+    expect(layout.positions[2]).toBe(frame.top);
+    expect(layout.height).toBe(274);
   });
 
-  it("keeps the way back beside a short open card", () => {
-    const { positions, pile } = stackLayout({
-      count: 8,
-      liftedIndex: 2,
-      liftedHeight: 400,
-      frame,
-    });
-    const gap = pile!.top - (positions[2] + 400);
-    expect(gap).toBeGreaterThanOrEqual(12);
-    expect(gap).toBeLessThanOrEqual(24);
+  it("tucks the other cards in order against the bottom of the viewport", () => {
+    const { positions, pile } = stackLayout({ heights: [strip, strip, strip, strip], liftedIndex: 2, frame });
+    expect(pile?.count).toBe(3);
+    expect(pile!.top + pile!.height).toBe(frame.bottom);
+    expect(positions[0]).toBe(pile!.top);
+    expect(positions[1]).toBeGreaterThan(positions[0]);
+    expect(positions[3] + 44).toBe(frame.bottom);
   });
 
-  it("piles every other card directly below the open card, in day order", () => {
-    const { positions, clips, pile } = stackLayout({ count: 4, liftedIndex: 2, liftedHeight: 400, frame });
-    const depth = 2 * PILE_EDGE + PILE_PEEK;
-    expect(pile).toEqual({ top: 712, height: depth, count: 3 });
-    expect([positions[0], positions[1], positions[3]]).toEqual([
-      pile!.top,
-      pile!.top + PILE_EDGE,
-      pile!.top + 2 * PILE_EDGE,
-    ]);
-    // Only the edges show; the front card shows a little more.
-    expect([clips[0], clips[1], clips[2], clips[3]]).toEqual([PILE_EDGE, PILE_EDGE, null, PILE_PEEK]);
+  it("keeps a long day's pile shallow with a 44px front card", () => {
+    const { positions, pile } = stackLayout({ heights: Array(12).fill(strip), liftedIndex: 0, frame });
+    expect(pile!.height).toBe(68);
+    expect(new Set(positions.slice(1)).size).toBe(4);
   });
 
-  it("keeps a long day's pile shallow", () => {
-    const { positions, pile } = stackLayout({ count: 12, liftedIndex: 0, liftedHeight: 300, frame });
-    expect(pile!.height).toBe((PILE_MAX_EDGES - 1) * PILE_EDGE + PILE_PEEK);
-    const pilePositions = new Set(positions.slice(1));
-    expect(pilePositions.size).toBe(PILE_MAX_EDGES);
-  });
-
-  it("puts the pile after the open card when the card is taller than the screen", () => {
-    const { pile, height } = stackLayout({ count: 3, liftedIndex: 0, liftedHeight: 900, frame });
-    expect(pile!.top).toBeGreaterThanOrEqual(300 + 900);
-    expect(height).toBe(pile!.top + Math.max(PILE_TAP_MIN, pile!.height));
-  });
-
-  it("never lifts above the top of the list", () => {
-    const { positions } = stackLayout({ count: 2, liftedIndex: 1, liftedHeight: 200, frame: { top: -40 } });
-    expect(positions[1]).toBe(0);
-  });
-
-  it("has no pile when it is the only dog of the day", () => {
-    expect(stackLayout({ count: 1, liftedIndex: 0, liftedHeight: 260, frame }).pile).toBeNull();
+  it("has no pile for a single appointment", () => {
+    expect(stackLayout({ heights: [strip], liftedIndex: 0, frame }).pile).toBeNull();
   });
 });

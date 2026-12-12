@@ -3,6 +3,7 @@ import { titleCase } from "../../../utils/text";
 import { STOP_REASON, optOutReasonLabel, optOutTimeLabel } from "../../../engine/whatsappReenable";
 import { telLink, waLink } from "../dog-card/helpers.js";
 import { HeaderIconButton, OverflowMenu } from "../shell/index.js";
+import { isPlaceholderName } from "../../../engine/customerName";
 
 // Quiet dashboard-style header: warm-navy heading plus dashboard
 // right-column chip buttons. (It used to cite DayHeader as the visual
@@ -50,7 +51,16 @@ export function HumanHeader({
   // a placeholder name, so the primary action becomes "Link to <name>".
   claimedHuman,
   onLinkClaimedSignup,
+  // "none" | "loading" | "found" | "missing" — whether that claimed record has
+  // resolved. Approve stays hidden while it is unresolved.
+  claimLookup = "none",
+  onRetryClaimLookup,
 }) {
+  const claimUnresolved = !claimedHuman && (claimLookup === "loading" || claimLookup === "missing");
+  // Escape hatch when the claimed record can't be found: staff may approve as a
+  // new customer once they've given the record a real name, so the welcome
+  // message never greets anyone as "New".
+  const canApproveDespiteClaim = claimLookup === "missing" && !isPlaceholderName(human?.name);
   const claimedName = claimedHuman
     ? titleCase(
         claimedHuman.fullName ||
@@ -205,9 +215,34 @@ export function HumanHeader({
                   Linking moves this number and login onto that record.
                 </p>
               )}
+              {isPendingSignup && claimUnresolved && claimLookup === "missing" && (
+                <p className="mt-3 text-body text-slate-600 leading-snug">
+                  Says they&apos;re an existing customer, but that record couldn&apos;t be loaded.{" "}
+                  {canApproveDespiteClaim
+                    ? "You can approve them as a new customer instead."
+                    : "Try again, or edit their name before approving them as a new customer."}
+                </p>
+              )}
               {isPendingSignup && (
                 <div className="flex items-center gap-2 mt-3">
-                  {claimedHuman ? (
+                  {claimUnresolved && claimLookup === "loading" ? (
+                    <button
+                      type="button"
+                      disabled
+                      className="inline-flex items-center gap-1.5 py-1.5 px-3.5 rounded-full border-none text-body font-bold font-inherit bg-action text-on-action opacity-50 cursor-not-allowed"
+                    >
+                      Checking their existing record…
+                    </button>
+                  ) : claimUnresolved && !canApproveDespiteClaim ? (
+                    <button
+                      type="button"
+                      onClick={onRetryClaimLookup}
+                      disabled={signupBusy || !onRetryClaimLookup}
+                      className="inline-flex items-center gap-1.5 py-1.5 px-3.5 rounded-full border-none text-body font-bold font-inherit cursor-pointer transition-colors bg-action text-on-action hover:bg-brand-yellow-dark disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      Try again
+                    </button>
+                  ) : claimedHuman ? (
                     <button
                       type="button"
                       onClick={onLinkClaimedSignup}

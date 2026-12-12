@@ -1,33 +1,28 @@
 /**
  * inboxListModel — the pure half of the inbox conversation list (Debt 10).
  *
- * The six list modes, their counts, the filtered / searched lists and the
+ * The two list views, their counts, the filtered / searched lists and the
  * summary line were inline in InboxWorkspaceController.jsx; they are pure
  * functions of the conversation rows, so they live here with unit tests and
  * the controller composes them through useInboxListState.
  */
-import { displayName, isAwaitingReply } from "../helpers.js";
+import { displayName } from "../helpers.js";
+import { sortByLastMessage } from "./inboxListGrouping";
 
-export const INBOX_LIST_FILTERS = [
-  "needs_attention",
-  "all",
-  "awaiting_reply",
-  "failed_sends",
-  "unread",
-  "drafts",
-  "done",
-] as const;
+/**
+ * Two views since the December 2026 redesign: Inbox (every open chat, the old
+ * "All open", which includes everything "Needs you" held) and Done (closed
+ * chats). The Needs you triage tab and the Unread / Awaiting reply / Failed
+ * sends / Drafts filters were removed by the owner's brief of 9 Dec 2026;
+ * an old `?filter=` link to any of them lands on Inbox.
+ */
+export const INBOX_LIST_FILTERS = ["all", "done"] as const;
 
 export type InboxListFilter = (typeof INBOX_LIST_FILTERS)[number];
 
-/** Chip labels used by the summary line ("Filtered: unread · 3 of 12"). */
+/** Labels used by the summary line and the empty state. */
 export const INBOX_FILTER_LABELS: Record<InboxListFilter, string> = {
-  needs_attention: "needs attention",
-  all: "active conversations",
-  awaiting_reply: "awaiting reply",
-  failed_sends: "failed sends",
-  unread: "unread",
-  drafts: "pending drafts",
+  all: "open conversations",
   done: "closed conversations",
 };
 
@@ -37,24 +32,21 @@ export interface InboxListConversation {
   id: string;
   closed_at?: string | null;
   unread_count?: number | null;
-  has_failed_message?: boolean | null;
-  has_pending_draft?: boolean | null;
-  has_pending_booking_action?: boolean | null;
-  needs_human_review?: boolean | null;
   phone_e164?: string | null;
+  last_message_at?: string | null;
+  last_inbound_at?: string | null;
+  last_outbound_at?: string | null;
   last_customer_text?: string | null;
   notes?: string | null;
+  humans?: { name?: string | null; surname?: string | null } | null;
 }
 
-/** The URL carries the mode as `?filter=`; anything unknown is "all". */
+/** The URL carries Done as `?filter=done`; anything else is Inbox. */
 export function parseInboxListFilter(value: string | null | undefined): InboxListFilter {
-  return (INBOX_LIST_FILTERS as readonly string[]).includes(value ?? "")
-    ? (value as InboxListFilter)
-    : "all";
+  return value === "done" ? "done" : "all";
 }
 
-/** Split the active (open) and closed piles once so each counter doesn't
- *  re-walk the list. */
+/** Split the open and closed piles once so each counter doesn't re-walk the list. */
 export function splitByClosed<T extends InboxListConversation>(
   conversations: T[],
 ): { active: T[]; closed: T[] } {
@@ -64,66 +56,21 @@ export function splitByClosed<T extends InboxListConversation>(
   return { active, closed };
 }
 
-/**
- * Needs attention is the union of the states staff can act on. It does not
- * invent a stored status: a conversation counts when it is waiting on a
- * reply, still unread, holding a draft or booking proposal, flagged for
- * review, or carrying a failed send. Closed conversations are Done.
- */
-export function conversationNeedsAttention(conversation: InboxListConversation): boolean {
-  if (conversation.closed_at) return false;
-  return Boolean(
-    isAwaitingReply(conversation)
-    || (conversation.unread_count || 0) > 0
-    || conversation.has_failed_message
-    || conversation.has_pending_draft
-    || conversation.has_pending_booking_action
-    || conversation.needs_human_review,
-  );
-}
-
-/** Counts are computed over ACTIVE only (except Done, which is the closed-pile
- *  count). A closed conversation shouldn't bump the Unread or Needs attention
- *  chips — closing it is what dropped it off the queue. */
 export function countInboxFilters<T extends InboxListConversation>(
   active: T[],
   closed: T[],
 ): Record<InboxListFilter, number> {
-  return {
-    needs_attention: active.filter((c) => conversationNeedsAttention(c)).length,
-    all: active.length,
-    awaiting_reply: active.filter((c) => isAwaitingReply(c)).length,
-    failed_sends: active.filter((c) => !!c.has_failed_message).length,
-    unread: active.filter((c) => (c.unread_count || 0) > 0).length,
-    drafts: active.filter((c) => !!c.has_pending_draft).length,
-    done: closed.length,
-  };
+  return { all: active.length, done: closed.length };
 }
 
-/** "all" shows every ACTIVE conversation (closed ones only appear under
- *  "done"); the other active modes pre-filter to a subset for focused sweeps. */
+/** Inbox shows every open chat and Done every closed one, newest last
+ *  message first. */
 export function filterInboxConversations<T extends InboxListConversation>(
   filter: InboxListFilter,
   active: T[],
   closed: T[],
 ): T[] {
-  switch (filter) {
-    case "needs_attention":
-      return active.filter((c) => conversationNeedsAttention(c));
-    case "awaiting_reply":
-      return active.filter((c) => isAwaitingReply(c));
-    case "failed_sends":
-      return active.filter((c) => !!c.has_failed_message);
-    case "unread":
-      return active.filter((c) => (c.unread_count || 0) > 0);
-    case "drafts":
-      return active.filter((c) => !!c.has_pending_draft);
-    case "done":
-      return closed;
-    case "all":
-    default:
-      return active;
-  }
+  return sortByLastMessage(filter === "done" ? closed : active);
 }
 
 /** Search matches the whole inbox (active + closed) on the customer name,
@@ -137,7 +84,7 @@ export function searchInboxConversations<T extends InboxListConversation>(
 ): T[] {
   if (!trimmedQuery) return [];
   const q = trimmedQuery.toLowerCase();
-  return conversations.filter((c) => {
+  return sortByLastMessage(conversations).filter((c) => {
     if (messageMatchIds.has(c.id)) return true;
     const name = displayName(c).toLowerCase();
     const phone = (c.phone_e164 || "").toLowerCase();
@@ -160,14 +107,14 @@ export interface InboxListSummaryInput {
   listFilter: InboxListFilter;
   activeCount: number;
   closedCount: number;
-  filteredCount: number;
+  filteredCount?: number;
 }
 
 function plural(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
 
-/** The one-line status under the search box. */
+/** The one-line status read out to assistive technology. */
 export function summariseInboxList({
   isSearching,
   searchingMessages,
@@ -176,14 +123,12 @@ export function summariseInboxList({
   listFilter,
   activeCount,
   closedCount,
-  filteredCount,
 }: InboxListSummaryInput): string {
   if (isSearching) {
     return searchingMessages
       ? `Searching all messages for “${trimmedQuery}”…`
       : `${plural(displayedCount, "result")} for “${trimmedQuery}”`;
   }
-  if (listFilter === "all") return plural(activeCount, "active conversation");
   if (listFilter === "done") return plural(closedCount, "closed conversation");
-  return `Filtered: ${INBOX_FILTER_LABELS[listFilter]} · ${filteredCount} of ${activeCount}`;
+  return plural(activeCount, "open conversation");
 }

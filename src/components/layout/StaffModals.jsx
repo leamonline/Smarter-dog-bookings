@@ -263,6 +263,7 @@ export function StaffModals({ data, nav, modals, session, ui }) {
               initialAddons={showNewBooking.initialAddons}
               initialStaffCapacityOverride={showNewBooking.capacityOverride === true}
               sourceConversationId={showNewBooking.sourceConversationId}
+              sourceHumanId={showNewBooking.sourceHumanId}
               sourceMessageText={showNewBooking.sourceMessageText}
               ownerName={showNewBooking.ownerName}
               onSearchDogs={dogsApi.searchDogs}

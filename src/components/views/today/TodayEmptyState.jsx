@@ -9,8 +9,7 @@
 //   • an open today offers the one thing that can fill it, Manage availability,
 //     as a real button with the same name as the dialog it opens;
 //   • every empty day surfaces what needs a person anyway — unread messages and
-//     customers awaiting approval — and opens the "Later" notes, because with
-//     no dogs on screen they are the only work left.
+//     customers awaiting approval.
 //
 // Read-only. The next-open-day lookup is useNextOpenDayBrief: it reads
 // day_settings and bookings itself because useBookings only holds the current
@@ -21,7 +20,6 @@ import { useNextOpenDayBrief } from "../../../hooks/useNextOpenDayBrief";
 import { useWhatsAppUnread } from "../../../supabase/hooks/useWhatsAppUnread";
 import { usePendingSignupsCount } from "../../../supabase/hooks/usePendingSignupsCount";
 import { Button } from "../../ui/Button.jsx";
-import { TodayBriefNotes } from "./TodayBriefNotes.jsx";
 
 // Text above its action on phones (a long date and a button do not share
 // 360px gracefully); side by side from 640px up.
@@ -128,7 +126,7 @@ function NeedsYouRow({ to, icon, children }) {
   );
 }
 
-/** Unread messages and customers awaiting approval: work that waits for nobody's diary. */
+/** Unread conversations and customers awaiting approval: work that waits for nobody's diary. */
 function NeedsYou() {
   const { unread } = useWhatsAppUnread();
   const { count: pendingSignups } = usePendingSignupsCount();
@@ -139,8 +137,8 @@ function NeedsYou() {
       <h2 id="today-needs-you" className="px-3 pt-2 text-label text-ink-muted">Needs you</h2>
       <ul className="flex flex-col">
         {unread > 0 ? (
-          <NeedsYouRow to="/inbox" icon={<MessageCircle size={18} />}>
-            {unread} unread {unread === 1 ? "message" : "messages"}
+          <NeedsYouRow to="/inbox?filter=unread" icon={<MessageCircle size={18} />}>
+            {unread} unread {unread === 1 ? "conversation" : "conversations"}
           </NeedsYouRow>
         ) : null}
         {pendingSignups > 0 ? (
@@ -160,10 +158,8 @@ export function TodayEmptyState({
   /** Today still has unbooked slots that have not passed. */
   hasFreeSlots = false,
   isOnline,
-  notesReady,
   onGoToDate,
   onManageAvailability,
-  onOpenReports,
 }) {
   // Manage availability sets same-day online slots, so it is only worth
   // offering on today, and only while a slot is still free and ahead.
@@ -200,7 +196,6 @@ export function TodayEmptyState({
         <NextOpenDay fromDateStr={dateStr} isOnline={isOnline} onGoToDate={onGoToDate} />
       )}
       <NeedsYou />
-      {notesReady ? <TodayBriefNotes todayStr={dateStr} onOpenReports={onOpenReports} defaultOpen heading="Catch up" /> : null}
     </div>
   );
 }

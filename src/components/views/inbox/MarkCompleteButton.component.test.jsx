@@ -95,6 +95,6 @@ describe("MarkCompleteButton — the E shortcut", () => {
     }
     fireEvent.keyDown(window, { key: "e", metaKey: true });
     expect(onResolve).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Mark conversation complete" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark as done" })).toBeInTheDocument();
   });
 });
