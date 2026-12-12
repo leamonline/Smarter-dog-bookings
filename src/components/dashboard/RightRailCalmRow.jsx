@@ -30,18 +30,22 @@ function Chip({ label, onClick }) {
 }
 
 // chips: [{ key, label, onClick }] — one per calm card, in display order.
-export function RightRailCalmRow({ chips }) {
+export function RightRailCalmRow({ chips, allClear = false }) {
   if (!chips || chips.length === 0) return null;
-  // The full four collapsing means "all clear"; a calm remainder sitting
-  // beneath loud cards is just the quiet items.
-  const summaryLabel =
-    chips.length >= 4
-      ? "Right rail summary, all clear"
-      : "Right rail summary, quiet items";
+  if (allClear) {
+    return (
+      <details className="rounded-card border border-emerald-100 bg-emerald-50 text-emerald-900">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-bold">All caught up</summary>
+        <div className="flex flex-wrap gap-1 px-2 pb-2">
+          {chips.map(({ key, ...chip }) => <Chip key={key} {...chip} />)}
+        </div>
+      </details>
+    );
+  }
   return (
     <div
       role="status"
-      aria-label={summaryLabel}
+      aria-label="Right rail summary, quiet items"
       className="rounded-card bg-neutral-50 border border-neutral-200/60 px-3 py-2 flex flex-wrap items-center gap-x-1 gap-y-1 text-neutral-600"
     >
       {chips.map((chip, i) => (

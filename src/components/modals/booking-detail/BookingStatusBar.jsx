@@ -1,8 +1,9 @@
 import { useState, useRef } from "react";
 import { BOOKING_STATUS, BOOKING_STATUSES, getStatusDisplay } from "../../../constants/index";
+import { Button } from "../../ui/Button.jsx";
 import { useToast } from "../../../contexts/ToastContext.jsx";
 
-export function BookingStatusBar({ booking, currentDateStr, onUpdate }) {
+export function BookingStatusBar({ booking, currentDateStr, onUpdate, onRebook }) {
   const toast = useToast();
   const currentStatus = booking.status || BOOKING_STATUS.BOOKED;
   // A visually-hidden live region so screen-reader users hear the status
@@ -116,6 +117,11 @@ export function BookingStatusBar({ booking, currentDateStr, onUpdate }) {
           );
         })}
       </div>
+      {onRebook && booking._dogId && (
+        <Button variant="ghost" fullWidth className="mt-3" disabled={!!savingStatus} onClick={onRebook}>
+          Book again for {booking.dogName}
+        </Button>
+      )}
     </div>
   );
 }

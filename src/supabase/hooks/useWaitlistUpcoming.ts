@@ -23,6 +23,7 @@ export type UpcomingWaitlistEntry = Pick<WaitlistRow, "id" | "target_date">;
 export interface UseWaitlistUpcomingResult {
   entries: UpcomingWaitlistEntry[];
   loading: boolean;
+  error: string | null;
 }
 
 function toDateStr(d: Date): string {
@@ -34,6 +35,7 @@ function toDateStr(d: Date): string {
 
 export function useWaitlistUpcoming(): UseWaitlistUpcomingResult {
   const [entries, setEntries] = useState<UpcomingWaitlistEntry[]>([]);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchEntries = useCallback(async (signal?: AbortSignal) => {
@@ -64,6 +66,7 @@ export function useWaitlistUpcoming(): UseWaitlistUpcomingResult {
 
     if (signal?.aborted) return;
     if (error) {
+      setFetchError("Couldn’t load the waitlist.");
       logger.warn("useWaitlistUpcoming fetch failed", {
         tags: { hook: "useWaitlistUpcoming", op: "fetch" },
         extra: { message: error.message },
@@ -71,6 +74,7 @@ export function useWaitlistUpcoming(): UseWaitlistUpcomingResult {
       setLoading(false);
       return;
     }
+    setFetchError(null);
     setEntries(data ?? []);
     setLoading(false);
     // Reference unused tomorrowStr to keep the imminent-window
@@ -108,5 +112,5 @@ export function useWaitlistUpcoming(): UseWaitlistUpcomingResult {
   // while the tab is backgrounded (e.g. the iPad asleep).
   useEffect(() => registerResume(() => fetchEntries()), [fetchEntries]);
 
-  return { entries, loading };
+  return { entries, loading, error: fetchError };
 }

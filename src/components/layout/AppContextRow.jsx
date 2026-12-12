@@ -1,13 +1,13 @@
 import { useLocation } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Calendar } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronDown, Calendar } from "lucide-react";
 import { sectionTitleFor } from "./navConfig.jsx";
-import { ScribbleUnderline } from "../ui/ScribbleUnderline.jsx";
+import { Button, ScribbleUnderline } from "../ui";
 
 // ── Simplified Date-Navigation Header ─────────────────────────────────────────────
 // Sits directly under the header and has one clear purpose: date navigation on Bookings.
 // Retains visual styling of a quiet, elegant banner without duplicate badges or extra text.
 
-export function AppContextRow({ dateLabel, onNavigateDay, onGoToday }) {
+export function AppContextRow({ dateLabel, onNavigateDay, onGoToday, onOpenCalendar }) {
   const location = useLocation();
   const sectionTitle = sectionTitleFor(location.pathname);
   const isBookings = sectionTitle === "Bookings";
@@ -30,13 +30,19 @@ export function AppContextRow({ dateLabel, onNavigateDay, onGoToday }) {
             <ChevronLeft aria-hidden="true" size={20} strokeWidth={2.5} />
           </button>
 
-          <strong className="min-w-0 sm:px-4 text-center font-display text-sm sm:text-lg font-extrabold leading-tight text-brand-ink sm:min-w-[240px]">
-            {/* The yellow swash under the page title (flyer visual language, decision 8). */}
-            <span className="relative inline-block">
+          <Button
+            variant="quiet"
+            onClick={onOpenCalendar}
+            aria-haspopup="dialog"
+            aria-label={`${dateLabel} — Choose date`}
+            className="min-h-11 min-w-0 gap-1! px-0! py-0! sm:px-4! sm:min-w-[240px]"
+            iconRight={<ChevronDown aria-hidden="true" size={16} className="shrink-0" />}
+          >
+            <span className="relative whitespace-normal text-center font-display text-sm sm:text-lg font-extrabold leading-tight text-brand-ink">
               {dateLabel}
               <ScribbleUnderline />
             </span>
-          </strong>
+          </Button>
 
           <button
             type="button"

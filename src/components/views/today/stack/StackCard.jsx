@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { money, ownerSurname, stackConfirmation } from "../../../../engine/dayStack";
+import { rebookDraft } from "../../../../engine/rebookDraft";
+import { money, stackConfirmation } from "../../../../engine/dayStack";
 import { bookedLine } from "../../../../engine/bookingCreator";
 import { needsRearranging, REARRANGE_LABEL } from "../../../../engine/closedDay";
 import { STATUS_TONES } from "../../../../constants/statusPalette";
@@ -108,6 +109,7 @@ export function StackCard({
    */
   token = null,
   onAction,
+  onNewBooking,
   busy = false,
   onCollectWithPayment,
   onSetPrice,
@@ -133,19 +135,17 @@ export function StackCard({
   const safetyFacts = dogSafetyFacts(welfare);
   const [confirmNoShow, setConfirmNoShow] = useState(false);
 
-  // Surface outstanding balances at handover and on collected cards.
-  const showBalance = tone.key === "ready" || tone.key === "collected";
   // A no-show is a terminal appointment: no price to edit, no invoice to take
   // money on. "They turned up" brings the controls back with the booking.
   const noShow = tone.key === "noShow";
   const amountDue = payment?.amountDue ?? null;
-  const hasBalance = showBalance && amountDue != null && amountDue > 0;
+  const hasBalance = !noShow && amountDue != null && amountDue > 0;
   // `paymentState` returns amountDue: null for its "other" kind — a payment
   // string it does not recognise. That is the absence of an answer, not a
   // zero balance, and reading it as one labelled the card "Paid" on a booking
   // nobody had checked (#878). Say what is true: we do not know.
-  const unknownBalance = showBalance && amountDue == null;
-  const settled = showBalance && !hasBalance && !unknownBalance;
+  const unknownBalance = !noShow && amountDue == null;
+  const settled = !noShow && !hasBalance && !unknownBalance;
 
   // Legality lives in the engine. This card asks what is allowed and renders
   // the answer; it never decides, and it never adds a transition of its own.
@@ -312,6 +312,13 @@ export function StackCard({
         busy={busy}
       />
 
+      {tone.key === "collected" && booking._dogId && onNewBooking && (
+        <Button variant="ghost" disabled={busy} className="mt-3 min-h-11"
+          onClick={() => onNewBooking(rebookDraft(booking))}>
+          Rebook {dogName}
+        </Button>
+      )}
+
       {groups.more.length > 0 || (onOpenInvoice && payment?.kind !== "other" && !noShow) ? (
         <div data-stack-more>
           <GroupLabel>More</GroupLabel>
@@ -383,7 +390,6 @@ export function StackCard({
       confirmation={confirmation}
       dogName={dogName}
       ownerName={ownerName}
-      ownerSurname={ownerSurname(ownerName)}
       subtitle={row.subtitle}
       timing={timing}
       countdown={!!row.countdown}

@@ -356,7 +356,7 @@ selected date. **Previous day**
 and **Next day** arrows step one calendar day. **Back to today** appears on
 browsed dates. The date and Manage availability share the first row. The
 status line below shows salon and online booking status and any over-cap
-warning. Late, waiting and due-now actions sit with the schedule.
+warning. The tappable day summary sits above the schedule.
 
 At the foot of the stack, **Collected today** and the end-of-day facts share
 one quiet summary panel. The collected row has a visible disclosure chevron;
@@ -388,7 +388,7 @@ this date":
 - **Open today with free slots:** a real **Manage availability** button, by the
   name of the dialog it opens. Not on other dates or once today's slots have
   passed, because the dialog sets same-day online slots.
-- **Every empty day:** **Needs you** links unread messages (`/inbox`) and new
+- **Every empty day:** **Needs you** links unread messages (`/inbox?filter=unread`) and new
   customers awaiting approval (`/humans`) — the two counts already badged in the
   navigation.
 
@@ -398,22 +398,19 @@ and retention report share the same retention result.
 
 ### Needs attention
 
-When there are late arrivals, waiting dogs or a balance due now,
-`buildAttentionSummary` supplies an **itemised line** such as `2 late · 3 waiting · £88 due`. Confirmation status
-is shown on the cards.
-Pressing a segment **dims the other cards (to 50%, never lower — highlighting
-raises the important dogs, it must not make the application look disabled) and
-leaves exactly the dogs that segment names at full strength, where they already
-are**. It never filters them into a separate list: moving a dog to prove it
-needs attention would break the time order the stack exists to keep. Membership
-is exactly the existing `needsAction` union — the segments name reasons, they do
-not invent a second definition. The `£` segment carries the **due-now** amount
-(dogs from Ready onward, where taking it unblocks the door); the whole-day
-total lives in the end-of-day facts. Selecting a segment also puts
-any lifted card back and scrolls the first dog it names into view **only if its
-strip is off screen** (`DayStack`'s `focusRequest`); that press is the one
-place the viewport is allowed to move. Every strip shows at rest, so nothing
-needs bringing forward.
+The summary shows booked dogs, dogs here (including ready), dogs ready
+for collection and the balance due from arrival onwards, including
+collected dogs with unpaid balances. No-shows are excluded. Only today
+shows next arrival and lateness. Select a figure to highlight the matching
+appointment cards in time order. Select again to clear. The first match
+scrolls into view if needed.
+
+The end-of-day checklist brings together outstanding balances, dogs still
+here, unresolved arrivals, failed messages, data issues and open to-dos.
+Use a count to highlight appointments or open the to-do list to resolve
+tasks. The checklist considers balances for expected dogs as well as
+arrivals. **Rebook** on a collected dog's expanded card starts a fresh
+draft with the previous service.
 
 ### Everything neither redesign replaced
 

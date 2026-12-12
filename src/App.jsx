@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, lazy, Suspense } from "react";
+import { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react";
 import { useLocation, useNavigate, Navigate } from "react-router-dom";
 
 import { supabase } from "./supabase/client";
@@ -251,6 +251,9 @@ function AuthedApp({
   const mainRef = useRef(null);
   useMainScrollReset(mainRef, location.pathname);
 
+  const [searchOpen, setSearchOpen] = useState(false);
+  const openSearch = useCallback(() => setSearchOpen(true), []);
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
   const modals = useModalState();
   const {
     selectedHumanId,
@@ -373,16 +376,18 @@ function AuthedApp({
   // toolbar and nav strip can step aside for the field being typed into.
   useKeyboardOpen();
 
+  const openNewBooking = useCallback(
+    () => requestNewBooking({ dateStr: currentDateStr, slot: "" }),
+    [currentDateStr, requestNewBooking],
+  );
   useKeyboardShortcuts({
     activeOnPath: "/",
     currentPath: location.pathname,
     goToPrevWeek,
     goToNextWeek,
     jumpToToday: useCallback(() => rawDatePick(new Date()), [rawDatePick]),
-    openNewBooking: useCallback(
-      () => requestNewBooking({ dateStr: currentDateStr, slot: "" }),
-      [currentDateStr, requestNewBooking],
-    ),
+    openNewBooking,
+    openSearch,
   });
 
   const openNewClient = useCallback(() => setShowNewClient(true), [setShowNewClient]);
@@ -498,29 +503,33 @@ function AuthedApp({
                   onClose={onDismissPasswordWarning}
                 />
               )}
-            <AppToolbar
-              showSamplePreviewLabel={showSamplePreviewLabel}
+              <AppToolbar
+                showSamplePreviewLabel={showSamplePreviewLabel}
+                onSignOut={signOut}
+                isOnline={isOnline}
+                user={user}
+                currentDateStr={currentDateStr}
+                onNewBooking={openNewBooking}
+                onNewClient={openNewClient}
+                onOpenSearch={openSearch}
+              />
+            </>
+          }
+          footer={
+            <MobileNavStrip
+              currentDateStr={currentDateStr}
+              onNewBooking={openNewBooking}
+              onNewClient={openNewClient}
               onSignOut={signOut}
               isOnline={isOnline}
               user={user}
-              currentDateStr={currentDateStr}
-              onNewBooking={() => requestNewBooking({ dateStr: currentDateStr, slot: "" })}
-              onNewClient={openNewClient}
-              onOpenOverview={() => {
-                if (typeof window !== "undefined") {
-                  window.dispatchEvent(new CustomEvent("smarterdog:open-overview"));
-                }
-              }}
             />
-            <MobileNavStrip
-              currentDateStr={currentDateStr}
-            />
-            </>
           }
         >
           <ErrorBoundary>
             <Suspense fallback={<LoadingSpinner />}>
               <AppContextRow
+                onOpenCalendar={() => setShowDatePicker(true)}
                 dateLabel={currentDateObj.toLocaleDateString("en-GB", {
                   weekday: "long",
                   day: "numeric",
@@ -567,6 +576,7 @@ function AuthedApp({
             modals={modals}
             session={session}
             ui={{
+              search: { open: searchOpen, onClose: closeSearch, userId: user?.id, isOnline },
               pathname: location.pathname,
               navigate,
               onOpenDog: profile.openDog,

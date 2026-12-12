@@ -3,7 +3,7 @@
 // calendar's currently-loaded week. See useInboxDiaryData.ts for why this
 // hook exists instead of reusing useDaySettings/useBookings directly.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 
 function setSupabase(value) {
   globalThis.__supabaseMockInboxDiary = value;
@@ -149,4 +149,18 @@ describe("useInboxDiaryData", () => {
     rerender({ dateStr: "2026-08-25" }); // 20 days on, outside ±14
     await waitFor(() => expect(stub.from).toHaveBeenCalledTimes(4));
   });
+});
+
+it("distinguishes a failed booking read from an empty diary", async () => {
+  const stub = makeStub();
+  stub.from("bookings").abortSignal.mockResolvedValue({ data: null, error: new Error("offline") });
+  setSupabase(stub);
+  const { result } = renderHook(() => useInboxDiaryData("2026-08-11"));
+  await waitFor(() => expect(result.current.failed).toBe(true));
+  expect(result.current.loading).toBe(false);
+  stub.from("bookings").abortSignal.mockResolvedValue({ data: [], error: null });
+  act(() => result.current.retry());
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(result.current.failed).toBe(false);
+  expect(result.current.daySettings["2026-08-11"]).toBeDefined();
 });

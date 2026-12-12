@@ -1,7 +1,7 @@
 /**
  * inboxListModel — the pure half of the inbox conversation list (Debt 10).
  *
- * The two list views, their counts, the filtered / searched lists and the
+ * The list views, their counts, the filtered / searched lists and the
  * summary line were inline in InboxWorkspaceController.jsx; they are pure
  * functions of the conversation rows, so they live here with unit tests and
  * the controller composes them through useInboxListState.
@@ -9,20 +9,15 @@
 import { displayName } from "../helpers.js";
 import { sortByLastMessage } from "./inboxListGrouping";
 
-/**
- * Two views since the December 2026 redesign: Inbox (every open chat, the old
- * "All open", which includes everything "Needs you" held) and Done (closed
- * chats). The Needs you triage tab and the Unread / Awaiting reply / Failed
- * sends / Drafts filters were removed by the owner's brief of 9 Dec 2026;
- * an old `?filter=` link to any of them lands on Inbox.
- */
-export const INBOX_LIST_FILTERS = ["all", "done"] as const;
+/** Unread is a subset of Inbox. Done contains only closed chats. */
+export const INBOX_LIST_FILTERS = ["all", "unread", "done"] as const;
 
 export type InboxListFilter = (typeof INBOX_LIST_FILTERS)[number];
 
 /** Labels used by the summary line and the empty state. */
 export const INBOX_FILTER_LABELS: Record<InboxListFilter, string> = {
   all: "open conversations",
+  unread: "unread conversations",
   done: "closed conversations",
 };
 
@@ -41,9 +36,9 @@ export interface InboxListConversation {
   humans?: { name?: string | null; surname?: string | null } | null;
 }
 
-/** The URL carries Done as `?filter=done`; anything else is Inbox. */
+/** Missing or retired filters default to Inbox. */
 export function parseInboxListFilter(value: string | null | undefined): InboxListFilter {
-  return value === "done" ? "done" : "all";
+  return INBOX_LIST_FILTERS.find((filter) => filter === value) ?? "all";
 }
 
 /** Split the open and closed piles once so each counter doesn't re-walk the list. */
@@ -56,11 +51,15 @@ export function splitByClosed<T extends InboxListConversation>(
   return { active, closed };
 }
 
+function isUnread(conversation: InboxListConversation): boolean {
+  return (conversation.unread_count ?? 0) > 0;
+}
+
 export function countInboxFilters<T extends InboxListConversation>(
   active: T[],
   closed: T[],
 ): Record<InboxListFilter, number> {
-  return { all: active.length, done: closed.length };
+  return { all: active.length, unread: active.filter(isUnread).length, done: closed.length };
 }
 
 /** Inbox shows every open chat and Done every closed one, newest last
@@ -70,6 +69,7 @@ export function filterInboxConversations<T extends InboxListConversation>(
   active: T[],
   closed: T[],
 ): T[] {
+  if (filter === "unread") return sortByLastMessage(active.filter(isUnread));
   return sortByLastMessage(filter === "done" ? closed : active);
 }
 
@@ -129,6 +129,7 @@ export function summariseInboxList({
       ? `Searching all messages for “${trimmedQuery}”…`
       : `${plural(displayedCount, "result")} for “${trimmedQuery}”`;
   }
+  if (listFilter === "unread") return plural(displayedCount, "unread conversation");
   if (listFilter === "done") return plural(closedCount, "closed conversation");
   return plural(activeCount, "open conversation");
 }

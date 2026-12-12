@@ -47,6 +47,7 @@ const SendReminderModal = lazy(() =>
 export function BookingDetailModal({
   booking,
   onClose,
+  onBookAgain,
   onAdd,
   onRemove,
   onOpenHuman,
@@ -316,6 +317,7 @@ export function BookingDetailModal({
     >
         <div>
           <BookingStatusBar
+            onRebook={!isEditing && !saving && onBookAgain ? () => { onClose(); onBookAgain(booking); } : undefined}
             booking={booking}
             currentDateStr={currentDateStr}
             onUpdate={onUpdate}

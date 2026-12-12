@@ -162,8 +162,7 @@ describe("the dog's photo", () => {
 
 // ---- The strip ----------------------------------------------------------------
 //
-// Line 1: time · dog name ··· status pill. Line 2: breed · service · owner
-// surname, truncating with an ellipsis. Everything essential lives here.
+// Line 1: time · dog name ··· status pill. Line 2: breed · service. Everything essential lives here.
 
 describe("the 72px strip", () => {
   it("says time, dog name and status on the first line", () => {
@@ -175,10 +174,12 @@ describe("the 72px strip", () => {
     expect(pill.textContent).toBe("Arrived");
   });
 
-  it("says breed, service and the owner's surname on the second", () => {
+  it("keeps breed and service on the second line and owner details in the drawer", () => {
     renderStack();
     const subtitle = head("bathing").querySelector("[data-stack-subtitle]");
-    expect(subtitle.textContent).toBe("Cocker spaniel · Full Groom · Raman");
+    expect(subtitle.textContent).toBe("Cocker spaniel · Full Groom");
+    expect(head("bathing")).not.toHaveTextContent("Raman");
+    expect(card("bathing").querySelector("[data-stack-contact]")).toHaveTextContent("Raman");
   });
 
   it("is the card's only tap target: one button, with aria-expanded", () => {
@@ -328,10 +329,11 @@ describe("the outstanding balance", () => {
     expect(within(card("waiting")).getByText("£42 due")).toBeTruthy();
   });
 
-  it("stays off a dog that has not finished — nobody can act on it yet", () => {
+  it("shows each balance before handover, except for no-shows", () => {
     renderStack();
-    expect(within(card("bathing")).queryByText("£42 due")).toBeNull();
-    expect(within(card("arriving")).queryByText("£42 due")).toBeNull();
+    expect(head("bathing")).toHaveTextContent("£42 due");
+    expect(head("arriving")).toHaveTextContent("£42 due");
+    expect(head("absent")).not.toHaveTextContent(/due|Paid/);
   });
 
   it("says Paid rather than nothing once there is nothing to take", () => {

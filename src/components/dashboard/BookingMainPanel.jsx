@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react";
+import { currentSlotIndex } from "../../engine/utilisation";
 import { EmptyDayPanel } from "./EmptyDayPanel.jsx";
 import { BookingGridControls } from "./BookingGridControls.jsx";
 import { SlotGrid } from "../booking/SlotGrid.jsx";
@@ -17,6 +19,8 @@ export function BookingMainPanel({
   immediateSlots,
   draftPick,
   onOpenNewBooking,
+  requestNewBooking,
+  onOpenOverview,
   onMoveBooking,
   onOverride,
   onToggleImmediate,
@@ -36,6 +40,22 @@ export function BookingMainPanel({
   onEditClosureReason,
   onCloseFromSlot,
 }) {
+  // Share one clock and one target between the jump control and the grid,
+  // including when a closure stands in for the current slot.
+  const nowRowRef = useRef(null);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const refresh = () => setNow(new Date());
+    const timer = setInterval(refresh, 30_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+  const nowIdx = isOpen && currentDateObj.toDateString() === now.toDateString()
+    ? currentSlotIndex(activeSlots, now)
+    : -1;
   const hasBookings = (bookings || []).length > 0;
   // Only surface the inline error when this day's grid would otherwise
   // look empty. If bookings did load for the day, suppress the inline
@@ -55,6 +75,10 @@ export function BookingMainPanel({
         bookingCount={(bookings || []).length}
         isOpen={isOpen}
         onOpenDaySettings={onOpenDaySettings}
+        onOpenOverview={onOpenOverview}
+        onJumpToNow={nowIdx >= 0 && (hasBookings || !bookingsLoading)
+          ? () => nowRowRef.current?.scrollIntoView({ block: "center" })
+          : undefined}
         reminderCount={reminderCount}
         waitlistCount={waitlistCount}
         todoCount={todoCount}
@@ -91,6 +115,9 @@ export function BookingMainPanel({
           <div className="bg-white rounded-card border border-gray-100 shadow-card-resting overflow-hidden lg:flex-1 lg:min-h-0 lg:flex lg:flex-col">
             <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
               <SlotGrid
+                nowIdx={nowIdx}
+                currentRowRef={nowRowRef}
+                requestNewBooking={requestNewBooking}
                 bookings={bookings}
                 loading={bookingsLoading && bookings.length === 0}
                 activeSlots={activeSlots}

@@ -118,3 +118,20 @@ describe("useBookings boot prefetch", () => {
     expect(result.current.error).toBeNull();
   });
 });
+
+it("never exposes the previous diary as settled while opening a search result in another week", async () => {
+  setSupabase(makeStub());
+  const next = new Date(2026, 4, 25);
+  const renders = [];
+  takeBootPrefetch.mockReturnValueOnce(Promise.resolve({ data: [ROW], error: null }));
+  const { result, rerender } = renderHook((week) => {
+    const diary = useBookings(week, dogsById, humansById);
+    if (week === next) renders.push(diary.loading);
+    return diary;
+  }, { initialProps: weekStart });
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  rerender(next);
+  expect(renders[0]).toBe(true);
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(result.current.bookingsByDate).toEqual({});
+});

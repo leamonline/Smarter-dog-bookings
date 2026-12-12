@@ -2,9 +2,7 @@
  * useInboxListState — the conversation list's mode, search and bulk
  * selection (Debt 10). Extracted from InboxWorkspaceController.jsx.
  *
- * The view lives in the URL as `?filter=done` (absent = Inbox), so Done is a
- * shareable, back-button-friendly address and the
- * controller no longer owns a cascade of mode state. Search and the bulk
+ * The URL carries Unread or Done in `?filter=` (absent = Inbox). Search and the bulk
  * selection stay local: a search is a transient query, and a selection must
  * never outlive the rows the staff member can see.
  */
@@ -31,7 +29,7 @@ export interface UseInboxListStateOptions<T extends InboxListConversation> {
 export function useInboxListState<T extends InboxListConversation>({
   conversations,
 }: UseInboxListStateOptions<T>) {
-  // ── View: Inbox or Done, read from the URL ──────────────────────
+  // ── View: Inbox, Unread or Done, read from the URL ──────────────────────
   const [searchParams, setSearchParams] = useSearchParams();
   const listFilter = parseInboxListFilter(searchParams.get(INBOX_FILTER_PARAM));
 
@@ -102,6 +100,17 @@ export function useInboxListState<T extends InboxListConversation>({
     setSelecting(false);
     setSelectedIds(new Set());
   }, [listFilter, isSearching]);
+
+  // A read update can remove a chat from Unread during a bulk selection.
+  // Never mark a hidden chat as done alongside the remaining visible ones.
+  useEffect(() => {
+    if (listFilter !== "unread" || !selecting) return;
+    const visible = new Set(displayedConversations.map(({ id }) => id));
+    setSelectedIds((prev) => {
+      const remaining = [...prev].filter((id) => visible.has(id));
+      return remaining.length === prev.size ? prev : new Set(remaining);
+    });
+  }, [displayedConversations, listFilter, selecting]);
 
   const toggleSelect = useCallback((id: string) => {
     setSelectedIds((prev) => {

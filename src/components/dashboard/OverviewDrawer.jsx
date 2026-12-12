@@ -1,7 +1,6 @@
 import { X } from "lucide-react";
 import { DrawerShell } from "../shared/DrawerShell";
 import { WeekOverviewCard } from "./WeekOverviewCard.jsx";
-import { MiniCalendarCard } from "./MiniCalendarCard.jsx";
 import { CapacityCard } from "./CapacityCard.jsx";
 import { IconButton } from "../ui";
 
@@ -38,20 +37,15 @@ export function OverviewDrawer({
       side="left"
       onClose={() => onClose?.()}
       titleId={TITLE_ID}
-      widthClass="max-w-[min(24rem,80vw)]"
+      widthClass="max-w-[min(25rem,100vw)]"
     >
       <header className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 bg-[var(--color-brand-paper)] shrink-0">
-        <div>
-          <div className="text-label text-ink-muted">
-            Overview
-          </div>
-          <h2
-            id={TITLE_ID}
-            className="text-base font-bold text-brand-ink font-display leading-tight"
-          >
-            Week, month, capacity
-          </h2>
-        </div>
+        <h2
+          id={TITLE_ID}
+          className="text-base font-bold text-brand-ink font-display leading-tight"
+        >
+          Week overview
+        </h2>
         <IconButton label="Close" onClick={() => onClose?.()}>
           <X size={18} strokeWidth={2.2} aria-hidden="true" />
         </IconButton>
@@ -64,10 +58,6 @@ export function OverviewDrawer({
           onSelectDay={(i) => handleSelectAndClose(i)}
           bookingsByDate={bookingsByDate}
           dayOpenState={dayOpenState}
-        />
-        <MiniCalendarCard
-          currentDateObj={currentDateObj}
-          onSelectDate={(d) => handleSelectAndClose(d)}
         />
         <CapacityCard
           currentDateObj={currentDateObj}

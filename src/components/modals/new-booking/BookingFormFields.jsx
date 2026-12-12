@@ -1,3 +1,4 @@
+import { SERVICES } from "../../../constants/index";
 import { AvailabilityCalendar } from "./AvailabilityCalendar.jsx";
 import { TimeSlotPicker } from "./TimeSlotPicker.jsx";
 import { isDateOpen } from "./helpers.js";
@@ -5,6 +6,12 @@ import { useState } from "react";
 import { Button } from "../../ui";
 
 export function BookingFormFields({
+  finderDog,
+  onFind,
+  searching,
+  searchFailed,
+  searched,
+  suggestion,
   hasDogs,
   bookingsByDate,
   dayOpenState,
@@ -38,6 +45,36 @@ export function BookingFormFields({
 
       {hasDogs && editingDateTime && selectedSlot && selectedDayOpen && (
         <Button variant="ghost" type="button" onClick={() => setEditingDateTime(false)}>Keep selected date and time</Button>
+      )}
+
+      {finderDog && !compact && (
+        <section aria-label="Next available appointment" className="rounded-card border border-brand-paper-line bg-white p-3">
+          <div className="mb-2 text-sm font-semibold text-brand-ink">
+            {finderDog.name} · {SERVICES.find(s => s.id === finderDog.service)?.name || finderDog.service}
+          </div>
+          {!searched ? (
+            <Button type="button" variant="ghost" onClick={onFind}>Find next available appointment</Button>
+          ) : searchFailed ? (
+            <div role="alert">
+              Couldn’t check availability.
+              <Button type="button" variant="ghost" onClick={onFind}>Try again</Button>
+            </div>
+          ) : searching ? (
+            <p role="status">Checking availability…</p>
+          ) : suggestion ? (
+            <Button type="button" variant="ghost" onClick={() => {
+              onSelectDate(new Date(suggestion.dateStr + "T00:00:00"));
+              onSelectSlot(suggestion.slot);
+              setEditingDateTime(false);
+            }}>
+              Next available · {new Date(suggestion.dateStr + "T00:00:00").toLocaleDateString("en-GB", {
+                weekday: "short", day: "numeric", month: "short",
+              })} at {suggestion.slot}
+            </Button>
+          ) : (
+            <p role="status">No available times in the next four weeks. Choose a later date below.</p>
+          )}
+        </section>
       )}
 
       {/* ─── STEP 2: Date Selection ─── */}

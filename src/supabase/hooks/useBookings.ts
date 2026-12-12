@@ -258,6 +258,10 @@ export function useBookings(
   // fetch until both maps were populated (a load waterfall).
   const [rows, setRows] = useState<DbBookingRow[] | null>(null);
   const [loading, setLoading] = useState(true);
+  // A search deep link checks the diary during the first render of a new
+  // week, before the fetch effect can mark it busy. Never present last
+  // week's rows as a settled answer for the newly selected week.
+  const [settledWeek, setSettledWeek] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -330,6 +334,7 @@ export function useBookings(
       }) ?? fetchBookingsWeek(client, startStr, endStr, controller.signal));
 
       if (controller.signal.aborted) return;
+      setSettledWeek(startStr);
 
       if (err) {
         setError(err.message);
@@ -971,7 +976,7 @@ export function useBookings(
 
   return {
     bookingsByDate,
-    loading,
+    loading: loading || Boolean(supabase && weekStart && settledWeek !== toDateStr(weekStart)),
     error,
     addBooking,
     addBookingGroup,

@@ -1,4 +1,5 @@
 // src/components/booking/BookingCardNew.jsx
+import { rebookDraft } from "../../engine/rebookDraft";
 import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import { Calendar, LogIn, CalendarCheck, Sparkles, Check, AlertTriangle, AlertCircle } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -135,7 +136,7 @@ function AlertsPopover({ alerts, anchorRect, onClose, dogName }) {
   );
 }
 
-export function BookingCardNew({ booking, onClick, searchDimmed, draggable, onDragStart, onDragEnd, isBeingDragged }) {
+export function BookingCardNew({ booking, requestNewBooking, onClick, searchDimmed, draggable, onDragStart, onDragEnd, isBeingDragged }) {
   const {
     dogs,
     humans,
@@ -269,7 +270,10 @@ export function BookingCardNew({ booking, onClick, searchDimmed, draggable, onDr
   const displayBreed = titleCase(display.breed);
   const displayOwner = titleCase(display.ownerMissing ? "" : display.owner);
 
-  const handleCardClick = onClick || (() => setShowDetail(true));
+  const handleCardClick = onClick || (() => {
+    window.dispatchEvent(new CustomEvent("smarterdog:booking-viewed", { detail: booking.id }));
+    setShowDetail(true);
+  });
 
   return (
     <>
@@ -527,6 +531,7 @@ export function BookingCardNew({ booking, onClick, searchDimmed, draggable, onDr
           <BookingDetailModal
             booking={booking}
             onClose={() => setShowDetail(false)}
+            onBookAgain={requestNewBooking && ((previous) => requestNewBooking(rebookDraft(previous)))}
             onAdd={onAdd}
             onRemove={onRemove}
             onOpenHuman={onOpenHuman}

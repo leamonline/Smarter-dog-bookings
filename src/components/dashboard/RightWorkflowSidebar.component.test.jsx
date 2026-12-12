@@ -3,7 +3,7 @@
 // running Supabase. We pin a small set of scenarios that the operator
 // will hit in practice — all-calm, mixed, attention-first.
 
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -97,25 +97,36 @@ describe("RightWorkflowSidebar", () => {
   });
 
   it("collapses to a single calm row when all four cards are calm", () => {
-    setupHooks();
-    renderRail();
-    expect(
-      screen.getByRole("status", { name: /right rail summary, all clear/i }),
-    ).toBeInTheDocument();
-    // No card-level aria-labels should be present.
+    const onOpenReminders = vi.fn();
+    renderRail({ onOpenReminders });
+    const summary = screen.getByText("All caught up");
+    expect(summary).toBeVisible();
+    expect(screen.getByText("Waitlist empty")).not.toBeVisible();
     expect(screen.queryByLabelText(/WhatsApp inbox/i)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/Waitlist/i)).not.toBeInTheDocument();
+    fireEvent.click(summary);
+    fireEvent.click(screen.getByRole("button", { name: "No bookings tomorrow" }));
+    expect(onOpenReminders).toHaveBeenCalledOnce();
   });
 
   it("does not collapse while any hook is loading", () => {
     setupHooks({ todos: { loading: true } });
     renderRail();
-    expect(
-      screen.queryByRole("status", {
-        name: /right rail summary, all clear/i,
-      }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("All caught up")).toBeNull();
     expect(screen.getByLabelText(/WhatsApp inbox/i)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["waitlist", "Waitlist empty"],
+    ["inbox", "Inbox clear"],
+    ["todos", "All sorted"],
+    ["reminders", "No bookings tomorrow"],
+  ])("does not report %s as clear when the fetch failed", (key, label) => {
+    setupHooks({ [key]: { error: "offline" } });
+    renderRail();
+    expect(screen.queryByText("All caught up")).toBeNull();
+    expect(screen.queryByText(label)).toBeNull();
+    expect(screen.queryByText("offline")).toBeNull();
+    expect(screen.getByRole("alert")).toBeVisible();
   });
 
   it("keeps loud cards full but collapses the calm ones into a summary row", () => {

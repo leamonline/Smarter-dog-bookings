@@ -2,6 +2,7 @@
  * useKeyboardShortcuts — global keyboard shortcuts for the staff dashboard.
  *
  * Shortcuts:
+ *   Cmd/Ctrl + K — staff search on any section
  *   N — open new booking modal
  *   T — jump to today
  *   ← — previous week
@@ -24,6 +25,7 @@ interface UseKeyboardShortcutsParams {
   jumpToToday: () => void;
   /** Open new booking modal for current date */
   openNewBooking: () => void;
+  openSearch: () => void;
 }
 
 export function useKeyboardShortcuts({
@@ -33,6 +35,7 @@ export function useKeyboardShortcuts({
   goToNextWeek,
   jumpToToday,
   openNewBooking,
+  openSearch,
 }: UseKeyboardShortcutsParams) {
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -42,6 +45,13 @@ export function useKeyboardShortcuts({
 
       // Skip when inside a contentEditable element
       if ((e.target as HTMLElement).isContentEditable) return;
+
+      if (e.defaultPrevented || document.querySelector('[aria-modal="true"], dialog[open]')) return;
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        openSearch();
+        return;
+      }
 
       // Only fire on the bookings view
       if (currentPath !== activeOnPath) return;
@@ -73,5 +83,5 @@ export function useKeyboardShortcuts({
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [activeOnPath, currentPath, goToPrevWeek, goToNextWeek, jumpToToday, openNewBooking]);
+  }, [activeOnPath, currentPath, goToPrevWeek, goToNextWeek, jumpToToday, openNewBooking, openSearch]);
 }

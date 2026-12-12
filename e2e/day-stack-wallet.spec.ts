@@ -83,7 +83,7 @@ for (const { width, height, topInset } of [
     const head = last.locator("[data-stack-head]");
     await head.scrollIntoViewIfNeeded();
     const before = await main.evaluate((node) => node.scrollTop);
-    const controls = [page.getByRole("button", { name: /^New booking/ }).first(), page.getByRole("link", { name: "Reports" })];
+    const controls = [page.getByRole("button", { name: /^New booking/ }).first(), width < 1024 ? page.getByRole("button", { name: "More", exact: true }) : page.getByRole("link", { name: "Reports" })];
     for (const control of controls) {
       const box = await control.boundingBox();
       expect(box?.y).toBeGreaterThanOrEqual(topInset);
@@ -192,8 +192,12 @@ for (const when of ["at once", "once the inbox has loaded"]) test(`leaving from 
   // WhatsApp the owner: the app moves on to the inbox. A navigation is a
   // transition, so /today can still be mounted for a moment ("at once"); the
   // other run waits until it has gone and the stack must rebuild the lift.
-  await teddy.getByRole("button", { name: "WhatsApp Rik — Teddy" }).click();
-  await expect(page).toHaveURL(/\/inbox\?human=h10/);
+  // Listen before tapping. Inbox consumes the one-shot human parameter as
+  // soon as the composer opens, which can precede the click promise settling.
+  await Promise.all([
+    page.waitForURL(/\/inbox\?human=h10/),
+    teddy.getByRole("button", { name: "WhatsApp Rik — Teddy" }).click(),
+  ]);
   if (when !== "at once") await expect(page.locator("[data-day-stack]")).toHaveCount(0);
 
   // Back is not a dead press: it lands on Teddy's card, still lifted.
