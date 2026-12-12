@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
@@ -30,6 +31,7 @@ const base = {
   service: "full-groom",
   status: "Booked",
   payment: "Due at Pick-up",
+  depositRequired: false,
   dog: { name: "Alfie" },
 };
 
@@ -42,20 +44,75 @@ const awaiting = {
   depositAmount: 10,
 };
 
-function renderCard(next) {
+function renderCard(next, refresh = vi.fn()) {
   return render(
     <MemoryRouter>
       <BookingCard
-        upcomingBookings={[next]}
+        upcomingBookings={Array.isArray(next) ? next : [next]}
         dogs={[{ name: "Alfie" }]}
         onBook={() => {}}
-        onBookingChanged={() => {}}
+        onBookingChanged={refresh}
       />
     </MemoryRouter>,
   );
 }
 
 describe("BookingCard — awaiting deposit", () => {
+  it("asks for one £20 transfer for the visit, including after refresh", async () => {
+    const rows = [
+      { ...awaiting, groupId: "group" },
+      { ...awaiting, groupId: "group", id: "b2", dog: { name: "Bea" } },
+    ];
+    for (const data of [rows, [...rows].reverse()]) {
+      const view = renderCard(data);
+      await screen.findAllByText("01-02-03");
+      const notice = screen.getByRole("status", { name: "Deposit needed" });
+      expect(notice).toHaveTextContent("For Alfie and Bea.");
+      expect(notice).toHaveTextContent(/Please send the £20 deposit by .*10:00 BST using reference SDG-7K3M/);
+      expect(screen.getAllByText(/Please send/)).toHaveLength(1);
+      expect(screen.getAllByRole("button", { name: "Copy reference" })).toHaveLength(1);
+      view.unmount();
+    }
+  });
+
+  it("keeps different transfers and separate visits distinct", async () => {
+    renderCard([
+      { ...awaiting, groupId: "group", depositAmount: 8.25 },
+      { ...awaiting, groupId: "group", id: "b2", dog: { name: "Bea" }, depositAmount: 15,
+        depositReference: "SDG-ABCD", depositDueBy: "2099-06-14T11:00:00Z" },
+      { ...awaiting, groupId: "group", id: "b3", bookingDate: "2099-06-16" },
+    ]);
+    await screen.findAllByText("01-02-03");
+    const notices = screen.getAllByRole("status", { name: "Deposit needed" });
+    expect(notices).toHaveLength(3);
+    expect(notices[0]).toHaveTextContent(/For Alfie.*£8.25.*10:00 BST.*SDG-7K3M/);
+    expect(notices[1]).toHaveTextContent(/For Bea.*£15.*12:00 BST.*SDG-ABCD/);
+    expect(notices[2]).toHaveTextContent(/For Alfie.*£10.*SDG-7K3M/);
+  });
+
+  it("shows only the unpaid sibling and its saved amount", async () => {
+    renderCard([
+      { ...awaiting, groupId: "group", payment: "Paid in Full" },
+      { ...awaiting, groupId: "group", id: "b2", dog: { name: "Bea" }, depositAmount: 7.5 },
+    ]);
+    await screen.findByText("01-02-03");
+    const notice = screen.getByRole("status", { name: "Deposit needed" });
+    expect(notice).toHaveTextContent(/For Bea.*£7.50 deposit/);
+    expect(notice).not.toHaveTextContent("Alfie");
+  });
+
+  it("rechecks a conflicting deadline without giving payment instructions", async () => {
+    const refresh = vi.fn().mockRejectedValue(new Error("offline"));
+    renderCard([
+      { ...awaiting, groupId: "group" },
+      { ...awaiting, groupId: "group", id: "b2", depositDueBy: "2099-06-14T11:00:00Z" },
+    ], refresh);
+    await userEvent.click(screen.getByRole("button", { name: "Check deposit again" }));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Appointment saved")).toBeInTheDocument();
+    expect(screen.queryByText(/Please send/)).toBeNull();
+  });
+
   it("states the payment deadline and automatic-release consequence", async () => {
     renderCard(awaiting);
     expect(await screen.findByText(/deposit needed to hold this booking/i)).toBeInTheDocument();

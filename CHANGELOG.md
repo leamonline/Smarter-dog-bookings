@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — customer deposit instructions
+
+- The booking receipt and dashboard now show one transfer per reference for the [outstanding dogs in each appointment](docs/product/user-flows.md#flow-02--customer-changes-an-appointment). Two £10 holds under one reference request £20 once. If the payment details cannot be verified, the customer can check again without rebooking.
+
 ## Unreleased — staff Inbox triage
 
 - The Inbox opens on Needs you, with failed sends and drafts requiring review first. Failed sends explain the recovery available, stopped WhatsApp numbers stay in All open, and unread conversations are marked by a dot and bold name.

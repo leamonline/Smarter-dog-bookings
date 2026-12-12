@@ -504,11 +504,12 @@ export interface CustomerBookingSummary {
   dog: { name: string; breed: string; size: string | null } | null;
 }
 
+const DEPOSIT_COLUMNS =
+  "id, booking_date, slot, dog_id, group_id, status, payment, deposit_required, " +
+  "deposit_received_at, deposit_amount, deposit_reference, deposit_due_by";
+
 const CUSTOMER_BOOKING_COLUMNS =
-  "id, booking_date, slot, size, service, status, payment, dog_id, visit_id, " +
-  "group_id, staff_capacity_override, deposit_required, deposit_received_at, " +
-  "deposit_amount, deposit_reference, deposit_due_by, paid_amount, " +
-  "dogs(name, breed, size)";
+  DEPOSIT_COLUMNS + ", size, service, visit_id, staff_capacity_override, paid_amount, dogs(name, breed, size)";
 
 interface DbCustomerBookingRow {
   id: string;
@@ -522,7 +523,7 @@ interface DbCustomerBookingRow {
   visit_id: string | null;
   group_id: string | null;
   staff_capacity_override: boolean | null;
-  deposit_required: boolean | null;
+  deposit_required: boolean;
   deposit_received_at: string | null;
   deposit_amount: number | null;
   deposit_reference: string | null;
@@ -531,24 +532,36 @@ interface DbCustomerBookingRow {
   dogs: { name: string | null; breed: string | null; size: string | null } | null;
 }
 
-function dbRowToCustomerBooking(row: DbCustomerBookingRow): CustomerBookingSummary {
+type DbDepositRow = Pick<DbCustomerBookingRow,
+  "id" | "booking_date" | "slot" | "dog_id" | "group_id" | "status" | "payment" |
+  "deposit_required" | "deposit_received_at" | "deposit_amount" | "deposit_reference" | "deposit_due_by"
+> & { dogs: { name: string | null } | null };
+
+function depositLine(row: DbDepositRow) {
   return {
     id: row.id,
     bookingDate: row.booking_date,
     slot: row.slot,
+    dogId: row.dog_id,
+    groupId: row.group_id,
+    status: row.status,
+    payment: row.payment,
+    depositRequired: row.deposit_required,
+    depositReceivedAt: row.deposit_received_at,
+    depositAmount: row.deposit_amount,
+    depositReference: row.deposit_reference,
+    depositDueBy: row.deposit_due_by,
+    dog: row.dogs ? { name: row.dogs.name ?? "" } : null,
+  };
+}
+
+function dbRowToCustomerBooking(row: DbCustomerBookingRow): CustomerBookingSummary {
+  return {
+    ...depositLine(row),
     size: row.size ?? null,
     service: row.service ?? null,
-    status: row.status ?? null,
-    payment: row.payment ?? null,
-    dogId: row.dog_id ?? null,
     visitId: row.visit_id ?? null,
-    groupId: row.group_id ?? null,
     staffCapacityOverride: row.staff_capacity_override === true,
-    depositRequired: row.deposit_required === true,
-    depositReceivedAt: row.deposit_received_at ?? null,
-    depositAmount: row.deposit_amount ?? null,
-    depositReference: row.deposit_reference ?? null,
-    depositDueBy: row.deposit_due_by ?? null,
     paidAmount: row.paid_amount ?? null,
     dog: row.dogs
       ? {
@@ -657,35 +670,22 @@ export interface DepositSettings {
   releaseHours: number;
 }
 
+/** Read the same deposit and settlement fields as the dashboard under customer RLS. */
+export async function listDepositStamps(client: SupabaseClient, bookingIds: string[]) {
+  const { data, error } = await client
+    .from("bookings")
+    .select(DEPOSIT_COLUMNS + ", dogs(name)")
+    .in("id", bookingIds);
+  const rows = ((data ?? []) as unknown as DbDepositRow[]).map(depositLine);
+  return { rows, error: error ?? null };
+}
+
 /**
  * Bank details + release window for the deposit panels. Reads
  * salon_config.settings (customers hold a SELECT policy). Degrades to
  * { bank: null, releaseHours: 12 } — panels then show the reference and
  * amount without bank details rather than erroring.
  */
-/** The deposit columns the stamping trigger writes onto a new customer booking. */
-export interface DepositStampRow {
-  deposit_required: boolean | null;
-  deposit_reference: string | null;
-  deposit_due_by: string | null;
-  deposit_amount: number | null;
-}
-
-/**
- * Read back the deposit stamps for freshly inserted bookings so the success
- * screen can show what the trigger wrote (one shared reference per visit).
- */
-export async function listDepositStamps(
-  client: SupabaseClient,
-  bookingIds: string[],
-): Promise<{ rows: DepositStampRow[]; error: Error | null }> {
-  const { data, error } = await client
-    .from("bookings")
-    .select("deposit_required, deposit_reference, deposit_due_by, deposit_amount")
-    .in("id", bookingIds);
-  return { rows: (data ?? []) as DepositStampRow[], error: error ?? null };
-}
-
 export async function getDepositSettings(client: SupabaseClient): Promise<DepositSettings> {
   const fallback: DepositSettings = { bank: null, releaseHours: 12 };
   if (!client) return fallback;

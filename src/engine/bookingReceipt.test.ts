@@ -4,6 +4,7 @@ import {
   buildTerminalSummary,
   pickHero,
   receiptChangeGuidance,
+  restoredBooking,
   terminalKind,
   type ChangeGuidancePreview,
 } from "./bookingReceipt";
@@ -173,5 +174,20 @@ describe("pickHero", () => {
 
   it("copes with no dogs at all", () => {
     expect(pickHero([], [], {})).toEqual({ photoPath: null, serviceId: null });
+  });
+});
+
+describe("restoredBooking", () => {
+  const savedBooking = { humanId: "h1", bookingIds: ["b1"], dogIds: ["d1"] };
+
+  it("only restores the receipt for the signed-in customer", () => {
+    expect(restoredBooking({ savedBooking }, "h1")).toEqual(savedBooking);
+    expect(restoredBooking({ savedBooking }, "h2")).toBeNull();
+    expect(restoredBooking(null, "h1")).toBeNull();
+  });
+
+  it("does not use malformed identifiers from browser history", () => {
+    expect(restoredBooking({ savedBooking: { ...savedBooking, bookingIds: [{}] } }, "h1")).toBeNull();
+    expect(restoredBooking({ savedBooking: { ...savedBooking, dogIds: [""] } }, "h1")).toBeNull();
   });
 });

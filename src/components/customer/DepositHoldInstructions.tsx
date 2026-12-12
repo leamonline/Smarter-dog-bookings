@@ -1,6 +1,7 @@
 import { useState } from "react";
+import type { DepositInstruction } from "../../engine/deposits";
 
-interface DepositBankDetails {
+export interface DepositBankDetails {
   accountName: string;
   sortCode: string;
   accountNumber: string;
@@ -8,6 +9,7 @@ interface DepositBankDetails {
 
 interface DepositHoldInstructionsProps {
   amount: number;
+  dogNames?: string[];
   reference: string | null;
   dueBy: string | null;
   bank: DepositBankDetails | null;
@@ -82,6 +84,7 @@ function CopyDetails({ targets }: { targets: CopyTarget[] }) {
 
 export function DepositHoldInstructions({
   amount,
+  dogNames,
   reference,
   dueBy,
   bank,
@@ -102,8 +105,9 @@ export function DepositHoldInstructions({
 
   return (
     <>
+      {dogNames && <p style={paragraphStyle}>For {new Intl.ListFormat("en-GB").format(dogNames)}.</p>}
       <p style={paragraphStyle}>
-        Please send the £{amount} deposit
+        Please send the £{Number.isInteger(amount) ? amount : amount.toFixed(2)} deposit
         {deadline ? <> by <strong>{deadline}</strong></> : null}
         {reference ? <> using reference <strong>{reference}</strong></> : null}
         {" "}to hold this appointment.
@@ -133,4 +137,30 @@ export function DepositHoldInstructions({
       </p>
     </>
   );
+}
+
+export function DepositNotices({ deposits, bank, receipt = false }: {
+  deposits: DepositInstruction[];
+  bank: DepositBankDetails | null;
+  receipt?: boolean;
+}) {
+  return deposits.map(({ amountPence, dogNames, reference, dueBy }) => (
+    <div
+      key={reference}
+      role="status"
+      aria-label="Deposit needed"
+      className={receipt ? "wizard-card" : "mt-1 mb-2 p-3.5 rounded-xl border-l-[3px] border-l-brand-mustard bg-feedback-warning-tint text-body text-[var(--color-ink)]"}
+      style={receipt ? { textAlign: "left", marginTop: 12 } : undefined}
+    >
+      <strong>Deposit needed to hold this booking.</strong>
+      <DepositHoldInstructions
+        amount={amountPence / 100}
+        dogNames={dogNames}
+        reference={reference}
+        dueBy={dueBy}
+        bank={bank}
+        compact
+      />
+    </div>
+  ));
 }

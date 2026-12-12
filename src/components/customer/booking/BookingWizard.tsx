@@ -1,12 +1,11 @@
 import { formatSlot } from "./formatSlot";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useCustomerBookingWizard } from "../../../supabase/hooks/useCustomerBookingWizard";
 import { useDraftPersistence } from "../../../hooks/useDraftPersistence";
 import {
   SALON_SLOTS,
   DAILY_DOG_CAP,
-  DEPOSIT_PER_DOG_PENCE,
   depositForDogsPence,
 } from "../../../constants/index";
 import { findGroupedSlots } from "../../../engine/capacity";
@@ -31,7 +30,8 @@ import {
   pickHero,
   receiptChangeGuidance,
   terminalKind,
-  type DepositInfo,
+  restoredBooking,
+  type SavedBooking,
 } from "../../../engine/bookingReceipt";
 import { estimatedTotalPounds } from "../../../engine/estimatedTotal";
 import { toggleDogSelection } from "../../../engine/wizardSelection";
@@ -54,6 +54,7 @@ import { DateSelection, type DatePageAvailability } from "./DateSelection";
 import { SlotSelection } from "./SlotSelection";
 import { BookingConfirmation } from "./BookingConfirmation";
 import { BookingSummarySidebar } from "./BookingSummarySidebar";
+import { SavedBookingReceipt } from "./SavedBookingReceipt";
 import { BookingTerminalScreen } from "./BookingTerminalScreen";
 import { InvalidRescheduleScreen } from "./NoticeScreens";
 import { ScribbleUnderline } from "../../ui/ScribbleUnderline.jsx";
@@ -93,7 +94,19 @@ const STEP_TITLES = [
   "Confirm booking",
 ];
 
-export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWizardProps) {
+export function BookingWizard(props: BookingWizardProps) {
+  const location = useLocation();
+  // Only consult history on entry. A refresh must not mount the editable
+  // wizard, restore a draft or start another booking attempt.
+  const [restored] = useState(() => restoredBooking(location.state, props.humanRecord.id));
+  if (restored && restored.humanId === props.humanRecord.id) {
+    return <SavedBookingReceipt saved={restored} onComplete={props.onComplete} />;
+  }
+  return <BookingForm key={props.humanRecord.id} {...props} />;
+}
+
+function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) {
+  const navigate = useNavigate();
   const location = useLocation();
   // The original booking ID lives in the URL so a refresh or auth redirect
   // cannot silently turn a reschedule into an ordinary second booking.
@@ -138,16 +151,15 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
   );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [booked, setBooked] = useState(false);
-  const [bookedIds, setBookedIds] = useState<string[]>([]);
+  const [saved, setSaved] = useState<SavedBooking | null>(null);
+  const booked = saved !== null;
+  useEffect(() => {
+    if (saved) {
+      void navigate(location.pathname, { replace: true, state: { savedBooking: saved } });
+    }
+  }, [saved, navigate, location.pathname]);
   const [datePage, setDatePage] = useState(0);
   const datePageCache = useRef(new Map<string, DatePageAvailability>());
-  // Deposit-required owners: the DB stamps reference + due-by at insert;
-  // we read them back after creation so the success screen can show the
-  // payment instructions. Null = no deposit needed (or lookup failed —
-  // the dashboard panel shows the same details).
-  const [depositInfo, setDepositInfo] = useState<DepositInfo | null>(null);
-  const [depositStatusUnknown, setDepositStatusUnknown] = useState(false);
   const [waitlistJoined, setWaitlistJoined] = useState(false);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
 
@@ -353,45 +365,13 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
         throw err;
       }
 
-      // Deposit-tagged owner? The stamping trigger has already written the
-      // reference + due-by onto the new rows (one shared reference per
-      // visit) — read them back for the success screen. The booking itself
-      // remains committed if this read fails, but the success screen then
-      // fails honest instead of guessing that the appointment is confirmed.
-      setDepositInfo(null);
-      setDepositStatusUnknown(false);
-      try {
-        // Read back EVERY inserted row, not just the first. The deposit is a flat
-        // amount per dog, so a two-dog visit holds twice one dog's deposit —
-        // reading row[0] alone told the customer half of what they owed, and an
-        // underpayment cannot be matched, so the appointment would be released.
-        const { rows: depRows, error: depositReadError } = await wizard.listDepositStamps(insertedIds);
-        if (depositReadError || !depRows || depRows.length === 0) {
-          throw depositReadError ?? new Error("New booking could not be read back");
-        }
-        const depositRows = depRows.filter((row) => row.deposit_required);
-        if (depositRows.length > 0) {
-          const depositSettings = await wizard.getDepositSettings();
-          // Prefer whatever the stamping trigger wrote per row; fall back to the
-          // flat per-dog constant for any row it left null (which is every row in
-          // production today). deposit_amount is stored in pounds, not pence.
-          const amount = depositRows.reduce(
-            (total, row) => total + (row.deposit_amount ?? DEPOSIT_PER_DOG_PENCE / 100),
-            0,
-          );
-          setDepositInfo({
-            amount,
-            reference: depositRows.find((row) => row.deposit_reference)?.deposit_reference ?? null,
-            dueBy: depositRows.find((row) => row.deposit_due_by)?.deposit_due_by ?? null,
-            bank: depositSettings.bank,
-          });
-        }
-      } catch {
-        setDepositStatusUnknown(true);
-      }
-
-      setBookedIds(insertedIds);
-      setBooked(true);
+      // Commit the terminal state before any deposit read. Only the receipt
+      // can retry that read and it has no submit handler.
+      setSaved({
+        humanId: humanRecord.id,
+        bookingIds: insertedIds,
+        dogIds: inputs.map((input) => input.dogId),
+      });
       // Terminal funnel event, then end the attempt: clearing the stored
       // session here (and only here) is what stops post-booking remounts
       // minting stub sessions — the next genuine attempt starts fresh.
@@ -524,16 +504,23 @@ export function BookingWizard({ humanRecord, onComplete, onCancel }: BookingWiza
       selectedDate,
       dropOffTime: slotAllocation?.dropOffTime,
     });
+    if (terminal === "booked") {
+      if (!saved) return null;
+      return (
+        <SavedBookingReceipt
+          saved={saved}
+          summary={summary}
+          hero={pickHero(selectedDogs, dogs, services)}
+          changeGuidance={receiptChangeGuidance(changeDeadline, portalPolicy)}
+          onComplete={onComplete}
+        />
+      );
+    }
     return (
       <BookingTerminalScreen
         kind={terminal}
         headingRef={stepHeadingRef}
-        hero={pickHero(selectedDogs, dogs, services)}
-        depositInfo={depositInfo}
-        depositStatusUnknown={depositStatusUnknown}
         summary={summary}
-        bookedIds={bookedIds}
-        changeGuidance={receiptChangeGuidance(changeDeadline, portalPolicy)}
         onComplete={onComplete}
       />
     );

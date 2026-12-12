@@ -2,10 +2,10 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCustomerBookingActions } from "../../supabase/hooks/useCustomerBookingActions";
 import { useCustomerDepositSettings } from "../../supabase/hooks/useDepositSettings";
-import { isAwaitingDeposit } from "../../engine/deposits";
+import { outstandingDeposits } from "../../engine/deposits";
 import { ConfirmDialog } from "../shared/ConfirmDialog.jsx";
 import { AddToCalendarButton } from "./AddToCalendarButton.tsx";
-import { DepositHoldInstructions } from "./DepositHoldInstructions";
+import { DepositNotices } from "./DepositHoldInstructions";
 import { ArrowRight, CalendarClock, PawPrint, RefreshCw, Scissors, X } from "lucide-react";
 import { groupUpcomingBookings } from "./groupUpcomingBookings";
 import { SERVICE_LABELS, formatSlot, formatDate } from "./dashboardConstants.js";
@@ -106,12 +106,21 @@ function AppointmentCard({ upcomingBookings, visitBookings, bookings, dogs, onBo
   const { cancelBooking } = useCustomerBookingActions();
   const [confirmingReschedule, setConfirmingReschedule] = useState(false);
 
-  // Bookings arrive app-shaped (CustomerBookingSummary) from the repository —
-  // isAwaitingDeposit reads the camelCase fields directly.
-  const depositBookings = bookings.filter((booking) => isAwaitingDeposit(booking));
-  const awaitingDeposit = depositBookings.length > 0;
+  const deposits = outstandingDeposits(bookings);
+  const { bank: depositBank } = useCustomerDepositSettings(Boolean(deposits?.length));
+  const [checkingDeposit, setCheckingDeposit] = useState(false);
 
-  const { bank: depositBank } = useCustomerDepositSettings(awaitingDeposit);
+  async function recheckDeposit() {
+    setCheckingDeposit(true);
+    try {
+      await onBookingChanged();
+    } catch {
+      // Keep the same saved guidance until a complete refresh succeeds.
+    } finally {
+      setCheckingDeposit(false);
+    }
+  }
+
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
   const [otherReason, setOtherReason] = useState("");
@@ -275,24 +284,16 @@ function AppointmentCard({ upcomingBookings, visitBookings, bookings, dogs, onBo
           ))}
         </ul>
 
-        {depositBookings.map((booking) => (
-          <div
-            key={booking.id}
-            role="status"
-            aria-label="Deposit needed"
-            className="mt-1 mb-2 p-3.5 rounded-xl border-l-[3px] border-l-brand-mustard bg-feedback-warning-tint text-body text-[var(--color-ink)]"
-          >
-            <strong>Deposit needed to hold this booking.</strong>
-            <p>For {booking.dog?.name || "your dog"}.</p>
-            <DepositHoldInstructions
-              amount={booking.depositAmount ?? 10}
-              reference={booking.depositReference ?? null}
-              dueBy={booking.depositDueBy ?? null}
-              bank={depositBank}
-              compact
-            />
+        {deposits === null && (
+          <div role="status">
+            <strong>Appointment saved</strong>
+            <p>We couldn’t check the deposit. Please check again before treating this appointment as confirmed.</p>
+            <button type="button" className="portal-btn portal-btn--secondary" disabled={checkingDeposit} onClick={recheckDeposit}>
+              {checkingDeposit ? "Checking deposit…" : "Check deposit again"}
+            </button>
           </div>
-        ))}
+        )}
+        {deposits && <DepositNotices deposits={deposits} bank={depositBank} />}
         </div>
 
         {!cancelling && (
