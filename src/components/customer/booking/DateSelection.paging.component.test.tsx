@@ -365,6 +365,24 @@ describe("DateSelection horizon paging", () => {
     expect(await screen.findByRole("button", { name: ariaDate(selected) })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("shows a saved date and returns directly to its page without changing it", async () => {
+    arrangeAvailability();
+    const user = userEvent.setup();
+    const selected = firstMondayBetween(85, 112);
+    const onSelect = vi.fn();
+    render(<DateSelection bookingHorizonDays={180} selectedDate={toDateStr(selected)}
+      onSelect={onSelect} onNext={vi.fn()} onBack={vi.fn()} />);
+    const jump = await screen.findByRole("button", { name: "Show selected date" });
+    expect(screen.getByRole("status", { name: "Selected date" })).toHaveTextContent(
+      selected.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+    );
+    await user.click(jump);
+    expect(await screen.findByRole("button", { name: ariaDate(selected) })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Show selected date" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 2 })).toHaveFocus();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it("keeps Continue enabled after paging away from the selected date", async () => {
     arrangeAvailability();
     const user = userEvent.setup();
@@ -433,6 +451,7 @@ describe("DateSelection horizon paging", () => {
     );
 
     expect(await screen.findByRole("button", { name: `${ariaDate(full)}, fully booked` })).toBeDisabled();
+    expect(screen.getByRole("status", { name: "Selected date" })).toHaveTextContent("Please choose another date");
     expect(screen.getByRole("button", { name: /Continue/i })).toBeDisabled();
   });
 

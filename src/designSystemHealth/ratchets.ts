@@ -28,7 +28,7 @@ export const CEILINGS = {
   offScale: { shadow: 33, radius: 3, card16: 0, tile12: 0 },
   smallText: { underFloor: 25, namedSizes: 0 },
   handRolledDialogs: { overlays: 0 },
-  menusAndToggles: { menuItems: 4, toggles: 28 },
+  menusAndToggles: { menuItems: 4, toggles: 27 },
 } as const;
 
 export type RatchetId = keyof typeof CEILINGS;

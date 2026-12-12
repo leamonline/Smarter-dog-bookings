@@ -260,7 +260,7 @@ export function WeekCalendarView({
           left-sidebar WeekOverviewCard. The week strip runs full width; the
           arrows either side of it page the strip by a whole week (±7 days,
           same weekday) — the ±1-day arrows live in the AppContextRow header. */}
-      <div className="lg:hidden mb-3">
+      <div className="lg:hidden mb-3 shrink-0">
         {monthExpanded ? (
           /* Expanded month grid in its own card. Tapping a day collapses back
              to the week; a slim footer button does the same explicitly. */
@@ -276,28 +276,47 @@ export function WeekCalendarView({
             <button
               type="button"
               onClick={() => setMonthExpanded(false)}
-              className="w-full flex items-center justify-center gap-1.5 py-2 border-t border-slate-100 border-x-0 border-b-0 bg-transparent cursor-pointer text-caption font-bold uppercase tracking-tight text-brand-ink/70 hover:text-brand-ink hover:bg-slate-50 transition-colors font-[inherit]"
+              className="w-full flex items-center justify-center gap-1.5 min-h-11 py-2 border-t border-slate-100 border-x-0 border-b-0 bg-transparent cursor-pointer text-caption font-bold uppercase tracking-tight text-brand-ink/70 hover:text-brand-ink hover:bg-slate-50 transition-colors font-[inherit]"
             >
               <ChevronLeft size={14} strokeWidth={2.5} aria-hidden="true" />
               Back to week
             </button>
           </div>
         ) : (
-          /* Week strip on a single row: prev/next-week arrows flank the pills
-             on phones (Mon 21 → Mon 28: the selected weekday is kept), and a
-             calendar icon opens the month. "Today" = tap today's pill. This
-             drops the separate Today/Week/Month switcher row, so the schedule
-             sits ~a control-row higher on a phone. */
-          <div className="bg-white rounded-card border border-gray-100 shadow-card-resting flex items-center gap-0.5 px-1">
-            <button
-              type="button"
-              onClick={goToPrevWeek}
-              aria-label="Previous week"
-              className="sm:hidden w-8 h-10 pointer-coarse:w-11 pointer-coarse:h-11 rounded-lg flex items-center justify-center border-none cursor-pointer bg-transparent text-brand-ink/60 hover:text-brand-ink hover:bg-brand-ink/5 transition-colors shrink-0"
-            >
-              <ChevronLeft size={18} strokeWidth={2.5} />
-            </button>
-            <div className="flex-1 min-w-0">
+          /* Reserve the full card width for the seven days. A week jump
+             keeps the selected weekday, independently of the day arrows. */
+          <div className="bg-white rounded-card border border-gray-100 shadow-card-resting">
+            <div className="grid grid-cols-3 items-center border-b border-slate-100 text-caption font-semibold text-brand-ink">
+              <button
+                type="button"
+                onClick={goToPrevWeek}
+                aria-label="Previous week"
+                className="flex min-h-11 items-center justify-center gap-1 rounded-control hover:bg-slate-50"
+              >
+                <ChevronLeft size={16} aria-hidden="true" />
+                <span className="min-[400px]:hidden">Prev week</span>
+                <span className="hidden min-[400px]:inline">Previous week</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMonthExpanded(true)}
+                aria-label="Month view"
+                className="flex min-h-11 items-center justify-center gap-1.5 rounded-control text-brand-cyan hover:bg-sd-sky-tint"
+              >
+                <CalendarDays size={16} aria-hidden="true" />
+                Month
+              </button>
+              <button
+                type="button"
+                onClick={goToNextWeek}
+                aria-label="Next week"
+                className="flex min-h-11 items-center justify-center gap-1 rounded-control hover:bg-slate-50"
+              >
+                Next week
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <div>
               <CalendarTabs
                 bare
                 dates={dates}
@@ -308,23 +327,6 @@ export function WeekCalendarView({
                 calendarMode="day"
               />
             </div>
-            <button
-              type="button"
-              onClick={goToNextWeek}
-              aria-label="Next week"
-              className="sm:hidden w-8 h-10 pointer-coarse:w-11 pointer-coarse:h-11 rounded-lg flex items-center justify-center border-none cursor-pointer bg-transparent text-brand-ink/60 hover:text-brand-ink hover:bg-brand-ink/5 transition-colors shrink-0"
-            >
-              <ChevronRight size={18} strokeWidth={2.5} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setMonthExpanded(true)}
-              aria-label="Month view"
-              aria-pressed={false}
-              className="w-9 h-10 pointer-coarse:w-11 pointer-coarse:h-11 rounded-lg flex items-center justify-center border-none cursor-pointer bg-transparent text-brand-ink/60 hover:text-brand-ink hover:bg-brand-ink/5 transition-colors shrink-0"
-            >
-              <CalendarDays size={18} strokeWidth={2.25} />
-            </button>
           </div>
         )}
       </div>

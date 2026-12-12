@@ -107,6 +107,16 @@ Restore the bar after editing only when bookings have loaded successfully.
 
 ## Calendar navigation
 
+On phones and tablets the staff week strip gives all seven days a full row.
+Previous week and Next week keep the weekday. Month opens the grid and Back
+to week preserves the selection. The date header moves a single day at a time.
+
+In the customer wizard, keep the selected date beside the next action while
+browsing other date pages. Show selected date returns to its page without
+changing the choice. When the time step has a valid selection, show the date
+and drop-off time above the mobile buttons. These are selections pending
+confirmation. Availability checks still govern Continue.
+
 In the portal, offer calendar sync once below upcoming appointments, including
 the first booking. Keep individual calendar downloads with each appointment.
 In the staff month grid, the month picker and arrows only change the month in
