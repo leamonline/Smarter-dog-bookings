@@ -18,9 +18,9 @@ const rows = [
 ];
 
 describe("parseInboxListFilter", () => {
-  it("knows Inbox and Done, and sends every old filter link to Inbox", () => {
+  it("accepts current views and sends retired filter links to Inbox", () => {
     for (const f of INBOX_LIST_FILTERS) expect(parseInboxListFilter(f)).toBe(f);
-    for (const old of ["needs_attention", "unread", "awaiting_reply", "failed_sends", "drafts", "snoozed", null, undefined]) {
+    for (const old of ["needs_attention", "awaiting_reply", "failed_sends", "drafts", "snoozed", null, undefined]) {
       expect(parseInboxListFilter(old)).toBe("all");
     }
   });
@@ -31,7 +31,7 @@ describe("splitByClosed + countInboxFilters", () => {
     const { active, closed } = splitByClosed(rows);
     expect(active.map((r) => r.id)).toEqual(["a", "b"]);
     expect(closed.map((r) => r.id)).toEqual(["c"]);
-    expect(countInboxFilters(active, closed)).toEqual({ all: 2, done: 1 });
+    expect(countInboxFilters(active, closed)).toEqual({ all: 2, unread: 1, done: 1 });
   });
 });
 
@@ -40,6 +40,18 @@ describe("filterInboxConversations", () => {
   it("returns every open chat for Inbox (including what Needs you held) and closed chats for Done", () => {
     expect(filterInboxConversations("all", active, closed).map((r) => r.id)).toEqual(["a", "b"]);
     expect(filterInboxConversations("done", active, closed).map((r) => r.id)).toEqual(["c"]);
+  });
+
+  it("counts each unread open conversation once, excluding read and closed chats", () => {
+    const { active, closed } = splitByClosed([
+      ...rows,
+      { id: "missing" },
+      { id: "unknown", unread_count: null },
+      { id: "done", unread_count: 1, closed_at: "2026-08-12T10:00:00Z" },
+      { id: "new", unread_count: 1, last_message_at: "2026-08-12T10:00:00Z" },
+    ]);
+    expect(countInboxFilters(active, closed).unread).toBe(2);
+    expect(filterInboxConversations("unread", active, closed).map((r) => r.id)).toEqual(["new", "a"]);
   });
 
   it("keeps a stopped chat in Inbox", () => {

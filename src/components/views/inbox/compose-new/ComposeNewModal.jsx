@@ -28,7 +28,7 @@ import { TemplatePicker } from "../thread/TemplatePicker.jsx";
 import { findOpenWindowConversation, windowCountdown } from "../helpers.js";
 import { smsSegmentInfo } from "../../../../lib/sms/segments.js";
 import { ModalShell } from "../../../ui";
-import { useComposeViewport } from "./useComposeViewport.js";
+import { useDialogViewport } from "../../../../hooks/useDialogViewport.js";
 import { realFirstName } from "../../../../engine/customerName";
 
 function SMSComposer({ customerFirstName, dogNames, value, onChange, onSend, sending }) {
@@ -282,7 +282,7 @@ export function ComposeNewModal({
   );
 
   const overlayRef = useRef(null);
-  useComposeViewport(overlayRef);
+  useDialogViewport(overlayRef);
   const [focusSearchOnOpen] = useState(
     () => typeof window !== "undefined" &&
       window.matchMedia?.("(min-width: 48rem) and (hover: hover) and (pointer: fine)").matches === true,

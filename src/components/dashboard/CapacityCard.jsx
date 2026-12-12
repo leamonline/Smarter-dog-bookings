@@ -63,7 +63,7 @@ export function CapacityCard({
 
   return (
     <section
-      aria-label="Capacity summary"
+      aria-label="Capacity details"
       className="bg-white rounded-card border border-slate-200/70 p-4"
     >
       <h2 className="text-label text-ink-muted mb-3">

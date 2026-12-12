@@ -1,3 +1,4 @@
+import { notifyStaffReschedule } from "../../hooks/useStaffRescheduleNotice";
 import { useMemo, useEffect, useCallback, useState, lazy, Suspense } from "react";
 import { useBookingEditState } from "../../hooks/useBookingEditState.ts";
 import { useSlotAvailability } from "../../hooks/useSlotAvailability.ts";
@@ -47,6 +48,7 @@ const SendReminderModal = lazy(() =>
 export function BookingDetailModal({
   booking,
   onClose,
+  onBookAgain,
   onAdd,
   onRemove,
   onOpenHuman,
@@ -243,6 +245,7 @@ export function BookingDetailModal({
     configPricing,
     onUpdate,
     onUpdateDog,
+    onRescheduleNotice: (operationId) => notifyStaffReschedule(toast, operationId),
   });
 
   // Autosave — lightweight save of booking fields while editing.
@@ -316,6 +319,7 @@ export function BookingDetailModal({
     >
         <div>
           <BookingStatusBar
+            onRebook={!isEditing && !saving && onBookAgain ? () => { onClose(); onBookAgain(booking); } : undefined}
             booking={booking}
             currentDateStr={currentDateStr}
             onUpdate={onUpdate}

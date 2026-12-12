@@ -1,12 +1,29 @@
 import { useState, useRef, useEffect } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
-import { Menu, UserPlus, Settings as SettingsIcon, LogOut, ExternalLink, ClipboardList } from "lucide-react";
+import { Menu, Search, UserPlus, Settings as SettingsIcon, LogOut, ExternalLink, ClipboardList } from "lucide-react";
 import { useWhatsAppUnread } from "../../supabase/hooks/useWhatsAppUnread";
 import { usePendingSignupsCount } from "../../supabase/hooks/usePendingSignupsCount";
-import { navLabelFor, navTargetFor, MOBILE_NAV, PRIMARY_NAV } from "./navConfig.jsx";
+import { navLabelFor, navTargetFor, PRIMARY_NAV } from "./navConfig.jsx";
 import { Button, BrandStripe } from "../ui";
 
-// The plus in front of "New booking": drawn once, used by the desktop and mobile buttons.
+import { MobileMenu } from "./MobileNavStrip.jsx";
+import "./staffNavigation.css";
+
+function StaffSearchButton({ onOpenSearch }) {
+  return (
+    <Button
+      variant="ghost"
+      aria-label="Search"
+      aria-haspopup="dialog"
+      onClick={() => onOpenSearch()}
+      className="staff-search-button h-11 shrink-0"
+    >
+      <Search size={18} aria-hidden="true" />
+      <span>Search</span>
+    </Button>
+  );
+}
+
 function PlusGlyph() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -66,14 +83,12 @@ function SamplePreviewLabel() {
   );
 }
 
-export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClient, onOpenOverview, currentDateStr, showSamplePreviewLabel = false }) {
-  // openMenu is null | "tools" | "account" | "mobile" — only one dropdown
+export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClient, onOpenSearch, currentDateStr, showSamplePreviewLabel = false }) {
+  // openMenu is null | "tools" | "account" — only one dropdown
   // is open at a time, and outside-click clears whichever one is showing.
   const [openMenu, setOpenMenu] = useState(null);
   const toolsMenuRef = useRef(null);
   const accountMenuRef = useRef(null);
-  const mobileMenuRef = useRef(null);
-  const mobileTriggerRef = useRef(null);
   const navigate = useNavigate();
   const { unread: waUnread } = useWhatsAppUnread();
   const waBadge = waUnread > 0 ? (waUnread > 99 ? "99+" : String(waUnread)) : null;
@@ -87,14 +102,14 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
     const handleClick = (e) => {
       const inside =
         toolsMenuRef.current?.contains(e.target) ||
-        accountMenuRef.current?.contains(e.target) ||
-        mobileMenuRef.current?.contains(e.target);
+        accountMenuRef.current?.contains(e.target);
       if (!inside) setOpenMenu(null);
     };
     const handleEscape = (event) => {
-      if (event.key !== "Escape" || openMenu !== "mobile") return;
+      if (event.key !== "Escape") return;
       setOpenMenu(null);
-      mobileTriggerRef.current?.focus();
+      const menu = openMenu === "tools" ? toolsMenuRef : accountMenuRef;
+      menu.current?.querySelector("button")?.focus();
     };
     document.addEventListener("mousedown", handleClick);
     document.addEventListener("keydown", handleEscape);
@@ -114,7 +129,7 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
       <div className="staff-stripe hidden lg:block">
         <BrandStripe />
       </div>
-      <div className="hidden lg:flex items-center gap-2 -mx-[var(--app-gutter)] px-[var(--app-gutter)] py-2 bg-white text-slate-700 border-b border-slate-200">
+      <div className="staff-desktop-toolbar hidden lg:flex items-center gap-2 -mx-[var(--app-gutter)] px-[var(--app-gutter)] py-2 bg-white text-slate-700 border-b border-slate-200">
         <NavLink to="/" className="shrink-0 no-underline" aria-label="Smarter Dog home">
           <BrandWordmark className="h-7 w-[132px]" />
         </NavLink>
@@ -133,7 +148,7 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
                 end={item.to === "/"}
                 aria-label={ariaLabel}
                 className={({ isActive }) =>
-                  `group relative inline-flex shrink-0 items-center gap-1 h-10 px-0.5 xl:px-2.5 rounded-tile no-underline transition-all duration-150 ${
+                  `group relative inline-flex shrink-0 items-center gap-1 h-10 px-0.5 min-[90rem]:px-2.5 rounded-tile no-underline transition-all duration-150 ${
                     isActive
                       ? "bg-sd-sky-tint text-brand-cyan font-bold"
                       : "bg-transparent text-slate-600 hover:bg-slate-100 hover:text-brand-ink font-semibold"
@@ -141,7 +156,7 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
                 }
                 title={item.label}
               >
-                <span className="transition-transform duration-150 group-hover:scale-110 shrink-0" aria-hidden="true">
+                <span className="hidden min-[76rem]:block transition-transform duration-150 group-hover:scale-110 shrink-0" aria-hidden="true">
                   {item.icon}
                 </span>
                 <span className="whitespace-nowrap text-body leading-none tracking-tight xl:text-sm">{item.label}</span>{" "}
@@ -167,6 +182,8 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
         </nav>
 
         <div className="flex-1" />
+
+        {onOpenSearch && <StaffSearchButton onOpenSearch={onOpenSearch} />}
 
         {/* Primary CTA — New booking. The one filled control in the bar:
             solid purple, no glow, so the board below keeps gold for "the
@@ -194,7 +211,7 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
             aria-label="New customer"
             iconLeft={<UserPlus size={16} strokeWidth={2.4} aria-hidden="true" />}
           >
-            <span className="hidden xl:inline">Customer</span>
+            <span className="hidden min-[90rem]:inline">Customer</span>
           </Button>
         )}
 
@@ -302,12 +319,8 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
         </div>
       </div>
 
-      {/* ── Mobile/tablet top bar (below lg) — logo, New booking, menu ──
-          Light like the desktop bar; the nav strip directly below carries
-          the hairline rule, so together they read as one quiet header.
-          Both step aside on phones while the on-screen keyboard is up
-          (see useKeyboardOpen) so the field being typed into keeps its
-          room. */}
+      {/* The compact Inbox keeps navigation in this row while the
+          conversation uses the space normally occupied by the bottom bar. */}
       <div className="staff-mobile-toolbar relative lg:hidden max-md:keyboard:hidden -mx-[var(--app-gutter)] px-3 sm:px-5 pb-2 short:pb-1 pt-2 short:pt-1 flex items-center gap-2 bg-white text-slate-700">
         {/* Phones: a 4px flyer stripe drawn inside the bar's own bottom padding,
             so it adds no height. Phone layouts (the day stack's toast against
@@ -319,118 +332,18 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
         {showSamplePreviewLabel && <SamplePreviewLabel />}
         <div className="flex-1" />
         <div id="staff-compact-inbox-action" className="staff-compact-inbox-action hidden shrink-0" />
-        {/* The one persistent booking entry point on mobile — every screen,
-            same spot. New client lives in the menu sheet below. */}
-        {onNewBooking && (
-          <Button
-            variant="strong"
-            onClick={onNewBooking}
-            aria-label="New booking"
-            className="staff-mobile-new-booking h-11 shrink-0 px-3.5"
-            iconLeft={<PlusGlyph />}
-          >
-            {/* On the very narrowest phones the label would push the bar past
-                the viewport edge — the aria-label keeps the name for AT. */}
-            <span className={showSamplePreviewLabel ? "max-[399px]:hidden" : "max-[359px]:hidden"}>New booking</span>
-          </Button>
-        )}
-        <div ref={mobileMenuRef} className="relative shrink-0">
-          <button
-            ref={mobileTriggerRef}
-            onClick={() => setOpenMenu((m) => (m === "mobile" ? null : "mobile"))}
-            aria-label="Menu"
-            aria-expanded={openMenu === "mobile"}
-            className={`w-11 h-11 rounded-tile flex items-center justify-center cursor-pointer transition-colors ${
-              openMenu === "mobile" ? "bg-slate-100 text-brand-ink" : "text-slate-500 hover:bg-slate-100 hover:text-brand-ink"
-            }`}
-          >
-            <Menu size={20} strokeWidth={2.2} aria-hidden="true" />
-          </button>
-          {openMenu === "mobile" && (
-            <div className="absolute top-12 right-0 z-50 max-h-[min(70dvh,32rem)] min-w-[210px] overflow-y-auto rounded-tile border border-slate-200 bg-white shadow-elevated">
-              <nav aria-label="Primary" className="staff-focused-nav hidden border-b border-slate-200 p-1">
-                {MOBILE_NAV.map((item) => (
-                  <NavLink
-                    key={item.to}
-                    to={navTargetFor(item, currentDateStr)}
-                    end={item.to === "/"}
-                    onClick={() => setOpenMenu(null)}
-                    aria-label={navLabelFor(item, waUnread, pendingSignups)}
-                    className="flex min-h-11 items-center gap-2 rounded-tile px-3 text-sm font-semibold text-brand-ink hover:bg-slate-100"
-                  >
-                    <span aria-hidden="true">{item.icon}</span>{item.label}
-                    {item.to === "/inbox" && waBadge && <span aria-hidden="true" className="ml-auto rounded-full bg-brand-coral-dark px-1.5 text-xs text-white">{waBadge}</span>}
-                    {item.to === "/humans" && humansBadge && <span aria-hidden="true" className="ml-auto rounded-full bg-brand-yellow px-1.5 text-xs text-brand-ink">{humansBadge}</span>}
-                  </NavLink>
-                ))}
-              </nav>
-              {onNewBooking && (
-                <button
-                  type="button"
-                  onClick={() => { setOpenMenu(null); onNewBooking(); }}
-                  className="staff-inbox-list-new-booking hidden min-h-11 w-full items-center gap-2.5 px-4 text-left text-sm font-semibold text-brand-ink hover:bg-slate-50"
-                >
-                  <PlusGlyph /> New booking
-                </button>
-              )}
-              {onNewClient && (
-                <button
-                  onClick={() => { onNewClient(); setOpenMenu(null); }}
-                  className="flex items-center gap-2.5 w-full px-4 py-3 border-none cursor-pointer text-sm font-semibold text-brand-ink bg-transparent hover:bg-slate-50 transition-colors text-left font-[inherit]"
-                >
-                  <UserPlus size={16} strokeWidth={2.2} className="shrink-0 text-slate-500" aria-hidden="true" />
-                  New customer
-                </button>
-              )}
-              {onOpenOverview && (
-                <button
-                  onClick={() => { onOpenOverview(); setOpenMenu(null); }}
-                  className="flex items-center gap-2.5 w-full px-4 py-3 border-none cursor-pointer text-sm font-semibold text-brand-ink bg-transparent hover:bg-slate-50 transition-colors text-left font-[inherit]"
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-slate-500" aria-hidden="true">
-                    <rect x="3" y="4" width="18" height="18" rx="2" /><line x1="3" y1="10" x2="21" y2="10" /><line x1="9" y1="4" x2="9" y2="10" /><line x1="15" y1="4" x2="15" y2="10" />
-                  </svg>
-                  Week overview
-                </button>
-              )}
-              <button
-                onClick={() => { navigate("/needs-attention"); setOpenMenu(null); }}
-                className="flex items-center gap-2.5 w-full px-4 py-3 border-none cursor-pointer text-sm font-semibold text-brand-ink bg-transparent hover:bg-slate-50 transition-colors text-left font-[inherit]"
-              >
-                <ClipboardList size={16} strokeWidth={2.2} className="shrink-0 text-slate-500" aria-hidden="true" />
-                Needs Attention
-              </button>
-              <button
-                onClick={() => { navigate("/settings"); setOpenMenu(null); }}
-                className="flex items-center gap-2.5 w-full px-4 py-3 border-none cursor-pointer text-sm font-semibold text-brand-ink bg-transparent hover:bg-slate-50 transition-colors text-left font-[inherit]"
-              >
-                <SettingsIcon size={16} strokeWidth={2.2} className="shrink-0 text-slate-500" aria-hidden="true" />
-                Settings
-              </button>
-              <div className="h-px bg-slate-200 mx-3" />
-              <a
-                href="/book"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setOpenMenu(null)}
-                className="flex items-center gap-2.5 w-full px-4 py-3 no-underline text-sm font-semibold text-brand-ink hover:bg-slate-50 transition-colors"
-              >
-                {PawIcon}
-                Customer Portal
-                <ExternalLink size={14} strokeWidth={2} className="ml-auto text-slate-400" aria-hidden="true" />
-              </a>
-              {isOnline && user && (
-                <button
-                  onClick={() => { onSignOut(); setOpenMenu(null); }}
-                  className="flex items-center gap-2.5 w-full px-4 py-3 border-none cursor-pointer text-sm font-semibold text-brand-coral bg-transparent hover:bg-brand-coral-light transition-colors text-left font-[inherit]"
-                >
-                  <LogOut size={16} strokeWidth={2} className="shrink-0" aria-hidden="true" />
-                  Log out
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+        {onOpenSearch && <StaffSearchButton onOpenSearch={onOpenSearch} />}
+        <MobileMenu
+          compactInbox
+          currentDateStr={currentDateStr}
+          unread={waUnread}
+          pendingSignups={pendingSignups}
+          onNewBooking={onNewBooking}
+          onNewClient={onNewClient}
+          isOnline={isOnline}
+          user={user}
+          onSignOut={onSignOut}
+        />
       </div>
     </>
   );

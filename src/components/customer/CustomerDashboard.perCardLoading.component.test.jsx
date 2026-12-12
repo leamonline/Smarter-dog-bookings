@@ -119,3 +119,17 @@ describe("CustomerDashboard per-card loading", () => {
     expect(button).toBeDisabled();
   });
 });
+
+it("offers calendar sync for a first booking without opening history", () => {
+  renderDashboard({ bookings: [{
+    id: "first", bookingDate: "2099-06-15", slot: "09:00", status: "Booked",
+    service: "full-groom", dog: { name: "Alfie" }, depositRequired: false,
+  }] });
+  fireEvent.click(screen.getByRole("button", { name: "Sync all appointments to your calendar" }));
+  expect(screen.getByRole("heading", { name: "Sync to Calendar" })).toBeInTheDocument();
+});
+
+it("omits calendar sync without upcoming appointments", () => {
+  renderDashboard({});
+  expect(screen.queryByRole("button", { name: /Sync all appointments/ })).not.toBeInTheDocument();
+});

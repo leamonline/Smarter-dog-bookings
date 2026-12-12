@@ -339,19 +339,50 @@ describe("InboxView", () => {
     ).toBeInTheDocument();
   });
 
-  it("defaults to Inbox and offers only Inbox and Done, with no Filter menu", () => {
+  it("defaults to Inbox and offers Unread and Done, with no Filter menu", () => {
     renderInbox(baseState(), "/inbox");
     const views = screen.getByRole("group", { name: "Inbox views" });
-    expect(within(views).getAllByRole("button").map((b) => b.textContent)).toEqual(["Inbox 0", "Done"]);
+    expect(within(views).getAllByRole("button").map((b) => b.textContent)).toEqual(["Inbox 0", "Unread 0", "Done"]);
     expect(within(views).getByRole("button", { name: /^Inbox/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByRole("combobox", { name: "Filter conversations" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Select conversations/ })).toBeNull();
     expect(screen.getByRole("button", { name: "New message" })).toBeInTheDocument();
   });
 
-  it("sends an old filter link (Needs you, Unread…) to Inbox", () => {
-    renderInbox(baseState(), "/inbox?filter=unread");
+  it("sends an old Needs you filter link to Inbox", () => {
+    renderInbox(baseState(), "/inbox?filter=needs_attention");
     expect(screen.getByRole("button", { name: /^Inbox/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("shows open unread chats and restores the filter after searching all messages", () => {
+    renderInbox(baseState({
+      conversations: [
+        { id: "a", humans: { name: "Sarah" }, unread_count: 3 },
+        { id: "b", humans: { name: "Mina" }, unread_count: 0 },
+        { id: "c", humans: { name: "Gemma" }, unread_count: 1, closed_at: "2026-06-12T09:00:00Z" },
+      ],
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "Unread 1" }));
+    expect(screen.getByText("1 unread conversation")).toBeInTheDocument();
+    expect(screen.getByText("Sarah")).toBeInTheDocument();
+    expect(screen.queryByText("Mina")).toBeNull();
+    expect(screen.queryByText("Gemma")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Search all messages"), { target: { value: "Gemma" } });
+    expect(screen.getByText("Gemma")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.queryByText("Gemma")).toBeNull();
+    expect(screen.getByRole("button", { name: "Unread 1" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("opens an empty unread link and lets staff return to all open chats", () => {
+    renderInbox(baseState({
+      conversations: [{ id: "a", humans: { name: "Sarah" }, unread_count: 0 }],
+    }), "/inbox?filter=unread");
+    expect(screen.getByRole("button", { name: "Unread 0" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("unread conversations")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all open conversations" }));
+    expect(screen.getByText("Sarah")).toBeInTheDocument();
   });
 
   it("no longer offers a Snoozed filter chip", () => {
@@ -1078,6 +1109,27 @@ describe("InboxView select several chats", () => {
     expect(screen.queryByRole("button", { name: "New message" })).not.toBeInTheDocument();
     // Holding does not open the chat.
     expect(state.selectConversation).not.toHaveBeenCalled();
+  });
+
+  it("drops a picked chat that becomes read while selecting in Unread", () => {
+    const conversations = chats.map((chat) => ({ ...chat, unread_count: 1 }));
+    const state = baseState({ conversations });
+    const { rerender } = renderInbox(state, "/inbox?filter=unread");
+    longPress(row("Gemma Hirst"));
+    fireEvent.click(row("Ian Bradley"));
+    expect(row("Mark 2 as done")).toBeEnabled();
+
+    setInboxState({ ...state, conversations: [chats[0], ...conversations.slice(1)] });
+    rerender(
+      <MemoryRouter initialEntries={["/inbox?filter=unread"]}>
+        <ToastProvider>
+          <InboxView />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText("Gemma Hirst")).toBeNull();
+    expect(row("Ian Bradley")).toHaveAttribute("aria-pressed", "true");
+    expect(row("Mark 1 as done")).toBeEnabled();
   });
 
   it("does not enter on a short press", () => {

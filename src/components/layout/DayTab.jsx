@@ -31,7 +31,7 @@ export function startOfDay(d) {
   return out;
 }
 
-export function DayTab({ dateObj, dogCount, isOpen, isActive, onClick, id }) {
+export function DayTab({ dateObj, dogCount, isOpen, isActive, onClick, id, compact = false }) {
   const dayName = DAY_NAMES[dateObj.getDay()];
   const dateNum = dateObj.getDate();
 
@@ -63,7 +63,8 @@ export function DayTab({ dateObj, dogCount, isOpen, isActive, onClick, id }) {
       id={id}
       onClick={onClick}
       className={[
-        "flex flex-col items-center gap-1 py-2 px-2 sm:px-2.5 rounded-card cursor-pointer transition-all border-none font-[inherit] min-w-[44px] sm:min-w-[52px]",
+        "flex flex-col items-center gap-1 rounded-card cursor-pointer transition-all border-none font-[inherit]",
+        compact ? "w-full min-w-0 py-1.5 px-0" : "py-2 px-2 sm:px-2.5 min-w-[44px] sm:min-w-[52px]",
         isActive
           ? "bg-sd-sky-tint"
           : !isOpen
@@ -85,7 +86,8 @@ export function DayTab({ dateObj, dogCount, isOpen, isActive, onClick, id }) {
       {/* Date circle — colour = bookability status (closed/open/full). */}
       <span
         className={[
-          "relative w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-sm sm:text-base font-black font-display leading-none transition-all",
+          "relative rounded-full flex items-center justify-center text-sm sm:text-base font-black font-display leading-none transition-all",
+          compact ? "size-8 max-[359px]:size-7 sm:size-10" : "size-9 sm:size-10",
           isActive
             ? "bg-brand-cyan text-white ring-2 ring-brand-cyan ring-offset-2"
             : dayCircleStyle({ isPast, dogCount, isOpen }),
@@ -97,7 +99,7 @@ export function DayTab({ dateObj, dogCount, isOpen, isActive, onClick, id }) {
 
       {/* Dog count or closed — neutral label. */}
       <span
-        className={`text-[9px] font-bold leading-none ${
+        className={`${compact ? "text-micro" : "text-[9px]"} font-bold leading-none ${
           isActive
             ? "text-brand-ink"
             : "text-slate-600"

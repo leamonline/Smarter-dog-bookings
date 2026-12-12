@@ -91,3 +91,17 @@ describe("SlotSelection — drop-off times read in time order", () => {
     expect(afternoon).toEqual([...afternoon].sort((a, b) => minutesOf(a) - minutesOf(b)));
   });
 });
+
+it.each([["12:30", true], ["19:00", false]] as const)("summarises %s only if still offered", async (time, offered) => {
+  render(<SlotSelection selectedDogs={twoSmallDogs} selectedDate={futureDateStr()}
+    slotAllocation={allocation(time)} onSelect={noop} onNext={noop} onBack={noop} humanId="h1" />);
+  await screen.findByText("12:00pm");
+  const next = screen.getByRole("button", { name: /Continue/ });
+  if (offered) {
+    expect(screen.getByText(/Drop-off at 12:30pm/)).toBeInTheDocument();
+    expect(next).toBeEnabled();
+  } else {
+    expect(screen.queryByText(/Drop-off at/)).toBeNull();
+    expect(next).toBeDisabled();
+  }
+});

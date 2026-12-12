@@ -5,7 +5,7 @@
 // quiet chrome, so the day's work below it holds all the colour.
 import { Dog } from "lucide-react";
 
-// Primary sections — shown in the desktop nav and the mobile strip.
+// Primary sections in desktop order.
 // Settings lives in the tools menu (SETTINGS_ITEM), not the primary nav.
 export const PRIMARY_NAV = [
   {
@@ -89,8 +89,9 @@ export const SETTINGS_ITEM = {
   ),
 };
 
-// Mobile strip shows the same primary sections as the desktop nav.
-export const MOBILE_NAV = PRIMARY_NAV;
+// Keep the daily tasks within reach. The other sections live under More.
+export const MOBILE_NAV = PRIMARY_NAV.filter(({ key }) => ["today", "bookings", "inbox"].includes(key));
+export const MOBILE_MORE = PRIMARY_NAV.filter((item) => !MOBILE_NAV.includes(item));
 
 // Daily Brief is date-addressable. Keep the configured pathname stable for
 // active-state and badge checks, but include the current in-memory selection

@@ -32,7 +32,9 @@ import { useOnTheWaySignals } from "../../hooks/useOnTheWaySignals.ts";
 import { useReplyConfirmations } from "../../hooks/useReplyConfirmations.ts";
 import { PullToRefresh } from "../shared/PullToRefresh.jsx";
 import { ConfirmDialog } from "../modals/ConfirmDialog.jsx";
-import { NeedsAttentionSummary, NEEDS_ATTENTION_DEFINITION } from "./today/NeedsAttentionSummary.jsx";
+import { dayOverview } from "./today/dayOverview";
+import { ClosingChecklist } from "./today/ClosingChecklist.jsx";
+import { NeedsAttentionSummary } from "./today/NeedsAttentionSummary.jsx";
 import { TodayHeader } from "./today/TodayHeader.jsx";
 import { MiniInvoiceModal } from "./today/MiniInvoiceModal.jsx";
 import { AwaitingDepositsCard } from "./today/AwaitingDepositsCard.jsx";
@@ -92,6 +94,7 @@ export function TodayView({
   onUpdateBooking,
   onOpenBooking,
   onNewBooking,
+  onOpenClosureVisit,
   onSendCollection,
   toggleImmediateSlot,
   onRefresh,
@@ -192,8 +195,12 @@ export function TodayView({
     [collected, dogs, configPricing],
   );
   const collectedRows = useMemo(
-    () => buildCollectedRows(collected, collectedTakings),
-    [collected, collectedTakings],
+    // The ledger has the paid amounts. For unsettled rows, use the same
+    // deposit, custom price and unknown-payment handling as the card.
+    () => buildCollectedRows(collected, collectedTakings).map((row) => (
+      row.settled ? row : { ...row, amount: paymentOf(row.booking).amountDue }
+    )),
+    [collected, collectedTakings, paymentOf],
   );
   // Two folds into the built board, applied once so that the token's tier,
   // the card's colour and the attention count all change together:
@@ -313,25 +320,14 @@ export function TodayView({
   );
   const onTheWaySignals = useOnTheWaySignals(readyBookings);
 
-  // The actionable balance — money on dogs from Ready onward, where taking it
-  // is what unblocks the door. This is the strip's £ figure; the whole-day
-  // total (including dogs not yet arrived) stays in the end-of-day facts.
-  const dueNow = useMemo(() => {
-    const ids = new Set(attention.reasons.unpaid);
-    let total = 0;
-    for (const zone of ["due", "withUs", "ready", "home"]) {
-      for (const token of tokens[zone]) {
-        if (ids.has(String(token.booking.id))) {
-          total += paymentOf(token.booking).amountDue ?? 0;
-        }
-      }
-    }
-    return total;
-  }, [attention.reasons.unpaid, tokens, paymentOf]);
-
+  const overview = useMemo(
+    () => dayOverview(stackRows, attention, paymentOf, liveFailures, board.excludedBookings),
+    [stackRows, attention, paymentOf, liveFailures, board.excludedBookings],
+  );
+  const { reasons } = overview;
   const highlightIds = useMemo(
-    () => (attentionReason ? new Set(attention.reasons[attentionReason]) : null),
-    [attentionReason, attention.reasons],
+    () => (attentionReason ? new Set(reasons[attentionReason]) : null),
+    [attentionReason, reasons],
   );
 
   // ---- Actions (one path, shared by the menu, the sheet and drag-drop) ----
@@ -380,10 +376,10 @@ export function TodayView({
   useEffect(() => {
     // A reason whose last dog was dealt with clears itself — an empty
     // highlight would dim the whole day for nothing.
-    if (attentionReason && attention.reasons[attentionReason].length === 0) {
+    if (attentionReason && reasons[attentionReason].length === 0) {
       setAttentionReason(null);
     }
-  }, [attention.reasons, attentionReason]);
+  }, [reasons, attentionReason]);
 
   useEffect(() => {
     if (board.excludedCount === 0 || !import.meta.env?.DEV) return;
@@ -453,11 +449,17 @@ export function TodayView({
   // [one, many] — "1 late arrival", never "1 late arrivals".
   const ATTENTION_STATUS_COPY = {
     late: ["late arrival", "late arrivals"],
-    toConfirm: ["booking to confirm", "bookings to confirm"],
+    booked: ["appointment", "appointments"],
+    here: ["dog here", "dogs here"],
+    ready: ["dog ready for collection", "dogs ready for collection"],
+    next: ["next arrival", "next arrivals"],
+    expected: ["arrival to resolve", "arrivals to resolve"],
+    failed: ["booking with undelivered messages", "bookings with undelivered messages"],
+    outstanding: ["outstanding payment", "outstanding payments"],
     waiting: ["dog waiting to be collected", "dogs waiting to be collected"],
     unpaid: ["unpaid balance", "unpaid balances"],
   };
-  const highlightedCount = attentionReason ? new Set(attention.reasons[attentionReason]).size : 0;
+  const highlightedCount = highlightIds?.size ?? 0;
 
   const dateLabel = dateObj.toLocaleDateString("en-GB", {
     weekday: "long",
@@ -493,10 +495,10 @@ export function TodayView({
   const selectAttentionReason = useCallback((reason) => {
     setAttentionReason(reason);
     if (!reason) return;
-    const firstId = attention.reasons[reason]?.[0];
+    const firstId = reasons[reason]?.[0];
     if (!firstId) return;
     setStackFocus((previous) => ({ id: String(firstId), key: (previous?.key ?? 0) + 1 }));
-  }, [attention.reasons]);
+  }, [reasons]);
 
   return (
     // The warm paper is painted on the scroll area itself (see
@@ -530,24 +532,21 @@ export function TodayView({
           </div>
         ) : null}
 
-        {!isEmptyDay && (attention.reasons.late.length > 0 || attention.reasons.waiting.length > 0 || dueNow > 0) ? (
-          <div data-wallet-background className="-mb-3">
+        {!bookingsError && (!bookingsLoading || selectedBookings.length > 0) ? (
+          <div data-wallet-background className="-mb-2">
             <NeedsAttentionSummary
-              summary={attention}
-              dueNow={dueNow}
+              overview={overview}
               isToday={isToday}
               activeReason={attentionReason}
               onSelectReason={selectAttentionReason}
-              hideConfirmation
             />
-            <span id="needs-attention-definition" className="sr-only">{NEEDS_ATTENTION_DEFINITION}</span>
           </div>
         ) : null}
 
         {attentionReason ? (
           <p data-wallet-background role="status" className="-mb-2 px-1 text-xs font-semibold text-brand-ink">
             Highlighting {highlightedCount}{" "}
-            {ATTENTION_STATUS_COPY[attentionReason][highlightedCount === 1 ? 0 : 1]} — every other dog is dimmed, not hidden.
+            {ATTENTION_STATUS_COPY[attentionReason][highlightedCount === 1 ? 0 : 1]}.
           </p>
         ) : null}
 
@@ -562,6 +561,7 @@ export function TodayView({
           <StackSkeleton />
         ) : bookingsError && selectedBookings.length === 0 ? null : isEmptyDay ? (
           <TodayEmptyState
+            onOpenClosureVisit={onOpenClosureVisit}
             dateStr={dateStr}
             isToday={isToday}
             isDayOpen={isDayOpen}
@@ -581,6 +581,7 @@ export function TodayView({
                 />
               )}
               <UnknownStatusRecovery
+                highlighted={attentionReason === "booked"}
                 bookings={board.excludedBookings || []}
                 resolve={resolve}
                 onOpenBooking={onOpenBooking}
@@ -615,6 +616,7 @@ export function TodayView({
                 highlightIds={highlightIds}
                 tokensById={tokensById}
                 onAction={actions.runTokenAction}
+                onNewBooking={onNewBooking}
                 onCheckInHousehold={actions.checkInHousehold}
                 onSaveHouseholdPayment={actions.saveHouseholdPayment}
                 onCollectWithPayment={collectWithPayment}
@@ -625,7 +627,20 @@ export function TodayView({
               />
             </div>
             <section data-wallet-background aria-label="Day summary" className="rounded-card border border-brand-paper-line bg-white/65">
-              <CollectedSummary takings={collectedTakings} rows={collectedRows} resolve={resolve} />
+              {!bookingsError && !bookingsLoading && dateStr <= realTodayStr && (
+                <ClosingChecklist
+                  onOpenClosureVisit={onOpenClosureVisit}
+                  reasons={reasons}
+                  activeReason={attentionReason}
+                  onSelectReason={selectAttentionReason}
+                  excluded={board.excludedCount}
+                  rearrange={rearrangeCount}
+                  missingSizes={dogsMissingSize.length}
+                />
+              )}
+              {collectedRows.length > 0 && (
+                <CollectedSummary takings={collectedTakings} rows={collectedRows} resolve={resolve} />
+              )}
               <EndOfDayFacts summary={summary} takings={takings} capacityTotal={DAY_CAPACITY} />
             </section>
             <div data-wallet-background className="contents">

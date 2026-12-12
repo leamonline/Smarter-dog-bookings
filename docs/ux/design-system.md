@@ -94,6 +94,37 @@ polaroid settling, one mascot bounce) and is removed under
   shell. Existing shell geometry is an encapsulated exception to the general
   radius/shadow scale, pending a separate pixel-preserving token migration.
 
+## Touch keyboards
+
+While staff search the Inbox or write a reply, give the visible viewport to
+the conversation and list. Hide the main navigation only while the keyboard
+is up. Keep warnings visible. In split view, place Send beside the reply and
+keep the channel and reply window above both. Restore navigation on dismissal.
+
+While customers edit My details, keep the mobile booking bar out of the way.
+Use full-width rows for the name, address and contact preference.
+Restore the bar after editing only when bookings have loaded successfully.
+
+## Calendar navigation
+
+On phones and tablets the staff week strip gives all seven days a full row.
+Previous week and Next week keep the weekday. Month opens the grid and Back
+to week preserves the selection. The date header moves a single day at a time.
+
+In the customer wizard, keep the selected date beside the next action while
+browsing other date pages. Show selected date returns to its page without
+changing the choice. When the time step has a valid selection, show the date
+and drop-off time above the mobile buttons. These are selections pending
+confirmation. Availability checks still govern Continue.
+
+In the portal, offer calendar sync once below upcoming appointments, including
+the first booking. Keep individual calendar downloads with each appointment.
+In the staff month grid, the month picker and arrows only change the month in
+view. Selecting a day changes the diary date.
+
+On the public homepage, use the measured mobile booking bar height for footer
+clearance, cookie preferences and the scroll-to-top control.
+
 ## Feedback and copy
 
 Hero lines may carry the flyer's wit ("Come scruffy. Leave gorgeous.", "All

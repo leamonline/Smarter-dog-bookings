@@ -26,6 +26,9 @@ vi.mock("../../../supabase/hooks/useDeliveryFailures", async (importOriginal) =>
   useBookingDeliveryFailure: (id) => liveFailures.get(id) ?? null,
 }));
 
+const todoStore = { todos: [], loading: false, error: null };
+vi.mock("../../../supabase/hooks/useTodos", () => ({ useTodos: () => todoStore }));
+
 const noop = () => {};
 
 // The page tests run at the desktop breakpoint. The stack renders one way at
@@ -44,6 +47,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   liveFailures.clear();
+  Object.assign(todoStore, { todos: [], loading: false, error: null });
   // Lifting a card pushes a jsdom history entry naming it; do not carry it on.
   window.history.replaceState(null, "", window.location.href);
 });
@@ -123,6 +127,99 @@ function action(label, dogName = "Jack") {
   return screen.getByLabelText(`${label} — ${dogName}`);
 }
 
+describe("day overview and closing checks", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-07-16T10:00:00+01:00"));
+  });
+
+  function day(rows, props = {}) {
+    return renderToday({
+      bookingsByDate: { "2026-07-16": rows },
+      dayOpenState: { "2026-07-16": true },
+      ...props,
+    });
+  }
+
+  const collected = {
+    ...selectedBooking, status: BOOKING_STATUS.COMPLETED, priceOverride: 40.75,
+    payment: "Deposit Paid", depositAmount: 10,
+  };
+
+  it("matches each total to its dogs, retaining the collected balance and excluding no-shows", () => {
+    day([
+      collected,
+      { ...selectedBooking, id: "arrived", slot: "08:30", status: BOOKING_STATUS.ARRIVED, priceOverride: 20 },
+      { ...selectedBooking, id: "ready", slot: "08:00", status: BOOKING_STATUS.READY_FOR_COLLECTION, payment: "Paid in Full" },
+      { ...selectedBooking, id: "late", slot: "09:30" },
+      { ...selectedBooking, id: "next", slot: "10:30" },
+      { ...selectedBooking, id: "absent", slot: "07:30", status: BOOKING_STATUS.NO_SHOW },
+    ]);
+
+    expect(head()).toHaveTextContent("£30.75 due");
+    expect(document.querySelector("[data-collected-owed]")).toHaveTextContent("£30.75 owed");
+    for (const [label, ids] of [
+      ["5 booked", ["ready", "arrived", "b-selected", "late", "next"]],
+      ["2 here", ["ready", "arrived"]],
+      ["1 ready", ["ready"]],
+      ["£50.75 due", ["arrived", "b-selected"]],
+      ["10:30 next arrival", ["next"]],
+      ["1 late", ["late"]],
+      ["4 outstanding payments", ["arrived", "b-selected", "late", "next"]],
+    ]) {
+      fireEvent.click(screen.getByRole("button", { name: "Highlight " + label }));
+      const visible = [...document.querySelectorAll("[data-stack-card].opacity-100")];
+      expect(visible.map((row) => row.dataset.bookingId)).toEqual(ids);
+      expect(card("absent")).toHaveClass("opacity-50");
+    }
+  });
+
+  it("includes bookings awaiting a status correction in the booked total and highlight", () => {
+    day([collected, { ...selectedBooking, id: "unknown", status: "Unrecognised" }]);
+    fireEvent.click(screen.getByRole("button", { name: "Highlight 2 booked" }));
+    expect(screen.getByRole("alert")).toHaveAttribute("data-highlighted", "true");
+    expect(screen.queryByText("All caught up")).not.toBeInTheDocument();
+  });
+
+  it("keeps an unknown payment open for review without guessing an amount", () => {
+    day([{ ...collected, payment: "Legacy" }]);
+    expect(head()).toHaveTextContent("Payment not known");
+    expect(screen.getByRole("button", { name: "Highlight Check payment" })).toBeEnabled();
+    expect(document.querySelector("[data-collected-summary]")).toHaveTextContent("Check payment");
+    expect(screen.getByRole("button", { name: "Highlight 1 outstanding payment" })).toBeEnabled();
+    expect(screen.queryByText("All caught up")).not.toBeInTheDocument();
+  });
+
+  it("starts a fresh booking for a collected dog without carrying over its invoice or time", () => {
+    const onNewBooking = vi.fn();
+    day([{ ...collected, payment: "Paid in Full" }], { onNewBooking });
+    expect(screen.getByText("All caught up")).toBeVisible();
+    openDog();
+    fireEvent.click(screen.getByRole("button", { name: "Rebook Jack" }));
+    expect(onNewBooking).toHaveBeenCalledWith({
+      dateStr: "", slot: "", initialHumanId: "h1", initialDogId: "d1", initialService: "full-groom", initialAddons: [],
+    });
+  });
+
+  it.each([true, false])("opens the shared to-do list for unresolved tasks, empty day %s", async (empty) => {
+    todoStore.todos = [{ id: "a", done: false, text: "Check towels" }, { id: "b", done: true, text: "Check shampoo" }];
+    day(empty ? [] : [collected]);
+    fireEvent.click(screen.getByRole("button", { name: "1 unresolved task" }));
+    expect(await screen.findByRole("dialog", { name: "To-Do List" })).toHaveTextContent("Check towels");
+    expect(screen.queryByText("All caught up")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [{ loading: true }, "Checking tasks…"],
+    [{ error: "Unavailable" }, "Couldn’t check the to-do list."],
+  ])("withholds the all-clear while task state is unknown", (state, message) => {
+    Object.assign(todoStore, state);
+    day([{ ...collected, payment: "Paid in Full" }]);
+    expect(screen.getByText(message)).toBeVisible();
+    expect(screen.queryByText("All caught up")).not.toBeInTheDocument();
+  });
+});
+
 describe("household arrivals", () => {
   const first = { ...selectedBooking, priceOverride: 42.35, payment: "Deposit Paid", depositAmount: 10 };
   const second = { ...selectedBooking, id: "b-second", _dogId: "d2", dogName: "Fern", priceOverride: 37.2 };
@@ -165,6 +262,8 @@ describe("household arrivals", () => {
     expect(head()).toHaveTextContent("09:00 Jack & Fern");
     expect(head()).toHaveTextContent("Jack · Cockapoo · Full Groom");
     expect(head()).toHaveTextContent("Fern · Whippet · Full Groom");
+    expect(head()).toHaveTextContent("£32.35 due");
+    expect(head()).toHaveTextContent("£37.20 due");
     expect(head()).toHaveTextContent("Sensitive paws");
     expect(head()).toHaveTextContent("Bites / Nips");
     expect(document.querySelectorAll("[data-stack-card]")).toHaveLength(3);
@@ -743,7 +842,7 @@ describe("the day stack page — selected-date operations", () => {
     expect(segment).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(segment);
 
-    const active = screen.getByRole("button", { name: "Stop highlighting 1 waiting" });
+    const active = screen.getByRole("button", { name: "Stop highlighting 1 waiting for collection" });
     expect(active).toHaveAttribute("aria-pressed", "true");
     // Both dogs are still on the stack, in time order.
     expect(card("b-action")).toBeInTheDocument();
@@ -751,7 +850,7 @@ describe("the day stack page — selected-date operations", () => {
     expect(card("b-calm").className).toMatch(/opacity-50/);
     expect(card("b-action").className).toMatch(/opacity-100/);
     expect(
-      screen.getByText(/Highlighting 1 dog waiting to be collected — every other dog is dimmed, not hidden/),
+      screen.getByText(/Highlighting 1 dog waiting to be collected/),
     ).toHaveAttribute("role", "status");
 
     fireEvent.click(active);

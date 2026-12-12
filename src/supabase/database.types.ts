@@ -5536,6 +5536,18 @@ export type Database = {
         Args: { p_booking_id: string; p_reason: string }
         Returns: Json
       }
+      staff_reschedule_delivery: {
+        Args: { p_action: string; p_input: Json; p_operation_id: string }
+        Returns: Json
+      }
+      staff_reschedule_notification: {
+        Args: { p_action: string; p_input: Json; p_operation_id: string }
+        Returns: Json
+      }
+      staff_reschedule_reconciliation: {
+        Args: { p_action: string; p_input: Json }
+        Returns: Json
+      }
       staff_waive_booking_deposit: {
         Args: { p_booking_id: string; p_reason: string }
         Returns: Json

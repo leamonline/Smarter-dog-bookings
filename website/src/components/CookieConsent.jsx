@@ -37,35 +37,35 @@ const CookieConsent = () => {
     if (!isVisible) return null;
 
     return (
-        <div className="fixed bottom-[var(--booking-bar-height,0px)] md:bottom-0 left-0 right-0 z-50 p-4 animate-fade-in-up">
-            <div className="max-w-4xl mx-auto bg-white rounded-2xl shadow-2xl p-6 md:flex items-center justify-between gap-6 border border-gray-100">
-                <div className="mb-4 md:mb-0">
-                    <h3 className="heading-font font-bold text-lg mb-2" style={{ color: colors.plum }}>
-                        🍪 We use cookies
+        <section aria-label="Cookie preferences" className="fixed bottom-[var(--booking-bar-height,0px)] md:bottom-0 left-0 right-0 z-50 max-h-[calc(100dvh-var(--booking-bar-height,0px))] overflow-y-auto p-3 md:p-4 animate-fade-in-up">
+            <div className="max-w-4xl mx-auto bg-white rounded-2xl shadow-xl p-4 md:p-6 md:flex items-center justify-between gap-6 border border-gray-100">
+                <div className="mb-3 md:mb-0">
+                    <h3 className="heading-font font-bold text-base mb-1" style={{ color: colors.plum }}>
+                        Cookie preferences
                     </h3>
                     <p className="body-font text-sm text-gray-600">
                         We use cookies to analyse our traffic and improve your experience.
                         We don't sell your data to anyone.
                     </p>
                 </div>
-                <div className="flex gap-3">
+                <div className="grid grid-cols-2 gap-2 shrink-0">
                     <button
                         onClick={handleDecline}
-                        className="px-4 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-gray-100"
-                        style={{ color: colors.inkMuted }}
+                        className="min-h-11 px-4 rounded-xl border text-sm font-bold transition-colors hover:bg-gray-100"
+                        style={{ color: colors.plum, borderColor: colors.plum }}
                     >
                         Decline
                     </button>
                     <button
                         onClick={handleAccept}
-                        className="px-6 py-2 rounded-lg text-sm font-bold text-white transition-transform hover:scale-105"
+                        className="min-h-11 px-4 rounded-xl text-sm font-bold text-white"
                         style={{ backgroundColor: colors.plum }}
                     >
                         Accept
                     </button>
                 </div>
             </div>
-        </div>
+        </section>
     );
 };
 

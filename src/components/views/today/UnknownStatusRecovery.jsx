@@ -19,13 +19,14 @@ function safeDogName(booking, resolve) {
   }) || "Unknown dog";
 }
 
-export function UnknownStatusRecovery({ bookings, resolve, onOpenBooking }) {
+export function UnknownStatusRecovery({ bookings, resolve, onOpenBooking, highlighted }) {
   if (!bookings || bookings.length === 0) return null;
 
   return (
     <section
       role="alert"
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-tile border border-brand-coral/25 bg-brand-coral/[0.05] px-3 py-1.5"
+      data-highlighted={highlighted}
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-tile border border-brand-coral/25 bg-brand-coral/[0.05] px-3 py-1.5 data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-brand-ink"
     >
       <h2 className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-coral-text">
         <AlertTriangle size={14} aria-hidden="true" className="shrink-0" />

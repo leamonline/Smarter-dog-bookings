@@ -11,7 +11,7 @@
  * This used to measure the LEFT column with a ResizeObserver and cap the
  * other two to whatever it found, so the three ended level at the bottom of
  * the *sidebar*. That is why the schedule stopped part-way down the window:
- * the rail's natural content — mini-calendar, capacity, revenue — is simply
+ * the rail's natural content — mini-calendar, revenue — is simply
  * shorter than a desktop window, and the day's bookings were being trimmed to
  * match it. Everything below was dead space.
  *
@@ -42,15 +42,8 @@ const COLUMN_FILL = "lg:h-full lg:min-h-0";
 export function DashboardShell({ left, main, right }) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_300px] gap-4 lg:gap-6 relative lg:h-full lg:min-h-0">
-      {/* Left sidebar — a scroller in its own right now, not the column the
-          other two are measured against.
-          It is rendered at every width rather than hidden below `lg`: down
-          there it drops to a single full-width row *beneath* the schedule
-          and shows only its capacity card. That is what keeps one
-          CapacityCard in the document instead of a rail copy and a footer
-          copy that both appeared between 1024 and 1279. */}
       {left && (
-        <div className={`order-3 lg:order-1 ${COLUMN_FILL} lg:overflow-y-auto`}>
+        <div className={`hidden lg:block lg:order-1 ${COLUMN_FILL} lg:overflow-y-auto`}>
           {left}
         </div>
       )}

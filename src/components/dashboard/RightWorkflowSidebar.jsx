@@ -37,9 +37,9 @@ export function RightWorkflowSidebar({ onOpenWaitlist, onOpenTodos, onOpenRemind
   const remindersData = useTomorrowReminders();
   const failuresData = useDeliveryFailures();
   const agentFailuresData = useAgentFailures();
-  const { entries: waitlistEntries, loading: waitlistLoading } =
+  const { entries: waitlistEntries, loading: waitlistLoading, error: waitlistError } =
     useWaitlistUpcoming();
-  const { todos, loading: todosLoading } = useTodos();
+  const { todos, loading: todosLoading, error: todosError } = useTodos();
 
   const tones = useMemo(() => {
     return {
@@ -69,7 +69,12 @@ export function RightWorkflowSidebar({ onOpenWaitlist, onOpenTodos, onOpenRemind
     inboxData.loading ||
     remindersData.loading ||
     waitlistLoading ||
-    todosLoading;
+    todosLoading ||
+    failuresData.loading ||
+    agentFailuresData.loading;
+
+  const hasError = inboxData.error || remindersData.error || waitlistError ||
+    todosError || failuresData.error || agentFailuresData.error;
 
   // Render each card with stable identity so the DOM reorder doesn't
   // remount them (the inbox AI summary panel would otherwise flicker).
@@ -178,19 +183,17 @@ export function RightWorkflowSidebar({ onOpenWaitlist, onOpenTodos, onOpenRemind
   const calmChipFor = (key) => {
     switch (key) {
       case "inbox":
-        return { key, label: "Inbox clear", onClick: () => navigate("/whatsapp") };
+        return { key, label: inboxData.error ? "Inbox" : "Inbox clear", onClick: () => navigate("/whatsapp") };
       case "reminders":
         return {
           key,
-          label: remindersData.totalCount > 0 ? "All reminders sent" : "No bookings tomorrow",
-          onClick: () => {
-            /* no destination — TomorrowRemindersCard owns the loud UI */
-          },
+          label: remindersData.error ? "Reminders" : remindersData.totalCount > 0 ? "All reminders sent" : "No bookings tomorrow",
+          onClick: onOpenReminders,
         };
       case "waitlist":
-        return { key, label: "Waitlist empty", onClick: onOpenWaitlist };
+        return { key, label: waitlistError ? "Waitlist" : "Waitlist empty", onClick: onOpenWaitlist };
       case "todos":
-        return { key, label: "All sorted", onClick: onOpenTodos };
+        return { key, label: todosError ? "Tasks" : "All sorted", onClick: onOpenTodos };
       default:
         return null;
     }
@@ -208,7 +211,10 @@ export function RightWorkflowSidebar({ onOpenWaitlist, onOpenTodos, onOpenRemind
       {loud.map((c) => (
         <div key={c.key}>{c.node}</div>
       ))}
-      {calmChips.length > 0 && <RightRailCalmRow chips={calmChips} />}
+      {hasError && <p role="alert">Some workflow updates couldn’t be loaded.</p>}
+      {calmChips.length > 0 && (
+        <RightRailCalmRow chips={calmChips} allClear={!hasError && loud.length === 0} />
+      )}
       <BookingHistoryCard />
     </aside>
   );

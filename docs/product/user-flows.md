@@ -8,6 +8,31 @@
 These flows describe observable product behaviour. They do not authorise policy
 activation, production writes or customer contact.
 
+## Staff finds an appointment or starts a repeat booking
+
+On phones and tablets, use **Today**, **Bookings**, **New**, **Inbox** and
+**More** at the foot of the workspace. More includes Dogs, Customers and
+Reports. In the compact Inbox the header menu gives access to all sections
+so the thread has room for the keyboard.
+
+Open **Search** from the header or press Ctrl+K or Command+K outside a form.
+Enter a dog or customer name, phone number, booking ID or date (DD/MM/YYYY).
+An empty search lists up to eight recently viewed records in the current
+staff session. Opening a booking outside the loaded diary loads its week
+and verifies the booking before showing the appointment.
+
+In **Bookings**, tap the date to choose from a month, swipe horizontally
+on the mobile schedule or use the day arrows. Use **Jump to now** on the
+current day. Daily capacity is beside **Week overview**, which opens
+weekly figures. Expand **All caught up** for quiet workflow tools.
+
+For a repeat visit, use **Book again** on the appointment or rebook a
+collected dog on Today. The new draft carries the dog, service and add-ons.
+Select one dog with a known size and service, then choose **Find next
+available appointment** to check today and the next 28 days. Tap the
+suggestion to fill the date and time. Staff still review and save the
+booking, subject to the usual capacity checks. A failed lookup offers retry.
+
 ## Staff checks in a household
 
 In web Today, tap the card for dogs with the same owner and appointment time.
@@ -221,9 +246,9 @@ with append-only attempts, and staff reschedule does not create that intent.
 
 ### Inbox triage
 
-The list has two views: **Inbox N** (every open conversation, newest first) and
-**Done**. There is no separate filter menu; search covers names and message text
-in both views. A row whose last message failed keeps its **Not sent** status word;
+**Inbox N** shows all open chats, newest first. **Unread N** shows open
+conversations with unread messages. **Done** shows closed chats. Message
+search covers names and message text across all three views. A row whose last message failed keeps its **Not sent** status word;
 a stopped WhatsApp number is shown only in the thread's banner, not on the row.
 The navigation badge counts open WhatsApp and SMS conversations with unread
 messages.

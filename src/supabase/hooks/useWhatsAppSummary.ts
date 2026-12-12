@@ -78,6 +78,7 @@ export interface WhatsAppSummaryState {
   conversationsToday: number;
   recentConversations: RecentConversation[];
   aiSummary: AiSummaryState;
+  error: string | null;
   loading: boolean;
 }
 
@@ -120,6 +121,7 @@ let state: WhatsAppSummaryState = {
     error: null,
   },
   loading: true,
+  error: null,
 };
 
 let countsChannel: RealtimeChannel | null = null;
@@ -263,7 +265,9 @@ async function refresh(): Promise<void> {
   });
 
   setState({
-    awaitingReply: convs.count ?? 0,
+    // A failed count must never read as a cleared inbox in the workflow rail.
+    error: convs.error ? "Couldn’t check the inbox." : null,
+    awaitingReply: convs.error ? state.awaitingReply : convs.count ?? 0,
     oldestUnansweredAt,
     draftsPending: drafts.count ?? 0,
     conversationsToday: uniqueConvIds.size,

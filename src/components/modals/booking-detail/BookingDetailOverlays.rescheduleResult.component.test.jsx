@@ -21,8 +21,21 @@ vi.mock("../RescheduleModal.jsx", () => ({
   ),
 }));
 
+const notice = vi.hoisted(() => ({
+  enabled: false,
+  save: vi.fn(),
+  dispatch: vi.fn(),
+}));
+
+vi.mock("../../../supabase/staffRescheduleNotification", () => ({
+  staffRescheduleNotificationsEnabled: () => notice.enabled,
+  saveStaffRescheduleNotification: (...args) => notice.save(...args),
+  dispatchStaffRescheduleNotification: (...args) => notice.dispatch(...args),
+}));
+
 const booking = {
   id: "b-1",
+  staffRevision: 0,
   dogName: "Bella",
   slot: "09:00",
   size: "medium",
@@ -101,4 +114,24 @@ describe("BookingDetailOverlays — Reschedule reads the saved result", () => {
     expect(setShowReschedule).toHaveBeenCalledWith(false);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+});
+
+it("dispatches for the saved move and does not dispatch again after cancelling an unsent update", async () => {
+  notice.enabled = true;
+  notice.save.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  notice.dispatch.mockResolvedValue(null);
+  try {
+    const onUpdate = vi.fn();
+    renderOverlays({ onUpdate, onClose: vi.fn(), setShowReschedule: vi.fn() });
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm Move" }));
+    expect(await screen.findByText("Booking moved. Customer update pending.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Booking move undone.")).toBeTruthy();
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(notice.dispatch).toHaveBeenCalledTimes(1);
+  } finally {
+    notice.enabled = false;
+    notice.save.mockReset();
+    notice.dispatch.mockReset();
+  }
 });

@@ -1,3 +1,7 @@
+import { useInboxDiaryData, WINDOW_PAD_DAYS } from "../../supabase/hooks/useInboxDiaryData";
+import { londonNowParts } from "../../engine/londonTime";
+import { nextAppointment } from "./new-booking/nextAppointment";
+import { rebookDraft } from "../../engine/rebookDraft";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SIZE_THEME, SIZE_FALLBACK, isActiveBooking } from "../../constants/index";
 import { buildSlotGrid } from "../../engine/slotGrid";
@@ -35,13 +39,15 @@ export function NewBookingModal({
   // successful save, so a second date (e.g. another dog another day) for a new
   // customer doesn't start from a cold search.
   onBookAnother,
+  onRebook,
+  dailyDogCap,
   dogs,
   humans,
   dogsByHumanId,
   ensureDogsForHumans,
-  bookingsByDate,
-  dayOpenState,
-  daySettings,
+  bookingsByDate: calendarBookings,
+  dayOpenState: calendarOpen,
+  daySettings: calendarSettings,
   onOpenAddDog,
   // Brand-new customer: opens the guided New Client wizard. No draft is
   // captured — the wizard replaces the whole booking flow, so there's
@@ -84,6 +90,18 @@ export function NewBookingModal({
   configPricing,
 }) {
 
+  const [finderCentre, setFinderCentre] = useState(null);
+  const diary = useInboxDiaryData(finderCentre);
+  // Only a complete read can extend the current week. Sample mode uses
+  // the same date window with the calendar's synthetic rows and settings.
+  const diaryReady = finderCentre && !diary.loading && !diary.failed;
+  const searchDates = diaryReady ? diary.daySettings : {};
+  const daySettings = { ...searchDates, ...calendarSettings };
+  const dayOpenState = { ...calendarOpen };
+  for (const [date, settings] of Object.entries(daySettings)) {
+    if (settings.isOpen != null) dayOpenState[date] ??= settings.isOpen;
+  }
+  const bookingsByDate = { ...(diaryReady && diary.bookingsByDate), ...calendarBookings };
   const [dogQuery, setDogQuery] = useState(() => {
     if (initialHumanId) {
       const humansList = humans ? Object.values(humans) : [];
@@ -307,7 +325,26 @@ export function NewBookingModal({
   // closes as soon as staff answer.
   const selectedDogs = dogEntries
     .filter(e => entrySize(e))
-    .map(e => ({ id: e.dog.id, size: entrySize(e), name: e.dog.name }));
+    .map(e => ({ id: e.dog.id, size: entrySize(e), name: e.dog.name, service: e.service }));
+
+  const finderDog = dogEntries.length === 1 ? selectedDogs[0] : null;
+  const startFinder = () => {
+    const { year, month, day } = londonNowParts();
+    setFinderTime(new Date());
+    setFinderCentre(toDateStr(new Date(year, month - 1, day + WINDOW_PAD_DAYS)));
+  };
+  const [finderTime, setFinderTime] = useState(() => new Date());
+  useEffect(() => {
+    if (!finderCentre) return;
+    const timer = setInterval(() => setFinderTime(new Date()), 30_000);
+    return () => clearInterval(timer);
+  }, [finderCentre]);
+  const suggestion = finderDog && diaryReady
+    ? nextAppointment({
+        dog: finderDog, bookingsByDate, dayOpenState, dailyDogCap, now: finderTime,
+        daySettings: Object.fromEntries(Object.keys(searchDates).map(date => [date, daySettings[date]])),
+      })
+    : null;
 
   // Load the owner's trusted humans when the owner changes so the recipient
   // picker knows whether to appear — trusted contacts hydrate lazily, so the
@@ -672,6 +709,9 @@ export function NewBookingModal({
     const humanIds = ownerSkipped ? recipients.filter((id) => id !== selectedHumanId) : recipients;
     const submitted = {
       humanIds,
+      repeatDraft: dogEntries.length === 1 && bookings[0]?._dogId
+        ? rebookDraft(bookings[0], selectedHumanId)
+        : null,
       // Only the unreachable owner was selected: nothing will be sent.
       noRecipient: ownerSkipped && humanIds.length === 0,
       suppressed: confirmationChannel === "none",
@@ -694,6 +734,7 @@ export function NewBookingModal({
       setReceipt({
         bookingIds: saved.map((booking) => booking.id).filter(Boolean),
         humanIds: submitted.humanIds,
+        repeatDraft: submitted.repeatDraft,
         noRecipient: submitted.noRecipient,
         suppressed: submitted.suppressed,
         awaitingDeposit: saved.length > 0 && saved.every((booking) => booking.depositRequired && !booking.depositReceivedAt && !["Deposit Paid", "Paid in Full"].includes(booking.payment)),
@@ -711,9 +752,10 @@ export function NewBookingModal({
     // day-view already asked "this slot is full, override and book?" and
     // the user confirmed. Going straight to capacity-override mode avoids
     // a second confirm.
-    const outcome = buildBookingsForOverride(initialStaffCapacityOverride);
+    const confirmedOverride = initialStaffCapacityOverride && selectedDateStr === initialDateStr && selectedSlot === initialSlot;
+    const outcome = buildBookingsForOverride(confirmedOverride);
     if (outcome.error) {
-      if (!initialStaffCapacityOverride && isCapacityRejection(outcome.error)) {
+      if (!confirmedOverride && isCapacityRejection(outcome.error)) {
         setPendingCapacityOverride({ reason: outcome.error, targetDateStr: outcome.targetDateStr });
         return;
       }
@@ -817,7 +859,7 @@ export function NewBookingModal({
           ><span aria-hidden="true">{"\u00D7"}</span></button>
         </div>
 
-        {receipt ? <BookingReceipt receipt={receipt} onClose={onClose} onBookAnother={onBookAnother} /> : <>
+        {receipt ? <BookingReceipt receipt={receipt} onClose={onClose} onBookAnother={onBookAnother} onRebook={onRebook} /> : <>
         <div className="overflow-y-auto flex-1 min-h-0 overscroll-contain">
         {/* ─── WhatsApp context banner ─── */}
         {sourceMessageText && (
@@ -857,6 +899,12 @@ export function NewBookingModal({
 
         {/* ─── Date, time, recurring (scrolling body) ─── */}
         <BookingFormFields
+          finderDog={finderDog}
+          onFind={diary.failed ? diary.retry : startFinder}
+          searching={finderCentre && (diary.loading || !Object.keys(searchDates).length)}
+          searchFailed={diary.failed}
+          searched={!!finderCentre}
+          suggestion={suggestion}
           hasDogs={hasDogs}
           bookingsByDate={bookingsByDate}
           dayOpenState={dayOpenState}

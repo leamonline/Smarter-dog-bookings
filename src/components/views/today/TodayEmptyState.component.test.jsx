@@ -116,9 +116,10 @@ describe("TodayEmptyState — what needs you", () => {
     ).toHaveAttribute("href", "/humans");
   });
 
-  it("stays out of the way when nothing is waiting", () => {
+  it("consolidates empty workflows in a single all-clear message", () => {
     renderEmpty();
     expect(screen.queryByRole("region", { name: "Needs you" })).not.toBeInTheDocument();
+    expect(screen.getByText("All caught up")).toBeVisible();
   });
 
   it("keeps the Reports backlog off empty days", () => {

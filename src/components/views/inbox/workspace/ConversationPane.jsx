@@ -6,16 +6,10 @@ import { LoadingSpinner } from "../../../ui/LoadingSpinner.jsx";
 import { ConversationListItem } from "../conversation-list/ConversationListItem.jsx";
 import { SectionLabel } from "../../../ui/SectionLabel.jsx";
 import { conversationActivityAt, groupConversationsByDay, rowTimeLabel } from "./inboxListGrouping";
+import { INBOX_FILTER_LABELS } from "./inboxListModel";
 import { selectedHeading, selectionActionLabel } from "./selectionModel";
 
-// Inbox (every open chat) and Done (closed chats): the two views since the
-// December 2026 redesign. Search covers both.
 const EMPTY_SET = new Set();
-
-const EMPTY_LABELS = {
-  all: "open conversations",
-  done: "closed conversations",
-};
 
 export function ConversationPane({
   conversations,
@@ -95,14 +89,16 @@ export function ConversationPane({
           </div>
         ) : (
           <>
-          <div data-testid="page-header" className="flex min-w-0 items-center justify-between gap-2">
+          <div data-testid="page-header" className="flex min-w-0 flex-wrap items-center justify-between gap-2">
             <h1 className="font-display text-xl font-bold text-brand-ink">Inbox</h1>
             <PageHeaderSegmented
               ariaLabel="Inbox views"
+              className="[&>button]:px-2"
               value={listFilter}
               onChange={onFilterChange}
               options={[
                 { value: "all", label: `Inbox ${filterCounts.all ?? 0}` },
+                { value: "unread", label: `Unread ${filterCounts.unread ?? 0}` },
                 { value: "done", label: "Done" },
               ]}
             />
@@ -221,7 +217,7 @@ export function ConversationPane({
             ) : (
               <>
                 <p className="mb-1">
-                  No <span className="font-semibold">{EMPTY_LABELS[listFilter] ?? "conversations"}</span>.
+                  No <span className="font-semibold">{INBOX_FILTER_LABELS[listFilter] ?? "conversations"}</span>.
                 </p>
                 <button
                   type="button"

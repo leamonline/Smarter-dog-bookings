@@ -28,7 +28,7 @@ const MobileQuickActions = ({ onBookClick }) => {
             className="fixed bottom-0 left-0 right-0 z-40 md:hidden pointer-events-none"
         >
             <div
-                className="mx-4 mb-4 rounded-2xl border p-2 shadow-2xl pointer-events-auto backdrop-blur-md"
+                className="mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] rounded-2xl border p-2 shadow-2xl pointer-events-auto backdrop-blur-md"
                 style={{
                     // Derived from the token so it cannot drift again: this bar
                     // floats over the page and had the old off-white's value
@@ -36,16 +36,14 @@ const MobileQuickActions = ({ onBookClick }) => {
                     // cool near-white island once the paper turned cream. `F0`
                     // is the 0.94 alpha it always had.
                     backgroundColor: `${colors.offWhite}F0`,
-                    // The purple hairline is one of the stray `rgba(45, 0, 75, …)`
-                    // literals the plan hands to the step 8 sweep, so it stays.
-                    borderColor: 'rgba(45, 0, 75, 0.12)',
+                    borderColor: `${colors.plum}26`,
                 }}
             >
                 <div className="grid grid-cols-2 gap-2">
                     <button
                         type="button"
                         onClick={() => onBookClick?.('Mobile Quick Actions')}
-                        className="w-full rounded-xl px-4 py-3 font-bold text-sm"
+                        className="flex items-center justify-center min-h-12 rounded-xl px-2 py-2 font-bold text-sm focus-visible:outline-offset-2"
                         style={{ backgroundColor: colors.yellow, color: colors.plum }}
                     >
                         Book now
@@ -55,7 +53,7 @@ const MobileQuickActions = ({ onBookClick }) => {
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={handleWhatsAppClick}
-                        className="w-full rounded-xl px-4 py-3 font-bold text-sm text-center border-2"
+                        className="flex items-center justify-center min-h-12 rounded-xl px-2 py-2 font-bold text-sm focus-visible:outline-offset-2 text-center border-2"
                         style={{ borderColor: colors.plum, color: colors.plum }}
                     >
                         WhatsApp us

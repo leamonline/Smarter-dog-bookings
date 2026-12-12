@@ -74,6 +74,7 @@ interface UseBookingSaveParams {
   // Both callbacks resolve to the saved record on success and null on
   // failure — runSave only inspects truthiness, so `unknown` is enough.
   onUpdate: (booking: BookingUpdate, fromDateStr: string, toDateStr: string) => Promise<unknown>;
+  onRescheduleNotice?: (operationId: string) => void;
   onUpdateDog: (
     dogIdOrName: string,
     updates: { alerts: string[]; groomNotes: string; customPrice?: number | null },
@@ -100,6 +101,7 @@ export function useBookingSave({
   configPricing,
   onUpdate,
   onUpdateDog,
+  onRescheduleNotice,
 }: UseBookingSaveParams) {
   // pendingOverride is null in the happy path. Populated when canBookSlot
   // returns a capacity-class rejection: the BookingDetailModal renders a
@@ -269,6 +271,11 @@ export function useBookingSave({
         return;
       }
 
+      if (typeof updateResult === "object" && "_rescheduleNotificationOperationId" in updateResult &&
+          typeof updateResult._rescheduleNotificationOperationId === "string") {
+        onRescheduleNotice?.(updateResult._rescheduleNotificationOperationId);
+      }
+
       setSaving(false);
       setIsEditing(false);
     },
@@ -292,6 +299,7 @@ export function useBookingSave({
       configPricing,
       onUpdate,
       onUpdateDog,
+      onRescheduleNotice,
     ],
   );
 

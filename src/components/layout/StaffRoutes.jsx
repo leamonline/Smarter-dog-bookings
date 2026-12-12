@@ -281,6 +281,7 @@ export function StaffRoutes({ data, nav, ui }) {
       } />
       <Route path="/today" element={
         <TodayView
+          onOpenClosureVisit={onOpenClosureVisit}
           selectedDateObj={currentDateObj}
           selectedDateStr={currentDateStr}
           onOpenDatePicker={() => setShowDatePicker(true)}

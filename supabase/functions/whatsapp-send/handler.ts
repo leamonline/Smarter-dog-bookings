@@ -71,6 +71,8 @@
 // ============================================================
 
 import { bookingEntryInteractive } from "../_shared/bookingEntry.ts";
+import { createInternalInvoker } from "../_shared/internalInvoker.ts";
+import { dispatchStaffReschedule, type StaffRescheduleSend } from "./staffReschedule.ts";
 import { realFirstName } from "../_shared/customerName.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { withStaffCollectionClaim } from "../_shared/staffCollectionClaim.ts";
@@ -165,6 +167,7 @@ interface ManualMode {
 interface TemplateMode {
   mode: "template" | "collection";
   booking_id?: string;
+  reschedule_attempt?: { operationId: string; attemptId: string };
   to: string;
   template_name: string;
   language?: string;
@@ -233,6 +236,7 @@ type SendBody = (
   | FlowMode
   | BookEntryMode
   | ListMode
+  | StaffRescheduleSend
 ) & {
   ai_initiated?: boolean;
   /**
@@ -1061,6 +1065,7 @@ async function handleTemplateMode(
   body: TemplateMode,
   observed: string[],
   markAccepted?: (providerId: string | null) => Promise<void>,
+  beforeProvider?: () => Promise<boolean>,
 ): Promise<Response> {
   if (!body.to || !body.template_name) {
     return json(req, { error: "to and template_name are required" }, 400);
@@ -1080,6 +1085,10 @@ async function handleTemplateMode(
     : [];
   const componentList = [...headerComponent, ...bodyComponent];
   const components = componentList.length ? componentList : undefined;
+
+  if (beforeProvider && !await beforeProvider()) {
+    return json(req, { ok: false, code: "reschedule_reservation_inactive" }, 409);
+  }
 
   let metaRes: MetaSendSuccess;
   try {
@@ -1497,6 +1506,26 @@ export async function handleSendRequest(req: Request): Promise<Response> {
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
   try {
+    if (parsed.mode === "staff_reschedule") {
+      if (!auth.userId) return json(req, { ok: false }, 403);
+      const staff = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        global: { headers: { Authorization: req.headers.get("authorization")! } },
+      });
+      return await dispatchStaffReschedule({
+        input: parsed, staff, admin: supabase,
+        reply: (body, status) => json(req, body, status),
+        invokeInternal: createInternalInvoker({
+          supabaseUrl: SUPABASE_URL, serviceRoleKey: SERVICE_ROLE_KEY, internalSecret: SEND_INTERNAL_SECRET,
+        }),
+        templateId: Deno.env.get("STAFF_RESCHEDULE_META_TEMPLATE_ID") ?? "",
+        route: SEND_INTERNAL_SECRET ? (Deno.env.get("STAFF_RESCHEDULE_NOTIFICATION_ROUTE") ?? "") : "",
+      });
+    }
+    if ("reschedule_attempt" in parsed && (parsed.mode !== "template" || !auth.internal ||
+        parsed.template_name !== "booking_changed_v1" || parsed.language !== "en" ||
+        !parsed.reschedule_attempt?.operationId || !parsed.reschedule_attempt.attemptId)) {
+      return json(req, { ok: false, outcome: "not_sent", error: "Invalid staff reschedule attempt." }, 400);
+    }
     if (parsed.mode === "template" && /^ready_for_collection_v[12]$/.test(parsed.template_name)) {
       return json(req, { ok: false, outcome: "not_sent", error: "Open the Ready booking in Today to send a collection notice." }, 409);
     }
@@ -1581,6 +1610,7 @@ export async function handleSendRequest(req: Request): Promise<Response> {
         {
           error: "This customer has opted out of WhatsApp messages",
           reason: optOut.reason,
+          ...(parsed.mode === "template" && parsed.reschedule_attempt ? { outcome: "not_sent" } : {}),
         },
         409,
       );
@@ -1619,7 +1649,23 @@ export async function handleSendRequest(req: Request): Promise<Response> {
       }, (body, status) => json(req, body, status),
       (markAccepted) => handleTemplateMode(req, supabase, parsed, observed, markAccepted));
     } else if (parsed.mode === "template") {
-      return await handleTemplateMode(req, supabase, parsed, observed);
+      const attempt = parsed.reschedule_attempt;
+      const startRescheduleAttempt = attempt ? async () => {
+        const { data, error } = await supabase.rpc("staff_reschedule_delivery", {
+          p_operation_id: attempt.operationId, p_action: "start", p_input: { attemptId: attempt.attemptId, channel: "whatsapp" },
+        });
+        if (error) throw error;
+        return data === true;
+      } : undefined;
+      const recordRescheduleAcceptance = attempt ? async (providerId: string | null) => {
+        if (!providerId) return;
+        const { data, error } = await supabase.rpc("staff_reschedule_delivery", {
+          p_operation_id: attempt.operationId, p_action: "settle",
+          p_input: { attemptId: attempt.attemptId, state: "sent", providerId },
+        });
+        if (error || data !== true) throw error ?? new Error("Could not persist the reschedule send receipt");
+      } : undefined;
+      return await handleTemplateMode(req, supabase, parsed, observed, recordRescheduleAcceptance, startRescheduleAttempt);
     } else if (parsed.mode === "confirm_buttons") {
       return await handleConfirmButtons(req, supabase, parsed);
     } else if (parsed.mode === "flow") {
