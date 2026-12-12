@@ -19,7 +19,6 @@ import { useKeyboardOpen } from "./hooks/useKeyboardOpen";
 import { SalonProvider } from "./contexts/SalonContext";
 import { ToastProvider } from "./contexts/ToastContext.jsx";
 import { LoadingSpinner } from "./components/ui/LoadingSpinner.jsx";
-import { StaffSearch } from "./components/StaffSearch";
 import { AppFrame } from "./components/ui/PageShell.jsx";
 import { ErrorBoundary } from "./components/ui/ErrorBoundary.jsx";
 import { ErrorBanner } from "./components/ui/ErrorBanner.jsx";
@@ -571,29 +570,13 @@ function AuthedApp({
           </ErrorBoundary>
         </AppFrame>
 
-          <StaffSearch
-            key={user?.id}
-            open={searchOpen}
-            onClose={closeSearch}
-            data={data}
-            isOnline={isOnline}
-            selectedDogId={selectedDogId}
-            selectedHumanId={selectedHumanId}
-            selectedBooking={modals.selectedBooking}
-            onOpenRemoteBooking={(id, date) => {
-              const params = new URLSearchParams({ booking: id, date });
-              navigate(`/today?${params}`);
-            }}
-            onOpenDog={profile.openDog}
-            onOpenHuman={profile.openHuman}
-            onOpenBooking={handleOpenBooking}
-          />
           <StaffModals
             data={data}
             nav={nav}
             modals={modals}
             session={session}
             ui={{
+              search: { open: searchOpen, onClose: closeSearch, userId: user?.id, isOnline },
               pathname: location.pathname,
               navigate,
               onOpenDog: profile.openDog,

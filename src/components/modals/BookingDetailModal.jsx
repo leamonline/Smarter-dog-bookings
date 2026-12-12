@@ -317,21 +317,11 @@ export function BookingDetailModal({
     >
         <div>
           <BookingStatusBar
+            onRebook={!isEditing && !saving && onBookAgain ? () => { onClose(); onBookAgain(booking); } : undefined}
             booking={booking}
             currentDateStr={currentDateStr}
             onUpdate={onUpdate}
           />
-
-          {!isEditing && onBookAgain && booking._dogId && (
-            <button
-              type="button"
-              className="mb-3 w-full rounded-control border border-brand-paper-line bg-white py-3 text-sm font-bold text-brand-teal-text hover:bg-slate-50"
-              disabled={saving}
-              onClick={() => { onClose(); onBookAgain(booking); }}
-            >
-              Book again for {booking.dogName}
-            </button>
-          )}
 
           <DeliveryFailureCard
             booking={booking}

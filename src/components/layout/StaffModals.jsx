@@ -16,6 +16,7 @@
  *   ui       — the shell's cross-view callbacks: open/close profile,
  *              open booking, navigate, current pathname.
  */
+import { StaffSearch } from "../StaffSearch";
 import { rebookDraft } from "../../engine/rebookDraft";
 import { lazy, Suspense } from "react";
 import { LoadingSpinner } from "../ui/LoadingSpinner.jsx";
@@ -110,6 +111,7 @@ export function StaffModals({ data, nav, modals, session, ui }) {
     pendingPresetOwner,
   } = session;
   const {
+    search,
     pathname,
     navigate,
     onOpenDog,
@@ -121,6 +123,25 @@ export function StaffModals({ data, nav, modals, session, ui }) {
 
   return (
     <>
+      {search && (
+        <StaffSearch
+          key={search.userId}
+          open={search.open}
+          onClose={search.onClose}
+          data={data}
+          isOnline={search.isOnline}
+          selectedDogId={selectedDogId}
+          selectedHumanId={selectedHumanId}
+          selectedBooking={selectedBooking}
+          onOpenRemoteBooking={(id, date) => {
+            const params = new URLSearchParams({ booking: id, date });
+            navigate(`/today?${params}`);
+          }}
+          onOpenDog={onOpenDog}
+          onOpenHuman={onOpenHuman}
+          onOpenBooking={onOpenBooking}
+        />
+      )}
       {showDatePicker && pathname === "/today" && (
         <Suspense fallback={<LoadingSpinner />}>
           <DatePickerModal
