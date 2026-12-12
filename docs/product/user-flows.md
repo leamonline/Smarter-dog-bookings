@@ -76,9 +76,24 @@ one live boundary.
 ### Current
 
 The customer dashboard lists every upcoming appointment in date/time order,
-including every dog, service, drop-off time and outstanding per-dog deposit.
+including every dog, service and drop-off time.
 Cards follow the existing customer command boundary: booking group plus date;
 ungrouped bookings remain separate even when their times or visit IDs match.
+
+The receipt and dashboard show one bank transfer per outstanding reference
+within that appointment. Each instruction names the dogs covered, totals
+their saved amounts (currently £10 per dog when unset) and gives the saved
+deadline in London time. Received and settled deposits are excluded. Separate
+references stay separate even if the deadlines match. Copy controls and
+bank details follow the existing salon settings.
+
+The receipt checks every saved booking and dog ID against a fresh customer
+read, including on a refresh of the same browser history entry. If the read
+fails, membership is incomplete or a shared reference has conflicting
+deadlines, the customer sees **Appointment saved** and **Check deposit again**
+without a payment amount. Rechecking only reads. A dashboard card with
+uncertain deposit details can also refresh its booking data.
+
 Reschedule and cancellation confirmations name the dogs on the selected card.
 This display correction is tracked in [issue #854](https://github.com/leamonline/Smarter-dog-bookings/issues/854)
 and does not switch customer reads or writes to the dormant visit commands.

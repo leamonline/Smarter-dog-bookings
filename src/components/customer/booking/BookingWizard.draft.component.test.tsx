@@ -112,7 +112,10 @@ describe("BookingWizard draft persistence", () => {
     mocks.listForHuman.mockResolvedValue({ dogs: [], error: null });
     mocks.createMany.mockResolvedValue({ ids: ["new-1"], error: null });
     mocks.listDepositStamps.mockResolvedValue({
-      rows: [{ deposit_required: false }],
+      rows: [{
+        id: "new-1", dogId: "dog-1", dog: { name: "Alfie" }, bookingDate: "2099-06-15",
+        slot: "09:00", status: "Booked", depositRequired: false,
+      }],
       error: null,
     });
   });

@@ -6,9 +6,6 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../AddToCalendarButton", () => ({
   AddToCalendarButton: ({ bookingId }: { bookingId: string }) => <div data-testid="calendar">{bookingId}</div>,
 }));
-vi.mock("../DepositHoldInstructions", () => ({
-  DepositHoldInstructions: ({ amount }: { amount: number }) => <div data-testid="deposit-howto">{amount}</div>,
-}));
 vi.mock("../../../supabase/hooks/useCustomerDogPhoto", () => ({
   useDogPhotoUrl: () => ({ url: null, onLoadError: vi.fn() }),
 }));
@@ -16,16 +13,20 @@ vi.mock("../../ui/ScribbleUnderline.jsx", () => ({ ScribbleUnderline: () => null
 vi.mock("../../ui/BrandStripe.jsx", () => ({ BrandStripe: () => null }));
 vi.mock("../../ui/ServiceMascot.jsx", () => ({ ServiceMascot: () => <div data-testid="mascot" /> }));
 
-import { BookingTerminalScreen, type BookingTerminalScreenProps } from "./BookingTerminalScreen";
+import type { BookedScreenProps } from "./BookedScreen";
+import type { TerminalKind } from "../../../engine/bookingReceipt";
+import { BookingTerminalScreen } from "./BookingTerminalScreen";
 import { InvalidRescheduleScreen } from "./NoticeScreens";
 
-function props(over: Partial<BookingTerminalScreenProps> = {}): BookingTerminalScreenProps {
+function props(over: Partial<BookedScreenProps & { kind: TerminalKind }> = {}): BookedScreenProps & { kind: TerminalKind } {
   return {
     kind: "booked",
     headingRef: createRef<HTMLHeadingElement>(),
     hero: { photoPath: null, serviceId: "full-groom" },
-    depositInfo: null,
-    depositStatusUnknown: false,
+    deposits: [],
+    bank: null,
+    checking: false,
+    onRecheck: vi.fn(),
     summary: { dogNameStr: "Alfie & Bea", dateLabel: "Monday, 15 June 2099", timeLabel: "9:00am" },
     bookedIds: ["b1", "b2"],
     changeGuidance: "GUIDANCE LINE",
@@ -35,11 +36,11 @@ function props(over: Partial<BookingTerminalScreenProps> = {}): BookingTerminalS
 }
 
 const deposit = {
-  amount: 20,
+  amountPence: 2000,
+  dogNames: ["Alfie", "Bea"],
   reference: "R1",
   dueBy: "2099-06-10",
-  bank: { accountName: "A", sortCode: "00-00-00", accountNumber: "00000000" },
-} as unknown as NonNullable<BookingTerminalScreenProps["depositInfo"]>;
+};
 
 describe("BookingTerminalScreen", () => {
   it("booked: celebrates, shows the ref, one calendar button per booking and the guidance", () => {
@@ -53,16 +54,16 @@ describe("BookingTerminalScreen", () => {
   });
 
   it("booked with a deposit: says deposit needed and shows how to pay", () => {
-    render(<BookingTerminalScreen {...props({ depositInfo: deposit })} />);
+    render(<BookingTerminalScreen {...props({ deposits: [deposit] })} />);
     expect(screen.getByRole("heading", { level: 1, name: /deposit needed/i })).toBeInTheDocument();
     expect(screen.getByRole("status", { name: /deposit needed/i })).toBeInTheDocument();
-    expect(screen.getByText("Your £20 deposit")).toBeInTheDocument();
-    expect(screen.getByTestId("deposit-howto")).toBeInTheDocument();
+    expect(screen.getAllByText(/£20/)).toHaveLength(1);
+    expect(screen.getByText(/Please send the £20 deposit/)).toHaveTextContent("using reference R1");
     expect(screen.queryByText("See you soon!")).toBeNull();
   });
 
   it("booked with an unknown deposit status: saved, but check the dashboard", () => {
-    render(<BookingTerminalScreen {...props({ depositStatusUnknown: true })} />);
+    render(<BookingTerminalScreen {...props({ deposits: null })} />);
     expect(screen.getByRole("heading", { level: 1, name: /appointment saved/i })).toBeInTheDocument();
     expect(screen.getByText(/check your dashboard for any deposit step/i)).toBeInTheDocument();
     expect(screen.queryByText("See you soon!")).toBeNull();

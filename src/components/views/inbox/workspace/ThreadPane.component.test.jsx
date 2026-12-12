@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadPane } from "./ThreadPane.jsx";
@@ -188,6 +188,38 @@ describe("ThreadPane", () => {
     );
     await waitFor(() => expect(scrollTop).toBe(200));
   });
+  it("corrects a late keyboard pan but stops as soon as the reader scrolls back", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("visualViewport", new EventTarget());
+    try {
+      render(<ThreadPane {...defaultProps()} />);
+      const log = screen.getByRole("log");
+      Object.defineProperties(log, {
+        clientHeight: { configurable: true, value: 150 },
+        scrollHeight: { configurable: true, value: 600 },
+      });
+      log.scrollTop = 450;
+      fireEvent.scroll(log);
+      screen.getByRole("textbox", { name: "Write a reply" }).focus();
+      document.documentElement.setAttribute("data-keyboard-open", "");
+      window.visualViewport.dispatchEvent(new Event("resize"));
+      log.scrollTop = 143;
+      fireEvent.scroll(log);
+      act(() => vi.advanceTimersByTime(250));
+      expect(log.scrollTop).toBe(600);
+
+      fireEvent.touchStart(log);
+      log.scrollTop = 120;
+      fireEvent.scroll(log);
+      act(() => vi.advanceTimersByTime(1000));
+      expect(log.scrollTop).toBe(120);
+    } finally {
+      document.documentElement.removeAttribute("data-keyboard-open");
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it("re-pins to the newest message when the log shrinks under a reader at the bottom", async () => {
     // A phone keyboard takes half the log's height. Left alone the log kept
     // its old scroll offset and showed empty space where the newest message
@@ -227,6 +259,13 @@ describe("ThreadPane", () => {
       fireEvent.scroll(log);
       for (const callback of callbacks) callback([], null);
       await waitFor(() => expect(scrollTop).toBe(500));
+
+      // WebKit delivers the previous automatic scroll after the available
+      // height changes. The offset is unchanged but the bottom has moved.
+      Object.defineProperty(log, "scrollHeight", { configurable: true, value: 900 });
+      fireEvent.scroll(log);
+      for (const callback of callbacks) callback([], null);
+      await waitFor(() => expect(scrollTop).toBe(900));
 
       // Reading history: the shrink leaves the reader where they were.
       scrollTop = 200;

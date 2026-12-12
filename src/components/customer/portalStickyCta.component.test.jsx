@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
@@ -89,4 +89,14 @@ describe("the mobile sticky booking action", () => {
     expect(screen.getAllByRole("button", { name: /Book a groom/ }).length)
       .toBeGreaterThan(0);
   });
+});
+
+it("clears the floating booking action while editing and restores it on cancel", () => {
+  const { container } = renderDashboard({});
+  const bar = () => container.querySelector(".portal-sticky-cta");
+  expect(bar()).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+  expect(bar()).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(bar()).toBeInTheDocument();
 });

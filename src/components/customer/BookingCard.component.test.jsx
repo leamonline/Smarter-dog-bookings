@@ -33,6 +33,8 @@ const booking = {
   slot: "09:00",
   service: "full-groom",
   status: "Booked",
+  depositRequired: false,
+  payment: "Due at Pick-up",
   dog: { name: "Alfie" },
 };
 
@@ -291,7 +293,7 @@ describe("upcoming appointment visibility", () => {
   });
 
   it("shows an outstanding sibling deposit even if the first dog needs none", async () => {
-    renderCard(undefined, [booking, { ...sibling, status: "Booked", depositRequired: true, depositAmount: 15, depositReference: "SDG-TEST", depositReceivedAt: null }]);
+    renderCard(undefined, [booking, { ...sibling, status: "Booked", depositRequired: true, depositAmount: 15, depositReference: "SDG-TEST", depositDueBy: "2099-06-14T09:00:00Z", depositReceivedAt: null }]);
     const deposit = await screen.findByRole("status", { name: "Deposit needed" });
     expect(deposit).toHaveTextContent("For Mabel");
     expect(deposit).toHaveTextContent("SDG-TEST");

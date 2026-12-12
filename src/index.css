@@ -1718,6 +1718,41 @@ button.human-empty-pack:hover {
   .thread-header { padding-block: 0.25rem; }
   .compose-fields { padding-block: 0.5rem; }
 }
+/* Safari can keep a desktop-width layout with only a few hundred visible
+   pixels above the keyboard. Keep warnings and the thread header in place.
+   Only the Inbox opts into data-vv-frame. */
+:root[data-vv-frame][data-keyboard-open] .staff-responsive-frame:has(
+  .compose-reply textarea:focus, .inbox-list-search:focus
+) {
+  & :is(.staff-stripe, .staff-desktop-toolbar, .staff-mobile-toolbar, .staff-mobile-nav) {
+    display: none;
+  }
+  & .staff-main-track { padding-block: 0; }
+  & .inbox-list-controls { padding-block: 0.25rem; }
+  & .thread-header, & .thread-appointment-strip { padding-block: 0.125rem; }
+  & .compose-reply {
+    padding-block: 0.25rem;
+    max-height: 60%;
+    overflow-y: auto;
+  }
+}
+
+/* In split view there is room for the reply and its actions side by side.
+   Keep channel, countdown and any error on full-width rows. */
+@media (width >= 48rem) {
+  :root[data-vv-frame][data-keyboard-open] .compose-reply:has(textarea:focus) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.5rem;
+    align-items: end;
+
+    & > :not(textarea, .compose-actions) { grid-column: 1 / -1; }
+    & .compose-channel { margin-bottom: 0.125rem; }
+    & textarea:focus-visible { outline-offset: -2px; }
+    & .compose-actions { margin-top: 0; }
+  }
+}
+
 /* Touch screens have no Enter/Shift+Enter to teach. */
 @media (pointer: coarse) {
   .compose-enter-hint { display: none; }

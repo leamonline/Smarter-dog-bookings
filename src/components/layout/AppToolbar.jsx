@@ -114,7 +114,7 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
       <div className="staff-stripe hidden lg:block">
         <BrandStripe />
       </div>
-      <div className="hidden lg:flex items-center gap-2 -mx-[var(--app-gutter)] px-[var(--app-gutter)] py-2 bg-white text-slate-700 border-b border-slate-200">
+      <div className="staff-desktop-toolbar hidden lg:flex items-center gap-2 -mx-[var(--app-gutter)] px-[var(--app-gutter)] py-2 bg-white text-slate-700 border-b border-slate-200">
         <NavLink to="/" className="shrink-0 no-underline" aria-label="Smarter Dog home">
           <BrandWordmark className="h-7 w-[132px]" />
         </NavLink>
