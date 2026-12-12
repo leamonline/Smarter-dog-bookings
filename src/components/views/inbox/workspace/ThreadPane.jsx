@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowDown, ChevronLeft, Ellipsis } from "lucide-react";
 import { groupThreadReactions } from "../thread/groupThreadReactions";
+import { scheduleSettled } from "../../../../hooks/viewportSettle";
 import { londonDateStr } from "../../../../engine/londonTime";
 import { AppointmentSummary, AppointmentSummaryLine } from "../appointment/AppointmentSummary.jsx";
 import { nextAppointment } from "../appointment/appointmentDate";
@@ -164,6 +165,45 @@ export function ThreadPane({
     onFailedFocusHandled?.();
     return undefined;
   }, [focusMessageId, loadingDetail, messages.length, onFailedFocusHandled, selectedId]);
+
+  // WebKit may pan the log again after ResizeObserver has run. Preserve
+  // the reader's position from before keyboard animation, and relinquish
+  // control immediately if they interact with the log or leave the field.
+  useEffect(() => {
+    const log = threadScrollRef.current;
+    const pane = log?.parentElement;
+    const viewport = window.visualViewport;
+    if (!pane || !viewport || !selectedId) return undefined;
+
+    let cancel;
+    const stop = () => {
+      cancel?.();
+      cancel = undefined;
+    };
+    const settle = () => {
+      if (!pane.querySelector(".compose-reply textarea:focus")) return;
+      if (!cancel && !isNearBottomRef.current) return;
+      stop();
+      cancel = scheduleSettled(() => {
+        if (!document.documentElement.hasAttribute("data-keyboard-open")) return;
+        pinToLatest(log);
+        isNearBottomRef.current = true;
+        setShowJump(false);
+      });
+    };
+    pane.addEventListener("focusin", settle);
+    pane.addEventListener("focusout", stop);
+    viewport.addEventListener("resize", settle);
+    const interactions = ["pointerdown", "wheel", "keydown", "touchstart"];
+    for (const event of interactions) log.addEventListener(event, stop, { passive: true });
+    return () => {
+      stop();
+      pane.removeEventListener("focusin", settle);
+      pane.removeEventListener("focusout", stop);
+      viewport.removeEventListener("resize", settle);
+      for (const event of interactions) log.removeEventListener(event, stop);
+    };
+  }, [selectedId, pinToLatest]);
 
   // Re-pin to the newest message when the log itself changes height — a
   // phone keyboard opening takes half of it — so the message being replied
