@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../contexts/ToastContext.jsx";
 import { BookingMainPanel } from "./BookingMainPanel.jsx";
 
-describe("Jump to current time", () => {
+describe("Jump to now", () => {
   afterEach(() => vi.useRealTimers());
 
   it("follows the clock into a closure and disappears outside salon hours", () => {
@@ -21,7 +21,7 @@ describe("Jump to current time", () => {
         />
       </ToastProvider>,
     );
-    const jump = screen.getByRole("button", { name: "Jump to current time" });
+    const jump = screen.getByRole("button", { name: "Jump to now" });
     const first = screen.getByText("Now", { selector: '[aria-current="time"]' }).parentElement;
     first.scrollIntoView = vi.fn();
     fireEvent.click(jump);
@@ -35,6 +35,6 @@ describe("Jump to current time", () => {
     expect(closure.scrollIntoView).toHaveBeenCalledWith({ block: "center" });
 
     act(() => vi.advanceTimersByTime(60 * 60_000));
-    expect(screen.queryByRole("button", { name: "Jump to current time" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Jump to now" })).toBeNull();
   });
 });

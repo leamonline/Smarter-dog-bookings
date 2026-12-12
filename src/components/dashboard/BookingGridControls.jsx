@@ -93,7 +93,7 @@ export function BookingGridControls({
         <Button
           variant="quiet"
           size="sm"
-          aria-label="Jump to current time"
+          aria-label="Jump to now"
           onClick={onJumpToNow}
           className="min-h-11 px-1!"
         >

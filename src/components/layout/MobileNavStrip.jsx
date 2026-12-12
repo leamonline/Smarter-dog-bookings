@@ -71,7 +71,11 @@ export function MobileMenu({
       >
         <span className="relative">
           <Icon size={20} aria-hidden="true" />
-          <Badge count={pendingSignups} approvals />
+          {compactInbox && pendingSignups > 0 ? (
+            <span aria-hidden="true" className="absolute -right-1 -top-1 size-2.5 rounded-full bg-brand-yellow ring-2 ring-white" />
+          ) : (
+            <Badge count={pendingSignups} approvals />
+          )}
         </span>
         {!compactInbox && "More"}
       </button>

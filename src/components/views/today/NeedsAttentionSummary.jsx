@@ -26,7 +26,6 @@ export function NeedsAttentionSummary({ overview, isToday, activeReason, onSelec
             key={reason}
             data-attention-segment={reason}
             aria-pressed={active}
-            aria-label={`${active ? "Stop highlighting" : "Highlight"} ${value} ${label}`}
             disabled={!reasons[reason].length}
             onClick={() => onSelectReason(active ? null : reason)}
             className={[
@@ -37,7 +36,8 @@ export function NeedsAttentionSummary({ overview, isToday, activeReason, onSelec
               urgent && !active ? "text-brand-coral-text" : "",
             ].join(" ")}
           >
-            <strong className="max-w-full text-base leading-tight [overflow-wrap:anywhere]">{value}</strong>
+            <span className="sr-only">{active ? "Stop highlighting" : "Highlight"}</span>{" "}
+            <strong className="max-w-full text-base leading-tight [overflow-wrap:anywhere]">{value}</strong>{" "}
             <span>{label}</span>
           </button>
         );
