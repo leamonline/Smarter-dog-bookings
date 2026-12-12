@@ -1,5 +1,5 @@
 import { cardAnim } from "./dashboardConstants.js";
-import { User, Pencil, X } from "lucide-react";
+import { Check, User, Pencil, X } from "lucide-react";
 import { formatPhoneForDisplay } from "../../utils/phone.js";
 import { AddressPicker } from "./onboarding/AddressPicker.jsx";
 import { Input } from "../ui/index.js";
@@ -64,10 +64,11 @@ export function MyDetailsCard({
       <div className="flex-1">
         <DetailRow
           label="Name"
+          stackWhenEditing
           value={fullName}
           editing={editing}
           editor={
-            <div className="flex gap-2">
+            <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2">
               <Input
                 aria-label="First name"
                 autoComplete="given-name"
@@ -120,6 +121,7 @@ export function MyDetailsCard({
 
         <DetailRow
           label="Email"
+          stackWhenEditing
           value={details.email}
           editing={editing}
           editor={
@@ -146,9 +148,9 @@ export function MyDetailsCard({
         {/* The same single switch staff see on the profile (humans.whatsapp):
             WhatsApp, or text. Everyone can be texted either way. */}
         {editing && (
-          <div className="portal-detail-row">
+          <div className="portal-detail-row portal-detail-row--stacked">
             <span className="portal-detail-label" id="portal-preferred-contact">Preferred contact</span>
-            <div role="radiogroup" aria-labelledby="portal-preferred-contact" className="inline-flex rounded-full bg-slate-200 p-0.5">
+            <div role="radiogroup" aria-labelledby="portal-preferred-contact" className="grid grid-cols-2 rounded-full bg-slate-200 p-0.5">
               {[
                 { label: "WhatsApp", value: true },
                 { label: "Text (SMS)", value: false },
@@ -160,9 +162,10 @@ export function MyDetailsCard({
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    className={`min-h-9 px-3 rounded-full border-none cursor-pointer text-sm font-semibold font-[inherit] transition-colors ${active ? "bg-emerald-500 text-white" : "bg-transparent text-slate-600"}`}
+                    className={`inline-flex items-center justify-center gap-1 min-h-11 px-1 rounded-full border-none cursor-pointer text-sm font-semibold font-[inherit] transition-colors ${active ? "bg-brand-cyan text-white" : "bg-transparent text-slate-600"}`}
                     onClick={() => setDetails(d => ({ ...d, whatsapp: option.value }))}
                   >
+                    {active && <Check size={15} aria-hidden="true" />}
                     {option.label}
                   </button>
                 );
@@ -211,7 +214,7 @@ export function MyDetailsCard({
             </button>
             <button
               type="button"
-              className="portal-btn portal-btn--ghost portal-btn--small"
+              className="portal-btn portal-btn--ghost"
               onClick={onCancel}
             >
               <X size={14} aria-hidden="true" />
