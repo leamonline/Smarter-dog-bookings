@@ -206,3 +206,10 @@ separates the historical approved wording from the missing current Meta
 record. Before enabling, reconcile migrations and generated types against
 [the separate deposit work](https://github.com/leamonline/Smarter-dog-bookings/pull/1430).
 No live provider or production database change was made.
+
+On 12 December 2026 the review panel exceeded the shared UI limits by three
+buttons, one input and one text area. Switching to the dashboard controls and
+labelled fields restored all 20 focused checks, including the disabled queue
+and the requirement for evidence and a reason before a retry. The limits and
+the release decision in [#620](https://github.com/leamonline/Smarter-dog-bookings/issues/620)
+are unchanged.
