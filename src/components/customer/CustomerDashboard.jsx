@@ -488,7 +488,7 @@ export function CustomerDashboard({ humanRecord, onSignOut }) {
           this bar is `display:none` above 640px, so leaving it up after a
           failed booking fetch would keep on phones the exact duplicate-booking
           path the in-page card drops. */}
-      {loaded.bookings && (
+      {loaded.bookings && !editing && (
         <div className="portal-sticky-cta">
           <button className="portal-btn portal-btn--cta" onClick={handleBook}>
             <PawPrint size={18} aria-hidden="true" />

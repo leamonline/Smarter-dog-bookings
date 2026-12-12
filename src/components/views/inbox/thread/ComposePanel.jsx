@@ -209,9 +209,9 @@ export function ComposePanel({
   }
 
   return (
-    <div className="compose-fields shrink-0 px-2 py-2 md:px-4 md:py-3 bg-white border-t border-slate-200">
+    <div className="compose-fields compose-reply shrink-0 px-2 py-2 md:px-4 md:py-3 bg-white border-t border-slate-200">
       {(channelControl || replyNote || freeReplies) && (
-        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-caption font-semibold text-ink-muted">
+        <div className="compose-channel mb-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-caption font-semibold text-ink-muted">
           {channelControl}
           {replyNote && <span>{replyNote}</span>}
           {freeReplies && (
@@ -256,7 +256,7 @@ export function ComposePanel({
           size="sm"
           className="box-border max-h-[clamp(24px,calc(var(--fill-visible-height,600px)*0.25),138px)] min-h-11 w-full min-w-0 rounded-tile !resize-none"
         />
-      <div className="mt-2 flex min-h-11 items-center justify-between gap-2">
+      <div className="compose-actions mt-2 flex min-h-11 items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           {allowGenerate !== false && (
             <GenerateReplyButton

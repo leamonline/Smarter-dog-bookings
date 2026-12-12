@@ -94,6 +94,17 @@ polaroid settling, one mascot bounce) and is removed under
   shell. Existing shell geometry is an encapsulated exception to the general
   radius/shadow scale, pending a separate pixel-preserving token migration.
 
+## Touch keyboards
+
+While staff search the Inbox or write a reply, give the visible viewport to
+the conversation and list. Hide the main navigation only while the keyboard
+is up. Keep warnings visible. In split view, place Send beside the reply and
+keep the channel and reply window above both. Restore navigation on dismissal.
+
+While customers edit My details, keep the mobile booking bar out of the way.
+Use full-width rows for the name, address and contact preference.
+Restore the bar after editing only when bookings have loaded successfully.
+
 ## Calendar navigation
 
 In the portal, offer calendar sync once below upcoming appointments, including

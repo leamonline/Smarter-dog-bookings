@@ -584,3 +584,35 @@ test("Inbox failure chip stays inside its row and timestamps line up", async ({ 
     await expect(thread.getByRole("combobox", { name: "Template", exact: true })).toBeFocused();
   }
 });
+
+test.describe("Wide touch inbox", () => {
+  test.use({ hasTouch: true });
+
+  test("keeps messages and actions in reach when only the visual viewport shrinks", async ({ page }) => {
+    await page.setViewportSize({ width: 1030, height: 786 });
+    const composer = await openSarahsThread(page);
+    await composer.fill(DRAFT);
+    const resize = (height: number) => page.evaluate((visible) => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, "height", { configurable: true, value: visible });
+      viewport.dispatchEvent(new Event("resize"));
+    }, height);
+
+    await resize(356);
+    const log = page.getByRole("log");
+    await expect(page.locator("html")).toHaveAttribute("data-keyboard-open", "");
+    await expect.poll(() => log.evaluate(el => el.clientHeight)).toBeGreaterThanOrEqual(150);
+    await expect.poll(() => log.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(3);
+    for (const item of [composer, page.getByRole("button", { name: "Send", exact: true }),
+      page.getByText("Reply on WhatsApp", { exact: true })]) {
+      await expect(item).toBeVisible();
+      expect(await item.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(356);
+    }
+    await page.getByRole("searchbox", { name: "Search all messages" }).focus();
+    await expect.poll(() => page.locator("[data-inbox-list-scroll]").evaluate(el => el.clientHeight))
+      .toBeGreaterThanOrEqual(100);
+    await resize(786);
+    await expect(page.getByRole("navigation", { name: "Primary" }).first()).toBeVisible();
+    await expect(composer).toHaveValue(DRAFT);
+  });
+});
