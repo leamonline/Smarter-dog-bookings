@@ -121,7 +121,6 @@ export function MyDetailsCard({
 
         <DetailRow
           label="Email"
-          stackWhenEditing
           value={details.email}
           editing={editing}
           editor={

@@ -102,7 +102,7 @@ is up. Keep warnings visible. In split view, place Send beside the reply and
 keep the channel and reply window above both. Restore navigation on dismissal.
 
 While customers edit My details, keep the mobile booking bar out of the way.
-Use full-width rows for the name, address, email and contact preference.
+Use full-width rows for the name, address and contact preference.
 Restore the bar after editing only when bookings have loaded successfully.
 
 ## Calendar navigation
