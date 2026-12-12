@@ -12,6 +12,7 @@ import { SALON_SLOTS } from "../../../constants/index";
 import { logger } from "../../../lib/logger";
 import type { Booking, WizardDog, SlotOverrides } from "../../../types/index";
 import { ArrowRight, ChevronLeft, ChevronRight, Zap } from "lucide-react";
+import { Button } from "../../ui/Button.jsx";
 import { WizardTick } from "./WizardTick";
 
 interface DateSelectionProps {
@@ -110,6 +111,11 @@ function startOfToday(): Date {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   return today;
+}
+
+// Compare calendar days, so the page boundary survives UK clock changes.
+function daysFromToday(date: string, today: Date): number {
+  return (Date.parse(date + "T00:00:00Z") - Date.parse(toDateStr(today) + "T00:00:00Z")) / 86400000;
 }
 
 function monthLabelFor(days: Date[]): string {
@@ -344,6 +350,16 @@ export function DateSelection({
     else setInternalPage(nextPage);
   };
 
+  const monthHeading = useRef<HTMLHeadingElement>(null);
+  const distance = selectedDate && selectedDate !== immediate.date ? daysFromToday(selectedDate, today) : 0;
+  const selectedPage = selectedDate && distance >= 0 && distance <= bookingHorizonDays
+    ? Math.max(0, Math.floor((distance - 1) / PAGE_SIZE))
+    : null;
+  const continueDisabled = isContinueDisabled({
+    selectedDate, displayLoading, dayStates, holidays, todayAvailable,
+    immediateDate: immediate.date, todayStr: toDateStr(today),
+  });
+
   return (
     <>
       <p className="wizard-helper">
@@ -352,8 +368,7 @@ export function DateSelection({
 
       {holidays.map(holiday => {
         const copy = holidayCopy(holiday);
-        const reopen = new Date(`${holiday.reopens_on}T12:00:00`);
-        const distance = Math.round((Date.UTC(reopen.getFullYear(), reopen.getMonth(), reopen.getDate()) - Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
+        const distance = daysFromToday(holiday.reopens_on, today);
         return <section key={holiday.id} className="rounded-xl bg-sky-50 border border-sky-200 p-4 mb-4" aria-label="Holiday notice">
           <h2 className="font-bold">{copy.title}</h2><p>{copy.text}</p>
           {distance > 0 && distance <= bookingHorizonDays ? <button type="button" className="wizard-btn mt-3" onClick={() => { pageCache.clear(); setRefresh(v => v + 1); changePage(Math.floor((distance - 1) / PAGE_SIZE)); }}>Find dates after our holiday</button> : <p>Dates after our holiday will appear when they enter the booking window.</p>}
@@ -392,7 +407,7 @@ export function DateSelection({
           >
             <ChevronLeft size={18} aria-hidden="true" />
           </button>
-          <h2 className="wizard-calendar-month">{monthLabelFor(days)}</h2>
+          <h2 ref={monthHeading} tabIndex={-1} className="wizard-calendar-month">{monthLabelFor(days)}</h2>
           <button
             type="button"
             className="wizard-calendar-nav-btn tap-target"
@@ -460,6 +475,11 @@ export function DateSelection({
                   onClick={() => selectable && onSelect(dateStr)}
                 >
                   {date.getDate()}
+                  {date.getDate() === 1 && date !== firstDay && (
+                    <span aria-hidden="true" className="block text-micro font-bold leading-none">
+                      {date.toLocaleDateString("en-GB", { month: "short" })}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -467,21 +487,35 @@ export function DateSelection({
         )}
       </div>
 
+      {selectedDate && selectedPage !== null && (
+        <div className="wizard-date-summary">
+          <div role="status" aria-label="Selected date">
+            <span className="block text-xs font-semibold text-ink-muted">Selected date</span>
+            <strong>{new Date(selectedDate + "T12:00:00").toLocaleDateString("en-GB", {
+              weekday: "long", day: "numeric", month: "long", year: "numeric",
+            })}</strong>
+            {!displayLoading && continueDisabled && selectedPage === currentPage && (
+              <span className="block">Please choose another date to continue.</span>
+            )}
+          </div>
+          {selectedPage !== currentPage && (
+            <Button variant="link" size="sm" className="min-h-11 px-0!" onClick={() => {
+              changePage(selectedPage);
+              monthHeading.current?.focus();
+            }}>
+              Show selected date
+            </Button>
+          )}
+        </div>
+      )}
+
       <div className="wizard-actions">
         <button type="button" className="wizard-btn wizard-btn--back" onClick={onBack}>Back</button>
         <button
           type="button"
           className="wizard-btn wizard-btn--primary"
           onClick={onNext}
-          disabled={isContinueDisabled({
-            selectedDate,
-            displayLoading,
-            dayStates,
-            holidays,
-            todayAvailable,
-            immediateDate: immediate.date,
-            todayStr: toDateStr(today),
-          })}
+          disabled={continueDisabled}
         >
           Continue <ArrowRight size={16} aria-hidden="true" />
         </button>

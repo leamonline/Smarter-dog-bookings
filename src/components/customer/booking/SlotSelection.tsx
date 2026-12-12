@@ -30,10 +30,10 @@ interface SlotSelectionProps {
   suggestedTime?: string | null;
 }
 
-function formatDateLabel(dateStr: string | null): string {
+function formatDateLabel(dateStr: string | null, style: "long" | "short" = "long"): string {
   if (!dateStr) return "this day";
   const d = new Date(dateStr + "T00:00:00");
-  return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  return d.toLocaleDateString("en-GB", { weekday: style, day: "numeric", month: style });
 }
 
 export function SlotSelection({
@@ -140,6 +140,8 @@ export function SlotSelection({
   const selectedDropOff = slotAllocation?.dropOffTime ?? null;
   const isToday = selectedDate === toDateStr(new Date());
 
+  const selectionAvailable = !loading && !loadError &&
+    [...preferredSlots, ...availableSlots].some(slot => slot.dropOffTime === selectedDropOff);
   const totalSlots = preferredSlots.length + availableSlots.length;
   // findGroupedSlots returns every "all dogs in one slot" option first, then the
   // ones that split the group across adjacent slots — a sensible preference
@@ -276,20 +278,25 @@ export function SlotSelection({
       </div>
 
       <div className="wizard-slot-action-space">
-      <div className="wizard-actions wizard-actions--slots">
-        <button type="button" className="wizard-btn wizard-btn--back" onClick={onBack}>
-          Back
-        </button>
-        <button
-          type="button"
-          className="wizard-btn wizard-btn--primary"
-          onClick={onNext}
-          disabled={loading || !!loadError || ![...preferredSlots, ...availableSlots].some(slot => slot.dropOffTime === selectedDropOff)}
-        >
-          Continue
-          <ArrowRight size={16} aria-hidden="true" />
-        </button>
-      </div>
+        <div className="wizard-actions wizard-actions--slots">
+          {selectionAvailable && selectedDropOff && (
+            <div role="status" className="wizard-drop-off">
+              {formatDateLabel(selectedDate, "short")} · Drop-off at {formatSlot(selectedDropOff)}
+            </div>
+          )}
+          <button type="button" className="wizard-btn wizard-btn--back" onClick={onBack}>
+            Back
+          </button>
+          <button
+            type="button"
+            className="wizard-btn wizard-btn--primary"
+            onClick={onNext}
+            disabled={!selectionAvailable}
+          >
+            Continue
+            <ArrowRight size={16} aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </>
   );

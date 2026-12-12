@@ -781,17 +781,45 @@
   color: var(--color-slate-600);
 }
 
+.wizard-date-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--radius-sd-card);
+  background: var(--color-sd-sky-tint);
+  color: var(--color-ink);
+  font-size: 14px;
+}
+.wizard-drop-off { display: none; }
+
 /* Reserve space for the mobile time-step actions, including the safe area. */
 @media (max-width: 767px) {
+  .wizard-calendar { padding: 10px; }
+  .wizard-day { min-height: 44px; aspect-ratio: auto; }
+  .wizard-calendar-nav-btn { width: 44px; height: 44px; }
   .wizard-slot-action-space { min-height: calc(100px + env(safe-area-inset-bottom)); }
+  .wizard-slot-action-space:has(.wizard-drop-off) { min-height: calc(128px + env(safe-area-inset-bottom)); }
+  .wizard-option { scroll-margin-bottom: calc(144px + env(safe-area-inset-bottom)); }
+  .wizard-drop-off {
+    display: block;
+    flex-basis: 100%;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--color-brand-cyan-dark);
+  }
   .wizard-actions--slots {
+    flex-wrap: wrap;
     position: fixed;
     bottom: 0;
     left: 0;
     right: 0;
     z-index: 40;
     margin: 0;
-    padding: 16px 20px calc(16px + env(safe-area-inset-bottom));
+    padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
     background: var(--color-brand-paper);
     box-shadow: 0 -2px 12px #00000014;
     justify-content: space-between;

@@ -55,10 +55,10 @@ export function CalendarTabs({
       role="tablist"
       aria-label="Day navigation"
       onKeyDown={handleKeyDown}
-      className={`grid grid-cols-7 items-center gap-x-0.5 px-2 overflow-x-auto snap-x snap-proximity scrollbar-none scroll-px-2 ${
+      className={`grid grid-cols-7 items-center ${
         bare
-          ? "py-2"
-          : "py-3 bg-white rounded-card border border-gray-100 shadow-card-resting"
+          ? "p-1"
+          : "gap-x-0.5 px-2 overflow-x-auto snap-x snap-proximity scrollbar-none scroll-px-2 py-3 bg-white rounded-card border border-gray-100 shadow-card-resting"
       }`}
     >
       {dates.map((d, i) => {
@@ -73,6 +73,7 @@ export function CalendarTabs({
             className="snap-center flex justify-center"
           >
             <DayTab
+              compact={bare}
               id={`day-tab-${d.dateStr}`}
               dateObj={d.dateObj}
               dogCount={dogCount}
