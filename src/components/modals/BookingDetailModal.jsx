@@ -1,5 +1,5 @@
 import { notifyStaffReschedule } from "../../hooks/useStaffRescheduleNotice";
-import { useMemo, useEffect, useCallback, useState, lazy, Suspense } from "react";
+import { useMemo, useEffect, useCallback, useState } from "react";
 import { useBookingEditState } from "../../hooks/useBookingEditState.ts";
 import { useSlotAvailability } from "../../hooks/useSlotAvailability.ts";
 import { useBookingSave } from "../../hooks/useBookingSave.ts";
@@ -35,15 +35,8 @@ import { useBookingDetailClose } from "./booking-detail/useBookingDetailClose";
 import { useReminderSentOverride } from "./booking-detail/useReminderSentOverride";
 import { TrustedHumansPanel } from "./shared/TrustedHumansPanel.jsx";
 import { useSalonPricing } from "../../contexts/SalonContext";
-import { bookingToReminderRow } from "./send-reminder/bookingToReminderRow.js";
+import { BookingReminderModal } from "./booking-detail/BookingReminderModal.jsx";
 import { ModalShell } from "../ui";
-
-// Lazy so the channel composers don't load until staff first send from here.
-const SendReminderModal = lazy(() =>
-  import("./send-reminder/SendReminderModal.jsx").then((m) => ({
-    default: m.SendReminderModal,
-  })),
-);
 
 export function BookingDetailModal({
   booking,
@@ -472,14 +465,11 @@ export function BookingDetailModal({
         onClose={onClose}
       />
       {showSendReminder && (
-        <Suspense fallback={null}>
-          <SendReminderModal
-            row={bookingToReminderRow(booking)}
-            targetDate={booking._bookingDate}
-            onClose={closeSendReminder}
-            onSent={handleReminderSent}
-          />
-        </Suspense>
+        <BookingReminderModal
+          booking={booking}
+          onClose={closeSendReminder}
+          onSent={handleReminderSent}
+        />
       )}
     </ModalShell>
   );
