@@ -6,12 +6,20 @@ import type { ServiceId, WizardDog } from "../types/index";
  * unchanged, quirks included (see the notes on buildTerminalSummary).
  */
 
-/** Deposit details read back after a booking, for the success screen. */
-export interface DepositInfo {
-  amount: number;
-  reference: string | null;
-  dueBy: string | null;
-  bank: { accountName: string; sortCode: string; accountNumber: string } | null;
+/** Read-only identity for this history entry. Payment data is never cached. */
+export interface SavedBooking {
+  humanId: string;
+  bookingIds: string[];
+  dogIds: string[];
+}
+
+export function restoredBooking(state: unknown, humanId: string): SavedBooking | null {
+  const saved = (state as { savedBooking?: SavedBooking } | null)?.savedBooking;
+  if (saved?.humanId !== humanId) return null;
+  const validIds = (ids: unknown): ids is string[] =>
+    Array.isArray(ids) && ids.every(id => typeof id === "string" && id.trim().length > 0);
+  if (!validIds(saved.bookingIds) || !validIds(saved.dogIds)) return null;
+  return saved;
 }
 
 /**

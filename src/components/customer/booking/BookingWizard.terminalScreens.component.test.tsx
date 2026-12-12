@@ -7,8 +7,7 @@
 // invalid-reschedule alert (partialReschedule) and the booked moment's visuals
 // (bookedMoment). What none of them pin, and this file does: the waitlist
 // screen, that every screen's "Back to dashboard" calls onComplete, and that
-// focus lands on each screen's <h1> (the focus effect lives in the wizard
-// while the heading ref crosses into the screen markup).
+// focus lands on each screen's <h1>.
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -123,7 +122,10 @@ describe("BookingWizard terminal screens", () => {
     mocks.listForHuman.mockResolvedValue({ dogs: [], error: null });
     mocks.createMany.mockResolvedValue({ ids: ["new-1", "new-2"], error: null });
     mocks.listDepositStamps.mockResolvedValue({
-      rows: [{ deposit_required: false }, { deposit_required: false }],
+      rows: ["Alfie", "Bea"].map((name, i) => ({
+        id: `new-${i + 1}`, dogId: `dog-${i + 1}`, dog: { name }, bookingDate: "2099-06-15", groupId: "new-group",
+        slot: "09:00", status: "Booked", depositRequired: false,
+      })),
       error: null,
     });
     mocks.joinWaitlist.mockResolvedValue({ error: null });

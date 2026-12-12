@@ -1,10 +1,11 @@
 import type { Ref } from "react";
 import { PawPrint } from "lucide-react";
 import { MESSAGE_CHANNEL_NOTICE } from "../../../constants/salonPolicies";
-import type { DepositInfo, TerminalSummary } from "../../../engine/bookingReceipt";
+import type { DepositInstruction } from "../../../engine/deposits";
+import type { TerminalSummary } from "../../../engine/bookingReceipt";
 import { useDogPhotoUrl } from "../../../supabase/hooks/useCustomerDogPhoto";
 import { AddToCalendarButton } from "../AddToCalendarButton";
-import { DepositHoldInstructions } from "../DepositHoldInstructions";
+import { DepositNotices, type DepositBankDetails } from "../DepositHoldInstructions";
 import { ScribbleUnderline } from "../../ui/ScribbleUnderline.jsx";
 import { ServiceMascot } from "../../ui/ServiceMascot.jsx";
 import { BackToDashboardButton, SuccessShell } from "./SuccessShell";
@@ -33,8 +34,10 @@ export interface BookedScreenProps {
   headingRef: Ref<HTMLHeadingElement>;
   /** The polaroid's subject: the first chosen dog with a photo, and the service for the mascot. */
   hero: { photoPath: string | null; serviceId: string | null };
-  depositInfo: DepositInfo | null;
-  depositStatusUnknown: boolean;
+  deposits: DepositInstruction[] | null;
+  bank: DepositBankDetails | null;
+  checking: boolean;
+  onRecheck: () => void;
   summary: TerminalSummary;
   bookedIds: string[];
   /** Already worked out by the wizard from the change-deadline preview and policy. */
@@ -45,13 +48,16 @@ export interface BookedScreenProps {
 export function BookedScreen({
   headingRef,
   hero,
-  depositInfo,
-  depositStatusUnknown,
+  deposits,
+  bank,
+  checking,
+  onRecheck,
   summary,
   bookedIds,
   changeGuidance,
   onComplete,
 }: BookedScreenProps) {
+  const depositNeeded = Boolean(deposits?.length);
   const { dogNameStr, dateLabel, timeLabel } = summary;
   // Keep the full server-issued identity; truncating UUIDs risks collisions.
   const bookingRef = bookedIds[0] ?? "";
@@ -60,17 +66,19 @@ export function BookedScreen({
       <div className="booking-success">
         <SuccessFigure photoPath={hero.photoPath} serviceId={hero.serviceId} />
         <h1 ref={headingRef} tabIndex={-1} className="booking-success-title">
-          {depositInfo ? "Deposit needed" : depositStatusUnknown ? "Appointment saved" : "All booked in!"}
+          {depositNeeded ? "Deposit needed" : deposits === null ? "Appointment saved" : "All booked in!"}
           <ScribbleUnderline draw />
         </h1>
-        {!depositInfo && !depositStatusUnknown && <span className="booking-success-hand">See you soon!</span>}
+        {deposits?.length === 0 && <span className="booking-success-hand">See you soon!</span>}
         <p className="booking-success-subtitle">
-          {depositInfo ? (
+          {depositNeeded ? (
             <>
               We&apos;re holding {dogNameStr}&apos;s appointment on <strong>{dateLabel}</strong> at{" "}
-              <strong>{timeLabel}</strong> until the deposit deadline below.
+              <strong>{timeLabel}</strong> until the deposit {deposits?.length === 1 ? "deadline" : "deadlines"} below.
             </>
-          ) : depositStatusUnknown ? (
+          ) : checking ? (
+            <span role="status">Checking deposit…</span>
+          ) : deposits === null ? (
             <>
               Your appointment has been saved. Please check your dashboard for any deposit step before treating it
               as confirmed.
@@ -81,22 +89,11 @@ export function BookedScreen({
             </>
           )}
         </p>
-        {depositInfo && (
-          <div
-            role="status"
-            aria-label="Deposit needed"
-            className="wizard-card"
-            style={{ textAlign: "left", marginTop: 12 }}
-          >
-            <h2 style={{ fontSize: 16, marginTop: 0 }}>Your £{depositInfo.amount} deposit</h2>
-            <DepositHoldInstructions
-              amount={depositInfo.amount}
-              reference={depositInfo.reference}
-              dueBy={depositInfo.dueBy}
-              bank={depositInfo.bank}
-              compact
-            />
-          </div>
+        {deposits && <DepositNotices deposits={deposits} bank={bank} receipt />}
+        {deposits === null && !checking && (
+          <button type="button" className="portal-btn portal-btn--secondary" onClick={onRecheck}>
+            Check deposit again
+          </button>
         )}
         {bookingRef && (
           <div className="booking-success-ref">
