@@ -131,3 +131,37 @@ Deno.test("repeated Square server errors leave the charge unresolved, not failed
     if (location === undefined) Deno.env.delete("SQUARE_LOCATION_ID"); else Deno.env.set("SQUARE_LOCATION_ID", location);
   }
 });
+
+Deno.test("only the staging sandbox uses its designated GBP location", async () => {
+  const keys = ["SUPABASE_URL", "SQUARE_ENVIRONMENT", "SQUARE_ACCESS_TOKEN", "SQUARE_LOCATION_ID"];
+  const saved = keys.map((key) => Deno.env.get(key));
+  const staging = "https://btjnxvgkpdbfrrqxvkfj.supabase.co";
+  try {
+    Deno.env.set("SQUARE_ACCESS_TOKEN", "fake-token");
+    Deno.env.set("SQUARE_LOCATION_ID", "configured-location");
+    for (const [project, environment, expected] of [
+      [staging, "sandbox", "L9A40WJ4F3B3N"],
+      [staging, "production", "configured-location"],
+      ["https://example.supabase.co", "sandbox", "configured-location"],
+      ["https://example.supabase.co", "production", "configured-location"],
+    ]) {
+      Deno.env.set("SUPABASE_URL", project);
+      Deno.env.set("SQUARE_ENVIRONMENT", environment);
+      let sent = "";
+      await createSquarePayment(
+        { sourceId: "cnon:card-nonce-ok", idempotencyKey: "test", bookingId: "test" },
+        (_, init) => {
+          sent = JSON.parse(String(init?.body)).location_id;
+          return Promise.resolve(jsonResponse({}));
+        },
+      );
+      assertEquals(sent, expected);
+    }
+  } finally {
+    keys.forEach((key, i) => {
+      const value = saved[i];
+      if (value === undefined) Deno.env.delete(key);
+      else Deno.env.set(key, value);
+    });
+  }
+});

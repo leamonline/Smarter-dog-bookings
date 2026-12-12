@@ -21,8 +21,17 @@ export function squareApiBase(): string {
   return Deno.env.get("SQUARE_ENVIRONMENT") === "production" ? PRODUCTION : SANDBOX;
 }
 
+function squareLocationId(): string | undefined {
+  // The staging sandbox seller has one GBP location. Never use it for live payments.
+  if (Deno.env.get("SUPABASE_URL") === "https://btjnxvgkpdbfrrqxvkfj.supabase.co" &&
+      squareApiBase() === SANDBOX) {
+    return "L9A40WJ4F3B3N";
+  }
+  return Deno.env.get("SQUARE_LOCATION_ID");
+}
+
 export function squareConfigured(): boolean {
-  return Boolean(Deno.env.get("SQUARE_ACCESS_TOKEN") && Deno.env.get("SQUARE_LOCATION_ID"));
+  return Boolean(Deno.env.get("SQUARE_ACCESS_TOKEN") && squareLocationId());
 }
 
 export interface SquareCallResult {
@@ -61,7 +70,7 @@ async function squarePost(
   fetchImpl: typeof fetch,
 ): Promise<{ response: Response | null; parsed: MoneyBody | null; error: string | null }> {
   const token = Deno.env.get("SQUARE_ACCESS_TOKEN");
-  if (!token || !Deno.env.get("SQUARE_LOCATION_ID")) {
+  if (!token || !squareLocationId()) {
     return { response: null, parsed: null, error: "square_not_configured" };
   }
 
@@ -104,7 +113,7 @@ export async function createSquarePayment(
   input: { sourceId: string; idempotencyKey: string; bookingId: string },
   fetchImpl: typeof fetch = fetch,
 ): Promise<SquareCallResult> {
-  const locationId = Deno.env.get("SQUARE_LOCATION_ID");
+  const locationId = squareLocationId();
   const { response, parsed, error } = await squarePost("/v2/payments", {
     source_id: input.sourceId,
     idempotency_key: input.idempotencyKey,

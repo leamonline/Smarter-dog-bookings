@@ -91,6 +91,12 @@ live cards. The only value that uses live Square is `production`.
 
 ## Sandbox testing
 
+On staging (`btjnxvgkpdbfrrqxvkfj`) the Square sandbox uses GBP location
+`L9A40WJ4F3B3N` from [squareLocationId](../supabase/functions/_shared/squareClient.ts).
+The project secret pointed to a location the sandbox seller could not access.
+If the staging sandbox seller changes, verify its GBP location and update that
+mapping and its test. Live Square and all other projects use `SQUARE_LOCATION_ID`.
+
 Square's sandbox accepts stand-in nonces. No real card is charged.
 
 - `cnon:card-nonce-ok` — payment succeeds
