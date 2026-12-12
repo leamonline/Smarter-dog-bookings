@@ -22,6 +22,7 @@ const TRACK = "w-full max-w-[1800px] mx-auto px-[var(--app-gutter)]";
 /**
  * @param {object} props
  * @param {React.ReactNode} [props.chrome] Pinned above the workspace: banners, toolbar, nav.
+ * @param {React.ReactNode} [props.footer] Pinned below the workspace.
  * @param {boolean} [props.scroll] Whether the workspace scrolls (flowing views) or
  *   manages its own internal scrolling (workspace views such as the calendar).
  * @param {object} [props.mainProps] Extra attributes for the <main> element.
@@ -32,6 +33,7 @@ export function AppFrame({
   children,
   className = "",
   chrome = null,
+  footer = null,
   scroll = true,
   mainProps = {},
   mainRef = null,
@@ -68,6 +70,7 @@ export function AppFrame({
           {children}
         </div>
       </main>
+      {footer}
     </div>
   );
 }

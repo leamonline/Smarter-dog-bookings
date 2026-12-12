@@ -19,10 +19,10 @@ export function WeekOverviewCard({
   return (
     <section
       aria-label="Week overview"
-      className="bg-white rounded-card border border-gray-100 shadow-card-resting p-4"
+      className="bg-white rounded-card border border-gray-100 shadow-card-resting p-2"
     >
       <h2 className="text-label text-ink-muted mb-3">
-        Week overview
+        Choose day
       </h2>
       <div
         role="tablist"
@@ -45,6 +45,7 @@ export function WeekOverviewCard({
               className="flex justify-center"
             >
               <DayTab
+                compact
                 id={`week-overview-${d.dateStr}`}
                 dateObj={d.dateObj}
                 dogCount={dogCount}

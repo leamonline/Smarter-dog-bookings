@@ -1,10 +1,10 @@
 import { useLayoutEffect } from "react";
-import { scheduleSettled } from "../../../../hooks/viewportSettle";
+import { scheduleSettled } from "./viewportSettle";
 
-// The new-message dialog is portalled outside the staff app frame. Follow the
+// Search and New message are portalled outside the staff app frame. Follow the
 // reported visual viewport there, rather than sizing against the layout viewport
 // that iOS can keep unchanged when the on-screen keyboard appears.
-export function useComposeViewport(ref) {
+export function useDialogViewport(ref) {
   useLayoutEffect(() => {
     const node = ref.current;
     const viewport = window.visualViewport;
@@ -15,12 +15,12 @@ export function useComposeViewport(ref) {
     const write = () => {
       // Pinch zoom belongs to the browser. Do not chase the magnified viewport.
       if (Math.abs((viewport.scale ?? 1) - 1) > 0.01 || !(viewport.height > 0)) {
-        node.style.removeProperty("--compose-visible-top");
-        node.style.removeProperty("--compose-visible-height");
+        node.style.removeProperty("--dialog-visible-top");
+        node.style.removeProperty("--dialog-visible-height");
         return;
       }
-      node.style.setProperty("--compose-visible-top", `${Math.max(0, viewport.offsetTop || 0)}px`);
-      node.style.setProperty("--compose-visible-height", `${viewport.height}px`);
+      node.style.setProperty("--dialog-visible-top", `${Math.max(0, viewport.offsetTop || 0)}px`);
+      node.style.setProperty("--dialog-visible-height", `${viewport.height}px`);
     };
     const update = () => {
       cancelSettle?.();

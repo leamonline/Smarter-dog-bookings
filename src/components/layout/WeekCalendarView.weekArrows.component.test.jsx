@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -135,5 +135,36 @@ describe("WeekCalendarView week-strip arrows", () => {
     expect(handleDatePick).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Previous day" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Next day" })).toBeNull();
+  });
+});
+
+describe("WeekCalendarView day swipes", () => {
+  it("preserves scrolling, small movements, cancelled gestures and multi-touch", () => {
+    vi.stubGlobal("innerWidth", 390);
+    try {
+      const { handleDatePick } = renderCalendar();
+      const strip = screen.getByTestId("week-strip");
+      const start = { clientX: 240, clientY: 200 };
+      const end = { clientX: 90, clientY: 205 };
+      const begin = () => fireEvent.touchStart(strip, { touches: [start] });
+      const finish = (point) => fireEvent.touchEnd(strip, { changedTouches: [point] });
+
+      begin();
+      finish({ clientX: 150, clientY: 350 });
+      begin();
+      finish({ clientX: 220, clientY: 200 });
+      begin();
+      fireEvent.touchCancel(strip);
+      finish(end);
+      fireEvent.touchStart(strip, { touches: [start, end] });
+      finish(end);
+      expect(handleDatePick).not.toHaveBeenCalled();
+
+      begin();
+      finish(end);
+      expect(handleDatePick).toHaveBeenCalledWith(new Date("2026-09-22T12:00:00"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

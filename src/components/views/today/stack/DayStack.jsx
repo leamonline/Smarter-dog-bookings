@@ -53,6 +53,7 @@ export function DayStack({
   highlightIds = null,
   tokensById = null,
   onAction,
+  onNewBooking,
   onCollectWithPayment,
   onSetPrice,
   onOpenInvoice,
@@ -319,8 +320,11 @@ export function DayStack({
         {groups.map((group, index) => {
           const isLifted = group.id === lifted;
           const inPile = !!lifted && !isLifted;
+          const matched = highlightIds && group.rows.some((row) => highlightIds.has(row.id));
           const cardProps = {
             stackStyle: {
+              outline: matched && !lifted ? "2px solid var(--card-ink)" : undefined,
+              outlineOffset: matched && !lifted ? "-3px" : undefined,
               "--wallet-y": `${layout.positions[index]}px`,
               "--wallet-details-limit": isLifted && liftedHeight > 0 ? `${detailsLimit}px` : undefined,
               zIndex: isLifted ? groups.length + 2 : index + 1,
@@ -339,12 +343,13 @@ export function DayStack({
               else detailsRefs.current.delete(group.id);
             },
             dayClosed,
-            dimmed: !!highlightIds && !group.rows.some((row) => highlightIds.has(row.id)),
+            dimmed: !!highlightIds && !matched,
             onToggle: () => toggle(group.id),
             onClose: () => close(),
           };
           const dogs = group.rows.map((row) => ({
             row,
+            muted: matched && !highlightIds.has(row.id),
             display: resolve(row.booking),
             welfare: getWelfare(row.booking),
             payment: paymentOf(row.booking),
@@ -353,6 +358,7 @@ export function DayStack({
             onTheWay: !!onTheWaySignals?.[row.id],
             token: tokensById?.get(row.id) ?? null,
             onAction,
+            onNewBooking,
             onCollectWithPayment,
             onSetPrice,
             onOpenInvoice,

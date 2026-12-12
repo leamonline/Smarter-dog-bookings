@@ -48,8 +48,11 @@ const FLOWING: Section[] = [
  * the new view renders waits for the render.
  */
 async function openSection(page: Page, section: Section) {
+  const more = page.getByRole("button", { name: "More", exact: true });
+  const useMore = section !== CALENDAR && await more.isVisible();
+  if (useMore) await more.click();
   await page
-    .getByRole("navigation", { name: "Primary" })
+    .getByRole("navigation", { name: useMore ? "More" : "Primary" })
     .getByRole("link", { name: section.nav })
     .first()
     .click();

@@ -35,10 +35,13 @@ function DogStrip({ dog }) {
   const undelivered = useUndeliveredNotice(dog.row.booking);
   const { name, row, tone, safety, onTheWay } = dog;
   return (
-    <span className="block min-w-0 text-xs leading-relaxed [overflow-wrap:anywhere]" style={{ color: tone.meta }}>
+    <span className={`block min-w-0 text-xs leading-relaxed [overflow-wrap:anywhere] ${dog.muted ? "opacity-50" : ""}`} style={{ color: tone.meta }}>
       <strong>{name}</strong>
       {row.subtitle ? ` · ${row.subtitle}` : ""}
       {" · "}<strong>{tone.label}</strong>
+      {tone.key !== "noShow" && (
+        <strong> · {dog.amountDue == null ? "Payment not known" : dog.amountDue > 0 ? `${money(dog.amountDue)} due` : "Paid"}</strong>
+      )}
       {row.timing ? ` · ${row.timing}` : ""}
       {onTheWay ? " · On the way" : ""}
       {undelivered ? ` · ${undelivered.chip}` : ""}

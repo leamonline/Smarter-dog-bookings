@@ -32,6 +32,9 @@ export function SlotGrid({
   draftPick,
   onMoveBooking,
   currentDateStr,
+  requestNewBooking,
+  currentRowRef,
+  nowIdx = currentDateStr === toDateStr(new Date()) ? currentSlotIndex(activeSlots, new Date()) : -1,
   overrides,
   onOverride,
   immediateSlots,
@@ -162,13 +165,6 @@ export function SlotGrid({
   const searchActive = searchQuery && searchQuery.trim().length > 0;
   const searchLower = searchActive ? searchQuery.toLowerCase().trim() : "";
 
-  // Today-only "Now" row: the slot currently in progress. -1 (no marker) when
-  // viewing any other date or when outside salon hours.
-  const nowIdx = useMemo(() => {
-    if (currentDateStr !== toDateStr(new Date())) return -1;
-    return currentSlotIndex(activeSlots, new Date());
-  }, [currentDateStr, activeSlots]);
-
   // "Open for immediate booking" only exists on today's view — the flag
   // means "customers may book this slot TODAY", so it has nothing to say
   // on any other date.
@@ -177,14 +173,15 @@ export function SlotGrid({
   // Opening today's schedule mid-shift lands you on the slot in progress
   // rather than 8:30. Once per mount — navigating between days and back
   // shouldn't keep yanking the scroll position around.
-  const nowRowRef = useRef(null);
+  const localRowRef = useRef(null);
+  const nowRowRef = currentRowRef ?? localRowRef;
   const didAutoScroll = useRef(false);
   useEffect(() => {
     if (didAutoScroll.current || nowIdx < 0 || loading) return;
     didAutoScroll.current = true;
     // Optional-call form: jsdom (tests) has no scrollIntoView.
     nowRowRef.current?.scrollIntoView?.({ block: "center" });
-  }, [nowIdx, loading]);
+  }, [nowIdx, loading, nowRowRef]);
 
   // Covered slots collapse into one closure row each; everything else is an
   // ordinary slot row carrying its original grid index, so the alternating tint
@@ -341,7 +338,7 @@ export function SlotGrid({
               className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-brand-teal"
               aria-hidden="true"
             />
-            <span className="pointer-events-none absolute top-0 left-0 z-10 inline-flex items-center rounded-br-lg bg-brand-teal-dark px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white shadow-sm">
+            <span aria-current="time" className="pointer-events-none absolute top-0 left-0 z-10 inline-flex items-center rounded-br-lg bg-brand-teal-dark px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white shadow-sm">
               Now
             </span>
           </>
@@ -385,6 +382,7 @@ export function SlotGrid({
                   const dimmed = searchActive && !`${b.dogName} ${b.breed} ${b.owner} ${b.ownerName || ""}`.toLowerCase().includes(searchLower);
                   return (
                     <BookingCardNew
+                      requestNewBooking={requestNewBooking}
                       key={b.id || seat.seatIndex}
                       booking={b}
                       searchDimmed={dimmed}
@@ -402,7 +400,7 @@ export function SlotGrid({
         )}
       </div>
     );
-  }, [block, unblock, toggleImmediate, onOpenNewBooking, currentDateStr, searchActive, searchLower, loading, activeBookings, overrides, immediateSlots, onToggleImmediate, isToday, activeSlots, onOverride, onMoveBooking, dnd, nowIdx, draftPick, onCloseFromSlot]);
+  }, [requestNewBooking, nowRowRef, block, unblock, toggleImmediate, onOpenNewBooking, currentDateStr, searchActive, searchLower, loading, activeBookings, overrides, immediateSlots, onToggleImmediate, isToday, activeSlots, onOverride, onMoveBooking, dnd, nowIdx, draftPick, onCloseFromSlot]);
 
   // A closure row stands in for every slot it covers: the clock boxes stack
   // down the time gutter so the grid still lines up, and one coral card fills
@@ -432,7 +430,7 @@ export function SlotGrid({
               className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-brand-teal z-[1]"
               aria-hidden="true"
             />
-            <span className="pointer-events-none absolute top-0 left-0 z-10 inline-flex items-center rounded-br-lg bg-brand-teal-dark px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white shadow-sm">
+            <span aria-current="time" className="pointer-events-none absolute top-0 left-0 z-10 inline-flex items-center rounded-br-lg bg-brand-teal-dark px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white shadow-sm">
               Now
             </span>
           </>
@@ -467,6 +465,7 @@ export function SlotGrid({
             {clashes.map((b) => (
               <NeedsAttentionFrame key={b.id}>
                 <BookingCardNew
+                  requestNewBooking={requestNewBooking}
                   booking={b}
                   draggable={!!onMoveBooking}
                   onDragStart={onMoveBooking ? dnd.onCardDragStart : undefined}
@@ -479,7 +478,7 @@ export function SlotGrid({
         </div>
       </div>
     );
-  }, [activeBookings, activeSlots, onReopenClosure, onEditClosureReason, onMoveBooking, dnd, nowIdx]);
+  }, [requestNewBooking, nowRowRef, activeBookings, activeSlots, onReopenClosure, onEditClosureReason, onMoveBooking, dnd, nowIdx]);
 
   return (
     <div>

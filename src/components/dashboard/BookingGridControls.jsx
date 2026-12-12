@@ -1,10 +1,13 @@
-import { Settings as SettingsIcon, BellRing, Clock3, ListChecks, MessageSquare } from "lucide-react";
+import { Button } from "../ui";
+import { CalendarDays, Settings as SettingsIcon, BellRing, Clock3, ListChecks, MessageSquare } from "lucide-react";
 import { capacityRatio, utilisationColor } from "../../engine/utilisation";
 
 export function BookingGridControls({
   bookingCount = 0,
   isOpen = true,
   onOpenDaySettings,
+  onOpenOverview,
+  onJumpToNow,
   reminderCount = 0,
   waitlistCount = 0,
   todoCount = 0,
@@ -43,18 +46,9 @@ export function BookingGridControls({
   ].filter((n) => n.count > 0 && n.onOpen);
 
   return (
-    // Single row at every size: an Open / Full / Closed status pill, the
-    // capacity bar (7/14), then the right cluster of workflow badges
-    // (mobile/tablet) and Day settings.
-    //
-    // The status and the count carry the most weight in this row on purpose.
-    // They answer the question staff open the day to ask — is it on, and how
-    // full is it — and they used to be set in 11-12px next to two buttons of
-    // equal prominence, so the row read as three controls rather than an
-    // answer followed by two actions.
-    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 bg-white rounded-card border border-gray-100 shadow-card-resting p-2 sm:p-2.5">
+    <div role="region" aria-label="Capacity summary" className="flex flex-wrap items-center gap-1.5 max-[360px]:gap-0 sm:gap-2 bg-white rounded-card border border-gray-100 shadow-card-resting p-2 sm:p-2.5">
       <span
-        className={`inline-flex items-center justify-center min-w-16 md:min-w-20 h-8 px-3 rounded-full text-body font-bold ${STATUS[dayStatus].cls}`}
+        className={`inline-flex items-center justify-center min-w-14 max-[360px]:min-w-12 max-[360px]:px-1 sm:min-w-16 md:min-w-20 h-8 px-2 sm:px-3 rounded-full text-body font-bold ${STATUS[dayStatus].cls}`}
       >
         {STATUS[dayStatus].label}
       </span>
@@ -66,7 +60,7 @@ export function BookingGridControls({
           title={cap.over ? `Over capacity (${cap.count}/${cap.cap})` : `${cap.count} of ${cap.cap} places booked`}
           className="inline-flex items-center gap-1.5"
         >
-          <span className="relative w-16 sm:w-24 h-2 rounded-full bg-slate-100 overflow-hidden">
+          <span className="hidden min-[480px]:block relative w-16 sm:w-24 h-2 rounded-full bg-slate-100 overflow-hidden">
             <span
               className={`absolute inset-y-0 left-0 rounded-full ${barColor}`}
               style={{ width: `${barPct}%` }}
@@ -78,12 +72,40 @@ export function BookingGridControls({
         </span>
       )}
 
+      {onOpenOverview && (
+        <Button
+          variant="quiet"
+          size="sm"
+          aria-label="Week overview"
+          aria-haspopup="dialog"
+          onClick={onOpenOverview}
+          className="min-h-11 px-1! gap-1! text-brand-teal-text!"
+        >
+          <CalendarDays className="min-[360px]:hidden" size={16} aria-hidden="true" />
+          <span className={onJumpToNow ? "max-[360px]:hidden max-[480px]:w-14 max-[480px]:whitespace-normal" : "max-[360px]:hidden max-[375px]:w-14 max-[375px]:whitespace-normal"}>
+            Week overview
+          </span>
+        </Button>
+      )}
+
       <div className="hidden sm:block sm:flex-1" />
+      {onJumpToNow && (
+        <Button
+          variant="quiet"
+          size="sm"
+          aria-label="Jump to current time"
+          onClick={onJumpToNow}
+          className="min-h-11 px-1!"
+        >
+          <span className="min-[480px]:hidden">Now</span>
+          <span className="hidden min-[480px]:inline">Jump to now</span>
+        </Button>
+      )}
 
       {/* Button cluster: one flex item on phones (ml-auto, wraps as a
           unit instead of buttons dropping off one by one); dissolves
           into the single row from sm up. */}
-      <div className="ml-auto flex items-center gap-1.5 sm:contents">
+      <div className="ml-auto flex flex-wrap items-center gap-1.5 max-[360px]:gap-0 sm:contents">
         {notifications.map(({ id, count, onOpen, Icon, cls, one, many }) => (
           <button
             key={id}

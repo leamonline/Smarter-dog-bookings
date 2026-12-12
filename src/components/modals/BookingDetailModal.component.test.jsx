@@ -286,3 +286,13 @@ describe("BookingDetailModal", () => {
     );
   });
 });
+
+it("starts a separate booking from appointment details without changing the original", () => {
+  const onBookAgain = vi.fn();
+  const onUpdate = vi.fn();
+  const { onClose } = renderModal({ onBookAgain, onUpdate });
+  fireEvent.click(screen.getByRole("button", { name: "Book again for Bella" }));
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(onBookAgain).toHaveBeenCalledWith(booking);
+  expect(onUpdate).not.toHaveBeenCalled();
+});

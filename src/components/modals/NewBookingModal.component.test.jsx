@@ -723,3 +723,32 @@ describe("NewBookingModal — Book from Inbox prefill", () => {
     expect(screen.queryByRole("combobox", { name: "Service for Luna" })).not.toBeInTheDocument();
   });
 });
+
+describe("Staff appointment shortcuts", () => {
+  it("finds a time for the previous dog and service, then waits for staff confirmation", async () => {
+    const props = renderModal({
+      initialDateStr: "", initialSlot: "", initialDogId: luna.id,
+      initialService: "bath-and-brush", dogs: { Luna: luna },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /find next available appointment/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /next available ·/i }));
+    expect(screen.getByRole("region", { name: "Selected appointment time" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Service for Luna" })).toHaveValue("bath-and-brush");
+    expect(props.onAdd).not.toHaveBeenCalled();
+  });
+
+  it("repeats only the submitted dog and treatment from a successful receipt", async () => {
+    const onRebook = vi.fn();
+    renderModal({
+      initialEntries: [{ ...resumeEntry, service: "bath-and-brush" }],
+      humans: { Emma: { id: "emma-id", name: "Emma", phone: "+447700900123", whatsapp: true } },
+      onRebook,
+    });
+    await confirmWithMethod();
+    fireEvent.click(await screen.findByRole("button", { name: /book again with the same service/i }));
+    expect(onRebook).toHaveBeenCalledWith({
+      dateStr: "", slot: "", initialHumanId: "emma-id", initialDogId: luna.id,
+      initialService: "bath-and-brush", initialAddons: [],
+    });
+  });
+});

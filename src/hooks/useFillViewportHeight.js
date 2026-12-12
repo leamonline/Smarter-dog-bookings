@@ -41,11 +41,8 @@ import { scheduleSettled } from "./viewportSettle";
 // padding: reserve less than that and the padding pushes the pane past the
 // viewport, which is the second scrollbar this hook exists to remove.
 //
-// This used to reserve an extra 72px on phones for a fixed bottom navigation
-// bar. There is no bottom bar — the mobile primary nav is MobileNavStrip, a
-// strip in normal flow directly under the top chrome. The allowance outlived
-// the bar it was measured from and quietly cost every phone ~72px of thread,
-// roughly the composer plus the message above it.
+// AppFrame reserves the actual mobile footer in flex layout. The compact
+// phone Inbox hides it, so no fixed footer estimate belongs here.
 const SHELL_BOTTOM_GAP = 24;
 
 // The safe-area inset is real clearance, and still ours to subtract: with

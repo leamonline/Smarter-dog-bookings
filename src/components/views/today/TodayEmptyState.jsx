@@ -19,6 +19,7 @@ import { Link } from "react-router-dom";
 import { useNextOpenDayBrief } from "../../../hooks/useNextOpenDayBrief";
 import { useWhatsAppUnread } from "../../../supabase/hooks/useWhatsAppUnread";
 import { usePendingSignupsCount } from "../../../supabase/hooks/usePendingSignupsCount";
+import { ClosingChecklist } from "./ClosingChecklist.jsx";
 import { Button } from "../../ui/Button.jsx";
 
 // Text above its action on phones (a long date and a button do not share
@@ -127,31 +128,42 @@ function NeedsYouRow({ to, icon, children }) {
 }
 
 /** Unread conversations and customers awaiting approval: work that waits for nobody's diary. */
-function NeedsYou() {
-  const { unread } = useWhatsAppUnread();
-  const { count: pendingSignups } = usePendingSignupsCount();
-  if (unread === 0 && pendingSignups === 0) return null;
+function NeedsYou({ isToday, onOpenClosureVisit }) {
+  const { unread, loading: loadingUnread } = useWhatsAppUnread();
+  const { count: pendingSignups, loading: loadingSignups } = usePendingSignupsCount();
+  const otherWork = unread > 0 || pendingSignups > 0;
 
   return (
-    <section aria-labelledby="today-needs-you" className="rounded-card border border-brand-paper-line bg-white px-1 py-1">
-      <h2 id="today-needs-you" className="px-3 pt-2 text-label text-ink-muted">Needs you</h2>
-      <ul className="flex flex-col">
-        {unread > 0 ? (
-          <NeedsYouRow to="/inbox?filter=unread" icon={<MessageCircle size={18} />}>
-            {unread} unread {unread === 1 ? "conversation" : "conversations"}
-          </NeedsYouRow>
-        ) : null}
-        {pendingSignups > 0 ? (
-          <NeedsYouRow to="/humans" icon={<UserCheck size={18} />}>
-            {pendingSignups} new {pendingSignups === 1 ? "customer" : "customers"} awaiting approval
-          </NeedsYouRow>
-        ) : null}
-      </ul>
-    </section>
+    <>
+      {otherWork && (
+        <section aria-labelledby="today-needs-you" className="rounded-card border border-brand-paper-line bg-white px-1 py-1">
+          <h2 id="today-needs-you" className="px-3 pt-2 text-label text-ink-muted">Needs you</h2>
+          <ul className="flex flex-col">
+            {unread > 0 ? (
+              <NeedsYouRow to="/inbox?filter=unread" icon={<MessageCircle size={18} />}>
+                {unread} unread {unread === 1 ? "conversation" : "conversations"}
+              </NeedsYouRow>
+            ) : null}
+            {pendingSignups > 0 ? (
+              <NeedsYouRow to="/humans" icon={<UserCheck size={18} />}>
+                {pendingSignups} new {pendingSignups === 1 ? "customer" : "customers"} awaiting approval
+              </NeedsYouRow>
+            ) : null}
+          </ul>
+        </section>
+      )}
+      {isToday && (
+        <ClosingChecklist
+          onOpenClosureVisit={onOpenClosureVisit}
+          otherWork={otherWork || loadingUnread || loadingSignups}
+        />
+      )}
+    </>
   );
 }
 
 export function TodayEmptyState({
+  onOpenClosureVisit,
   dateStr,
   isToday,
   isDayOpen,
@@ -195,7 +207,7 @@ export function TodayEmptyState({
       ) : (
         <NextOpenDay fromDateStr={dateStr} isOnline={isOnline} onGoToDate={onGoToDate} />
       )}
-      <NeedsYou />
+      <NeedsYou isToday={isToday} onOpenClosureVisit={onOpenClosureVisit} />
     </div>
   );
 }

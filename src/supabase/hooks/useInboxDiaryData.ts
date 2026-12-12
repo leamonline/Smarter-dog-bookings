@@ -27,6 +27,8 @@ export interface UseInboxDiaryDataResult {
   daySettings: DiaryDaySettingsMap;
   bookingsByDate: BookingsByDate;
   loading: boolean;
+  failed: boolean;
+  retry: () => void;
 }
 
 interface DateRange {
@@ -38,7 +40,7 @@ interface DateRange {
 // The window only moves (and re-fetches) once the diary is paged outside
 // it — not on every single day step — per the "avoid unnecessary refetches"
 // requirement this hook was built against.
-const WINDOW_PAD_DAYS = 14;
+export const WINDOW_PAD_DAYS = 14;
 
 function addDays(dateStr: string, delta: number): string {
   const [y, m, d] = dateStr.split("-").map(Number);
@@ -84,7 +86,7 @@ function fromRow(row: Pick<DaySettingsRow, "is_open" | "overrides" | "extra_slot
  * `useDaySettings`/`useBookings` are deliberately left untouched: they're
  * the data feed for the entire staff shell (App.jsx) plus WeeklyCashUp, so
  * reshaping them to take an arbitrary range would risk the main calendar to
- * fix one panel. This hook is additive and only the Inbox imports it.
+ * fix one panel. The new booking finder also uses this window for cross-week searches.
  */
 export function useInboxDiaryData(centerDateStr: string | null | undefined): UseInboxDiaryDataResult {
   // The loaded window. Only moves when centerDateStr falls outside it — see
@@ -93,6 +95,7 @@ export function useInboxDiaryData(centerDateStr: string | null | undefined): Use
   const [range, setRange] = useState<DateRange | null>(null);
   const [daySettings, setDaySettings] = useState<DiaryDaySettingsMap>({});
   const [bookingRows, setBookingRows] = useState<BookingRow[]>([]);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -139,6 +142,7 @@ export function useInboxDiaryData(centerDateStr: string | null | undefined): Use
 
       if (controller.signal.aborted) return;
 
+      setFailed(Boolean(settingsRes.error || bookingsRes.error));
       if (settingsRes.error) {
         logger.error("Failed to fetch inbox diary day settings", settingsRes.error, {
           tags: { hook: "useInboxDiaryData", op: "fetchDaySettings" },
@@ -162,7 +166,12 @@ export function useInboxDiaryData(centerDateStr: string | null | undefined): Use
       setLoading(false);
     }
 
-    fetchWindow();
+    fetchWindow().catch((error) => {
+      if (controller.signal.aborted) return;
+      logger.error("Failed to load diary", error);
+      setFailed(true);
+      setLoading(false);
+    });
 
     // Kept live (not just fetch-once) because unlike the calendar, staff can
     // leave a conversation open for a long session — without this, a
@@ -247,5 +256,12 @@ export function useInboxDiaryData(centerDateStr: string | null | undefined): Use
     [bookingRows],
   );
 
-  return { daySettings, bookingsByDate, loading };
+  function retry() {
+    if (!range || loading) return;
+    setFailed(false);
+    setLoading(true);
+    setRange({ ...range });
+  }
+
+  return { daySettings, bookingsByDate, loading, failed, retry };
 }

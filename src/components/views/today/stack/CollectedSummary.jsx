@@ -47,6 +47,9 @@ export function CollectedSummary({ takings, rows = [], resolve }) {
             Stated before anyone opens anything. A total that silently excluded
             a dog who walked out owing £42 is a total that reads as a good day.
           */}
+          {owing.some((row) => row.amount == null) && (
+            <span className="text-brand-coral-text">Check payment</span>
+          )}
           {owed > 0 ? (
             <span data-collected-owed className="font-medium tabular-nums text-rose-700">
               {moneyLabel(owed)} owed
@@ -95,14 +98,14 @@ export function CollectedSummary({ takings, rows = [], resolve }) {
                   <span
                     className={`whitespace-nowrap tabular-nums ${row.settled ? "" : "font-medium text-rose-700"}`}
                   >
-                    {moneyLabel(row.amount)}{" "}
+                    {row.amount == null ? "Payment not known" : moneyLabel(row.amount)}{" "}
                     {/*
                       "owed" rather than a colour or an icon. A row that reads
                       "£42 card" and one that reads "£42 owed" are opposite
                       facts, and the difference must survive being read aloud.
                     */}
                     <span className={row.settled ? "text-ink-muted" : ""}>
-                      {row.settled ? row.label.toLowerCase() : row.label}
+                      {row.amount == null ? null : row.settled ? row.label.toLowerCase() : row.label}
                     </span>
                   </span>
                 </li>

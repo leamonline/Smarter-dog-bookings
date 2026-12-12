@@ -1,5 +1,6 @@
-import { useState, useMemo, useEffect, useRef, lazy, Suspense } from "react";
-import { ChevronLeft, ChevronRight, CalendarDays } from "lucide-react";
+import { useState, useMemo, useRef, lazy, Suspense } from "react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { Button, IconButton, ModalShell } from "../ui";
 import { buildSlotGrid } from "../../engine/slotGrid";
 import { excludeCancelled } from "../../engine/occupancy";
 import { LoadingSpinner } from "../ui/LoadingSpinner.jsx";
@@ -24,11 +25,6 @@ import { OverviewDrawer } from "../dashboard/OverviewDrawer.jsx";
 import { MiniCalendarCard } from "../dashboard/MiniCalendarCard.jsx";
 import { DeliveryFailuresCard } from "../dashboard/DeliveryFailuresCard.jsx";
 
-const DatePickerModal = lazy(() =>
-  import("../modals/DatePickerModal.jsx").then((module) => ({
-    default: module.DatePickerModal,
-  })),
-);
 const WaitlistModal = lazy(() =>
   import("../modals/WaitlistModal.jsx").then((module) => ({
     default: module.WaitlistModal,
@@ -104,9 +100,7 @@ export function WeekCalendarView({
   const [showTodos, setShowTodos] = useState(false);
   const [showDaySettings, setShowDaySettings] = useState(false);
   const [showOverview, setShowOverview] = useState(false);
-  // Mobile week strip can expand into a full month grid (reuses the desktop
-  // MiniCalendarCard). Picking a day collapses it back to the week view.
-  const [monthExpanded, setMonthExpanded] = useState(false);
+  const swipe = useRef(null);
   const [showReminders, setShowReminders] = useState(false);
   const [showBroadcast, setShowBroadcast] = useState(false);
   // Partial-day closures. `closeTimesFrom` is the start slot the authoring
@@ -115,13 +109,29 @@ export function WeekCalendarView({
   const [closeTimesFrom, setCloseTimesFrom] = useState(null);
   const [editingClosure, setEditingClosure] = useState(null);
 
-  // Listen for the AppToolbar's "Overview" trigger — keeps the
-  // toolbar decoupled from dashboard state.
-  useEffect(() => {
-    const handler = () => setShowOverview(true);
-    window.addEventListener("smarterdog:open-overview", handler);
-    return () => window.removeEventListener("smarterdog:open-overview", handler);
-  }, []);
+  // Leave vertical scrolling, pull-to-refresh, drag and modal gestures alone.
+  const startSwipe = (event) => {
+    swipe.current = null;
+    if (
+      event.touches.length !== 1 || window.innerWidth >= 1024 ||
+      !event.currentTarget.contains(event.target) ||
+      event.target.closest('input, textarea, select, [role="menu"], [aria-modal="true"]')
+    ) return;
+    const { clientX, clientY } = event.touches[0];
+    swipe.current = { clientX, clientY };
+  };
+
+  const finishSwipe = (event) => {
+    const start = swipe.current;
+    swipe.current = null;
+    if (!start || event.touches.length || !event.changedTouches.length) return;
+    const dx = event.changedTouches[0].clientX - start.clientX;
+    const dy = event.changedTouches[0].clientY - start.clientY;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    const target = new Date(currentDateObj);
+    target.setDate(target.getDate() + (dx < 0 ? 1 : -1));
+    handleDatePick(target);
+  };
 
   const toast = useToast();
   const { todos } = useTodos();
@@ -248,87 +258,54 @@ export function WeekCalendarView({
   };
 
   return (
-    // Fills the workspace the shell hands it (the track is a flex column on
-    // this route) and carries its own scrolling. Below `lg` that scroll is
-    // the whole page — week strip, schedule and the capacity block beneath
-    // it. From `lg` up DashboardShell fills this box exactly and each of its
-    // columns scrolls instead, so there is nothing left here to move.
-    <div className="relative flex-1 min-h-0 flex flex-col overflow-y-auto">
+    <div
+      className="relative flex-1 min-h-0 flex flex-col overflow-y-auto"
+      onTouchStart={startSwipe}
+      onTouchEnd={finishSwipe}
+      onTouchCancel={() => { swipe.current = null; }}
+      onDragStart={() => { swipe.current = null; }}
+    >
       <FloatingDecor />
 
-      {/* Compact week pills on tablet/mobile — desktop uses the
-          left-sidebar WeekOverviewCard. The week strip runs full width; the
-          arrows either side of it page the strip by a whole week (±7 days,
-          same weekday) — the ±1-day arrows live in the AppContextRow header. */}
+      {/* Week jumps preserve the selected weekday. Day arrows and month
+          selection live in the date heading. */}
       <div className="lg:hidden mb-3 shrink-0">
-        {monthExpanded ? (
-          /* Expanded month grid in its own card. Tapping a day collapses back
-             to the week; a slim footer button does the same explicitly. */
-          <div className="bg-white rounded-card border border-gray-100 shadow-card-resting overflow-hidden">
-            <MiniCalendarCard
-              bare
-              currentDateObj={currentDateObj}
-              onSelectDate={(d) => {
-                handleDatePick(d);
-                setMonthExpanded(false);
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => setMonthExpanded(false)}
-              className="w-full flex items-center justify-center gap-1.5 min-h-11 py-2 border-t border-slate-100 border-x-0 border-b-0 bg-transparent cursor-pointer text-caption font-bold uppercase tracking-tight text-brand-ink/70 hover:text-brand-ink hover:bg-slate-50 transition-colors font-[inherit]"
+        <div className="bg-white rounded-card border border-gray-100 shadow-card-resting">
+          <div className="grid grid-cols-2 items-center border-b border-slate-100 text-caption font-semibold text-brand-ink">
+            <Button
+              variant="quiet"
+              size="sm"
+              onClick={goToPrevWeek}
+              aria-label="Previous week"
+              className="min-h-11 px-1!"
             >
-              <ChevronLeft size={14} strokeWidth={2.5} aria-hidden="true" />
-              Back to week
-            </button>
+              <ChevronLeft size={16} aria-hidden="true" />
+              <span className="min-[400px]:hidden">Prev week</span>
+              <span className="hidden min-[400px]:inline">Previous week</span>
+            </Button>
+            <Button
+              variant="quiet"
+              size="sm"
+              onClick={goToNextWeek}
+              aria-label="Next week"
+              className="min-h-11 px-1!"
+            >
+              Next week
+              <ChevronRight size={16} aria-hidden="true" />
+            </Button>
           </div>
-        ) : (
-          /* Reserve the full card width for the seven days. A week jump
-             keeps the selected weekday, independently of the day arrows. */
-          <div className="bg-white rounded-card border border-gray-100 shadow-card-resting">
-            <div className="grid grid-cols-3 items-center border-b border-slate-100 text-caption font-semibold text-brand-ink">
-              <button
-                type="button"
-                onClick={goToPrevWeek}
-                aria-label="Previous week"
-                className="flex min-h-11 items-center justify-center gap-1 rounded-control hover:bg-slate-50"
-              >
-                <ChevronLeft size={16} aria-hidden="true" />
-                <span className="min-[400px]:hidden">Prev week</span>
-                <span className="hidden min-[400px]:inline">Previous week</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMonthExpanded(true)}
-                aria-label="Month view"
-                className="flex min-h-11 items-center justify-center gap-1.5 rounded-control text-brand-cyan hover:bg-sd-sky-tint"
-              >
-                <CalendarDays size={16} aria-hidden="true" />
-                Month
-              </button>
-              <button
-                type="button"
-                onClick={goToNextWeek}
-                aria-label="Next week"
-                className="flex min-h-11 items-center justify-center gap-1 rounded-control hover:bg-slate-50"
-              >
-                Next week
-                <ChevronRight size={16} aria-hidden="true" />
-              </button>
-            </div>
-            <div>
-              <CalendarTabs
-                bare
-                dates={dates}
-                selectedDay={selectedDay}
-                onSelectDay={(i) => setSelectedDay(i)}
-                bookingsByDate={bookingsByDate}
-                dayOpenState={dayOpenState}
-                calendarMode="day"
-              />
-            </div>
+          <div>
+            <CalendarTabs
+              bare
+              dates={dates}
+              selectedDay={selectedDay}
+              onSelectDay={(i) => setSelectedDay(i)}
+              bookingsByDate={bookingsByDate}
+              dayOpenState={dayOpenState}
+              calendarMode="day"
+            />
           </div>
-        )}
+        </div>
       </div>
 
       {/* Delivery failures must never be missed — surface them above the
@@ -346,12 +323,8 @@ export function WeekCalendarView({
           left={
             <LeftSidebar
               dates={dates}
-              selectedDay={selectedDay}
-              onSelectDay={setSelectedDay}
               currentDateObj={currentDateObj}
               bookingsByDate={bookingsByDate}
-              dayOpenState={dayOpenState}
-              daySettings={daySettings}
               dogs={dogs}
               onSelectDate={handleDatePick}
               bookingsLoading={bookingsLoading}
@@ -371,12 +344,7 @@ export function WeekCalendarView({
               overrides={currentSettings.overrides || {}}
               immediateSlots={currentSettings.immediateSlots || []}
               draftPick={draftPick}
-              onNavigateDay={(delta) => {
-                const target = new Date(currentDateObj);
-                target.setDate(target.getDate() + delta);
-                handleDatePick(target);
-              }}
-              onOpenCalendar={() => setShowDatePicker(true)}
+              requestNewBooking={setShowNewBooking}
               onOpenNewBooking={openNewBooking}
               onMoveBooking={
                 handleUpdate
@@ -474,14 +442,22 @@ export function WeekCalendarView({
       />
 
       {showDatePicker && (
-        <Suspense fallback={<LoadingSpinner />}>
-          <DatePickerModal
-            currentDate={currentDateObj}
-            dayOpenState={dayOpenState}
-            onSelectDate={handleDatePick}
-            onClose={() => setShowDatePicker(false)}
-          />
-        </Suspense>
+        <ModalShell
+          titleId="bookings-month-title"
+          onClose={() => setShowDatePicker(false)}
+          widthClass="w-[min(380px,95vw)]"
+          mobilePresentation="sheet"
+          header={
+            <div className="flex items-center justify-between px-4 py-2">
+              <h2 id="bookings-month-title" className="font-display font-bold">Choose date</h2>
+              <IconButton label="Close date picker" onClick={() => setShowDatePicker(false)}>
+                <X size={18} aria-hidden="true" />
+              </IconButton>
+            </div>
+          }
+        >
+          <MiniCalendarCard bare currentDateObj={currentDateObj} onSelectDate={handleDatePick} />
+        </ModalShell>
       )}
 
       {showWaitlist && (

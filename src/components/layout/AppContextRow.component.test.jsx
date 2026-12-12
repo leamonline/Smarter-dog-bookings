@@ -6,6 +6,7 @@ import { AppContextRow } from "./AppContextRow.jsx";
 describe("AppContextRow", () => {
   it("renders simplified date navigation on Bookings page and supports Today action", () => {
     const onNavigateDay = vi.fn();
+    const onOpenCalendar = vi.fn();
     const onGoToday = vi.fn();
 
     render(
@@ -13,6 +14,7 @@ describe("AppContextRow", () => {
         <AppContextRow
           dateLabel="Sunday, 19 July 2026"
           onNavigateDay={onNavigateDay}
+          onOpenCalendar={onOpenCalendar}
           onGoToday={onGoToday}
         />
       </MemoryRouter>,
@@ -34,6 +36,8 @@ describe("AppContextRow", () => {
     expect(nextBtn).toBeInTheDocument();
     expect(todayBtn).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: /Sunday, 19 July 2026 — Choose date/ }));
+    expect(onOpenCalendar).toHaveBeenCalledOnce();
     fireEvent.click(prevBtn);
     expect(onNavigateDay).toHaveBeenCalledWith(-1);
 

@@ -10,7 +10,7 @@ const STATES = {
   unknown: ["Confirmation outcome unknown", "The message may have arrived. Check the customer conversation before sending again."],
 };
 
-export function BookingReceipt({ receipt, onClose, onBookAnother }) {
+export function BookingReceipt({ receipt, onClose, onBookAnother, onRebook }) {
   const headingRef = useRef(null);
   useEffect(() => { headingRef.current?.focus(); }, []);
   // noRecipient: the only selected recipient was an owner nobody can reach, so
@@ -58,6 +58,11 @@ export function BookingReceipt({ receipt, onClose, onBookAnother }) {
       </div>
       <div className="shrink-0 px-6 pt-3 pb-5 border-t border-brand-paper-line flex flex-wrap gap-2 bg-[var(--color-brand-paper)] max-sm:pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
         <Button variant="primary" onClick={onClose}>Done</Button>
+        {onRebook && receipt.repeatDraft && (
+          <Button variant="ghost" onClick={() => { onClose(); onRebook(receipt.repeatDraft); }}>
+            Book again with the same service
+          </Button>
+        )}
         {onBookAnother && receipt.ownerId && <Button variant="ghost" onClick={() => { onClose(); onBookAnother(receipt.ownerId); }}>Book another for {receipt.ownerName}</Button>}
       </div>
     </>

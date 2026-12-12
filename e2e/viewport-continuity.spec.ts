@@ -468,6 +468,8 @@ test("compact Inbox keeps five fixture rows in reach and all list actions availa
 
   await expect(list.getByRole("button", { name: /David Miller.*Not sent/ })).toBeVisible();
   const views = page.getByRole("group", { name: "Inbox views" });
+  await views.getByRole("button", { name: "Unread 2", exact: true }).click();
+  await expect(rows).toHaveCount(2);
   await views.getByRole("button", { name: "Done", exact: true }).click();
   await views.getByRole("button", { name: /^Inbox \d+$/ }).click();
   await expect(rows).toHaveCount(5);
@@ -615,4 +617,42 @@ test.describe("Wide touch inbox", () => {
     await expect(page.getByRole("navigation", { name: "Primary" }).first()).toBeVisible();
     await expect(composer).toHaveValue(DRAFT);
   });
+});
+
+test("staff search follows the phone keyboard and revisits a customer from another section", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto("/staff/today");
+  const trigger = page.getByRole("button", { name: "Search", exact: true });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Search", exact: true });
+  const field = dialog.getByRole("searchbox");
+  await field.fill("Sarah");
+  await page.evaluate(() => {
+    const visual = window.visualViewport!;
+    Object.defineProperty(visual, "height", { configurable: true, get: () => 300 });
+    Object.defineProperty(visual, "offsetTop", { configurable: true, get: () => 20 });
+    visual.dispatchEvent(new Event("resize"));
+  });
+  await expect.poll(async () => {
+    const box = await dialog.boundingBox();
+    return box && box.y + box.height;
+  }).toBeLessThanOrEqual(320);
+  const customer = dialog.getByRole("button", { name: /Sarah Jones.*Customer/ });
+  await customer.click();
+  await expect(dialog).toBeHidden();
+  const profile = page.getByRole("dialog").first();
+  await expect(profile).toContainText("Sarah");
+  await page.keyboard.press("Escape");
+  await expect(profile).toBeHidden();
+  await page.evaluate(() => {
+    const visual = window.visualViewport!;
+    Reflect.deleteProperty(visual, "height");
+    Reflect.deleteProperty(visual, "offsetTop");
+    visual.dispatchEvent(new Event("resize"));
+  });
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Bookings" }).click();
+  await expect(page.getByTestId("page-header")).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await expect(dialog.getByText("Recently viewed")).toBeVisible();
+  await expect(customer).toBeVisible();
 });

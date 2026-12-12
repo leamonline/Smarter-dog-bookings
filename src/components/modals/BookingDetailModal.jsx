@@ -47,6 +47,7 @@ const SendReminderModal = lazy(() =>
 export function BookingDetailModal({
   booking,
   onClose,
+  onBookAgain,
   onAdd,
   onRemove,
   onOpenHuman,
@@ -320,6 +321,17 @@ export function BookingDetailModal({
             currentDateStr={currentDateStr}
             onUpdate={onUpdate}
           />
+
+          {!isEditing && onBookAgain && booking._dogId && (
+            <button
+              type="button"
+              className="mb-3 w-full rounded-control border border-brand-paper-line bg-white py-3 text-sm font-bold text-brand-teal-text hover:bg-slate-50"
+              disabled={saving}
+              onClick={() => { onClose(); onBookAgain(booking); }}
+            >
+              Book again for {booking.dogName}
+            </button>
+          )}
 
           <DeliveryFailureCard
             booking={booking}
