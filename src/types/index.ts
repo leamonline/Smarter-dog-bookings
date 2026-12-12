@@ -106,6 +106,8 @@ export interface Dog {
 export interface Booking {
   id: string;
   staffRevision?: number;
+  /** Present only on the staff save result when the notification queue was used. */
+  _rescheduleNotificationOperationId?: string;
   dogName: string;
   breed: string;
   size: DogSize;

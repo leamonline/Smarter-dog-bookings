@@ -19,6 +19,7 @@ import { BOOKING_STATUS } from "../../constants/index";
 import { DashboardShell } from "../dashboard/DashboardShell.jsx";
 import { LeftSidebar } from "../dashboard/LeftSidebar.jsx";
 import { BookingMainPanel } from "../dashboard/BookingMainPanel.jsx";
+import { StaffRescheduleReviews } from "../dashboard/StaffRescheduleReviews";
 import { RightWorkflowSidebar } from "../dashboard/RightWorkflowSidebar.jsx";
 import { DaySettingsDrawer } from "../dashboard/DaySettingsDrawer.jsx";
 import { OverviewDrawer } from "../dashboard/OverviewDrawer.jsx";
@@ -317,6 +318,8 @@ export function WeekCalendarView({
           <DeliveryFailuresCard data={failures} onSelectFailure={handleSelectFailure} />
         </div>
       )}
+
+      <StaffRescheduleReviews />
 
       <PullToRefresh onRefresh={onRefresh} className="lg:flex-1 lg:min-h-0 lg:flex lg:flex-col">
         <DashboardShell

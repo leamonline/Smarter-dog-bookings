@@ -15,6 +15,9 @@
 //     moveTodo, decideRescheduleRequest, completeClosureTask }
 // ============================================================
 
+import {
+  staffRescheduleNotificationsEnabled,
+} from "../staffRescheduleNotification";
 import { useSyncExternalStore, useMemo } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "../client";
@@ -28,7 +31,7 @@ import type { Database } from "../database.types";
 
 export type Todo = Database["public"]["Tables"]["salon_todos"]["Row"];
 
-export type TodoResult = { ok: true } | { ok: false; error: string };
+export type TodoResult = { ok: true; noticeOperationId?: string } | { ok: false; error: string };
 
 interface TodosState {
   todos: Todo[];
@@ -225,17 +228,21 @@ async function decideRescheduleRequest(
     return { ok: false, error: "Couldn't decide that request." };
   }
 
-  const { error } = await decideCustomerOverrideRescheduleRequest(supabase, {
-    requestId,
-    decision,
-    reason,
-  });
+  const notifyApproval = decision === "approve" && staffRescheduleNotificationsEnabled();
+  const { data, error } = notifyApproval
+    ? await supabase.rpc("staff_reschedule_notification", {
+      p_operation_id: requestId, p_action: "approve", p_input: { reason },
+    })
+    : await decideCustomerOverrideRescheduleRequest(supabase, { requestId, decision, reason });
   if (error) {
     return {
       ok: false,
       error: error.message || "Couldn't decide that request.",
     };
   }
+
+  const hasNotice = notifyApproval && data && typeof data === "object" && !Array.isArray(data) &&
+    Array.isArray(data.intents) && data.intents.length > 0;
 
   setState({
     todos: state.todos.map((todo) =>
@@ -244,7 +251,7 @@ async function decideRescheduleRequest(
         : todo,
     ),
   });
-  return { ok: true };
+  return hasNotice ? { ok: true, noticeOperationId: requestId } : { ok: true };
 }
 
 async function completeClosureTask(taskId: string): Promise<TodoResult> {

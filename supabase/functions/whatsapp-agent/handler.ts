@@ -2597,10 +2597,20 @@ async function handleStatus(supabase: SupabaseClient, status: MetaStatus) {
 
   const { data: currentRow } = await supabase
     .from("whatsapp_messages")
-    .select("status")
+    .select("status,delivered_at,read_at")
     .eq("meta_message_id", status.id)
     .eq("direction", "outbound")
     .maybeSingle();
+
+  if (status.status === "failed" && status.errors?.some((error) => Number(error.code) === 131026) &&
+      currentRow?.status !== "delivered" && currentRow?.status !== "read" &&
+      !currentRow?.delivered_at && !currentRow?.read_at &&
+      Deno.env.get("STAFF_RESCHEDULE_NOTIFICATION_ROUTE") === "whatsapp_sms") {
+    const { error } = await supabase.rpc("staff_reschedule_delivery", {
+      p_operation_id: null, p_action: "whatsapp_undelivered", p_input: { providerId: status.id },
+    });
+    if (error) console.error("Could not record definitive staff reschedule non-delivery", error.code);
+  }
 
   if (!shouldAdvanceWhatsAppStatus(currentRow?.status as string | null | undefined, status.status)) {
     return;

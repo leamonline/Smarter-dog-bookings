@@ -184,3 +184,17 @@ does not select it, and older collection callers receive a refusal. Roll out
 the claim migration before the Edge deployment, then refresh website clients
 and install the reviewed iPhone build. The existing WhatsApp delivery-failure
 fallback continues to require its separate positive undeliverable evidence.
+
+## Staff reschedule delivery review
+
+When reschedule notifications are enabled, the Bookings diary shows unresolved
+attempts in **Reschedule delivery reviews**. A row identifies the dog or dogs,
+recipient, channel, attempt time and reference. Use the provider records or
+Inbox evidence to confirm the outcome before acting. A timeout, a missing
+Inbox entry or a negative search alone does not establish non-delivery.
+
+Record the evidence reference and reason, then **Mark delivered** or
+**Confirm unsent and authorise retry**. The second action queues one delivery
+only while the saved appointment still matches the update. It closes a reversed
+or superseded update. A confirmed original delivery can release a correction
+already held by Undo. Staff cannot use a review to repeat the booking write.

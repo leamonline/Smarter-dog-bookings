@@ -1,4 +1,5 @@
 // src/components/booking/SlotGrid.jsx
+import { useStaffRescheduleNotice } from "../../hooks/useStaffRescheduleNotice";
 import { useMemo, useCallback, useEffect, useRef } from "react";
 import { getSeatStatesForSlot, canBookSlot } from "../../engine/capacity";
 import { excludeCancelled } from "../../engine/occupancy";
@@ -46,6 +47,7 @@ export function SlotGrid({
   onCloseFromSlot,
 }) {
   const toast = useToast();
+  const { notify: notifyReschedule } = useStaffRescheduleNotice(toast);
 
   // Drop rows that do not occupy a seat (Cancelled and No-show) so the grid
   // never renders a phantom card or counts a freed seat.
@@ -101,8 +103,9 @@ export function SlotGrid({
         return;
       }
       toast.show(`Moved ${name} to ${targetSlot}`, "success");
+      if (result?._rescheduleNotificationOperationId) void notifyReschedule(result._rescheduleNotificationOperationId);
     },
-    [onMoveBooking, canDropAt, toast],
+    [onMoveBooking, canDropAt, toast, notifyReschedule],
   );
 
   const dnd = useSlotDragAndDrop({

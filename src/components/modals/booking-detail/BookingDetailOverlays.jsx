@@ -4,6 +4,7 @@ import { canBookSlot } from "../../../engine/capacity";
 import { getDefaultOpenForDate } from "../../../engine/utils";
 import { toDateStr } from "../../../supabase/transforms";
 import { useToast } from "../../../contexts/ToastContext.jsx";
+import { useStaffRescheduleNotice } from "../../../hooks/useStaffRescheduleNotice";
 import { useGroomPhotos } from "../../../hooks/useGroomPhotos";
 import { ConfirmDialog } from "../../shared/ConfirmDialog.jsx";
 import { ExitConfirmDialog } from "./ExitConfirmDialog.jsx";
@@ -71,6 +72,7 @@ export function BookingDetailOverlays({
   onClose,
 }) {
   const toast = useToast();
+  const rescheduleNotice = useStaffRescheduleNotice(toast);
   const { uploadPhoto } = useGroomPhotos();
 
   const handleSelectDate = (newDate) => {
@@ -148,6 +150,28 @@ export function BookingDetailOverlays({
             sizeTheme={sizeTheme}
             onClose={() => setShowReschedule(false)}
             onConfirm={async (newDateStr, newSlot, options = {}) => {
+              if (rescheduleNotice.enabled) {
+                if (!Number.isInteger(booking.staffRevision)) {
+                  toast.show("Refresh the booking before rescheduling it.", "error");
+                  return;
+                }
+                if (newDateStr === currentDateStr && newSlot === booking.slot) {
+                  setShowReschedule(false);
+                  return;
+                }
+                const moved = await rescheduleNotice.move({
+                  bookingId: booking.id,
+                  revision: booking.staffRevision,
+                  date: newDateStr,
+                  slot: newSlot,
+                  capacityOverride: options.capacityOverride === true,
+                });
+                if (moved) {
+                  setShowReschedule(false);
+                  onClose();
+                }
+                return;
+              }
               const oldDateStr = currentDateStr;
               const oldSlot = booking.slot;
               const updated = {

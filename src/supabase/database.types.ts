@@ -5395,6 +5395,18 @@ export type Database = {
         }
         Returns: Json
       }
+      staff_reschedule_delivery: {
+        Args: { p_action: string; p_input: Json; p_operation_id: string }
+        Returns: Json
+      }
+      staff_reschedule_notification: {
+        Args: { p_action: string; p_input: Json; p_operation_id: string }
+        Returns: Json
+      }
+      staff_reschedule_reconciliation: {
+        Args: { p_action: string; p_input: Json }
+        Returns: Json
+      }
       staff_whatsapp_number_opt_out_scope: {
         Args: { p_phone: string }
         Returns: Json

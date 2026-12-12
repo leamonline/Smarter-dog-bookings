@@ -170,26 +170,27 @@ Failing closed before the command transaction differs from delivery failure
 after commit. The former produces no appointment mutation; the latter leaves
 the committed appointment intact and exposes delivery work.
 
+## Undo of a single-dog staff move
+
+When staff move one dog within a multi-dog appointment, the update describes
+only that dog's saved new time. Undo cancels the update if the worker has not
+started the provider attempt. If the provider accepted the update, Undo queues
+a correction for the same dog and recipient with the restored time. If provider
+acceptance is uncertain, hold the correction until reconciliation determines
+whether the original update went out.
+
 ## Channel selection and unresolved fallback
 
 The intent snapshots recipient preferences, requested channel, template/payload
 version and the fallback-policy version used for the decision. Channel
 formatting stays outside the domain transaction.
 
-For staff-reschedule notifications, the exact automatic fallback sequence is
-**unresolved**. This specification does not assume SMS, email, free-form
-WhatsApp or no fallback. A human decision must define:
-
-- eligible primary and fallback channels;
-- consent/preference and suppression precedence;
-- when a provider failure is retryable versus fallback-eligible;
-- wording/template parity between channels;
-- whether provider acceptance on one channel suppresses all others; and
-- staff/manual-contact behaviour when no channel is usable.
-
-Until that decision is recorded and implemented, the worker may use only the
-explicitly approved primary route and must expose failure/unknown state for
-staff. It must not improvise a fallback.
+For staff-reschedule notifications, use SMS if the approved WhatsApp route is
+unavailable or WhatsApp definitively did not send. Check the recipient's SMS
+eligibility and opt-out status first. A recipient's explicit SMS preference
+uses SMS directly. Suppression and an explicit email preference still take
+precedence. When either provider's outcome is uncertain, hold the intent and
+reconcile it before any further attempt.
 
 ## Receipt and UI contract
 

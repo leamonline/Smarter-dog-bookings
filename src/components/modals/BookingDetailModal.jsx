@@ -1,3 +1,4 @@
+import { notifyStaffReschedule } from "../../hooks/useStaffRescheduleNotice";
 import { useMemo, useEffect, useCallback, useState, lazy, Suspense } from "react";
 import { useBookingEditState } from "../../hooks/useBookingEditState.ts";
 import { useSlotAvailability } from "../../hooks/useSlotAvailability.ts";
@@ -244,6 +245,7 @@ export function BookingDetailModal({
     configPricing,
     onUpdate,
     onUpdateDog,
+    onRescheduleNotice: (operationId) => notifyStaffReschedule(toast, operationId),
   });
 
   // Autosave — lightweight save of booking fields while editing.

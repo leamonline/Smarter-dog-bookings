@@ -4,7 +4,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(29);
+select plan(31);
 \ir fixtures/ensure_local_vault_secrets.psql
 
 insert into auth.users (id) values
@@ -361,10 +361,10 @@ select set_config(
 );
 
 create temp table _approve_decision as
-select public.decide_customer_override_reschedule_request(
+select public.staff_reschedule_notification(
   (select (receipt->>'request_id')::uuid from _approve_request),
   'approve',
-  'Approved by staff'
+  '{"reason":"Approved by staff"}'
 ) as receipt;
 
 select is(
@@ -431,12 +431,26 @@ select ok(
   'approval completes the linked staff task'
 );
 
+select is((select count(*) from smarter_dog_private.staff_reschedule_intents
+  where operation_id = (select (receipt->>'request_id')::uuid from _approve_request)),
+  1::bigint, 'the approved group creates one notification for the owner');
+
+select results_eq(
+  $$select line->>'dogId', line->>'slot' from smarter_dog_private.staff_reschedule_intents i
+    cross join lateral jsonb_array_elements(i.appointment_lines) line
+    where i.operation_id = (select (receipt->>'request_id')::uuid from _approve_request)
+    order by line->>'dogId'$$,
+  $$values ('17500000-0000-4000-8000-000000000011'::text,'11:00'::text),
+    ('17500000-0000-4000-8000-000000000012'::text,'11:30'::text)$$,
+  'the grouped notification contains each moved dog and its saved slot'
+);
+
 set local role authenticated;
 select is(
-  public.decide_customer_override_reschedule_request(
+  public.staff_reschedule_notification(
     (select (receipt->>'request_id')::uuid from _approve_request),
     'approve',
-    'Approved by staff'
+    '{"reason":"Approved by staff"}'
   )->>'replayed',
   'true',
   'an exact repeated approval is idempotent'

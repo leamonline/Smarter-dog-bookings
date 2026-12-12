@@ -1,4 +1,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import {
+  saveStaffRescheduleEdit,
+  staffRescheduleNotificationsEnabled,
+} from "../staffRescheduleNotification";
 import { supabase } from "../client";
 import { CHANNELS, uniqueChannelName } from "../realtimeChannels";
 import { takeBootPrefetch } from "../bootPrefetch.js";
@@ -788,6 +792,12 @@ export function useBookings(
         return updateQuery;
       };
 
+      const notifyAppointmentEdit = staffRescheduleNotificationsEnabled() &&
+        !updatedBooking._confirmArrival && !updatedBooking._unconfirmArrival &&
+        ((updatePayload.booking_date !== undefined && updatePayload.booking_date !== (currentRow?.booking_date ?? _fromDateStr)) ||
+         (updatePayload.slot !== undefined && updatePayload.slot !== currentRow?.slot));
+      const noticeOperationId = notifyAppointmentEdit ? crypto.randomUUID() : null;
+
       // An Undo that puts Booked back asks the database to do so only while
       // the saved row is still Reconfirmed, in the same UPDATE. A check-in
       // made on another device that has not reached this one yet must not be
@@ -796,7 +806,11 @@ export function useBookings(
       // the Undo retries clearing only the confirmation, under the same
       // staff-source guard, and the newer status stands.
       const restoresBooked = Boolean(updatedBooking._unconfirmArrival) && "status" in updatePayload;
-      let response = restoresBooked
+      let response = noticeOperationId
+        ? isVersioned
+          ? await saveStaffRescheduleEdit(noticeOperationId, updatedBooking.id, expectedRevision, updatePayload)
+          : { data: null, error: { message: "Refresh the booking before rescheduling it." } }
+        : restoresBooked
         ? await sendUpdate(updatePayload)
           .eq("status", BOOKING_STATUS.RECONFIRMED)
           .select("*")
@@ -804,7 +818,7 @@ export function useBookings(
         : isVersioned
           ? await sendUpdate(updatePayload).select("*").maybeSingle()
           : await sendUpdate(updatePayload).select("*").single();
-      if (restoresBooked && !response.error && !response.data) {
+      if (!noticeOperationId && restoresBooked && !response.error && !response.data) {
         const confirmationOnly = { ...updatePayload };
         delete (confirmationOnly as { status?: string }).status;
         if (!isVersioned) {
@@ -852,6 +866,9 @@ export function useBookings(
       ));
 
       const persisted = dbBookingsToArray([data], dogsById, humansById)[0];
+      if (persisted && noticeOperationId && "hasNotice" in response && response.hasNotice) {
+        persisted._rescheduleNotificationOperationId = noticeOperationId;
+      }
 
       // Fire the staff "ready for collection" prompt only on the actual
       // transition into Ready (not on edits to an already-Ready booking,
