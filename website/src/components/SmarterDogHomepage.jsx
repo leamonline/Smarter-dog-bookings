@@ -23,7 +23,7 @@ import { goToBooking } from '../utils/booking';
 const SmarterDogHomepage = () => {
   return (
     <div
-      className="min-h-screen pb-24 md:pb-0"
+      className="min-h-screen pb-[var(--booking-bar-height,6rem)] md:pb-0"
       style={{
         backgroundColor: colors.offWhite,
         fontFamily: "'Montserrat', sans-serif"

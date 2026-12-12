@@ -6,7 +6,7 @@ import { useMonthBookings } from "../../supabase/hooks/useMonthBookings";
 import { useMonthDaySettings } from "../../supabase/hooks/useMonthDaySettings";
 import { DAY_CAPACITY } from "../../engine/utilisation";
 import { dayCircleStyle, startOfDay } from "../layout/DayTab.jsx";
-import { IconButton } from "../ui";
+import { IconButton, Select } from "../ui";
 
 export function MiniCalendarCard({ currentDateObj, onSelectDate, bare = false }) {
   const todayStr = toDateStr(new Date());
@@ -27,11 +27,21 @@ export function MiniCalendarCard({ currentDateObj, onSelectDate, bare = false })
   // before the bookings arrive.
   const monthLoading = monthBookingsLoading || monthDaySettingsLoading;
 
-  const { weeks, monthName } = useMemo(() => {
+  // Keep adjacent years within reach even at the December/January boundary.
+  const monthOptions = useMemo(() => {
+    const formatter = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
+    return Array.from({ length: 36 }, (_, index) => {
+      const date = new Date(viewYear - 1, index, 1);
+      return { value: date.getFullYear() * 12 + date.getMonth(), label: formatter.format(date) };
+    });
+  }, [viewYear]);
+
+  const displayedMonth = monthOptions[12 + viewMonth];
+
+  const weeks = useMemo(() => {
     const first = new Date(viewYear, viewMonth, 1);
     const last = new Date(viewYear, viewMonth + 1, 0);
     const startDay = first.getDay() === 0 ? 6 : first.getDay() - 1;
-    const mName = first.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
     const rows = [];
     let week = new Array(startDay).fill(null);
     for (let d = 1; d <= last.getDate(); d++) {
@@ -42,7 +52,7 @@ export function MiniCalendarCard({ currentDateObj, onSelectDate, bare = false })
       while (week.length < 7) week.push(null);
       rows.push(week);
     }
-    return { weeks: rows, monthName: mName };
+    return rows;
   }, [viewYear, viewMonth]);
 
   const goMonth = (offset) => {
@@ -60,13 +70,21 @@ export function MiniCalendarCard({ currentDateObj, onSelectDate, bare = false })
           : "bg-white rounded-card border border-slate-200/70 overflow-hidden"
       }
     >
-      <header className="flex items-center gap-2 px-4 py-3 border-b border-slate-100">
+      <header className="flex items-center gap-1 px-2 py-2 border-b border-slate-100">
         <IconButton label="Previous month" onClick={() => goMonth(-1)}>
           <ChevronLeft size={16} strokeWidth={2.5} />
         </IconButton>
-        <div className="flex-1 text-center text-sm font-bold text-brand-ink font-display">
-          {monthName}
-        </div>
+        <Select
+          aria-label="Jump to month"
+          className="min-w-0 flex-1 min-h-11 px-1! text-center"
+          value={displayedMonth.value}
+          onChange={(event) => goMonth(Number(event.target.value) - displayedMonth.value)}
+        >
+          {monthOptions.map(({ value, label }) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </Select>
+        <span aria-live="polite" className="sr-only">{displayedMonth.label}</span>
         <IconButton label="Next month" onClick={() => goMonth(1)}>
           <ChevronRight size={16} strokeWidth={2.5} />
         </IconButton>

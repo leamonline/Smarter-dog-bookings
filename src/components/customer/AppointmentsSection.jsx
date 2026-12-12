@@ -14,8 +14,6 @@ import { titleCase } from "../../utils/text";
  * This component now renders:
  *   • a collapsible header with a chevron that rotates 180° when open
  *   • each row in the new compact format: "{date} — {service} · £{price}"
- *   • a Sync to calendar action (only if there are upcoming bookings —
- *     decided in the parent and passed via onSubscribe)
  */
 
 // A past price is history, so it is the amount recorded as taken (pounds,
@@ -33,7 +31,6 @@ export function AppointmentsSection({
   hasMorePast,
   loadingMore,
   onLoadMore,
-  onSubscribe,
   dataLoaded = true,
 }) {
   const isEmpty = pastBookings.length === 0;
@@ -100,18 +97,6 @@ export function AppointmentsSection({
             >
               {loadingMore ? "Loading…" : "Load more past appointments"}
             </button>
-          )}
-
-          {onSubscribe && (
-            <div className="mt-3 pt-3 border-t border-[rgba(31,31,31,0.07)] text-center">
-              <button
-                type="button"
-                onClick={onSubscribe}
-                className="text-xs text-[var(--color-ink-soft)] font-semibold cursor-pointer bg-transparent border-none hover:text-[var(--color-ink)]"
-              >
-                Sync upcoming bookings to your calendar
-              </button>
-            </div>
           )}
         </div>
       )}
