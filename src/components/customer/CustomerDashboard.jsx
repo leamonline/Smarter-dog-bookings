@@ -9,10 +9,11 @@ import { TrustedHumansSection } from "./TrustedHumansSection.jsx";
 import { AppointmentsSection } from "./AppointmentsSection.jsx";
 import { BookingCard } from "./BookingCard.jsx";
 import { CalendarSubscribeModal } from "./CalendarSubscribeModal";
+import { Button } from "../ui/Button.jsx";
 import { ConfirmDialog } from "../shared/ConfirmDialog.jsx";
 import { useToast } from "../../contexts/ToastContext.jsx";
 import { friendlySaveError } from "../../utils/friendlyError";
-import { PawPrint, MessageCircle, Mail } from "lucide-react";
+import { CalendarDays, PawPrint, MessageCircle, Mail } from "lucide-react";
 import { BOOKING_STATUS } from "../../constants/salon";
 import { lastVisitEntries } from "../../engine/repeatBooking";
 import { isOnlineBookableDog } from "../../engine/nextAvailableSlot";
@@ -370,6 +371,17 @@ export function CustomerDashboard({ humanRecord, onSignOut }) {
             nextSlotDogName={nextSlotDog?.name}
           />
 
+          {upcomingBookings.length > 0 && (
+            <Button
+              variant="link"
+              className="portal-section--full min-h-11 whitespace-normal! text-brand-cyan! hover:text-brand-cyan-dark!"
+              iconLeft={<CalendarDays size={18} aria-hidden="true" className="shrink-0" />}
+              onClick={() => setShowCalendarModal(true)}
+            >
+              Sync all appointments to your calendar
+            </Button>
+          )}
+
           {/* Three-column row: My details | My dogs | Trusted humans */}
           <div className="portal-section--full portal-trio">
             <MyDetailsCard
@@ -425,7 +437,6 @@ export function CustomerDashboard({ humanRecord, onSignOut }) {
               hasMorePast={hasMorePast}
               loadingMore={loadingMore}
               onLoadMore={loadMore}
-              onSubscribe={upcomingBookings.length > 0 ? () => setShowCalendarModal(true) : null}
             />
           </div>
 

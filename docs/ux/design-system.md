@@ -94,6 +94,16 @@ polaroid settling, one mascot bounce) and is removed under
   shell. Existing shell geometry is an encapsulated exception to the general
   radius/shadow scale, pending a separate pixel-preserving token migration.
 
+## Calendar navigation
+
+In the portal, offer calendar sync once below upcoming appointments, including
+the first booking. Keep individual calendar downloads with each appointment.
+In the staff month grid, the month picker and arrows only change the month in
+view. Selecting a day changes the diary date.
+
+On the public homepage, use the measured mobile booking bar height for footer
+clearance, cookie preferences and the scroll-to-top control.
+
 ## Feedback and copy
 
 Hero lines may carry the flyer's wit ("Come scruffy. Leave gorgeous.", "All
