@@ -111,6 +111,14 @@ export function ThreadPane({
   const lastConversationIdRef = useRef(null);
 
   const lastScrollTopRef = useRef(null);
+  // WebKit can deliver the scroll event from our own write after the
+  // keyboard has resized the log. Remember the actual (clamped) offset now
+  // so that delayed event cannot be mistaken for scrolling into history.
+  const pinToLatest = useCallback((element) => {
+    element.scrollTop = element.scrollHeight;
+    lastScrollTopRef.current = element.scrollTop;
+  }, []);
+
   const handleThreadScroll = useCallback(() => {
     const element = threadScrollRef.current;
     if (!element) return;
@@ -131,13 +139,13 @@ export function ThreadPane({
     if (!element) return;
     const isFreshConversation = lastConversationIdRef.current !== selectedId;
     if (isFreshConversation || isNearBottomRef.current) {
-      element.scrollTop = element.scrollHeight;
+      pinToLatest(element);
       isNearBottomRef.current = true;
       setShowJump(false);
     }
     lastConversationIdRef.current = selectedId;
     // A staff booking note arriving (Book from Inbox) grows the log too.
-  }, [selectedId, loadingDetail, detailError, messages.length, bookingActions.length, linkedBookings.length]);
+  }, [selectedId, loadingDetail, detailError, messages.length, bookingActions.length, linkedBookings.length, pinToLatest]);
 
   useEffect(() => {
     // Absent means "leave the thread where it is". An empty string is the
@@ -166,12 +174,12 @@ export function ThreadPane({
     const element = threadScrollRef.current;
     if (!element || typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver(() => {
-      if (isNearBottomRef.current) element.scrollTop = element.scrollHeight;
+      if (isNearBottomRef.current) pinToLatest(element);
     });
     observer.observe(element);
     if (element.firstElementChild) observer.observe(element.firstElementChild);
     return () => observer.disconnect();
-  }, [selectedId]);
+  }, [selectedId, pinToLatest]);
 
   if (!selectedId) {
     return (
@@ -415,7 +423,7 @@ export function ThreadPane({
         <Button variant="quiet" size="sm" type="button" className="thread-optional-compact thread-jump flex min-h-11 shrink-0 items-center gap-1 self-center rounded-full px-3 text-caption font-semibold text-brand-ink hover:bg-brand-paper"
           onClick={() => {
             const log = threadScrollRef.current;
-            if (log) log.scrollTop = log.scrollHeight;
+            if (log) pinToLatest(log);
             isNearBottomRef.current = true;
             setShowJump(false);
           }}

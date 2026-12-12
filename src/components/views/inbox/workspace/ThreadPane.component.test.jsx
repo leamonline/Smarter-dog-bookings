@@ -228,6 +228,13 @@ describe("ThreadPane", () => {
       for (const callback of callbacks) callback([], null);
       await waitFor(() => expect(scrollTop).toBe(500));
 
+      // WebKit delivers the previous automatic scroll after the available
+      // height changes. The offset is unchanged but the bottom has moved.
+      Object.defineProperty(log, "scrollHeight", { configurable: true, value: 900 });
+      fireEvent.scroll(log);
+      for (const callback of callbacks) callback([], null);
+      await waitFor(() => expect(scrollTop).toBe(900));
+
       // Reading history: the shrink leaves the reader where they were.
       scrollTop = 200;
       fireEvent.scroll(log);
