@@ -148,7 +148,12 @@ export async function resolveCustomerPortalPolicy(
     onRpcError?.(error);
     return UNKNOWN_PORTAL_POLICY;
   }
-  return parseCustomerPortalPolicy(data);
+  const policy = parseCustomerPortalPolicy(data);
+  if (data?.bookingHorizonDays !== policy.horizonDays) {
+    onRpcError?.(new Error("Invalid booking horizon"));
+    return UNKNOWN_PORTAL_POLICY;
+  }
+  return policy;
 }
 
 /**

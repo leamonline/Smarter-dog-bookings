@@ -3,7 +3,7 @@ import { readRepeatEntries, type RepeatEntry } from "./repeatBooking";
 /**
  * How the customer booking wizard is entered: the URL and route state that
  * other screens set before sending the customer to /new. Moved out of
- * BookingWizard.tsx unchanged; each function takes the raw `location.search`
+ * BookingWizard.tsx; each function takes the raw `location.search`
  * string and `location.state` so it stays free of React and the router.
  */
 
@@ -34,12 +34,14 @@ const UUID_RE =
 export function parseRescheduleSource(
   search: string,
   routeState: unknown,
+  humanId?: string,
 ): RescheduleFromState | null {
-  const state = routeState as { rescheduleFrom?: RescheduleFromState } | null;
+  const state = routeState as { humanId?: string; rescheduleFrom?: RescheduleFromState } | null;
   const queryId = new URLSearchParams(search).get("reschedule");
   if (queryId !== null) {
     if (!UUID_RE.test(queryId)) return { id: queryId, invalid: true };
-    return state?.rescheduleFrom?.id === queryId
+    // A history entry may survive sign-out and be reopened by another customer.
+    return state?.humanId === humanId && state?.rescheduleFrom?.id === queryId
       ? state.rescheduleFrom
       : { id: queryId };
   }

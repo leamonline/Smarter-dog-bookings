@@ -33,6 +33,7 @@ const savedDraft = {
 };
 
 vi.mock("../../../supabase/customerClient", () => ({
+  customerReadyFor: () => true,
   customerSupabase: { rpc: vi.fn(), from: vi.fn() },
 }));
 

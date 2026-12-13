@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RepoErrorShape } from "../../engine/confirmFailure";
+import { customerReadError } from "../../supabase/customerReadError";
+import { logger } from "../../lib/logger";
 import type { CustomerDog } from "../../supabase/repositories/dogsRepo";
 import type { WizardClient } from "./wizardClient";
 
@@ -9,13 +10,15 @@ import type { WizardClient } from "./wizardClient";
  * earlier answer can never overwrite a later one.
  */
 export function useCustomerDogs(wizard: WizardClient, humanId: string) {
+  const ready = wizard.connected && wizard.readyFor(humanId);
+  const [owner, setOwner] = useState(humanId);
   const [dogs, setDogs] = useState<CustomerDog[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
 
   const refetch = useCallback(async () => {
-    if (!wizard.connected) return;
+    if (!ready || !wizard.readyFor(humanId)) return;
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -23,13 +26,13 @@ export function useCustomerDogs(wizard: WizardClient, humanId: string) {
     setLoading(true);
     setError(null);
     try {
-      if (!wizard.connected) throw new Error("Not connected");
       const { dogs: rows, error: fetchErr } = await wizard.listDogs({
         humanId,
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
       if (fetchErr) throw fetchErr;
+      setOwner(humanId);
       setDogs(
         rows.map((d) => {
           const breed = d.breed || "";
@@ -47,14 +50,21 @@ export function useCustomerDogs(wizard: WizardClient, humanId: string) {
       );
     } catch (err) {
       if (controller.signal.aborted) return;
-      setError((err as RepoErrorShape).message || "Could not load your dogs");
+      const failure = customerReadError(err);
+      if (failure.kind === "permission" || failure.kind === "server") {
+        logger.error("Customer dog read failed", new Error(failure.kind), {
+          tags: { hook: "useCustomerDogs", op: "listDogs" },
+        });
+      }
+      setError(failure.kind === "server" ? "Could not load your dogs" : failure.message);
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [humanId, wizard]);
+  }, [humanId, ready, wizard]);
 
   useEffect(() => {
-    refetch();
+    setDogs([]);
+    void refetch();
     return () => controllerRef.current?.abort();
   }, [refetch]);
 
@@ -62,5 +72,10 @@ export function useCustomerDogs(wizard: WizardClient, humanId: string) {
     setDogs((prev) => [...prev, dog]);
   }, []);
 
-  return { dogs, loading, error, refetch, addDog };
+  return {
+    dogs: ready && owner === humanId ? dogs : [],
+    loading: ready && loading,
+    error: ready ? error : "Please sign in to see your dogs.",
+    refetch, addDog,
+  };
 }

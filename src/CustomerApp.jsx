@@ -52,6 +52,13 @@ export default function CustomerApp() {
 }
 
 function CustomerAppContent() {
+  const auth = useCustomerAuth();
+  // Remount gates as well as routes. Late profile/signup reads must never
+  // complete a different account's gates.
+  return <CustomerRoutes key={auth.user?.id} auth={auth} />;
+}
+
+function CustomerRoutes({ auth }) {
   const navigate = useNavigate();
   const location = useLocation();
   const {
@@ -73,7 +80,7 @@ function CustomerAppContent() {
     refreshHumanRecord,
     createPendingHuman,
     clearMustSetPassword,
-  } = useCustomerAuth();
+  } = auth;
 
   // Profile-completion gate. Called unconditionally (rules of hooks); it
   // returns complete=true / loading=false while humanRecord is null, so it's
@@ -119,6 +126,18 @@ function CustomerAppContent() {
           <div className="h-4 w-32 mx-auto bg-slate-200 rounded animate-pulse" />
           <div className="h-48 bg-slate-200 rounded-xl animate-pulse" />
           <div className="h-12 bg-slate-200 rounded-lg animate-pulse" />
+        </div>
+      </CenteredScreen>
+    );
+  }
+
+  if (auth.configured && (auth.phase === "unavailable" || auth.phase === "expired")) {
+    return (
+      <CenteredScreen>
+        <div role="alert" className="wizard-card">
+          <p>{auth.phase === "expired" ? "Your session has expired." : "We couldn’t check your account. Check your connection and try again."}</p>
+          <button className="portal-btn" onClick={auth.retrySession}>Try again</button>
+          <button className="portal-btn" onClick={signOut}>Sign out</button>
         </div>
       </CenteredScreen>
     );

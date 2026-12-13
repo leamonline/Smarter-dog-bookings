@@ -46,6 +46,7 @@ const allocation = {
 };
 
 vi.mock("../../../supabase/customerClient", () => ({
+  customerReadyFor: () => true,
   customerSupabase: { rpc: mocks.rpc, from: mocks.from },
 }));
 

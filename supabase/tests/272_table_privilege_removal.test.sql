@@ -4,7 +4,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(9);
+select plan(11);
 
 select is(
   (select count(*)
@@ -77,6 +77,14 @@ select throws_ok(
   '42501',
   null,
   'anon reading bookings is refused by privilege, not just by RLS'
+);
+select throws_ok(
+  $$ select count(*) from public.dogs $$,
+  '42501', null, 'anon cannot read customer dogs'
+);
+select throws_ok(
+  $$ select public.current_customer_booking_rules() $$,
+  '42501', null, 'anon cannot execute customer booking rules'
 );
 reset role;
 

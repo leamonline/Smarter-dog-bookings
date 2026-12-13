@@ -12,7 +12,7 @@ function wizardOf(listDogs: unknown, connected = true): never {
   const key = listDogs as object;
   const hit = cache.get(key);
   if (hit) return hit;
-  const w = { connected, listDogs } as never;
+  const w = { connected, readyFor: () => true, listDogs } as never;
   cache.set(key, w);
   return w;
 }
@@ -41,10 +41,10 @@ describe("useCustomerDogs", () => {
     expect(listDogs.mock.calls[0][0].humanId).toBe("human-1");
   });
 
-  it("surfaces the repository message, or a friendly default", async () => {
-    const w1 = wizardOf(vi.fn().mockResolvedValue({ dogs: [], error: { message: "RLS says no" } }));
+  it("replaces SQL errors with safe copy", async () => {
+    const w1 = wizardOf(vi.fn().mockResolvedValue({ dogs: [], error: { code: "42501", message: "permission denied for table dogs" } }));
     const a = renderHook(() => useCustomerDogs(w1, "h"));
-    await waitFor(() => expect(a.result.current.error).toBe("RLS says no"));
+    await waitFor(() => expect(a.result.current.error).toMatch(/contact the salon/));
     expect(a.result.current.loading).toBe(false);
 
     const w2 = wizardOf(vi.fn().mockRejectedValue(new Error("")));
@@ -52,11 +52,11 @@ describe("useCustomerDogs", () => {
     await waitFor(() => expect(b.result.current.error).toBe("Could not load your dogs"));
   });
 
-  it("does nothing when not connected (and stays in its loading state)", () => {
+  it("does not spin when disconnected", () => {
     const listDogs = vi.fn();
     const { result } = renderHook(() => useCustomerDogs(wizardOf(listDogs, false), "h"));
     expect(listDogs).not.toHaveBeenCalled();
-    expect(result.current.loading).toBe(true);
+    expect(result.current.loading).toBe(false);
   });
 
   it("a retry aborts the load in flight, and only the latest answer wins", async () => {
@@ -75,6 +75,37 @@ describe("useCustomerDogs", () => {
     await act(async () => { resolvers[0]({ dogs: [row("old")], error: null }); });
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.dogs.map((d) => d.id)).toEqual(["new"]);
+  });
+
+  it("discards A after sign-out and loads only B on restoration", async () => {
+    let resolve!: (value: unknown) => void;
+    const listDogs = vi.fn().mockImplementationOnce(() => new Promise(r => { resolve = r; }))
+      .mockResolvedValue({ dogs: [row("b")] });
+    let owner = "";
+    const wizard = { connected: true, listDogs, readyFor: (id: string) => id === owner } as never;
+    const { result, rerender } = renderHook(id => useCustomerDogs(wizard, id), { initialProps: "a" });
+    expect(listDogs).not.toHaveBeenCalled();
+    owner = "a";
+    rerender("a");
+    owner = "";
+    rerender("a");
+    expect(listDogs.mock.calls[0][0].signal.aborted).toBe(true);
+    owner = "b";
+    rerender("b");
+    await waitFor(() => expect(result.current.dogs[0]?.id).toBe("b"));
+    await act(async () => resolve({ dogs: [row("a")] }));
+    expect(result.current.dogs.map(d => d.id)).toEqual(["b"]);
+    owner = "";
+    rerender("b");
+    expect(result.current.dogs).toEqual([]);
+  });
+
+  it("allows retry after an offline read", async () => {
+    const read = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue({ dogs: [row("a")] });
+    const { result } = renderHook(() => useCustomerDogs(wizardOf(read), "a"));
+    await waitFor(() => expect(result.current.error).toMatch(/connection/));
+    await act(() => result.current.refetch());
+    expect(result.current.dogs[0]?.id).toBe("a");
   });
 
   it("aborts on unmount", () => {

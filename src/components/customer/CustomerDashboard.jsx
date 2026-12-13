@@ -359,6 +359,7 @@ export function CustomerDashboard({ humanRecord, onSignOut }) {
 
           {/* Booking card — single source of truth for the next-action block. */}
           <BookingCard
+            humanId={humanRecord.id}
             upcomingBookings={upcomingBookings}
             visitBookings={bookings}
             dogs={dogs}

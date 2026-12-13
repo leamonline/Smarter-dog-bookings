@@ -110,6 +110,16 @@ describe("parseCustomerPortalPolicy", () => {
 });
 
 describe("resolveCustomerPortalPolicy", () => {
+  it("distinguishes a missing horizon from an actual 28-day policy", async () => {
+    const errors: unknown[] = [];
+    for (const data of [{}, { bookingHorizonDays: 28 }]) {
+      const client = { rpc: async () => ({ data, error: null }) };
+      const policy = await resolveCustomerPortalPolicy(client as never, error => errors.push(error));
+      expect(policy.horizonDays).toBe(28);
+      expect(errors).toHaveLength(1);
+    }
+  });
+
   it("returns the unknown policy on an RPC error, so no promise is rendered", async () => {
     const client = { rpc: async () => ({ data: null, error: new Error("unavailable") }) };
     await expect(resolveCustomerPortalPolicy(client as never)).resolves.toEqual(

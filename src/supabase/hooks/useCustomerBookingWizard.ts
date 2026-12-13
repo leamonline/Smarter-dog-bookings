@@ -4,7 +4,7 @@
 // client itself. Each method returns the raw repository result on purpose —
 // the wizard keeps its own error handling, denial mapping and funnel
 // telemetry, which is where the domain reasoning (and its tests) live.
-import { customerSupabase } from "../customerClient";
+import { customerReadyFor, customerSupabase } from "../customerClient";
 import {
   createMany,
   getDepositSettings,
@@ -42,7 +42,8 @@ export async function loadConfirmAvailability(date: string) {
 }
 
 const wizardData = {
-  /** False in sample-data mode or before credentials exist; the methods throw. */
+  readyFor: customerReadyFor,
+  /** Configuration only. Protected reads also require the linked owner. */
   get connected(): boolean {
     return Boolean(customerSupabase);
   },

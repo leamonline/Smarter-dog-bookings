@@ -1,5 +1,7 @@
+import { customerSession } from "./customerSession";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
+export const customerReadyFor = customerSession.readyFor;
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseKey =
@@ -36,6 +38,7 @@ const navigatorLockFallback: NavigatorLockFallback = async <Result>(
 export const customerSupabase =
   supabaseUrl && supabaseKey
     ? createClient<Database>(supabaseUrl, supabaseKey, {
+        global: { fetch: customerSession.fetch },
         auth: {
           lock: navigatorLockFallback,
           storageKey: "sb-customer-auth-token",

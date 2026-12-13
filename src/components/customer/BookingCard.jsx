@@ -101,7 +101,7 @@ export function BookingCard(props) {
   ));
 }
 
-function AppointmentCard({ upcomingBookings, visitBookings, bookings, dogs, onBook, onBookAgain, onBookingChanged, isNext, nextSlot, nextSlotDogName, onChooseSlot }) {
+function AppointmentCard({ humanId, upcomingBookings, visitBookings, bookings, dogs, onBook, onBookAgain, onBookingChanged, isNext, nextSlot, nextSlotDogName, onChooseSlot }) {
   const navigate = useNavigate();
   const { cancelBooking } = useCustomerBookingActions();
   const [confirmingReschedule, setConfirmingReschedule] = useState(false);
@@ -204,6 +204,7 @@ function AppointmentCard({ upcomingBookings, visitBookings, bookings, dogs, onBo
       `/new?reschedule=${encodeURIComponent(next.id)}${approvalQuery}`,
       {
         state: {
+          humanId,
           rescheduleFrom: {
             id: next.id,
             dateLabel: dateStr,
