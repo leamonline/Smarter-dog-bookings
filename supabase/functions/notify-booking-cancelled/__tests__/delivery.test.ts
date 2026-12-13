@@ -816,3 +816,13 @@ Deno.test("legacy and stale Resend cannot adopt a new cancellation", async () =>
     assertEquals(response.status, 409);
   }
 });
+Deno.test("a cancellation without a bound event on the upgraded schema is never a legacy send", async () => {
+  const response = await handleBookingCancelled(new Request("http://cancel.test", {
+    method: "POST",
+    headers: { Authorization: "Bearer test-webhook" },
+    body: JSON.stringify({
+      old_record: { id: "booking-1", status: "Cancelled", cancellation_event_id: null },
+    }),
+  }));
+  assertEquals(response.status, 409);
+});
