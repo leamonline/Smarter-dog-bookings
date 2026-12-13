@@ -428,7 +428,7 @@ export function DateSelection({
           {policyPending ? "Checking how far ahead you can book…" : policyError ? (
             <>
               Showing the first {lastOffset} days only. Later dates may be available. {policyError}{" "}
-              <button type="button" className="wizard-btn" onClick={retryPolicy}>Retry booking rules</button>
+              <Button variant="link" className="min-h-11" onClick={retryPolicy}>Retry booking rules</Button>
             </>
           ) : bookingHorizonDays === 180
             ? `Days ${firstOffset}–${lastOffset}. Bookings are available up to six months ahead.`
