@@ -4,6 +4,7 @@
 // Supabase client or a snake_case row. Rows cross this boundary already
 // app-shaped (CustomerDog / CustomerBookingSummary from the repositories).
 import { useCallback, useEffect, useRef, useState } from "react";
+import { customerReadError } from "../customerReadError";
 import { customerSupabase } from "../customerClient";
 import { listForHuman, type CustomerDog } from "../repositories/dogsRepo";
 import {
@@ -149,7 +150,8 @@ export function useCustomerDashboardData(
             });
           });
       } catch (err) {
-        logger.error("CustomerDashboard fetch failed", err, {
+        if (!isCurrent()) return;
+        logger.error("CustomerDashboard fetch failed", new Error(customerReadError(err).kind), {
           tags: { component: "CustomerDashboard", op: "fetchData" },
         });
         if (isCurrent()) setLoadError(err);

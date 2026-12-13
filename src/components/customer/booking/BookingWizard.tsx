@@ -111,7 +111,7 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
   // The original booking ID lives in the URL so a refresh or auth redirect
   // cannot silently turn a reschedule into an ordinary second booking.
   const [rescheduleFrom] = useState<RescheduleFromState | null>(() =>
-    parseRescheduleSource(location.search, location.state),
+    parseRescheduleSource(location.search, location.state, humanRecord.id),
   );
   const approvalRequired = isApprovalRequired(location.search, rescheduleFrom);
 
@@ -163,9 +163,11 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
   const [waitlistJoined, setWaitlistJoined] = useState(false);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
 
-  // Policy, change-deadline preview and deposit rule: three advisory reads that
-  // fail quiet. Called here, ahead of the focus effect, to keep effect order.
-  const portalPolicy = usePortalPolicy(wizard);
+  // Keep advisory reads ahead of the focus effect. The date picker labels
+  // partial results while the booking horizon is unknown.
+  const {
+    policy: portalPolicy, pending: policyPending, error: policyError, retry: retryPolicy,
+  } = usePortalPolicy(wizard, humanRecord.id);
   const bookingHorizonDays = portalPolicy.horizonDays;
   const changeDeadline = useChangeDeadlinePreview({ wizard, enabled: step === 5, selectedDate, slotAllocation });
   const depositRequired = useDepositRequirement(wizard, humanRecord.id);
@@ -699,6 +701,9 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
         {repeatMode !== "ask" && step === 3 && (
           <DateSelection
             bookingHorizonDays={bookingHorizonDays}
+            policyPending={policyPending}
+            policyError={policyError}
+            retryPolicy={retryPolicy}
             selectedDogs={selectedDogs}
             selectedDate={selectedDate}
             onSelect={(date) => { setSelectedDate(date); setSlotAllocation(null); }}

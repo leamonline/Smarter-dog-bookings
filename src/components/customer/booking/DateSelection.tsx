@@ -17,6 +17,9 @@ import { WizardTick } from "./WizardTick";
 
 interface DateSelectionProps {
   bookingHorizonDays?: number;
+  policyPending?: boolean;
+  policyError?: string;
+  retryPolicy?: () => void;
   selectedDogs?: WizardDog[];
   selectedDate: string | null;
   onSelect: (date: string) => void;
@@ -133,6 +136,9 @@ function monthLabelFor(days: Date[]): string {
 
 export function DateSelection({
   bookingHorizonDays = PAGE_SIZE,
+  policyPending,
+  policyError,
+  retryPolicy,
   selectedDogs = [],
   selectedDate,
   onSelect,
@@ -371,7 +377,7 @@ export function DateSelection({
         const distance = daysFromToday(holiday.reopens_on, today);
         return <section key={holiday.id} className="rounded-xl bg-sky-50 border border-sky-200 p-4 mb-4" aria-label="Holiday notice">
           <h2 className="font-bold">{copy.title}</h2><p>{copy.text}</p>
-          {distance > 0 && distance <= bookingHorizonDays ? <button type="button" className="wizard-btn mt-3" onClick={() => { pageCache.clear(); setRefresh(v => v + 1); changePage(Math.floor((distance - 1) / PAGE_SIZE)); }}>Find dates after our holiday</button> : <p>Dates after our holiday will appear when they enter the booking window.</p>}
+          {distance > 0 && distance <= bookingHorizonDays ? <button type="button" className="wizard-btn mt-3" onClick={() => { pageCache.clear(); setRefresh(v => v + 1); changePage(Math.floor((distance - 1) / PAGE_SIZE)); }}>Find dates after our holiday</button> : !policyError && !policyPending && <p>Dates after our holiday will appear when they enter the booking window.</p>}
         </section>;
       })}
 
@@ -419,7 +425,12 @@ export function DateSelection({
           </button>
         </div>
         <p className="wizard-calendar-range" aria-live="polite">
-          {bookingHorizonDays === 180
+          {policyPending ? "Checking how far ahead you can book…" : policyError ? (
+            <>
+              Showing the first {lastOffset} days only. Later dates may be available. {policyError}{" "}
+              <button type="button" className="wizard-btn" onClick={retryPolicy}>Retry booking rules</button>
+            </>
+          ) : bookingHorizonDays === 180
             ? `Days ${firstOffset}–${lastOffset}. Bookings are available up to six months ahead.`
             : `Days ${firstOffset}–${lastOffset} of ${bookingHorizonDays}.`}
         </p>

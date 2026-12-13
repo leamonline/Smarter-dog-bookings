@@ -54,3 +54,12 @@ it('does not load authenticated screens for sign-in, then loads only the selecte
   expect(await screen.findByText('Booking screen')).toBeTruthy();
   expect(state.loaded).toEqual(['onboarding', 'dashboard', 'booking']);
 });
+
+it.each(["expired", "unavailable"])("offers recovery without mounting a protected route when %s", async (phase) => {
+  const retrySession = vi.fn();
+  state.auth = { configured: true, user: null, humanRecord: null, loading: false, phase, retrySession };
+  show("/new");
+  screen.getByRole("button", { name: "Try again" }).click();
+  expect(retrySession).toHaveBeenCalledOnce();
+  expect(screen.queryByText("Booking screen")).toBeNull();
+});

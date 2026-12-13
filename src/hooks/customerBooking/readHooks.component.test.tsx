@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const loggerError = vi.hoisted(() => vi.fn());
@@ -12,6 +12,7 @@ import { usePortalPolicy } from "./usePortalPolicy";
 const wiz = (over: Record<string, unknown> = {}) =>
   ({
     connected: true,
+    readyFor: () => true,
     resolvePortalPolicy: vi.fn(),
     resolveChangeDeadlinePreview: vi.fn(),
     getBookingRules: vi.fn(),
@@ -31,37 +32,77 @@ describe("usePortalPolicy", () => {
   it("starts on the unknown policy and adopts the server's", async () => {
     const policy = { ...UNKNOWN_PORTAL_POLICY, horizonDays: 42, allowCancellations: false };
     const w = wiz({ resolvePortalPolicy: vi.fn().mockResolvedValue(policy) });
-    const { result } = renderHook(() => usePortalPolicy(w));
-    expect(result.current).toBe(UNKNOWN_PORTAL_POLICY);
-    await waitFor(() => expect(result.current).toBe(policy));
+    const { result } = renderHook(() => usePortalPolicy(w, "a"));
+    expect(result.current.policy).toBe(UNKNOWN_PORTAL_POLICY);
+    await waitFor(() => expect(result.current.policy).toBe(policy));
   });
 
   it("stays on the unknown policy and logs when the read rejects", async () => {
     const w = wiz({ resolvePortalPolicy: vi.fn().mockRejectedValue(new Error("rpc")) });
-    const { result } = renderHook(() => usePortalPolicy(w));
+    const { result } = renderHook(() => usePortalPolicy(w, "a"));
     await waitFor(() => expect(loggerError).toHaveBeenCalled());
     expect(loggerError.mock.calls[0][0]).toBe("Failed to fetch customer booking rules");
     expect(loggerError.mock.calls[0][2]).toEqual({
       tags: { component: "BookingWizard", op: "current_customer_booking_rules" },
     });
-    expect(result.current).toBe(UNKNOWN_PORTAL_POLICY);
+    expect(result.current.policy).toBe(UNKNOWN_PORTAL_POLICY);
   });
 
   it("does not ask when not connected", () => {
     const w = wiz({ connected: false });
-    const { result } = renderHook(() => usePortalPolicy(w));
+    const { result } = renderHook(() => usePortalPolicy(w, "a"));
     expect((w as never as { resolvePortalPolicy: ReturnType<typeof vi.fn> }).resolvePortalPolicy).not.toHaveBeenCalled();
-    expect(result.current).toBe(UNKNOWN_PORTAL_POLICY);
+    expect(result.current.policy).toBe(UNKNOWN_PORTAL_POLICY);
+  });
+
+  it("does not read unlinked, keeps a pending read on refresh and drops it across accounts", async () => {
+    let owner = "";
+    let resolve!: (value: unknown) => void;
+    const read = vi.fn().mockImplementationOnce(() => new Promise(r => { resolve = r; }))
+      .mockResolvedValue({ ...UNKNOWN_PORTAL_POLICY, horizonDays: 180 });
+    const w = wiz({ readyFor: (id: string) => id === owner, resolvePortalPolicy: read });
+    const { result, rerender } = renderHook(id => usePortalPolicy(w, id), { initialProps: "a" });
+    expect(read).not.toHaveBeenCalled();
+    owner = "a";
+    rerender("a");
+    rerender("a");
+    expect(read).toHaveBeenCalledTimes(1);
+    owner = "";
+    rerender("a");
+    owner = "b";
+    rerender("b");
+    await waitFor(() => expect(result.current.policy.horizonDays).toBe(180));
+    await act(async () => resolve({ horizonDays: 42 }));
+    expect(result.current.policy.horizonDays).toBe(180);
+  });
+
+  it("bounds offline retries and restores 180 days when back online", async () => {
+    vi.useFakeTimers();
+    try {
+      const read = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+      const w = wiz({ resolvePortalPolicy: read });
+      const { result } = renderHook(() => usePortalPolicy(w, "a"));
+      await act(() => vi.advanceTimersByTimeAsync(20000));
+      expect(read).toHaveBeenCalledTimes(3);
+      expect(loggerError).not.toHaveBeenCalled();
+      expect(result.current.error).toMatch(/connection/);
+      read.mockResolvedValue({ ...UNKNOWN_PORTAL_POLICY, horizonDays: 180 });
+      await act(async () => { window.dispatchEvent(new Event("online")); });
+      expect(result.current.policy.horizonDays).toBe(180);
+      expect(result.current.error).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("ignores an answer that arrives after unmount", async () => {
     let resolve!: (p: unknown) => void;
     const w = wiz({ resolvePortalPolicy: vi.fn(() => new Promise((r) => { resolve = r; })) });
-    const { result, unmount } = renderHook(() => usePortalPolicy(w));
+    const { result, unmount } = renderHook(() => usePortalPolicy(w, "a"));
     unmount();
     resolve({ ...UNKNOWN_PORTAL_POLICY, horizonDays: 99 });
     await Promise.resolve();
-    expect(result.current).toBe(UNKNOWN_PORTAL_POLICY);
+    expect(result.current.policy).toBe(UNKNOWN_PORTAL_POLICY);
   });
 });
 

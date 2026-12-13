@@ -57,14 +57,15 @@ function makeStub({
           },
         ),
       ),
-      verifyOtp: vi.fn(() =>
-        Promise.resolve(
-          otpVerifyResult ?? {
-            data: { user: { phone: "+447700900111" } },
-            error: null,
-          },
-        ),
-      ),
+      verifyOtp: vi.fn(async () => {
+        const verified = otpVerifyResult ?? {
+          data: { user: { id: "otp", phone: "+447700900111" } }, error: null,
+        };
+        if (verified.data?.user) {
+          for (const cb of authStateListeners) cb("SIGNED_IN", { access_token: "otp", user: verified.data.user });
+        }
+        return verified;
+      }),
       signOut: vi.fn(() => Promise.resolve({ error: null })),
     },
     functions: {
@@ -122,7 +123,7 @@ describe("useCustomerAuth", () => {
   });
 
   it("links the human record when a session is already present", async () => {
-    const session = { user: { id: "u1", phone: "+447700900111" } };
+    const session = { access_token: "one", user: { id: "u1", phone: "+447700900111" } };
     setSupabase(makeStub({ session, hasPassword: true }));
     const { result } = renderHook(() => useCustomerAuth());
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -246,7 +247,8 @@ describe("useCustomerAuth", () => {
     });
     expect(outcome.data?.user?.phone).toBe("+447700900111");
     expect(result.current.user?.phone).toBe("+447700900111");
-    expect(result.current.humanRecord?.id).toBe("h1");
+    await waitFor(() => expect(result.current.humanRecord?.id).toBe("h1"));
+    expect(stub.rpc).toHaveBeenCalledTimes(1);
     // A plain (non-reset) OTP verify must not force a password reset.
     expect(result.current.mustSetPassword).toBe(false);
   });
@@ -270,6 +272,82 @@ describe("useCustomerAuth", () => {
       result.current.clearMustSetPassword();
     });
     expect(result.current.mustSetPassword).toBe(false);
+  });
+
+  it.each(["SIGNED_OUT", "SIGNED_IN"])("ignores a late startup session after %s", async (event) => {
+    const stub = makeStub();
+    const initial = Promise.withResolvers();
+    stub.auth.getSession.mockReturnValue(initial.promise);
+    setSupabase(stub);
+    const { result } = renderHook(() => useCustomerAuth());
+    const next = event === "SIGNED_IN" ? { user: { id: "b", phone: "+447700900222" }, access_token: "b" } : null;
+    act(() => stub._trigger(event, next));
+    await act(async () => initial.resolve({ data: { session: { user: { id: "a", phone: "+447700900111" }, access_token: "a" } } }));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.user).toEqual(next?.user ?? null);
+    expect(stub.rpc).toHaveBeenCalledTimes(next ? 1 : 0);
+  });
+
+  it("does not start a queued link after sign-out", async () => {
+    const stub = makeStub();
+    setSupabase(stub);
+    const { result } = renderHook(() => useCustomerAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    act(() => {
+      stub._trigger("SIGNED_IN", { user: { id: "a", phone: "+447700900111" }, access_token: "a" });
+      stub._trigger("SIGNED_OUT", null);
+    });
+    await act(async () => new Promise(resolve => setTimeout(resolve, 5)));
+    expect(stub.rpc).not.toHaveBeenCalled();
+  });
+
+  it("closes on expiry, then restores the same owner after refresh", async () => {
+    vi.useFakeTimers();
+    try {
+      const session = { user: { id: "a", phone: "+447700900111" }, access_token: "one", expires_at: Date.now()/1000 + 1 };
+      const stub = makeStub({ session });
+      setSupabase(stub);
+      const { result } = renderHook(() => useCustomerAuth());
+      await act(() => vi.advanceTimersByTimeAsync(10));
+      expect(result.current.humanRecord?.id).toBe("h1");
+      stub.auth.getSession.mockReturnValue(new Promise(() => {}));
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(result.current.phase).toBe("refreshing");
+      expect(result.current.humanRecord).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(result.current.loading).toBe(false);
+      act(() => stub._trigger("TOKEN_REFRESHED", { ...session, access_token: "two", expires_at: Date.now()/1000 + 3600 }));
+      await act(() => vi.advanceTimersByTimeAsync(10));
+      expect(result.current.humanRecord?.id).toBe("h1");
+      expect(result.current.phase).toBe("ready");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a protected read through token rotation without repeating it", async () => {
+    const { customerSession } = await import("../customerSession");
+    const { usePortalPolicy } = await import("../../hooks/customerBooking/usePortalPolicy");
+    const session = { user: { id: "a", phone: "+447700900111" }, access_token: "one" };
+    const stub = makeStub({ session });
+    setSupabase(stub);
+    const pending = Promise.withResolvers();
+    const wizard = { connected: true, readyFor: customerSession.readyFor, resolvePortalPolicy: vi.fn(() => pending.promise) };
+    const { result } = renderHook(() => {
+      const auth = useCustomerAuth();
+      return usePortalPolicy(wizard, auth.humanRecord?.id ?? "");
+    });
+    await waitFor(() => expect(wizard.resolvePortalPolicy).toHaveBeenCalledOnce());
+    act(() => {
+      stub._trigger("TOKEN_REFRESHED", { ...session, access_token: "two" });
+      stub._trigger("SIGNED_IN", { ...session, access_token: "two" });
+    });
+    await act(async () => pending.resolve({ horizonDays: 180 }));
+    expect(result.current.policy.horizonDays).toBe(180);
+    expect(wizard.resolvePortalPolicy).toHaveBeenCalledOnce();
+    expect(stub.rpc).toHaveBeenCalledOnce();
+    act(() => stub._trigger("SIGNED_OUT", null));
+    expect(result.current.policy.horizonDays).not.toBe(180);
   });
 
   // ── Session bootstrap ────────────────────────────────────────────────
@@ -318,7 +396,7 @@ describe("useCustomerAuth", () => {
   it("skips the human-record lookup when the session user has no phone", async () => {
     // E.g. a stale email-based session — there is no phone to link by, so
     // the RPC must not even be attempted.
-    const stub = makeStub({ session: { user: { id: "u1" } } });
+    const stub = makeStub({ session: { access_token: "one", user: { id: "u1" } } });
     setSupabase(stub);
     const { result } = renderHook(() => useCustomerAuth());
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -334,7 +412,7 @@ describe("useCustomerAuth", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     act(() => {
-      stub._trigger("SIGNED_IN", { user: { id: "u1", phone: "+447700900111" } });
+      stub._trigger("SIGNED_IN", { access_token: "one", user: { id: "u1", phone: "+447700900111" } });
     });
     await waitFor(() => expect(result.current.humanRecord?.id).toBe("h1"));
 
@@ -366,8 +444,11 @@ describe("useCustomerAuth", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     act(() => {
-      stub._trigger("SIGNED_IN", { user: { id: "u1", phone: "+447700900111" } });
-      stub._trigger("SIGNED_IN", { user: { id: "u2", phone: "+447700900222" } });
+      stub._trigger("SIGNED_IN", { access_token: "one", user: { id: "u1", phone: "+447700900111" } });
+    });
+    await waitFor(() => expect(stub.rpc).toHaveBeenCalledTimes(1));
+    act(() => {
+      stub._trigger("SIGNED_IN", { access_token: "two", user: { id: "u2", phone: "+447700900222" } });
     });
     await waitFor(() => expect(result.current.humanRecord?.id).toBe("h2"));
 
@@ -381,7 +462,7 @@ describe("useCustomerAuth", () => {
   // ── linkHumanRecord failure modes (exercised via session bootstrap) ──
 
   it("leaves humanRecord null when the link RPC errors", async () => {
-    const session = { user: { id: "u1", phone: "+447700900111" } };
+    const session = { access_token: "one", user: { id: "u1", phone: "+447700900111" } };
     setSupabase(
       makeStub({
         session,
@@ -396,7 +477,7 @@ describe("useCustomerAuth", () => {
   });
 
   it("leaves humanRecord null when no human row matches or it is already claimed", async () => {
-    const session = { user: { id: "u1", phone: "+447700900111" } };
+    const session = { access_token: "one", user: { id: "u1", phone: "+447700900111" } };
     setSupabase(makeStub({ session, linkRpcResult: { data: [], error: null } }));
     const { result } = renderHook(() => useCustomerAuth());
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -404,7 +485,7 @@ describe("useCustomerAuth", () => {
   });
 
   it("still clears loading when the link RPC throws during bootstrap", async () => {
-    const session = { user: { id: "u1", phone: "+447700900111" } };
+    const session = { access_token: "one", user: { id: "u1", phone: "+447700900111" } };
     const stub = makeStub({ session });
     stub.rpc = vi.fn(() => Promise.reject(new Error("rpc crashed")));
     setSupabase(stub);
@@ -799,7 +880,7 @@ describe("useCustomerAuth", () => {
   // ── createPendingHuman / refreshHumanRecord ──────────────────────────
 
   it("createPendingHuman returns null when the RPC errors", async () => {
-    const stub = makeStub({ session: null });
+    const stub = makeStub({ session: { access_token: "one", user: { id: "u1", phone: "+447700900111" } }, linkRpcResult: { data: [], error: null } });
     stub.rpc = vi.fn((fn) =>
       fn === "create_pending_customer"
         ? Promise.resolve({ data: null, error: { message: "rpc boom" } })
@@ -809,6 +890,7 @@ describe("useCustomerAuth", () => {
     const { result } = renderHook(() => useCustomerAuth());
     await waitFor(() => expect(result.current.loading).toBe(false));
 
+    stub.rpc.mockClear();
     let outcome;
     await act(async () => {
       outcome = await result.current.createPendingHuman();
@@ -819,12 +901,14 @@ describe("useCustomerAuth", () => {
   });
 
   it("createPendingHuman creates the shell row then refreshes the linked record", async () => {
-    const stub = makeStub({ session: null });
+    const stub = makeStub({ session: { access_token: "one", user: { id: "u1", phone: "+447700900111" } }, linkRpcResult: { data: [], error: null } });
     setSupabase(stub);
     const { result } = renderHook(() => useCustomerAuth());
     await waitFor(() => expect(result.current.loading).toBe(false));
 
+    stub.rpc.mockClear();
     let outcome;
+    stub.rpc.mockResolvedValue({ data: [{ id: "h1" }], error: null });
     await act(async () => {
       outcome = await result.current.createPendingHuman();
     });
@@ -835,12 +919,14 @@ describe("useCustomerAuth", () => {
   });
 
   it("refreshHumanRecord re-fetches and stores the linked record", async () => {
-    const stub = makeStub({ session: null });
+    const stub = makeStub({ session: { access_token: "one", user: { id: "u1", phone: "+447700900111" } }, linkRpcResult: { data: [], error: null } });
     setSupabase(stub);
     const { result } = renderHook(() => useCustomerAuth());
     await waitFor(() => expect(result.current.loading).toBe(false));
 
+    stub.rpc.mockClear();
     let outcome;
+    stub.rpc.mockResolvedValue({ data: [{ id: "h1" }], error: null });
     await act(async () => {
       outcome = await result.current.refreshHumanRecord();
     });

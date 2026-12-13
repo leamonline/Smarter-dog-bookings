@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import type { AuthChangeEvent, AuthError, Session, User } from "@supabase/supabase-js";
+import type { AuthError, Session, User } from "@supabase/supabase-js";
 import { isPasswordPwned } from "../../utils/pwnedPassword";
+import { customerSession } from "../customerSession";
 import { customerSupabase as supabase } from "../customerClient";
 import { linkCustomerToHuman, createPendingCustomer } from "../rpc";
 import { normaliseUkMobile } from "../../utils/phone.js";
@@ -81,7 +82,6 @@ const PASSWORD_LOGIN_ERROR =
 export function useCustomerAuth() {
   const [user, setUser] = useState<User | null>(null);
   const [humanRecord, setHumanRecord] = useState<LinkedHumanRecord | null>(null);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [otpSent, setOtpSent] = useState(false);
   const [phone, setPhone] = useState("");
@@ -113,12 +113,7 @@ export function useCustomerAuth() {
 
     const { data, error: rpcErr } = await linkCustomerToHuman(supabase);
 
-    if (rpcErr) {
-      logger.error("link_customer_to_human RPC error", rpcErr, {
-        tags: { hook: "useCustomerAuth", op: "linkHumanRecord" },
-      });
-      return null;
-    }
+    if (rpcErr) throw rpcErr;
 
     // The RPC returns customer-safe human fields — Supabase surfaces this as an array.
     if (!data || data.length === 0) {
@@ -131,120 +126,152 @@ export function useCustomerAuth() {
     return data[0] as LinkedHumanRecord;
   }, []);
 
+  // Login attempts can be superseded before there is a session. Profile
+  // refreshes can overlap within a single session. Neither advances auth.
+  const generation = useRef(0);
+  const loginRun = useRef(0);
+  const linkRun = useRef(0);
+  const active = useRef<Session | null>(null);
+  const linked = useRef<string | undefined>(undefined);
+  const [phase, setPhase] = useState<
+    "initialising" | "linking" | "ready" | "refreshing" | "signedOut" | "unavailable" | "expired"
+  >("initialising");
+  const loading = phase === "initialising" || phase === "linking" || phase === "refreshing";
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     if (!supabase) {
-      setLoading(false);
+      setPhase("unavailable");
       return;
     }
-    // Narrowed once here; the callbacks below would otherwise lose the check.
     const client = supabase;
-
     let cancelled = false;
-    let initialDone = false;
-    let sessionRun = 0;
-    let resolvedUserId: string | null = null;
+    let timeout: ReturnType<typeof setTimeout>;
+    let expiry: ReturnType<typeof setTimeout>;
+    const initial = ++generation.current;
 
-    const finish = () => {
-      if (!initialDone && !cancelled) {
-        initialDone = true;
-        setLoading(false);
-      }
-    };
+    function invalidate() {
+      clearTimeout(timeout);
+      clearTimeout(expiry);
+      generation.current++;
+      loginRun.current++;
+      active.current = null;
+      linked.current = undefined;
+      customerSession.apply(null);
+    }
 
-    const applySession = (session: Session | null, event?: AuthChangeEvent) => {
+    function reset(status: "unavailable" | "expired" | "signedOut") {
+      invalidate();
+      setHumanRecord(null);
+      setUser(null);
+      setPhase(status);
+    }
+
+    function watch(run: number) {
+      clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        if (run === generation.current) reset("unavailable");
+      }, 5000);
+    }
+
+    // The SDK normally refreshes before expiry. If it did not (e.g. a
+    // suspended tab), close the portal and let getSession try restoration.
+    function restore(refreshing: boolean) {
+      const run = generation.current;
+      watch(run);
+      void client.auth.getSession().then(({ data, error }) => {
+        if (run !== generation.current) return;
+        if (error) reset(refreshing ? "expired" : "unavailable");
+        else applySession(data?.session ?? null, refreshing);
+      }).catch(() => {
+        if (run === generation.current) reset("unavailable");
+      });
+    }
+
+    function applySession(session: Session | null, refreshing = false) {
       if (cancelled) return;
-
-      if (!session?.user) {
-        sessionRun += 1;
-        resolvedUserId = null;
-        setUser(null);
-        setHumanRecord(null);
-        finish();
-        setLoading(false);
+      if (!session?.user?.id || !session.access_token) {
+        reset(refreshing ? "expired" : "signedOut");
         return;
       }
-
-      if (event === "TOKEN_REFRESHED" && resolvedUserId === session.user.id) {
-        setUser(session.user);
-        return;
-      }
-
-      const run = ++sessionRun;
-      setUser(session.user);
-      setLoading(true);
-
-      if (!session.user.phone) {
-        resolvedUserId = session.user.id;
-        setHumanRecord(null);
-        finish();
-        setLoading(false);
-        return;
-      }
-
-      setTimeout(async () => {
-        try {
-          const human = await linkHumanRecord();
-          if (!cancelled && run === sessionRun) {
-            resolvedUserId = session.user.id;
-            setHumanRecord(human);
-          }
-        } catch (err) {
-          logger.error("useCustomerAuth: error linking human record", err, {
-            tags: { hook: "useCustomerAuth", op: "applySession" },
-          });
-        } finally {
-          if (!cancelled && run === sessionRun) {
-            finish();
-            setLoading(false);
-          }
-        }
-      }, 0);
-    };
-
-    // Safety net: never block the UI indefinitely
-    const timeout = setTimeout(() => {
-      if (!initialDone && !cancelled) {
-        logger.warn("useCustomerAuth: auth startup timed out after 5s", {
-          tags: { hook: "useCustomerAuth", op: "startup" },
-        });
-        finish();
-      }
-    }, 5000);
-
-    const {
-      data: { subscription },
-    } = client.auth.onAuthStateChange((event, session) => {
-      // Supabase holds the auth lock while firing subscribers, so any RPC
-      // lookup is deferred inside applySession rather than awaited here.
-      applySession(session, event);
-    });
-
-    client.auth
-      .getSession()
-      .then(({ data, error: sessionErr }) => {
-        if (sessionErr) {
-          logger.error("useCustomerAuth: failed to get initial session", sessionErr, {
-            tags: { hook: "useCustomerAuth", op: "getSession" },
-          });
-          finish();
+      clearTimeout(expiry);
+      if (session.expires_at != null) {
+        const remaining = session.expires_at * 1000 - Date.now();
+        if (remaining <= 0) {
+          reset("expired");
           return;
         }
-        applySession(data?.session ?? null);
-      })
-      .catch((err) => {
-        logger.error("useCustomerAuth: unexpected getSession error", err, {
-          tags: { hook: "useCustomerAuth", op: "getSession" },
-        });
-        finish();
-      });
+        expiry = setTimeout(() => {
+          if (active.current !== session) return;
+          reset("expired");
+          setPhase("refreshing");
+          restore(true);
+        }, Math.min(remaining, 2147483647));
+      }
+      const previous = active.current;
+      active.current = session;
+      setUser(session.user);
+      // Focus, INITIAL_SESSION and ordinary token rotation need no new
+      // lookup or wizard remount, even while a link is pending.
+      if (previous?.user.id === session.user.id && previous.user.phone === session.user.phone) {
+        customerSession.apply(session, linked.current);
+        return;
+      }
+      if (previous) {
+        loginRun.current++;
+        setMustSetPassword(false);
+        setPasswordCompromised(false);
+      }
+      const run = ++generation.current;
+      linked.current = undefined;
+      customerSession.apply(session);
+      setHumanRecord(null);
+      setPhase("linking");
+      watch(run);
+      setTimeout(async () => {
+        if (run !== generation.current) return;
+        try {
+          const human = session?.user.phone ? await linkHumanRecord() : null;
+          if (run !== generation.current) return;
+          linked.current = human?.id;
+          customerSession.apply(active.current, human?.id);
+          setHumanRecord(human);
+          setPhase("ready");
+        } catch {
+          if (run !== generation.current) return;
+          logger.error("Customer identity lookup failed", new Error("Identity unavailable"), {
+            tags: { hook: "useCustomerAuth", op: "applySession" },
+          });
+          active.current = null;
+          customerSession.apply(null);
+          setPhase("unavailable");
+        } finally {
+          if (run === generation.current) clearTimeout(timeout);
+        }
+      }, 0);
+    }
+
+    setPhase("initialising");
+    customerSession.onExpired = () => reset("expired");
+    const { data: { subscription } } = client.auth.onAuthStateChange((event, session) => {
+      // INITIAL_SESSION is also a startup snapshot. Only the first
+      // snapshot may win, and neither can override a later event.
+      if (cancelled || (event === "INITIAL_SESSION" && generation.current !== initial)) return;
+      if (event === "SIGNED_OUT") {
+        setMustSetPassword(false);
+        setPasswordCompromised(false);
+      }
+      applySession(session);
+    });
+    if (initial === generation.current) restore(false);
 
     return () => {
       cancelled = true;
-      sessionRun += 1;
-      clearTimeout(timeout);
+      invalidate();
+      customerSession.onExpired = undefined;
       subscription.unsubscribe();
     };
-  }, [linkHumanRecord]);
+  }, [attempt, linkHumanRecord]);
 
   /**
    * Pre-flight phone check — NO SMS. Asks the salon's database (via the
@@ -270,6 +297,7 @@ export function useCustomerAuth() {
       return { error: { message: "Invalid phone number" } };
     }
     setError(null);
+    const request = ++loginRun.current;
     phoneRef.current = normalisedPhone;
     setPhone(normalisedPhone);
 
@@ -278,6 +306,7 @@ export function useCustomerAuth() {
         body: { phone: normalisedPhone },
       });
 
+    if (request !== loginRun.current) return { error: { message: "Login changed" } };
     if (lookupErr) {
       // Supabase wraps non-2xx responses in FunctionsHttpError. Pull the
       // JSON body off so we can show a tailored message for the rate-limit
@@ -288,6 +317,7 @@ export function useCustomerAuth() {
       } catch {
         // ignore — fall through to status check below
       }
+      if (request !== loginRun.current) return { error: { message: "Login changed" } };
       if (errPayload?.error === "rate_limited") {
         setError(PHONE_RATE_LIMITED_ERROR);
         return { error: { message: "Rate limited" } };
@@ -357,10 +387,12 @@ export function useCustomerAuth() {
     setError(null);
 
     const otpOptions = captchaToken ? { options: { captchaToken } } : {};
+    const request = ++loginRun.current;
     const { error: err } = await supabase.auth.signInWithOtp({
       phone: targetPhone,
       ...otpOptions,
     });
+    if (request !== loginRun.current) return { error: { message: "Login changed" } };
 
     if (err) {
       logger.error("Customer OTP send failed", err, {
@@ -399,11 +431,13 @@ export function useCustomerAuth() {
     }
     setError(null);
 
+    const request = ++loginRun.current;
     const { data, error: err } = await supabase.auth.signInWithPassword({
       phone: targetPhone,
       password,
       ...(captchaToken ? { options: { captchaToken } } : {}),
     });
+    if (request !== loginRun.current) return { error: { message: "Login changed" } };
 
     if (err) {
       // A wrong password is a customer typing, not an application fault:
@@ -434,6 +468,7 @@ export function useCustomerAuth() {
     // why. Fails open: a network blip never blocks a sign-in.
     const compromised =
       Boolean(data?.weakPassword) || (await isPasswordPwned(password));
+    if (request !== loginRun.current) return { error: { message: "Login changed" } };
     if (compromised) {
       logger.warn("Customer signed in with a known-breached password; requiring a new one", {
         tags: { hook: "useCustomerAuth", op: "signInWithPassword" },
@@ -455,11 +490,13 @@ export function useCustomerAuth() {
       }
       setError(null);
 
+      const request = ++loginRun.current;
       const { data, error: err } = await supabase.auth.verifyOtp({
         phone: phoneRef.current,
         token: code,
         type: "sms",
       });
+      if (request !== loginRun.current) return { error: { message: "Login changed" } };
 
       if (err) {
         logger.error("Customer OTP verification failed", err, {
@@ -471,20 +508,10 @@ export function useCustomerAuth() {
 
       if (isReset) setMustSetPassword(true);
 
-      if (data?.user?.phone) {
-        setLoading(true);
-        try {
-          const human = await linkHumanRecord();
-          setUser(data.user);
-          setHumanRecord(human);
-        } finally {
-          setLoading(false);
-        }
-      }
-
+      // SIGNED_IN owns the link, including for OTP.
       return { data };
     },
-    [linkHumanRecord],
+    [],
   );
 
   // Re-fetch the linked human record (e.g. after the onboarding gate or the
@@ -492,7 +519,23 @@ export function useCustomerAuth() {
   // including has_password — without a full reload. Re-runs the same
   // SECURITY DEFINER link RPC.
   const refreshHumanRecord = useCallback(async (): Promise<LinkedHumanRecord | null> => {
-    const human = await linkHumanRecord();
+    const run = generation.current;
+    if (!active.current) return null;
+    const request = ++linkRun.current;
+    let human;
+    try {
+      human = await linkHumanRecord();
+    } catch {
+      if (generation.current === run && request === linkRun.current) {
+        logger.error("Customer identity refresh failed", new Error("Identity unavailable"), {
+          tags: { hook: "useCustomerAuth", op: "refreshHumanRecord" },
+        });
+      }
+      return null;
+    }
+    if (generation.current !== run || request !== linkRun.current) return null;
+    linked.current = human?.id;
+    customerSession.apply(active.current, human?.id);
     setHumanRecord(human);
     return human;
   }, [linkHumanRecord]);
@@ -501,8 +544,10 @@ export function useCustomerAuth() {
   // freshly-verified phone that has no record yet, then refresh so the rest
   // of the app sees the linked (pending) record. Idempotent server-side.
   const createPendingHuman = useCallback(async (): Promise<LinkedHumanRecord | null> => {
-    if (!supabase) return null;
+    if (!supabase || !active.current) return null;
+    const run = generation.current;
     const { error: rpcErr } = await createPendingCustomer(supabase);
+    if (generation.current !== run) return null;
     if (rpcErr) {
       logger.error("create_pending_customer RPC error", rpcErr, {
         tags: { hook: "useCustomerAuth", op: "createPendingHuman" },
@@ -520,7 +565,12 @@ export function useCustomerAuth() {
   // Sign out
   const signOut = useCallback(async () => {
     if (!supabase) return;
-    await supabase.auth.signOut();
+    generation.current++;
+    loginRun.current++;
+    active.current = null;
+    linked.current = undefined;
+    customerSession.apply(null);
+    setPhase("signedOut");
     setUser(null);
     setHumanRecord(null);
     setOtpSent(false);
@@ -528,10 +578,18 @@ export function useCustomerAuth() {
     phoneRef.current = "";
     setMustSetPassword(false);
     setPasswordCompromised(false);
+    const run = generation.current;
+    try {
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError && run === generation.current) setPhase("unavailable");
+    } catch {
+      if (run === generation.current) setPhase("unavailable");
+    }
   }, []);
 
   // Reset to phone-entry step
   const resetOtp = useCallback(() => {
+    loginRun.current++;
     setOtpSent(false);
     setPhone("");
     phoneRef.current = "";
@@ -542,6 +600,9 @@ export function useCustomerAuth() {
 
   return {
     user,
+    configured: Boolean(supabase),
+    phase,
+    retrySession: () => setAttempt(n => n + 1),
     humanRecord,
     loading,
     error,

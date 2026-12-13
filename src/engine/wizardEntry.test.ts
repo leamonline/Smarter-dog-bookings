@@ -20,6 +20,13 @@ describe("parseRescheduleSource", () => {
     expect(parseRescheduleSource(`?reschedule=${ID}`, { rescheduleFrom: labels })).toEqual(labels);
   });
 
+  it("drops another account’s cached dog labels without changing the operation", () => {
+    const state = { humanId: "a", rescheduleFrom: labels };
+    expect(parseRescheduleSource(`?reschedule=${ID}`, state, "a")).toEqual(labels);
+    expect(parseRescheduleSource(`?reschedule=${ID}`, state, "b")).toEqual({ id: ID });
+    expect(parseRescheduleSource(`?reschedule=${ID}`, { rescheduleFrom: labels }, "b")).toEqual({ id: ID });
+  });
+
   it("keeps reschedule mode, without labels, when route state is lost on refresh", () => {
     expect(parseRescheduleSource(`?reschedule=${ID}`, null)).toEqual({ id: ID });
   });

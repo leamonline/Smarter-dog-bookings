@@ -148,7 +148,7 @@ export async function listForHuman(
     .order("name");
   if (signal) q = q.abortSignal(signal);
   const { data, error } = await q;
-  if (error) return { dogs: [], error: new Error(error.message) };
+  if (error) return { dogs: [], error: Object.assign(new Error(error.message), { code: error.code }) };
   return {
     dogs: (data ?? []).map((row: DbDogRow) => dbRowToCustomerDog(row)),
     error: null,

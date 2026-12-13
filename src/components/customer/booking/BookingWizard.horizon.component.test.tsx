@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../supabase/customerClient", () => ({
+  customerReadyFor: () => true,
   customerSupabase: { rpc: mocks.rpc },
 }));
 
@@ -89,6 +90,31 @@ describe("BookingWizard customer booking horizon", () => {
     const range = await screen.findByText(/days 1–28.*six months ahead/i);
     expect(range).not.toHaveTextContent(/of 180|180 days/i);
     expect(mocks.rpc.mock.calls.filter(([name]) => name === "current_customer_booking_rules")).toHaveLength(1);
+  });
+
+  it("labels a partial calendar, hides SQL and recovers the server horizon on retry", async () => {
+    arrangeRpc();
+    const normal = mocks.rpc.getMockImplementation()!;
+    let failed = false;
+    mocks.rpc.mockImplementation((name: string) => {
+      if (!failed && name === "current_customer_booking_rules") {
+        failed = true;
+        return Promise.resolve({ error: { code: "42501", message: "permission denied for function current_customer_booking_rules" } });
+      }
+      return normal(name);
+    });
+    render(
+      <MemoryRouter>
+        <BookingWizard humanRecord={{ id: "human-1", name: "Alex", surname: "Taylor" }}
+          onComplete={() => {}} onCancel={() => {}} />
+      </MemoryRouter>,
+    );
+    const retry = await screen.findByRole("button", { name: "Retry booking rules" });
+    expect(screen.getByText(/later dates may be available/i)).toBeInTheDocument();
+    expect(screen.queryByText(/of 28|permission denied|42501|current_customer_booking_rules/i)).toBeNull();
+    await userEvent.click(retry);
+    expect(await screen.findByText(/six months ahead/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next dates" })).toBeEnabled();
   });
 
   it("restores a later page and selected date after Continue and Back without refetching the page", async () => {
