@@ -54,4 +54,21 @@ describe("staff reschedule delivery reviews", () => {
     expect(await screen.findByText("Retry authorised.")).toBeVisible();
     expect(mock.save).toHaveBeenCalledWith(review, "confirmed_unsent", "synthetic-check", "Provider confirmed non-delivery");
   });
+
+  it("offers only an evidence-backed retry for a failed SMS", async () => {
+    const failed = { ...review, state: "unsent", channel: "sms", failureCode: "provider_rejected" };
+    mock.list.mockReset().mockResolvedValueOnce([failed]).mockResolvedValue([]);
+    render(<ToastProvider><StaffRescheduleReviews /></ToastProvider>);
+    fireEvent.click(await screen.findByText("Reschedule delivery reviews (1)"));
+    expect(screen.getByText(/SMS not sent/)).toBeVisible();
+    expect(screen.getByText("The provider rejected this SMS.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Mark delivered" })).toBeNull();
+    const retry = screen.getByRole("button", { name: "Authorise SMS retry" });
+    expect(retry).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Provider or Inbox reference"), { target: { value: "ticket" } });
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Provider fixed" } });
+    fireEvent.click(retry);
+    expect(await screen.findByText("Retry authorised.")).toBeVisible();
+    expect(mock.save).toHaveBeenCalledWith(failed, "confirmed_unsent", "ticket", "Provider fixed");
+  });
 });

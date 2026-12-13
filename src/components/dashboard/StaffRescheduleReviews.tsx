@@ -21,6 +21,7 @@ function ReviewForm({ review, onSaved }: { review: StaffRescheduleReview; onSave
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  const failedSms = review.state === "unsent" && review.channel === "sms";
   const canResolve = Boolean(evidence.trim() && reason.trim()) && !saving;
 
   async function resolve(outcome: "delivered" | "confirmed_unsent") {
@@ -44,7 +45,9 @@ function ReviewForm({ review, onSaved }: { review: StaffRescheduleReview; onSave
       <div className="text-sm">
         <p className="font-semibold">{review.dogs || "Appointment"} · {review.kind === "correction" ? "Correction" : "Reschedule update"}</p>
         <p>{review.recipient || "Recipient unavailable"} · {review.channel === "sms" ? "SMS" : review.channel === "whatsapp" ? "WhatsApp" : "Channel unavailable"}</p>
-        <p className="text-slate-600">Attempted {attemptTime.format(new Date(review.attemptedAt))} · Delivery unknown</p>
+        <p className="text-slate-600">Attempted {attemptTime.format(new Date(review.attemptedAt))} · {failedSms ? "SMS not sent" : "Delivery unknown"}</p>
+        {failedSms && <p>{review.failureCode === "provider_not_configured"
+          ? "SMS provider is not configured." : "The provider rejected this SMS."}</p>}
         <p className="break-all text-xs">Attempt {review.attemptId}</p>
         {review.providerMessageId && <p className="break-all text-xs">Provider receipt {review.providerMessageId}</p>}
       </div>
@@ -59,11 +62,13 @@ function ReviewForm({ review, onSaved }: { review: StaffRescheduleReview; onSave
         </Field>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="ghost" disabled={!canResolve} onClick={() => void resolve("delivered")}>
-          Mark delivered
-        </Button>
+        {!failedSms && (
+          <Button variant="ghost" disabled={!canResolve} onClick={() => void resolve("delivered")}>
+            Mark delivered
+          </Button>
+        )}
         <Button variant="ghost" disabled={!canResolve} onClick={() => void resolve("confirmed_unsent")}>
-          Confirm unsent and authorise retry
+          {failedSms ? "Authorise SMS retry" : "Confirm unsent and authorise retry"}
         </Button>
       </div>
       {failed && <p role="alert" className="text-sm text-red-700">The delivery review could not be saved. Refresh the queue and check the latest status.</p>}

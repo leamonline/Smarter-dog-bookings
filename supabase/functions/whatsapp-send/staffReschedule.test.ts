@@ -95,20 +95,27 @@ Deno.test("unavailable WhatsApp switches once to SMS and preserves the same dog'
   assertEquals(calls, ["claim", "fallback_sms", "claim", "sms-send", "settle", "claim"]);
 });
 
-Deno.test("an uncertain WhatsApp attempt is settled as unknown without trying SMS", async () => {
+type Outcome = "sent" | "unknown" | "not_sent";
+
+async function dispatchGroup(whatsapp: Outcome, sms: Outcome = "sent") {
   const calls: string[] = [];
+  let failureCode: string | undefined;
   const claim = {
     attemptId: "attempt", kind: "move", dogId: "luna", recipientId: "owner", preference: "auto",
     channel: "whatsapp", date: "2026-12-11", slot: "09:30",
+    lines: [
+      { dogId: "luna", date: "2026-12-11", slot: "09:30" },
+      { dogId: "max", date: "2026-12-11", slot: "14:00" },
+    ],
   };
-  let reserved = false;
+  const claims = [claim];
+  const payloads: unknown[] = [];
   const admin = {
-    rpc(_name: string, input: { p_action: string; p_input: { state?: string } }) {
+    rpc(_name: string, input: { p_action: string; p_input: { state?: string; failureCode?: string } }) {
+      if (input.p_action === "settle") failureCode = input.p_input.failureCode;
       calls.push(input.p_input.state ?? input.p_action);
       if (input.p_action !== "claim") return Promise.resolve({ data: true });
-      if (reserved) return Promise.resolve({ data: null });
-      reserved = true;
-      return Promise.resolve({ data: claim });
+      return Promise.resolve({ data: claims.shift() ?? null });
     },
     from(table: string) {
       if (table === "whatsapp_templates") {
@@ -131,7 +138,7 @@ Deno.test("an uncertain WhatsApp attempt is settled as unknown without trying SM
       return {
         select() {
           return table === "dogs"
-            ? { eq: () => ({ maybeSingle: () => Promise.resolve({ data: { name: "Luna" } }) }) }
+            ? { in: () => Promise.resolve({ data: [{ id: "max", name: "Max" }, { id: "luna", name: "Luna" }] }) }
             : { in: () => Promise.resolve({ data: [{
               id: "owner", name: "Ada", phone: "+447700900000", whatsapp: true,
               whatsapp_opted_out: false, sms: true, sms_opted_out: false,
@@ -146,11 +153,42 @@ Deno.test("an uncertain WhatsApp attempt is settled as unknown without trying SM
     input: { mode: "staff_reschedule", operation_id: "60400000-0000-4000-8000-000000000001" },
     staff: { rpc: () => Promise.resolve({ data: { intents: [] } }) } as unknown as typeof admin,
     admin, reply: (body) => Response.json(body), templateId: "synthetic-template", route: "whatsapp_sms",
-    invokeInternal(name) {
+    invokeInternal(name, payload) {
       calls.push(name);
-      return Promise.resolve({ ok: false, status: 502, body: { outcome: "unknown" } });
+      payloads.push(payload);
+      if (name === "whatsapp-send" && whatsapp === "not_sent") {
+        claims.push({ ...claim, channel: "sms", attemptId: "fallback" });
+      }
+      const outcome = name === "sms-send" ? sms : whatsapp;
+      const body = outcome === "sent"
+        ? name === "sms-send" ? { twilio_sid: "synthetic-sid" } : { meta_message_id: "synthetic-id" }
+        : { outcome, code: "provider_rejected" };
+      return Promise.resolve({ ok: outcome === "sent", status: outcome === "sent" ? 200 : 502, body });
     },
   });
+  return { calls, payloads, failureCode };
+}
 
+Deno.test("an uncertain WhatsApp attempt is settled as unknown without trying SMS", async () => {
+  const { calls } = await dispatchGroup("unknown");
   assertEquals(calls, ["claim", "whatsapp-send", "delivery_unknown", "claim"]);
 });
+
+Deno.test("one approved WhatsApp message pairs each dog with its saved time", async () => {
+  const { calls, payloads } = await dispatchGroup("sent");
+  assertEquals(calls, ["claim", "whatsapp-send", "sent", "claim"]);
+  assertEquals((payloads[0] as { params: string[] }).params, [
+    "Ada", "Luna and Max", "new appointment times are Luna: Fri 11 Dec at 9:30am; Max: Fri 11 Dec at 2:00pm",
+  ]);
+});
+
+for (const sms of ["sent", "unknown", "not_sent"] as const) {
+  Deno.test(`a definitive WhatsApp refusal tries SMS once with outcome ${sms}`, async () => {
+    const { calls, payloads, failureCode } = await dispatchGroup("not_sent", sms);
+    assertEquals(failureCode, sms === "not_sent" ? "provider_rejected" : undefined);
+    const state = sms === "unknown" ? "delivery_unknown" : sms === "not_sent" ? "unsent" : "sent";
+    assertEquals(calls, ["claim", "whatsapp-send", "fallback_sms", "claim", "sms-send", state, "claim"]);
+    assertEquals((payloads[1] as { text: string }).text,
+      "Smarter Dog: New appointment times: Luna: Fri 11 Dec at 9:30am; Max: Fri 11 Dec at 2:00pm.");
+  });
+}

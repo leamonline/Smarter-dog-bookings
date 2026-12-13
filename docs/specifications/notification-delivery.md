@@ -192,6 +192,12 @@ uses SMS directly. Suppression and an explicit email preference still take
 precedence. When either provider's outcome is uncertain, hold the intent and
 reconcile it before any further attempt.
 
+After a definitive SMS failure, staff can authorise one retry per failed
+attempt with a provider or Inbox reference and a reason. Exclude skipped
+attempts and opted-out recipients. Recheck the booking revision and Undo
+state on review, then apply the normal contact policy again at dispatch.
+A retry reuses the notification intent and leaves the booking unchanged.
+
 ## Receipt and UI contract
 
 The existing typed visit receipt family should be extended only with the

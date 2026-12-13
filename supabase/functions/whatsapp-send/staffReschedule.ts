@@ -129,6 +129,7 @@ async function drainStaffReschedule(operationId: string, {
     }
     const human = (await fetchHumansByIds(admin, [claim.recipientId])).get(claim.recipientId);
     let state = "unsent";
+    let failureCode: string | undefined;
     let providerId: string | null = null;
     if (dogName && human?.phone && (claim.preference === "auto" || claim.preference === "whatsapp" ||
         claim.preference === "sms")) {
@@ -158,6 +159,9 @@ async function drainStaffReschedule(operationId: string, {
         state = "sent";
       } else if (result && result.body.outcome !== "not_sent") {
         state = "delivery_unknown";
+      } else if (claim.channel === "sms" && (result?.body.code === "provider_rejected" ||
+          result?.body.code === "provider_not_configured")) {
+        failureCode = result.body.code;
       }
     }
 
@@ -171,7 +175,7 @@ async function drainStaffReschedule(operationId: string, {
     }
 
     const settled = await admin.rpc("staff_reschedule_delivery", {
-      p_operation_id: operationId, p_action: "settle", p_input: { attemptId: claim.attemptId, state, providerId },
+      p_operation_id: operationId, p_action: "settle", p_input: { attemptId: claim.attemptId, state, providerId, failureCode },
     });
     if (settled.error || (settled.data !== true && state !== "unsent")) {
       return "delivery_unknown";

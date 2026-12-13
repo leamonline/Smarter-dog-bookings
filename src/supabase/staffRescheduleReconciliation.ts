@@ -4,6 +4,8 @@ export interface StaffRescheduleReview {
   operationId: string;
   attemptId: string;
   kind: "move" | "correction";
+  state?: "delivery_unknown" | "unsent";
+  failureCode?: "provider_rejected" | "provider_not_configured" | null;
   attemptedAt: string;
   providerMessageId: string | null;
   channel: "whatsapp" | "sms" | null;
