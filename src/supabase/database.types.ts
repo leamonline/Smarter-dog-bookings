@@ -2634,6 +2634,110 @@ export type Database = {
         }
         Relationships: []
       }
+      deposit_payments: {
+        Row: {
+          acted_by: string | null
+          amount_pence: number
+          booking_id: string
+          carried_from_booking_id: string | null
+          carry_txid: number | null
+          created_at: string
+          currency: string
+          deferred_at: string | null
+          deferred_outcome: string | null
+          disposition: string | null
+          disposition_at: string | null
+          disposition_reason: string | null
+          human_id: string | null
+          id: string
+          idempotency_key: string
+          last_error: string | null
+          original_booking_id: string
+          refund_idempotency_key: string | null
+          square_payment_id: string | null
+          square_refund_id: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          acted_by?: string | null
+          amount_pence: number
+          booking_id: string
+          carried_from_booking_id?: string | null
+          carry_txid?: number | null
+          created_at?: string
+          currency?: string
+          deferred_at?: string | null
+          deferred_outcome?: string | null
+          disposition?: string | null
+          disposition_at?: string | null
+          disposition_reason?: string | null
+          human_id?: string | null
+          id?: string
+          idempotency_key: string
+          last_error?: string | null
+          original_booking_id: string
+          refund_idempotency_key?: string | null
+          square_payment_id?: string | null
+          square_refund_id?: string | null
+          status: string
+          updated_at?: string
+        }
+        Update: {
+          acted_by?: string | null
+          amount_pence?: number
+          booking_id?: string
+          carried_from_booking_id?: string | null
+          carry_txid?: number | null
+          created_at?: string
+          currency?: string
+          deferred_at?: string | null
+          deferred_outcome?: string | null
+          disposition?: string | null
+          disposition_at?: string | null
+          disposition_reason?: string | null
+          human_id?: string | null
+          id?: string
+          idempotency_key?: string
+          last_error?: string | null
+          original_booking_id?: string
+          refund_idempotency_key?: string | null
+          square_payment_id?: string | null
+          square_refund_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "deposit_payments_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "deposit_payments_carried_from_booking_id_fkey"
+            columns: ["carried_from_booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "deposit_payments_human_id_fkey"
+            columns: ["human_id"]
+            isOneToOne: false
+            referencedRelation: "humans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "deposit_payments_original_booking_id_fkey"
+            columns: ["original_booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       device_tokens: {
         Row: {
           apns_token: string
@@ -4323,6 +4427,10 @@ export type Database = {
         Args: { p_dog_id: string }
         Returns: undefined
       }
+      begin_square_deposit_refund: {
+        Args: { p_payment_id: string }
+        Returns: Json
+      }
       booking_event_party: {
         Args: { p_booking: Database["public"]["Tables"]["bookings"]["Row"] }
         Returns: {
@@ -4661,6 +4769,10 @@ export type Database = {
       deposit_due_by_for: {
         Args: { p_created: string; p_date: string; p_slot: string }
         Returns: string
+      }
+      deposit_payment_for_square_event: {
+        Args: { p_reference_id: string; p_square_payment_id: string }
+        Returns: Json
       }
       deposit_reference_for: {
         Args: { p_date: string; p_owner: string }
@@ -5027,6 +5139,10 @@ export type Database = {
         Args: { p_confirmed_at: string }
         Returns: string
       }
+      prepare_square_deposit_charge: {
+        Args: { p_booking_id: string; p_customer_user_id: string }
+        Returns: Json
+      }
       preview_booking_visit_backfill_reconciliation: {
         Args: { p_action: string; p_payload: Json; p_review_key: string }
         Returns: Json
@@ -5368,6 +5484,27 @@ export type Database = {
         }
         Returns: Json
       }
+      settle_square_deposit_charge: {
+        Args: {
+          p_amount_pence: number
+          p_currency: string
+          p_error: string
+          p_payment_id: string
+          p_square_payment_id: string
+          p_square_status: string
+        }
+        Returns: Json
+      }
+      settle_square_deposit_refund: {
+        Args: {
+          p_amount_pence?: number
+          p_error: string
+          p_payment_id: string
+          p_square_refund_id: string
+          p_square_status: string
+        }
+        Returns: Json
+      }
       settle_staff_collection_notice: {
         Args: {
           p_attempt_id: string
@@ -5395,6 +5532,10 @@ export type Database = {
         }
         Returns: Json
       }
+      staff_refund_booking_deposit: {
+        Args: { p_booking_id: string; p_reason: string }
+        Returns: Json
+      }
       staff_reschedule_delivery: {
         Args: { p_action: string; p_input: Json; p_operation_id: string }
         Returns: Json
@@ -5405,6 +5546,10 @@ export type Database = {
       }
       staff_reschedule_reconciliation: {
         Args: { p_action: string; p_input: Json }
+        Returns: Json
+      }
+      staff_waive_booking_deposit: {
+        Args: { p_booking_id: string; p_reason: string }
         Returns: Json
       }
       staff_whatsapp_number_opt_out_scope: {

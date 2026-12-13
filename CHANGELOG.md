@@ -13,6 +13,12 @@
 
 - Legacy `/privacy-policy` links, with or without a trailing slash, permanently redirect to the current `/privacy` page ([#1437](https://github.com/leamonline/Smarter-dog-bookings/issues/1437)).
 
+## Unreleased — £10 deposits from the iPhone app
+
+- A Debug build started with `-sandboxDeposits` can show the Square test payment screen for a booking with a deposit due. Customer builds still tell the customer that the salon will be in touch about payment. Card entry and Apple Pay are still to come.
+- Cancel on an earlier day and the £10 is refunded. Cancel on the day, or not show up, and the salon keeps it (the same-day no-show rule, ADR 015). Move the appointment and the same £10 stays on the new booking. Staff can waive a deposit that has not been paid, or refund one that has, including one the rules had kept.
+- Square payments remain switched off. See the [sandbox and rollout instructions](docs/ios-deposits.md) for migration `20261212153400` and the payment and refund checks required before activation.
+
 ## Unreleased — booking messages
 
 - When a customer moves an appointment, the old booking no longer triggers a standalone cancellation message. The replacement confirmation and genuine cancellation notices are unchanged.

@@ -85,6 +85,7 @@ through the RPCs below. Do not insert into `bookings` from the app.
 | Ask to move a booking the rules would block | `request_customer_override_reschedule` | Booked and Reconfirmed staff-override visits, to a date from London today. Staff approve or deny with `decide_customer_override_reschedule_request`, which accepts the same two statuses and refuses to approve a date that has passed (`22023`). Confirming the visit after asking does not stop approval. The request itself does not move the booking |
 | Why a slot was refused | `log_booking_denial` | Optional telemetry. The gate's `DETAIL` code is the reason |
 | Push registration | `POST /functions/v1/register-device-token` | See [Push](#push) |
+| Pay the £10 deposit | `POST /functions/v1/square-deposit-charge` | Body `{ bookingId, sourceId }`. Switched off server-side until `IOS_DEPOSITS_ENABLED=true`. See [ios-deposits.md](ios-deposits.md) |
 
 The visit-policy RPCs (`cancel_customer_booking_visit`, `list_customer_booking_visits`, and the other `*_booking_visit` commands) exist in the database and are **not switched on**. The app must not call them.
 
@@ -242,7 +243,7 @@ Some lines below describe an earlier build.
 
 - Sign-in is in the app: `customer-phone-on-file`, password and SMS code, `link_customer_to_human`, and `staff_profiles`. Customer Home reads the customer's own `dogs` and `bookings` (today onwards) under RLS. The booking flow reads the availability calls and the customer's own `dogs`; its booking write, `create_customer_booking_group`, is sent only from the Debug-only live mode (`-liveBooking`), which refuses to run against anything but the staging project. That call is sent as a plain web request, not through the Supabase library, so its answer can be read by `BookingWire` against recorded real answers (a single reviewed exception, enforced by `src/security/iosProjectIsolation.test.ts`). Cancelling, `cancel_customer_booking`, is sent only from the same Debug-only live mode ("My bookings"), through the same single plain web request; its answer is read by `CancelWire`. Dog and contact edits and `register-device-token` are not called yet.
 - No messenger tables and no unified inbox beyond the website's WhatsApp / SMS / email thread.
-- No Square deposit charging.
+- Square deposit charging: the deposit screen (`DepositPaymentView`) calls `square-deposit-charge` with the booking id and a single-use card token, never an amount or a card number. It is offered only in a Debug build started with `-sandboxDeposits`, using Square's sandbox test tokens. There is no customer-facing card form yet (see [ios-deposits.md](ios-deposits.md)).
 - Staff booking edits are still direct table writes under RLS.
 - Since ADR 015, a customer's cancel on the appointment's own day is saved as a No-show, and two no-shows in 12 months set `deposit_required`. The app adds no rule for this.
 - Confirmations, cancellations and collection notices are not APNs.
@@ -327,6 +328,7 @@ filters or writes. An embedded `notification_log(...)` select is written
 | `customer-phone-on-file` | `ios/SmarterDog/SupabaseSessionClient.swift` | `phone` |
 | `register-device-token` | `ios/SmarterDog/SupabasePushClient.swift` | `apns_token`, `bundle_id`, `environment`, `notifications_enabled` |
 | `sms-send` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `booking_id`, `human_id`, `mode`, `template_name`, `text`, `to` |
+| `square-deposit-charge` | `ios/SmarterDog/SupabaseDepositClient.swift` | `bookingId`, `sourceId` |
 | `whatsapp-send` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `booking_id`, `human_id`, `language`, `mode`, `params`, `template_name`, `to` |
 
 ### Known gaps

@@ -12,6 +12,9 @@ struct BookedView: View {
     @State private var swash: CGFloat = 0
     @State private var settled = false
     @State private var bounced = false
+    /// The booking whose deposit sheet is open. Only ever set in a Debug sandbox build.
+    @State private var depositBookingId: String?
+    private var depositProvider: CardTokenProvider? { makeDepositCardTokenProvider() }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,6 +44,15 @@ struct BookedView: View {
                             .font(V2Font.body)
                             .foregroundStyle(V2Color.ink)
                             .v2Card()
+                        if offersDeposit {
+                            ForEach(Array(booked.bookingIds.enumerated()), id: \.element) { index, id in
+                                V2PrimaryButton(
+                                    title: booked.bookingIds.count == 1
+                                        ? "Pay £10 deposit"
+                                        : "Pay £10 deposit (booking \(index + 1))"
+                                ) { depositBookingId = id }
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, V2Space.side)
@@ -52,6 +64,24 @@ struct BookedView: View {
         }
         .background(V2Color.paper.ignoresSafeArea())
         .task { await play() }
+        .sheet(item: Binding(
+            get: { depositBookingId.map(DepositSheetItem.init) },
+            set: { depositBookingId = $0?.id }
+        )) { item in
+            if let depositProvider {
+                DepositPaymentView(bookingId: item.id, provider: depositProvider) { depositBookingId = nil }
+            }
+        }
+    }
+
+    /// Only a Debug build started with `-sandboxDeposits`, with a deposit due on a real booking.
+    private var offersDeposit: Bool {
+        guard depositProvider != nil, case .due = booked.deposit, !booked.bookingIds.isEmpty else { return false }
+        #if DEBUG
+        return DepositPaymentFeature.isOffered(isDebugBuild: true, arguments: CommandLine.arguments)
+        #else
+        return false
+        #endif
     }
 
     private var hero: some View {
@@ -200,4 +230,8 @@ struct BookedView: View {
         ),
         onDone: {}
     )
+}
+
+private struct DepositSheetItem: Identifiable {
+    let id: String
 }
