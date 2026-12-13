@@ -130,3 +130,10 @@ describe("useStaffMessaging", () => {
     expect(invoke).toHaveBeenCalledTimes(1);
   });
 });
+
+it("binds a cancellation retry to the failed event staff saw", async () => {
+  await resendBookingNotification("b-1", "cancelled", "event-1");
+  expect(invoke).toHaveBeenCalledWith("resend-booking-notification", {
+    body: { booking_id: "b-1", trigger_type: "cancelled", cancellation_event_id: "event-1" },
+  });
+});

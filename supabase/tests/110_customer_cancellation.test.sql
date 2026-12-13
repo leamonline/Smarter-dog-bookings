@@ -3,7 +3,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(31);
 
 -- Prove the command uses the salon's London wall clock rather than inheriting
 -- the database session timezone.
@@ -242,7 +242,7 @@ set local session_replication_role = default;
 
 create temp table _before_success as
 select id,
-       to_jsonb(b) - array['status', 'cancel_reason', 'cancellation_cause', 'updated_at']::text[]
+       to_jsonb(b) - array['status', 'cancel_reason', 'cancellation_cause', 'cancellation_event_id', 'updated_at']::text[]
          as snapshot
 from public.bookings b
 where group_id = '44000000-0000-4000-8000-000000000001';
@@ -438,9 +438,16 @@ select is(
 
 select ok((select bool_and(cancellation_cause='customer') from public.bookings where group_id='44000000-0000-4000-8000-000000000001' and booking_date=current_date+30),'customer cancellation writes explicit customer provenance');
 
+select ok((
+  select bool_and((b.cancellation_event_id is not null) =
+    (b.id in (select unnest(cancelled_booking_ids) from _success_receipt)))
+    and count(distinct b.cancellation_event_id) = (select cardinality(cancelled_booking_ids) from _success_receipt)
+  from public.bookings b where b.group_id = '44000000-0000-4000-8000-000000000001'
+), 'only cancelled bookings receive a distinct cancellation identity');
+
 select results_eq(
   $$ select id,
-            to_jsonb(b) - array['status', 'cancel_reason', 'cancellation_cause', 'updated_at']::text[]
+            to_jsonb(b) - array['status', 'cancel_reason', 'cancellation_cause', 'cancellation_event_id', 'updated_at']::text[]
               as snapshot
      from public.bookings b
      where group_id = '44000000-0000-4000-8000-000000000001'

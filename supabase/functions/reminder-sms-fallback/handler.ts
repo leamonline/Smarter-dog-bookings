@@ -18,8 +18,8 @@
 // and moves that same row onto the channel that was used. A customer
 // cancellation is logged as sms or email from the start. A cancellation
 // Meta accepted (status 'sent') is not chased here. A 'failed' WhatsApp
-// cancellation still is: those are older Twilio notices, or a send that
-// stopped before the immediate fallback. A row already logged as sms or
+// cancellation needs a verified event and a definitive failure. Legacy
+// and interrupted sends stay with staff. A row already logged as sms or
 // email is not in this query.
 //
 // This job runs hourly and, for any such WhatsApp notice that — an hour on —
@@ -104,6 +104,7 @@ export function noticeStillRelevant(
 }
 
 interface ReminderRow {
+  cancellation_event_id: string | null;
   id: string;
   booking_id: string | null;
   human_id: string | null;
@@ -180,7 +181,7 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
 
     const { data: rows, error } = await supabase
       .from("notification_log")
-      .select("id, booking_id, human_id, message_text, provider_message_id, status, trigger_type, created_at, error_message")
+      .select("id, booking_id, cancellation_event_id, human_id, message_text, provider_message_id, status, trigger_type, created_at, error_message")
       .in("trigger_type", Object.keys(CHASED_TRIGGERS))
       .eq("channel", "whatsapp")
       .in("status", ["sent", "failed"])
@@ -263,7 +264,8 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
       // Meta accepted this cancellation. SMS here would be a second notice.
       // Send-time rejection is already SMS or email on a row whose channel
       // is no longer whatsapp, so it never reaches this list.
-      if (r.trigger_type === "cancelled" && r.status === "sent") return false;
+      if (r.trigger_type === "cancelled" && (r.status === "sent" || !r.cancellation_event_id ||
+        r.error_message?.startsWith("reaped:") || r.error_message?.startsWith("Delivery unconfirmed:"))) return false;
       const d = r.provider_message_id ? deliveryByMetaId.get(r.provider_message_id) : undefined;
       if (d && DELIVERED.has(d)) return false; // delivered / read → done, whatever the log says
       if (r.status === "failed") return true; // send-time failure, or Meta failed it too
@@ -338,7 +340,7 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
       // An earlier SMS chase for one of these bookings whose outcome was never
       // confirmed. A failed claim row normally lets the next run try again;
       // after an unknown outcome that would send the customer a second text.
-      const { data: unconfirmed, error: unconfirmedErr } = await supabase
+      const prior = supabase
         .from("notification_log")
         .select("id")
         .eq("human_id", humanId)
@@ -346,6 +348,9 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
         .like("error_message", `${UNKNOWN_OUTCOME_PREFIX}%`)
         .in("booking_id", bookingRows.map((r) => r.booking_id!))
         .limit(1);
+      const { data: unconfirmed, error: unconfirmedErr } = await (originalTrigger === "cancelled"
+        ? prior.eq("cancellation_event_id", bookingRows[0].cancellation_event_id)
+        : prior);
       if (unconfirmedErr) {
         // Cannot rule out a duplicate: do not send this run.
         log.error("unconfirmed_chase_lookup_failed", { code: unconfirmedErr.code }, { err: unconfirmedErr });
@@ -361,6 +366,7 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
         human_id: humanId,
         channel: "sms",
         trigger_type: fallbackTrigger,
+        ...(originalTrigger === "cancelled" ? { cancellation_event_id: r.cancellation_event_id } : {}),
         status: "pending",
         message_text: r.message_text,
       }));
@@ -387,13 +393,12 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
       if (originalTrigger === "cancelled") {
         const { data: nowRows, error: nowErr } = await supabase
           .from("bookings")
-          .select("id, status")
+          .select("id, status, cancellation_event_id")
           .in("id", bookingRows.map((r) => r.booking_id!));
         const stillCancelled = !nowErr && bookingRows.every((r) =>
-          noticeStillRelevant(
-            originalTrigger,
-            ((nowRows ?? []) as { id: string; status: string }[]).find((b) => b.id === r.booking_id)?.status,
-          )
+          nowRows?.some((booking) => booking.id === r.booking_id &&
+            booking.cancellation_event_id === r.cancellation_event_id &&
+            noticeStillRelevant(originalTrigger, booking.status))
         );
         if (!stillCancelled) {
           // Delete the claim rather than mark it failed: a failed claim row
@@ -419,7 +424,8 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
         template_name: CHASED_TRIGGERS[originalTrigger] ?? originalTrigger,
         human_id: humanId,
       }, log.requestId);
-      const ok = result.ok && result.body.ok === true;
+      const ok = result.ok && result.body.ok === true &&
+        (originalTrigger !== "cancelled" || !!result.body.twilio_sid);
       const outcomeUnknown = !ok && failedSendMayHaveGone(result);
       const sid = (result.body.twilio_sid as string | null) ?? null;
       if (ok) {

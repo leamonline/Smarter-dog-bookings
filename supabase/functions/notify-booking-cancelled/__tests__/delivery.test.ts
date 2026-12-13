@@ -63,6 +63,7 @@ interface Providers {
   email?: { status: number; body?: unknown };
   whatsapp?: { status: number; body: Record<string, unknown> };
   /** The connection drops with no answer at all (the request may or may not have arrived). */
+  claimConflict?: boolean;
   twilioThrows?: boolean;
   whatsappThrows?: boolean;
 }
@@ -126,6 +127,7 @@ async function cancel(
     if (url.pathname === "/rest/v1/dogs") return reply({ id: "dog-1", name: "Bella", human_id: HUMAN.id });
     if (url.pathname === "/rest/v1/humans") return reply([human]);
     if (url.pathname === "/rest/v1/notification_log") {
+      if (method === "POST" && providers.claimConflict) return reply({ code: "23505" }, 409);
       return method === "POST" ? reply({ id: "log-1" }, 201) : new Response(null, { status: 204 });
     }
     return reply([]);
@@ -140,6 +142,7 @@ async function cancel(
           record: {
             id: "booking-1",
             status,
+            cancellation_event_id: "event-1",
             cancel_reason: "Customer request",
             ...(cause ? { cancellation_cause: cause } : {}),
           },
@@ -780,4 +783,36 @@ Deno.test("a WhatsApp refusal followed by an SMS that may have gone: still no em
   assertEquals(twilioCalls(calls).length, 1);
   assertEquals(emailCalls(calls).length, 0);
   assertMarkedUnknown(calls, "sms");
+});
+
+Deno.test("an ambiguous SendGrid result keeps the cancellation reserved", async () => {
+  const { calls, json } = await cancel({ ...HUMAN, phone: null }, { email: { status: 503 } });
+  assertStringIncludes(String(finalPatch(calls).error_message), "outcome unknown:");
+  assertEquals(json.recipients[0].uncertain, true);
+  assertEquals((claims(calls)[0].body as Record<string, unknown>).cancellation_event_id, "event-1");
+});
+
+Deno.test("a reserved recipient never calls another provider or reports success", async () => {
+  for (const human of [HUMAN, { ...HUMAN, phone: null }]) {
+    for (const flag of ["true", "false"]) {
+      const { calls, json } = await cancel(human, { claimConflict: true }, flag, "10:00", "salon");
+      assertEquals([...whatsappCalls(calls), ...twilioCalls(calls), ...emailCalls(calls)], []);
+      assertEquals(json.recipients[0].uncertain, true);
+      assert(!json.recipients[0].sent);
+    }
+  }
+});
+
+Deno.test("legacy and stale Resend cannot adopt a new cancellation", async () => {
+  for (const cancellation_event_id of [undefined, "prior-event"]) {
+    const response = await handleBookingCancelled(new Request("http://cancel.test", {
+      method: "POST",
+      headers: { Authorization: "Bearer test-webhook" },
+      body: JSON.stringify({
+        cancellation_event_id,
+        old_record: { id: "booking-1", status: "Cancelled", cancellation_event_id: "current-event" },
+      }),
+    }));
+    assertEquals(response.status, 409);
+  }
 });

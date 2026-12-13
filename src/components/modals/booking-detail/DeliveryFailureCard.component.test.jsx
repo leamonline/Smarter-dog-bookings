@@ -90,14 +90,14 @@ describe("DeliveryFailureCard: resending an SMS fallback row", () => {
       <DeliveryFailureCard
         {...props}
         failures={[
-          { trigger_type: "cancelled", channel: "whatsapp", created_at: "2026-10-14T09:00:00Z" },
-          { trigger_type: "cancelled_sms_fallback", channel: "sms", created_at: "2026-10-14T10:00:00Z" },
+          { trigger_type: "cancelled", cancellation_event_id: "event-1", channel: "whatsapp", created_at: "2026-10-14T09:00:00Z" },
+          { trigger_type: "cancelled_sms_fallback", cancellation_event_id: "event-1", channel: "sms", created_at: "2026-10-14T10:00:00Z" },
         ]}
       />,
     );
     await userEvent.click(screen.getByRole("button", { name: /resend message/i }));
     expect(resendMock).toHaveBeenCalledTimes(1);
-    expect(resendMock).toHaveBeenCalledWith("b1", "cancelled");
+    expect(resendMock).toHaveBeenCalledWith("b1", "cancelled", "event-1");
   });
 });
 
@@ -129,4 +129,33 @@ describe("DeliveryFailureCard with only a retired ready text (#997)", () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
+});
+
+it("warns staff and offers no retry for an uncertain cancellation", () => {
+  render(<DeliveryFailureCard {...props} failures={[{
+    trigger_type: "cancelled", error_message: "outcome unknown: timeout", cancellation_event_id: "event-1",
+  }]} />);
+  expect(screen.getByText(/may have been sent/i)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /resend/i })).toBeNull();
+});
+
+it("a failed WhatsApp row cannot reopen an uncertain SMS chase", () => {
+  const common = { cancellation_event_id: "event-1", human_id: "first" };
+  render(<DeliveryFailureCard {...props} failures={[
+    { ...common, trigger_type: "cancelled", error_message: "Rejected" },
+    { ...common, trigger_type: "cancelled_sms_fallback", error_message: "outcome unknown: timeout" },
+  ]} />);
+  expect(screen.queryByRole("button", { name: /resend/i })).toBeNull();
+  expect(screen.queryByText(/didn't reach/i)).toBeNull();
+});
+
+it("never reports an uncertain recipient as a successful resend on HTTP 200", async () => {
+  toastShow.mockClear();
+  resendMock.mockResolvedValueOnce({ data: { result: { recipients: [{ uncertain: true }] } }, error: null });
+  render(<DeliveryFailureCard {...props} failures={[
+    { trigger_type: "cancelled", cancellation_event_id: "event-1", error_message: "Rejected" },
+  ]} />);
+  await userEvent.click(screen.getByRole("button", { name: /resend/i }));
+  expect(toastShow).toHaveBeenCalledWith(expect.stringMatching(/not confirmed/i), "error");
+  expect(toastShow).not.toHaveBeenCalledWith(expect.anything(), "success");
 });

@@ -2122,6 +2122,7 @@ export type Database = {
           breed_snapshot: string | null
           cancel_reason: string | null
           cancellation_cause: string | null
+          cancellation_event_id: string | null
           chain_id: string | null
           checked_in_at: string | null
           completed_at: string | null
@@ -2173,6 +2174,7 @@ export type Database = {
           breed_snapshot?: string | null
           cancel_reason?: string | null
           cancellation_cause?: string | null
+          cancellation_event_id?: string | null
           chain_id?: string | null
           checked_in_at?: string | null
           completed_at?: string | null
@@ -2224,6 +2226,7 @@ export type Database = {
           breed_snapshot?: string | null
           cancel_reason?: string | null
           cancellation_cause?: string | null
+          cancellation_event_id?: string | null
           chain_id?: string | null
           checked_in_at?: string | null
           completed_at?: string | null
@@ -3122,6 +3125,7 @@ export type Database = {
       notification_log: {
         Row: {
           booking_id: string | null
+          cancellation_event_id: string | null
           channel: string
           created_at: string | null
           dedupe_key: string | null
@@ -3137,6 +3141,7 @@ export type Database = {
         }
         Insert: {
           booking_id?: string | null
+          cancellation_event_id?: string | null
           channel: string
           created_at?: string | null
           dedupe_key?: string | null
@@ -3152,6 +3157,7 @@ export type Database = {
         }
         Update: {
           booking_id?: string | null
+          cancellation_event_id?: string | null
           channel?: string
           created_at?: string | null
           dedupe_key?: string | null
@@ -4638,6 +4644,7 @@ export type Database = {
           breed_snapshot: string | null
           cancel_reason: string | null
           cancellation_cause: string | null
+          cancellation_event_id: string | null
           chain_id: string | null
           checked_in_at: string | null
           completed_at: string | null
@@ -5641,6 +5648,7 @@ export type Database = {
           breed_snapshot: string | null
           cancel_reason: string | null
           cancellation_cause: string | null
+          cancellation_event_id: string | null
           chain_id: string | null
           checked_in_at: string | null
           completed_at: string | null

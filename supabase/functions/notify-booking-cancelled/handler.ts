@@ -261,6 +261,20 @@ export async function handleBookingCancelled(req: Request): Promise<Response> {
       return new Response(`Skipped: ${skipReason}`, { status: 200 });
     }
 
+    // A resend must name the event staff saw. An old dispatcher supplies
+    // only old_record and would otherwise adopt a later cancellation.
+    const eventId = payload.record
+      ? payload.record.cancellation_event_id
+      : payload.cancellation_event_id;
+    const current = payload.record ?? booking;
+    const cancelled = current.status === "Cancelled" ||
+      (current.status === "No-show" && current.cancellation_cause === "customer");
+    if (!eventId || !cancelled || (payload.record
+      ? payload.record.id !== booking.id
+      : eventId !== booking.cancellation_event_id)) {
+      return Response.json({ error: "Missing or stale cancellation event" }, { status: 409 });
+    }
+
     const salonCancellation = isSalonCancellation(cancellationCause(payload));
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
@@ -287,7 +301,7 @@ export async function handleBookingCancelled(req: Request): Promise<Response> {
     const dogName = sanitise(dog.name);
     const dateFormatted = formatDate(booking.booking_date);
 
-    const results: Array<{ human_id: string; channel?: string; sent?: boolean; skipped?: string }> = [];
+    const results: Array<{ human_id: string; channel?: string; sent?: boolean; uncertain?: boolean; skipped?: string }> = [];
 
     for (const humanId of recipientIds) {
       const human = humansById.get(humanId);
@@ -309,10 +323,8 @@ export async function handleBookingCancelled(req: Request): Promise<Response> {
       const message = cancellationNotice(firstName, dogName, dateFormatted);
       const appointmentWhen = cancellationAppointmentWhen(booking.booking_date, booking.slot);
 
-      // IDEMPOTENCY: pending row up front, per recipient. Unique index
-      // (booking_id, trigger_type, human_id) skips a recipient already notified
-      // without blocking the others. Cancellation is an UPDATE
-      // (status='Cancelled'), so the booking row — and booking_id — still exist.
+      // The database checks the event against the locked booking and
+      // reserves this recipient across webhook, Resend and SMS fallback.
       const { data: pendingRow, error: pendingError } = await supabase
         .from("notification_log")
         .insert({
@@ -321,6 +333,7 @@ export async function handleBookingCancelled(req: Request): Promise<Response> {
           human_id: human.id,
           channel,
           trigger_type: "cancelled",
+          cancellation_event_id: eventId,
           status: "pending",
           // The wording of the notice, kept on the row for staff and for the
           // hourly chase of a WhatsApp row that never reached a fallback.
@@ -331,7 +344,7 @@ export async function handleBookingCancelled(req: Request): Promise<Response> {
 
       if (pendingError) {
         if (pendingError.code === "23505") {
-          results.push({ human_id: humanId, skipped: "already sent" });
+          results.push({ human_id: humanId, skipped: "already claimed", uncertain: true });
           continue;
         }
         console.error("Pending log insert failed:", pendingError.message);
@@ -420,6 +433,7 @@ export async function handleBookingCancelled(req: Request): Promise<Response> {
           providerMessageId = null;
           return true;
         }
+        if (email.outcome === "unknown") outcomeUnknown = true;
         const emailError = email.errorMessage ?? `SendGrid HTTP ${email.status}`;
         console.error(`Cancellation email failed: ${emailError}`);
         failures.push(
@@ -464,6 +478,7 @@ export async function handleBookingCancelled(req: Request): Promise<Response> {
           await tryEmail();
         }
       } catch (err) {
+        outcomeUnknown = true;
         console.error(`notify-booking-cancelled recipient ${humanId} failed:`, err);
         failures.push(err instanceof Error ? err.message : String(err));
       }
@@ -474,7 +489,7 @@ export async function handleBookingCancelled(req: Request): Promise<Response> {
         ? unknownOutcomeLogMessage(failures.join(" "))
         : (failures.join(" ") || "Delivery failed");
 
-      await supabase
+      const { error: finalError } = await supabase
         .from("notification_log")
         .update({
           channel: used,
@@ -485,7 +500,10 @@ export async function handleBookingCancelled(req: Request): Promise<Response> {
         })
         .eq("id", pendingRow.id);
 
-      results.push({ human_id: humanId, channel: used, sent });
+      results.push({
+        human_id: humanId, channel: used, sent: sent && !finalError,
+        uncertain: outcomeUnknown || !!finalError,
+      });
     }
 
     return new Response(

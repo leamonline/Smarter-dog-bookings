@@ -31,7 +31,7 @@ type BookingRow = Database["public"]["Tables"]["bookings"]["Row"];
 type DismissalRow = Database["public"]["Tables"]["notification_dismissals"]["Row"];
 
 /** The columns refresh() selects from notification_log for the supersession pass. */
-type NotificationLogSelect = Pick<
+type NotificationLogSelect = { cancellation_event_id?: string | null } & Pick<
   NotificationLogRow,
   | "booking_id"
   | "human_id"
@@ -44,7 +44,7 @@ type NotificationLogSelect = Pick<
 >;
 
 /** Per-trigger failure the booking pill / detail card renders. */
-export type FailureInfo = Pick<
+export type FailureInfo = { cancellation_event_id?: string | null } & Pick<
   NotificationLogRow,
   "trigger_type" | "channel" | "error_message" | "created_at" | "human_id"
 >;
@@ -95,6 +95,12 @@ const TRIGGER_LABEL: Record<string, string> = {
 
 export function triggerLabel(triggerType: string): string {
   return TRIGGER_LABEL[baseTrigger(triggerType)] || triggerType;
+}
+
+export function uncertainCancellation(failure: FailureInfo): boolean {
+  return baseTrigger(failure.trigger_type) === "cancelled" &&
+    (failure.error_message?.startsWith("outcome unknown:") === true ||
+      failure.error_message?.startsWith("reaped:") === true || isDeliveryUnconfirmed(failure.error_message));
 }
 
 /**
@@ -168,6 +174,7 @@ export function liveFailuresByBooking(rowsNewestFirst: readonly NotificationLogS
     }
     infos.push({
       trigger_type: r.trigger_type,
+      cancellation_event_id: r.cancellation_event_id,
       channel: r.channel,
       error_message: r.error_message,
       created_at: r.created_at,
@@ -317,7 +324,7 @@ async function refresh(): Promise<void> {
     //    'sent'/'pending' row means staff already resent.
     const { data: allRows, error: allErr } = await supabase
       .from("notification_log")
-      .select("booking_id, human_id, trigger_type, channel, status, error_message, created_at, provider_message_id")
+      .select("booking_id, cancellation_event_id, human_id, trigger_type, channel, status, error_message, created_at, provider_message_id")
       .in("booking_id", failedBookingIds)
       .order("created_at", { ascending: false });
     if (allErr) throw allErr;
@@ -374,7 +381,7 @@ async function refresh(): Promise<void> {
           customerName: meta?.owner_name_snapshot || "Customer",
           dogName: meta?.dog_name_snapshot || "",
           triggers: infos.map((i) => i.trigger_type),
-          unconfirmed: infos.length > 0 && infos.every((i) => isDeliveryUnconfirmed(i.error_message)),
+          unconfirmed: infos.length > 0 && infos.every((i) => isDeliveryUnconfirmed(i.error_message) || uncertainCancellation(i)),
           latestError: newest?.error_message || null,
           latestAt: newest?.created_at || null,
         };

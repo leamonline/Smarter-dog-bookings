@@ -4,7 +4,7 @@ import { useStaffMessaging } from "../../../supabase/hooks/useStaffMessaging";
 import { useToast } from "../../../contexts/ToastContext.jsx";
 import { parseSupabaseFunctionError } from "../../../supabase/hooks/inbox/helpers";
 import { normaliseUkMobile, formatPhoneForDisplay } from "../../../utils/phone.js";
-import { baseTrigger, triggerLabel } from "../../../supabase/hooks/useDeliveryFailures";
+import { baseTrigger, triggerLabel, uncertainCancellation } from "../../../supabase/hooks/useDeliveryFailures";
 import { isDeliveryUnconfirmed } from "../../../../supabase/functions/_shared/twilioDelivery";
 import { isHumanPhoneTakenError } from "../../../supabase/hooks/humans/phoneTaken";
 
@@ -45,6 +45,16 @@ export function DeliveryFailureCard({ booking, failures, primaryHuman, onUpdateH
   // Only retired "ready" failures: nothing can be resent, so don't show the
   // card at all rather than invite staff to fix a number for an obsolete text.
   if (triggers.length === 0) return null;
+  const cancellations = failures.filter((f) => baseTrigger(f.trigger_type) === "cancelled");
+  // The failed WhatsApp and its SMS fallback are separate dashboard rows,
+  // but an uncertain outcome on either reserves this recipient.
+  const retryEvent = cancellations.find((failure) =>
+    failure.cancellation_event_id && !cancellations.some((other) =>
+      other.cancellation_event_id === failure.cancellation_event_id &&
+      other.human_id === failure.human_id && uncertainCancellation(other)
+    )
+  )?.cancellation_event_id;
+  const retryTriggers = triggers.filter((trigger) => trigger !== "cancelled" || retryEvent);
   const currentPhone = primaryHuman?.phone || "";
 
   const startEdit = () => {
@@ -90,11 +100,18 @@ export function DeliveryFailureCard({ booking, failures, primaryHuman, onUpdateH
     setResending(true);
     let anyError = false;
     try {
-      for (const trigger of triggers) {
+      for (const trigger of retryTriggers) {
         // One staff-callable function dispatches to the right notify function
-        // server-side (its unchanged trigger path), so this card never needs
+        // server-side, so this card never needs
         // the webhook secret.
-        const { error: invokeErr } = await messaging.resendBookingNotification(booking.id, trigger);
+        const { error: invokeErr, data } = trigger === "cancelled"
+          ? await messaging.resendBookingNotification(booking.id, trigger, retryEvent)
+          : await messaging.resendBookingNotification(booking.id, trigger);
+        if (!invokeErr && trigger === "cancelled" && (!data?.result?.recipients?.length ||
+          !data.result.recipients.every((r) => r.sent === true))) {
+          anyError = true;
+          toast.show("Cancellation resend not confirmed. Check provider records.", "error");
+        }
         if (invokeErr) {
           anyError = true;
           const detail = await parseSupabaseFunctionError(invokeErr, "Resend failed");
@@ -125,7 +142,8 @@ export function DeliveryFailureCard({ booking, failures, primaryHuman, onUpdateH
           <div className="text-body font-bold text-red-800">
             {/* "Didn't reach" is a claim only a reported failure supports. A
                 Twilio accept with no receipt is unknown, not failed (#1017). */}
-            {failures.every((f) => isDeliveryUnconfirmed(f.error_message))
+            {failures.every((f) => isDeliveryUnconfirmed(f.error_message) || uncertainCancellation(f)) ||
+              (triggers.length === 1 && cancellations.some(uncertainCancellation))
               ? triggers.length === 1
                 ? `${triggerLabel(triggers[0])} not confirmed as delivered`
                 : "Some messages are not confirmed as delivered"
@@ -146,6 +164,10 @@ export function DeliveryFailureCard({ booking, failures, primaryHuman, onUpdateH
             ))}
           </ul>
 
+          {cancellations.some((f) => uncertainCancellation(f) || !f.cancellation_event_id) && (
+            <p>A cancellation may have been sent. Check provider records before contacting the customer.</p>
+          )}
+          {retryTriggers.length > 0 && <>
           {/* Current number + inline fix */}
           <div className="mt-2 text-xs text-slate-700">
             <span className="font-semibold">Number on file:</span>{" "}
@@ -209,11 +231,12 @@ export function DeliveryFailureCard({ booking, failures, primaryHuman, onUpdateH
               <Send size={13} className={resending ? "animate-pulse" : ""} aria-hidden="true" />
               {resending
                 ? "Resending…"
-                : triggers.length === 1
+                : retryTriggers.length === 1
                   ? "Resend message"
                   : "Resend all"}
             </button>
           </div>
+          </>}
         </div>
       </div>
     </div>

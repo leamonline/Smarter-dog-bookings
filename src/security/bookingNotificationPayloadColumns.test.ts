@@ -47,6 +47,7 @@ const RECORD_CONSUMERS = [
 const CONSUMED: Record<string, string> = {
   booking_date: "message body — the appointment date",
   cancel_reason: "cancellation message, and the reason line in recipients.ts",
+  cancellation_event_id: "bind the notice to one cancellation across restore and retry",
   cancellation_cause: "recipients.ts — typed reschedule suppresses the old booking’s cancellation notice",
   confirmation_channel: "recipients.ts — 'none' suppresses the send entirely",
   deposit_received_at: "recipients.ts — deposit-gated suppression",

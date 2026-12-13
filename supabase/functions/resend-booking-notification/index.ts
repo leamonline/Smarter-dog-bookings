@@ -7,9 +7,8 @@ import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
 // Lets the booking-detail "delivery failed" card resend a customer
 // notification after staff fix the number. It authenticates the STAFF JWT
 // (browser call, with CORS), then dispatches SERVER-TO-SERVER to the existing
-// notify-booking-* function with the webhook secret — i.e. their unchanged
-// DB-trigger path. So the four live messaging functions need no changes, and
-// the browser never sees the webhook secret.
+// notify-booking-* function with the webhook secret. Cancellations must
+// include the event ID from the failed notice on the staff card.
 //
 // Body: { booking_id: string, trigger_type: 'confirmed'|'reminder'|'cancelled' }
 
@@ -60,7 +59,7 @@ serve(async (req) => {
     if (!staffCheck) return json({ error: "Forbidden" }, 403);
 
     // 2. Validate body.
-    let body: { booking_id?: string; trigger_type?: string } = {};
+    let body: { booking_id?: string; trigger_type?: string; cancellation_event_id?: string } = {};
     try {
       body = await req.json();
     } catch {
@@ -87,12 +86,18 @@ serve(async (req) => {
       return json({ error: "Booking not found" }, 404);
     }
 
+    if (triggerType === "cancelled" &&
+      (!booking.cancellation_event_id || booking.cancellation_event_id !== body.cancellation_event_id)) {
+      return json({ error: "This cancellation cannot be verified. Refresh and check the delivery history." }, 409);
+    }
+
     // 4. Dispatch to the target notify function on its existing trigger path,
     //    authenticated with the webhook secret (server-to-server).
     const payload =
       target.key === "booking_id"
         ? { booking_id: bookingId }
-        : { [target.key]: booking };
+        : { [target.key]: booking, ...(triggerType === "cancelled"
+          ? { cancellation_event_id: body.cancellation_event_id } : {}) };
 
     const res = await fetch(`${SUPABASE_URL}/functions/v1/${target.fn}`, {
       method: "POST",
@@ -109,6 +114,13 @@ serve(async (req) => {
       result = await res.text().catch(() => null);
     }
 
+    if (triggerType === "cancelled") {
+      const recipients = (result as { recipients?: { sent?: boolean; uncertain?: boolean }[] } | null)?.recipients;
+      if (!res.ok || !Array.isArray(recipients) || !recipients.length ||
+        recipients.some((recipient) => recipient.sent !== true)) {
+        return json({ error: "Cancellation resend not confirmed. A notice may have been sent. Check provider records before retrying." }, 409);
+      }
+    }
     return json(
       { ok: res.ok, status: res.status, trigger_type: triggerType, result },
       res.ok ? 200 : 502,
