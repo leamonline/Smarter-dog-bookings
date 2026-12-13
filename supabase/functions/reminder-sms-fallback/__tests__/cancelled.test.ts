@@ -16,6 +16,7 @@ interface Call { method: string; path: string; search: string; body: unknown }
 const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
 
 interface LogRow {
+  cancellation_event_id?: string | null;
   id: string;
   booking_id: string;
   human_id: string;
@@ -56,7 +57,7 @@ async function sweep(
       return new Response(null, { status: 204 });
     }
     if (url.pathname === "/rest/v1/whatsapp_messages") return reply(messages);
-    if (url.pathname === "/rest/v1/bookings") return reply(bookingReads++ === 0 ? bookings : bookingsAtSend);
+    if (url.pathname === "/rest/v1/bookings") return reply((bookingReads++ === 0 ? bookings : bookingsAtSend).map(b => ({ cancellation_event_id: "event-1", ...b })));
     if (url.pathname === "/rest/v1/humans") return reply([customer]);
     if (url.pathname.endsWith("/functions/v1/sms-send")) return reply({ ok: true, twilio_sid: "SM-fallback" });
     return reply([]);
@@ -73,12 +74,13 @@ async function sweep(
 }
 
 const failedCancellation: LogRow = {
+  cancellation_event_id: "event-1",
   id: "log-cancel",
   booking_id: "booking-1",
   human_id: "human-1",
   message_text: "Hi Synthetic, your appointment for Bella on Mon 20 Oct has been cancelled. Rebook anytime.",
   provider_message_id: "SM-accepted",
-  status: "failed", // reaped from 'pending' by notification-pending-reaper
+  status: "failed", // definitive refusal
   trigger_type: "cancelled",
   created_at: twoHoursAgo,
 };
@@ -268,4 +270,15 @@ Deno.test("a booking restored after the claim but before the send is not texted,
   assert(release.search.includes("claim-0"));
   assertEquals(calls.filter((c) => c.method === "PATCH" && c.path === "/rest/v1/notification_log").length, 0);
   assertEquals(json.sms_sent, 0);
+});
+
+Deno.test("a stale, unversioned or interrupted cancellation cannot trigger an SMS", async () => {
+  for (const row of [
+    { ...failedCancellation, cancellation_event_id: "old-event" },
+    { ...failedCancellation, cancellation_event_id: null },
+    { ...failedCancellation, error_message: "reaped: stuck pending" },
+  ]) {
+    const { calls } = await sweep([row], [{ id: "booking-1", status: "Cancelled" }]);
+    assertEquals(calls.filter((c) => c.path.endsWith("/sms-send")), []);
+  }
 });

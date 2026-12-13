@@ -63,7 +63,6 @@ interface Providers {
   email?: { status: number; body?: unknown };
   whatsapp?: { status: number; body: Record<string, unknown> };
   /** The connection drops with no answer at all (the request may or may not have arrived). */
-  legacySchema?: boolean;
   claimConflict?: boolean;
   twilioThrows?: boolean;
   whatsappThrows?: boolean;
@@ -143,7 +142,7 @@ async function cancel(
           record: {
             id: "booking-1",
             status,
-            ...(providers.legacySchema ? {} : { cancellation_event_id: "event-1" }),
+            cancellation_event_id: "event-1",
             cancel_reason: "Customer request",
             ...(cause ? { cancellation_cause: cause } : {}),
           },
@@ -817,13 +816,6 @@ Deno.test("legacy and stale Resend cannot adopt a new cancellation", async () =>
     assertEquals(response.status, 409);
   }
 });
-
-Deno.test("before the migration the sender still accepts an original cancellation webhook", async () => {
-  const { calls } = await cancel(HUMAN, { legacySchema: true });
-  assertEquals(twilioCalls(calls).length, 1);
-  assert(!("cancellation_event_id" in (claims(calls)[0].body as Record<string, unknown>)));
-});
-
 Deno.test("a cancellation without a bound event on the upgraded schema is never a legacy send", async () => {
   const response = await handleBookingCancelled(new Request("http://cancel.test", {
     method: "POST",

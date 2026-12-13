@@ -269,11 +269,7 @@ export async function handleBookingCancelled(req: Request): Promise<Response> {
     const current = payload.record ?? booking;
     const cancelled = current.status === "Cancelled" ||
       (current.status === "No-show" && current.cancellation_cause === "customer");
-    // During the rolling deployment only the old schema omits the key
-    // entirely. A present null is an unbound historical cancellation.
-    // After migration, the database also refuses any delayed legacy claim.
-    const legacySchema = !("cancellation_event_id" in current) && !eventId;
-    if ((!eventId && !legacySchema) || !cancelled || (payload.record
+    if (!eventId || !cancelled || (payload.record
       ? payload.record.id !== booking.id
       : eventId !== booking.cancellation_event_id)) {
       return Response.json({ error: "Missing or stale cancellation event" }, { status: 409 });
@@ -337,7 +333,7 @@ export async function handleBookingCancelled(req: Request): Promise<Response> {
           human_id: human.id,
           channel,
           trigger_type: "cancelled",
-          ...(legacySchema ? {} : { cancellation_event_id: eventId }),
+          cancellation_event_id: eventId,
           status: "pending",
           // The wording of the notice, kept on the row for staff and for the
           // hourly chase of a WhatsApp row that never reached a fallback.

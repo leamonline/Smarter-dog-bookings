@@ -22,7 +22,7 @@ const CUSTOMER = {
 function row(trigger_type: string, status: string) {
   return {
     id: `log-${trigger_type}`,
-    booking_id: "booking-1",
+    booking_id: "booking-1", cancellation_event_id: "event-1",
     human_id: "human-1",
     message_text: "Hi Synthetic, a message about Bella.",
     provider_message_id: null,
@@ -47,7 +47,7 @@ async function sweep(trigger_type: string, bookingStatus: string, dayIsOpen: boo
       return new Response(null, { status: 204 });
     }
     if (url.pathname === "/rest/v1/bookings") {
-      return reply([{ id: "booking-1", status: bookingStatus, booking_date: "2026-11-30" }]);
+      return reply([{ id: "booking-1", status: bookingStatus, cancellation_event_id: "event-1", booking_date: "2026-11-30" }]);
     }
     if (url.pathname === "/rest/v1/day_settings") {
       return reply(dayIsOpen === null ? [] : [{ is_open: dayIsOpen }]);

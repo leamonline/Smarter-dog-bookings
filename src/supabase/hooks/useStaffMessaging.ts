@@ -23,8 +23,10 @@ function invokeStaff(name: string, body: Record<string, unknown>) {
 export type NotificationTrigger = string;
 
 /** resend-booking-notification: dispatches server-side to the right notify function. */
-export async function resendBookingNotification(bookingId: string, triggerType: NotificationTrigger) {
-  return invokeStaff("resend-booking-notification", { booking_id: bookingId, trigger_type: triggerType });
+export async function resendBookingNotification(bookingId: string, triggerType: NotificationTrigger, eventId?: string) {
+  return invokeStaff("resend-booking-notification", {
+    booking_id: bookingId, trigger_type: triggerType, ...(eventId ? { cancellation_event_id: eventId } : {}),
+  });
 }
 
 /** broadcast-message: message every customer booked on a date (dry run previews). */
