@@ -1,14 +1,31 @@
 // Which data a Vercel build is allowed to bake in (#875).
 //
-// VITE_ values are fixed at build time. Preview requires sample mode and
+// VITE_ values are fixed at build time. Ordinary preview requires sample mode and
 // both child builds must drop hosted Supabase bindings. The customer and
 // marketing clients initialise separately from the staff sample-data switch.
+
+// Only this dedicated branch can opt in, with the exact staging project
+// and its public anon key. Ordinary previews still use the sample build.
+function stagingDashboard(env) {
+  if (env.VERCEL_ENV !== "preview" ||
+      env.VERCEL_GIT_COMMIT_REF !== "codex/604-staging-dashboard" ||
+      env.VITE_FORCE_OFFLINE !== "0" ||
+      env.VITE_STAFF_RESCHEDULE_NOTIFICATIONS_ENABLED !== "1" ||
+      env.VITE_SUPABASE_URL !== "https://btjnxvgkpdbfrrqxvkfj.supabase.co" ||
+      env.VITE_SUPABASE_PUBLISHABLE_KEY) return false;
+  try {
+    const claims = JSON.parse(Buffer.from(env.VITE_SUPABASE_ANON_KEY.split(".")[1], "base64url"));
+    return claims.ref === "btjnxvgkpdbfrrqxvkfj" && claims.role === "anon";
+  } catch {
+    return false;
+  }
+}
 
 /** Returns an error message for a forbidden combination, or null when the build may proceed. */
 export function previewDataGuard(env) {
   const vercelEnv = env.VERCEL_ENV;
   const offline = env.VITE_FORCE_OFFLINE === "1";
-  if (vercelEnv === "preview" && !offline) {
+  if (vercelEnv === "preview" && !offline && !stagingDashboard(env)) {
     // Say what the build actually saw: an unset variable and a wrong value
     // ("true", " 1", a quoted "1") need different fixes. Not a secret.
     const seen =
@@ -44,7 +61,7 @@ export function isHostedSamplePreview(env) {
 // Set empty values so Vite cannot pick up inherited bindings or .env values.
 // This covers the staff, customer and marketing clients in both builds.
 export function combinedBuildEnvironment(env) {
-  if (env.VERCEL_ENV !== "preview") return env;
+  if (env.VERCEL_ENV !== "preview" || stagingDashboard(env)) return env;
 
   return {
     ...env,
