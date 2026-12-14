@@ -1,4 +1,4 @@
-import { pendingBooking, type PendingBooking } from "../../../engine/bookingRecovery";
+import { captureBooking, completeBookingIds, knownBookingRefusal, pendingBooking, type PendingBooking } from "../../../engine/bookingRecovery";
 import { BookingRecovery } from "./BookingRecovery";
 import { formatSlot } from "./formatSlot";
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -359,10 +359,7 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
       }
 
       if (!rescheduleFrom) {
-        const entry = {
-          humanId: humanRecord.id, date: selectedDate, sentAt: Date.now(),
-          lines: inputs.map(({ dogId, slot, service }) => ({ dogId, slot, service })),
-        };
+        const entry = captureBooking(humanRecord.id, selectedDate, inputs);
         await navigate(location.pathname, { replace: true, state: { pendingBooking: entry } });
         attempt = entry;
       }
@@ -375,7 +372,7 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
           })
         : await wizard.createBookings(inputs);
       if (insertError) {
-        if (attempt && /^[A-Z0-9]{5}$/.test(insertError.code ?? "")) {
+        if (attempt && knownBookingRefusal(insertError.code)) {
           attempt = null;
           void navigate(location.pathname, { replace: true, state: null });
         }
@@ -390,9 +387,7 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
         throw err;
       }
 
-      if (attempt && (insertedIds.length !== inputs.length ||
-          new Set(insertedIds).size !== inputs.length ||
-          insertedIds.some(id => typeof id !== "string" || !id.trim()))) {
+      if (attempt && !completeBookingIds(insertedIds, inputs.length)) {
         throw new Error("Incomplete booking response");
       }
       attempt = null;
@@ -458,15 +453,8 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
           isHandledReschedule: HANDLED_RESCHEDULE_CODES.includes(cause?.code ?? ""),
         }),
       );
-      // Anything unrecognised below reaches the customer as "please try
-      // again" and additionally goes to logger.error — which reaches Sentry
-      // only once a DSN is configured (#707), which is why the funnel row
-      // above is the record of authority for #708.
-      //
-      // Deliberately NOT written to booking_denials: that table means
-      // capacity-prevented demand, and report 2F reads it as such. A network
-      // failure is not a refusal, and filing it as one would corrupt the very
-      // metric this makes measurable.
+      // Preserve failure diagnostics even when the write outcome is uncertain.
+      // Only capacity refusals belong in booking_denials.
       if (!isTriggerError && !isAccountRefusalError && !HANDLED_RESCHEDULE_CODES.includes(cause?.code ?? "")) {
         logger.error("Customer booking submission failed", err, {
           tags: {

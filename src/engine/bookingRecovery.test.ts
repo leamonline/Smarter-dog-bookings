@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pendingBooking, recoverBooking } from "./bookingRecovery";
+import { completeBookingIds, knownBookingRefusal, pendingBooking, recoverBooking } from "./bookingRecovery";
 
 const pending = {
   humanId: "h", date: "2026-12-20", sentAt: Date.parse("2026-12-14T10:00:00Z"),
@@ -14,6 +14,18 @@ const [a, b] = pending.lines.map(line => ({
 }));
 
 describe("new booking recovery", () => {
+  it("distinguishes database refusals from transport failures and partial replies", () => {
+    expect(knownBookingRefusal("P0001")).toBe(true);
+    expect(knownBookingRefusal("22023")).toBe(true);
+    expect(knownBookingRefusal("42704")).toBe(true);
+    expect(knownBookingRefusal("28000")).toBe(true);
+    expect(knownBookingRefusal("FETCH")).toBe(false);
+    expect(knownBookingRefusal()).toBe(false);
+    expect(completeBookingIds(["id", "id"], 2)).toBe(false);
+    expect(completeBookingIds(["id"], 2)).toBe(false);
+    expect(completeBookingIds([" "], 1)).toBe(false);
+  });
+
   it("orders a unique complete group by the submitted dogs", () => {
     expect(recoverBooking(pending, [b, a])).toEqual(["id-a", "id-b"]);
   });
