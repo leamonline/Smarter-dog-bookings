@@ -1,4 +1,5 @@
-import { notifyStaffReschedule } from "../../hooks/useStaffRescheduleNotice";
+import { useReschedulePrompt } from "../shared/useReschedulePrompt.jsx";
+import { useStaffRescheduleNotice } from "../../hooks/useStaffRescheduleNotice";
 import { useMemo, useEffect, useCallback, useState } from "react";
 import { useBookingEditState } from "../../hooks/useBookingEditState.ts";
 import { useSlotAvailability } from "../../hooks/useSlotAvailability.ts";
@@ -213,6 +214,8 @@ export function BookingDetailModal({
     }
   }, [setIsEditing, toast]);
 
+  const { ask, prompt } = useReschedulePrompt();
+  const notice = useStaffRescheduleNotice(toast);
   const {
     save: handleSave,
     pendingOverride: pendingSaveOverride,
@@ -238,7 +241,8 @@ export function BookingDetailModal({
     configPricing,
     onUpdate,
     onUpdateDog,
-    onRescheduleNotice: (operationId) => notifyStaffReschedule(toast, operationId),
+    askToNotify: notice.enabled ? ask : undefined,
+    onRescheduleNotice: notice.notify,
   });
 
   // Autosave — lightweight save of booking fields while editing.
@@ -311,6 +315,7 @@ export function BookingDetailModal({
       }
     >
         <div>
+          {prompt}
           <BookingStatusBar
             onRebook={!isEditing && !saving && onBookAgain ? () => { onClose(); onBookAgain(booking); } : undefined}
             booking={booking}

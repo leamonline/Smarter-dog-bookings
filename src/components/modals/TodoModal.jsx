@@ -1,3 +1,4 @@
+import { useReschedulePrompt } from "../shared/useReschedulePrompt.jsx";
 import { useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useStaffRescheduleNotice } from "../../hooks/useStaffRescheduleNotice";
@@ -12,17 +13,21 @@ export function RescheduleRequestTodo({
   decideRescheduleRequest,
   reportFailure,
 }) {
+  const { ask, prompt } = useReschedulePrompt();
   const notice = useStaffRescheduleNotice(useToast());
   const [denying, setDenying] = useState(false);
   const [decisionReason, setDecisionReason] = useState("");
   const [inFlight, setInFlight] = useState(false);
 
   const handleApprove = async () => {
+    const send = notice.enabled ? await ask({}) : false;
+    if (send === null) return;
     setInFlight(true);
     const result = await decideRescheduleRequest(
       todo.booking_change_request_id,
       "approve",
       "Approved by staff",
+      ...(send ? [true] : []),
     );
     reportFailure(result, "Couldn't approve that request — try again?");
     if (result?.ok && result.noticeOperationId) void notice.notify(result.noticeOperationId);
@@ -48,6 +53,7 @@ export function RescheduleRequestTodo({
 
   return (
     <div className="flex flex-col gap-2">
+      {prompt}
       <span className="text-xs leading-relaxed break-words text-slate-700">
         {todo.text}
       </span>

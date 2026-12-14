@@ -66,18 +66,16 @@ presentation and do not include staff-only owner details.
 
 ### Current
 
-1. Staff uses a reschedule surface such as the modal, diary drag-and-drop or
-   approval path.
-2. Live code updates one or more `bookings` rows; the ordinary hook performs a
-   direct row update.
-3. The diary can show the new date/time.
-4. No booking insert or cancellation notification trigger necessarily fires, so
-   there is no durable visit-level reschedule message or complete delivery
-   status.
-
-**Gap:** appointment movement and customer contact are not one observable
-operation. Multi-dog fan-in, idempotent replay and recovery are not governed at
-one live boundary.
+1. Staff choose a new date or time in Reschedule, edit a booking, drag a
+   calendar card or approve a customer’s request.
+2. When staff reschedule messaging is enabled, the diary asks **Message the
+   customer?** before saving. **Go back** or dismissing the prompt cancels
+   the action. Unrelated edits skip this step.
+3. **Move only** or **Approve only** saves the change without queuing an
+   update. With messaging disabled, the same silent save applies.
+4. **Move and send message** or **Approve and send message** requests a
+   customer update as part of the save. Staff see the delivery outcome
+   separately. A failed save sends nothing.
 
 ### Target B4
 
