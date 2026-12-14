@@ -4,11 +4,13 @@
 > Real customer data flows through production — accuracy and care matter.
 >
 > Read [`AGENTS.md`](AGENTS.md), [`PROJECT.md`](PROJECT.md), [`ROADMAP.md`](ROADMAP.md) and the
-> relevant route from [`docs/README.md`](docs/README.md) first. Before planning substantial work, run the
-> `@codebase-memory` subagent ([`.claude/agents/codebase-memory.md`](.claude/agents/codebase-memory.md)), which follows the
-> shared [codebase memory skill](.agents/skills/smarter-dog-codebase-memory/SKILL.md). They are the tool-neutral authority;
+> relevant route from [`docs/README.md`](docs/README.md) first. They are the tool-neutral authority;
 > this file adds repository detail useful to Claude. Nothing in this file grants production access,
 > permission to inspect sensitive material or authority to bypass a release control.
+>
+> Before planning substantial work, run the read-only `@codebase-memory` subagent
+> ([`.claude/agents/codebase-memory.md`](.claude/agents/codebase-memory.md)). It follows the shared
+> [codebase memory skill](.agents/skills/smarter-dog-codebase-memory/SKILL.md) that Codex and Antigravity use.
 
 ## What this is
 
