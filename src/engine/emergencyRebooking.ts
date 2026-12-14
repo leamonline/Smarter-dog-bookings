@@ -214,7 +214,7 @@ export interface EmergencyClosureReservation {
   id: string;
   reservedDate: string;
   position: number;
-  status: "active" | "released";
+  status: "active" | "retained_staff_only" | "released";
   wasNormallyClosed: boolean;
   staffingAuthorised: boolean;
   staffingNote: string | null;
@@ -283,7 +283,7 @@ export interface EmergencyClosureListItem {
     id: string;
     reservedDate: string;
     position: number;
-    status: "active" | "released";
+    status: "active" | "retained_staff_only" | "released";
     wasNormallyClosed: boolean;
     staffingAuthorised: boolean;
     releasedAt: string | null;

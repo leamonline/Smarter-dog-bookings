@@ -66,7 +66,7 @@ begin
     into v_reserved_closure_id
     from public.emergency_closure_reservations r
    where r.reserved_date = new.booking_date
-     and r.status = 'active'
+     and r.status in ('active', 'retained_staff_only')
    limit 1;
 
   if v_reserved_closure_id is not null then
@@ -114,7 +114,7 @@ begin
        select 1
          from public.emergency_closure_reservations r
         where r.reserved_date = new.requested_booking_date
-          and r.status = 'active'
+          and r.status in ('active', 'retained_staff_only')
      ) then
     raise exception 'That date is currently closed for online booking'
       using errcode = 'P0001',
@@ -164,7 +164,7 @@ begin
   with reserved as (
     select r.reserved_date
       from public.emergency_closure_reservations r
-     where r.status = 'active'
+     where r.status in ('active', 'retained_staff_only')
        and r.reserved_date between p_start and p_end
   ),
   ds_rows as (
@@ -207,7 +207,7 @@ begin
        select 1
          from public.emergency_closure_reservations r
         where r.reserved_date = v_today
-          and r.status = 'active'
+          and r.status in ('active', 'retained_staff_only')
      )
      and not (coalesce(ds.overrides -> a.slot ->> '0', '') = 'blocked'
           and coalesce(ds.overrides -> a.slot ->> '1', '') = 'blocked')
@@ -252,7 +252,7 @@ as $$
          select 1
            from public.emergency_closure_reservations r
           where r.reserved_date = day_date
-            and r.status = 'active'
+            and r.status in ('active', 'retained_staff_only')
        )
   ),
   daily_cap as (
@@ -363,7 +363,7 @@ begin
          select 1
            from public.emergency_closure_reservations r
           where r.reserved_date = d.d
-            and r.status = 'active'
+            and r.status in ('active', 'retained_staff_only')
        )
        and (
          d.d > v_today

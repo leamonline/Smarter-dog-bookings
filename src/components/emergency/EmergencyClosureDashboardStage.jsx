@@ -24,6 +24,15 @@ import {
   RESOLUTION_OUTCOME_OPTIONS,
 } from "../../engine/emergencyRebooking";
 
+// "Staff only" is a normally closed day opened for replacements that still
+// holds replacement bookings after the closure ended: open for those bookings
+// and staff, never for ordinary online booking.
+const RESERVATION_STATUS_LABEL = {
+  active: "Reserved",
+  retained_staff_only: "Staff only",
+  released: "Released",
+};
+
 function matchesFilter(visit, filter) {
   if (filter === "all") return true;
   if (filter === "awaiting_notification") {
@@ -228,7 +237,7 @@ export function EmergencyClosureDashboardStage({
               tone={res.status === "active" ? "brand" : "neutral"}
               variant="outline"
             >
-              {formatDateUk(res.reservedDate)}: {res.status === "active" ? "Reserved" : "Released"}
+              {formatDateUk(res.reservedDate)}: {RESERVATION_STATUS_LABEL[res.status] ?? "Released"}
             </Badge>
           ))}
         </div>

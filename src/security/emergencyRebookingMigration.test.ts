@@ -73,7 +73,7 @@ describe('emergency rebooking migrations security and invariants', () => {
     expect(foundationSql).toContain("'pending'");
   });
 
-  it('never alters day_settings.is_open during automatic reservation release', () => {
+  it('release never opens a day, and only re-closes a day the closure itself opened', () => {
     const releaseStart = foundationSql.indexOf(
       'create or replace function smarter_dog_private.emergency_rebooking_maybe_auto_release',
     );
@@ -83,7 +83,19 @@ describe('emergency rebooking migrations security and invariants', () => {
     expect(releaseStart).toBeGreaterThan(-1);
     expect(releaseEnd).toBeGreaterThan(releaseStart);
     const releaseBody = foundationSql.slice(releaseStart, releaseEnd);
-    expect(releaseBody).not.toMatch(/update\s+public\.day_settings/i);
+    // Never opens: no write of `true`, and no insert that could create an open row.
+    expect(releaseBody).not.toMatch(/is_open\s*=\s*true/i);
+    expect(releaseBody).not.toMatch(/insert\s+into\s+public\.day_settings/i);
+    // Exactly one day_settings write: back to the recorded prior value, only
+    // while the day is still open as activation left it.
+    const updates = releaseBody.match(/update\s+public\.day_settings[\s\S]*?;/gi) ?? [];
+    expect(updates).toHaveLength(1);
+    expect(updates[0]).toMatch(/set\s+is_open\s*=\s*v_res\.prior_day_is_open/i);
+    expect(updates[0]).toMatch(/and\s+ds\.is_open\s+is\s+true/i);
+    // ...and only for a reservation this closure opened.
+    const guardIdx = releaseBody.search(/if\s+v_res\.opened_by_closure\s+then/i);
+    expect(guardIdx).toBeGreaterThan(-1);
+    expect(guardIdx).toBeLessThan(releaseBody.search(/update\s+public\.day_settings/i));
   });
 
   it('enforces server-side private reservation triggers using calendar_closed + emergency_reserved hint', () => {
