@@ -78,6 +78,7 @@ through the RPCs below. Do not insert into `bookings` from the app.
 | People who can drop off or collect | `list_customer_trusted_contacts`, `save_customer_trusted_contact`, `remove_customer_trusted_contact`, `list_customer_trusted_humans` | Customer-added people are not customer records and are not messaged |
 | Home / upcoming grooms | read `bookings` (and `dogs`) for this human | RLS. About 180 days back, then older pages, matching the website |
 | Pick a day and time | `get_open_days`, `get_slot_occupancy`, `get_occupancy_range`, `get_blocked_seats`, `get_immediate_slots`, `current_customer_booking_rules` | Same-day slots only when staff have flagged them, and only until 30 minutes before |
+| May this customer book in the app | `customer_app_booking_enabled()` returns boolean | The server-side switch (migration `20261214090000`). Off by default; the owner sets `app_booking_access.mode` to `off`, `named` (customers in `app_booking_testers`) or `everyone`. It decides only whether the confirm step shows. It is not a booking gate, so the RPC below and its database gates stay the authority |
 | Confirm a booking | `create_customer_booking_group` | The only customer insert. 1–4 dogs. The database takes the dog's size and runs the calendar, capacity and pregnancy gates. Any `payment` in the payload is ignored and stored as `Due at Pick-up` |
 | Cancel | `cancel_customer_booking` | The customer sends the booking id and a reason. The database decides the group and the policy |
 | Reschedule | `reschedule_customer_booking` | Booked and Reconfirmed, inside the normal window. `SDC02` is too late (under 24 hours), `SDC03` is a status that cannot move, and a staff-override visit, including a Reconfirmed one, returns `SDR01` |
@@ -241,7 +242,7 @@ to `api.sandbox.push.apple.com`. TestFlight and App Store builds talk to
 The calls in the current Swift sources are [Calls the app makes](#calls-the-app-makes).
 Some lines below describe an earlier build.
 
-- Sign-in is in the app: `customer-phone-on-file`, password and SMS code, `link_customer_to_human`, and `staff_profiles`. Customer Home reads the customer's own `dogs` and `bookings` (today onwards) under RLS. The booking flow reads the availability calls and the customer's own `dogs`; its booking write, `create_customer_booking_group`, is sent only from the Debug-only live mode (`-liveBooking`), which refuses to run against anything but the staging project. That call is sent as a plain web request, not through the Supabase library, so its answer can be read by `BookingWire` against recorded real answers (a single reviewed exception, enforced by `src/security/iosProjectIsolation.test.ts`). Cancelling, `cancel_customer_booking`, is sent only from the same Debug-only live mode ("My bookings"), through the same single plain web request; its answer is read by `CancelWire`. Dog and contact edits and `register-device-token` are not called yet.
+- Sign-in is in the app: `customer-phone-on-file`, password and SMS code, `link_customer_to_human`, and `staff_profiles`. Customer Home reads the customer's own `dogs` and `bookings` (today onwards) under RLS. The booking flow reads the availability calls and the customer's own `dogs`; its booking write, `create_customer_booking_group`, is sent from the customer screens only when `customer_app_booking_enabled()` says yes for that customer, and from the Debug-only live mode (`-liveBooking`), which refuses to run against anything but the staging project. That switch is off on every project until the owner turns it on. That call is sent as a plain web request, not through the Supabase library, so its answer can be read by `BookingWire` against recorded real answers (a single reviewed exception, enforced by `src/security/iosProjectIsolation.test.ts`). Cancelling, `cancel_customer_booking`, is sent only from the same Debug-only live mode ("My bookings"), through the same single plain web request; its answer is read by `CancelWire`. Dog and contact edits and `register-device-token` are not called yet.
 - No messenger tables and no unified inbox beyond the website's WhatsApp / SMS / email thread.
 - Square deposit charging: the deposit screen (`DepositPaymentView`) calls `square-deposit-charge` with the booking id and a single-use card token, never an amount or a card number. It is offered only in a Debug build started with `-sandboxDeposits`, using Square's sandbox test tokens. There is no customer-facing card form yet (see [ios-deposits.md](ios-deposits.md)).
 - Staff booking edits are still direct table writes under RLS.
@@ -262,7 +263,7 @@ call without affecting sign-in or booking.
 
 ## Calls the app makes
 
-Checked on 2 December 2026 against `ios/SmarterDog`.
+Checked on 14 December 2026 against `ios/SmarterDog`.
 [`iosApiContract.test.ts`](../src/security/iosApiContract.test.ts) reads those
 Swift sources and fails when this list drifts. A table or RPC has to be in
 [`database.types.ts`](../src/supabase/database.types.ts). An Edge Function has
@@ -286,6 +287,7 @@ filters or writes. An embedded `notification_log(...)` select is written
 | `create_customer_booking_group` | `ios/SmarterDog/SupabaseBookingClient.swift` | `p_booking_date`, `p_bookings` |
 | `create_customer_dog` | `ios/SmarterDog/SupabaseDogsClient.swift` | `p_breed`, `p_human_id`, `p_name`, `p_size` |
 | `current_customer_booking_rules` | `ios/SmarterDog/SupabaseBookingClient.swift` | — |
+| `customer_app_booking_enabled` | `ios/SmarterDog/SupabaseBookingClient.swift` | — |
 | `get_blocked_seats` | `ios/SmarterDog/SupabaseBookingClient.swift` | `p_end`, `p_start` |
 | `get_immediate_slots` | `ios/SmarterDog/SupabaseBookingClient.swift` | — |
 | `get_occupancy_range` | `ios/SmarterDog/SupabaseBookingClient.swift` | `p_from`, `p_to` |

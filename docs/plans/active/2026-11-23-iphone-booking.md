@@ -431,6 +431,16 @@ Each is its own pull request, merged only after the full CI bar.
      Release on the one-dog choice. Sample routes for screenshots: `-sampleBookGroom` (with
      `-samplePreset pick|times|together`) and `-sampleBookedGroup`. Next: step 4, a live two-dog
      booking on staging.
+   - **Rollout, step 2: the server-side switch (14 December 2026).** The owner approved the
+     rollout plan: staging tests, then this switch, then TestFlight with it off, then staff, then
+     3–5 named customers for two weeks, then everyone. Migration `20261214090000` adds
+     `app_booking_access` (mode `off` | `named` | `everyone`, `off` by default),
+     `app_booking_testers` and `customer_app_booking_enabled()`. `CustomerShell` reads it on
+     sign-in and when the app returns to the front (`AppBookingSwitch`); a failed read keeps the
+     last answer, and the first answer is off. It decides only whether the confirm step shows;
+     `create_customer_booking_group` and its gates are unchanged. Reschedule stays Debug-only
+     (`CustomerFeature.reschedulesInApp`), several dogs stays Debug-only until the live two-dog
+     test passes, and Cancel on the customer home screen is a later change.
 
 ## Checkpoint
 
@@ -521,7 +531,8 @@ Decided by the owner on 23 November 2026:
    A launch argument (`-liveBooking`) that exists only in Debug builds and is compiled out
    of TestFlight and the App Store. Only the owner, running from Xcode against staging, can
    reach it. Widening it later (a build setting, or a switch in the salon's settings) is a
-   separate change.
+   separate change. **Superseded 14 December 2026:** the owner approved a server-side switch
+   (`customer_app_booking_enabled`), off by default; see the rollout entry under the steps.
 5. **How the Debug build signs in on staging (decided 24 November): a Debug-only test
    login** using the throwaway email-and-password customer seeded on staging, because
    staging cannot send text-message codes. The email and password are read from Xcode

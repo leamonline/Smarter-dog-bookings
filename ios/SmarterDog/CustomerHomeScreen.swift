@@ -101,7 +101,7 @@ struct CustomerHomeScreen: View {
                 .background(V2Color.paperDeep, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             HStack(spacing: 16) {
-                if canBook, groom.rescheduleTarget() != nil {
+                if canBook, CustomerFeature.reschedulesInApp, groom.rescheduleTarget() != nil {
                     Button("Reschedule") { onReschedule(groom) }
                         .font(V2Font.link)
                         .foregroundStyle(V2Color.brandBlue)

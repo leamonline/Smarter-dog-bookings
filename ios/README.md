@@ -115,6 +115,12 @@ The booking screens normally show made-up data (`-sampleBooking`). To run the re
 4. Run. A red banner reads "LIVE BOOKING · STAGING". Work through the flow to the summary and tap **Confirm booking**. A real booking is made on staging and the booked screen appears. If the customer is tagged as deposit-required, the booked screen says a deposit is due; the app takes no payment.
 5. To cancel, tap **My bookings** at the top right. Each upcoming visit that can be cancelled online (every dog in it still "Booked", and before drop-off) has a **Cancel** button. Pick a reason and tap **Confirm cancellation**. A cancel made on the appointment's own day is saved as a No-show for staff (ADR 015); the app shows no warning about that, by the owner's decision. Real cancellation is only available in this mode.
 
+### The in-app booking switch (server side)
+
+Outside `-liveBooking`, the confirm step shows only when the server says this customer may book in the app (`customer_app_booking_enabled()`, migration `20261214090000`). It is **off** by default on every project, so a TestFlight or App Store build shows the website link until the owner turns it on. The app asks again on sign-in and whenever it comes back to the front, so a change reaches phones within a minute or two without a new build.
+
+The switch lives in `app_booking_access.mode`: `off`, `named` (only customers listed in `app_booking_testers`) or `everyone`. There is no screen for it yet; it is changed with SQL in the Supabase dashboard. On production that is a live change for real customers and needs the owner's go-ahead every time. Turning it back to `off` is the rollback: bookings already made stay as they are.
+
 To look at the one-screen booking with several dogs, launch a Debug build with `-sampleBookGroom`. It uses made-up dogs, no sign-in and no network, and Confirm "books" in memory. Add `-samplePreset pick` to start with Biscuit and Rex chosen, `-samplePreset times` to also pick 8:30am on the first open day (which splits them across two slots), or `-samplePreset together` for 9:30am. `-sampleBookedGroup` shows the booked screen for a two-dog visit.
 
 To look at the booked screen without any network or sign-in, launch a Debug build with `-sampleBooked`. It shows the "You're booked." moment with made-up details, including a deposit line. Turn on Reduce Motion in Settings, Accessibility to check it appears without movement.

@@ -62,7 +62,8 @@ final class BookingFlowModel {
     private(set) var wizard = BookingWizardState()
     private let client: SalonBookingDataClient?
     private let now: @Sendable () -> Date
-    /// Whether the confirm button may send. Off unless the app turns it on (Debug builds only, for now).
+    /// Whether the confirm button may send. Off unless the server-side switch is on for this
+    /// customer (`AppBookingSwitch`), or the Debug-only staging mode is running.
     let canBook: Bool
 
     /// The confirm step.

@@ -35,6 +35,56 @@ export type Database = {
         }
         Relationships: []
       }
+      app_booking_access: {
+        Row: {
+          mode: string
+          singleton: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          mode?: string
+          singleton?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          mode?: string
+          singleton?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      app_booking_testers: {
+        Row: {
+          added_at: string
+          added_by: string | null
+          human_id: string
+          note: string | null
+        }
+        Insert: {
+          added_at?: string
+          added_by?: string | null
+          human_id: string
+          note?: string | null
+        }
+        Update: {
+          added_at?: string
+          added_by?: string | null
+          human_id?: string
+          note?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "app_booking_testers_human_id_fkey"
+            columns: ["human_id"]
+            isOneToOne: true
+            referencedRelation: "humans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       app_conversations: {
         Row: {
           created_at: string
@@ -4720,6 +4770,7 @@ export type Database = {
       }
       current_booking_rules: { Args: never; Returns: Json }
       current_customer_booking_rules: { Args: never; Returns: Json }
+      customer_app_booking_enabled: { Args: never; Returns: boolean }
       customer_change_deadline_preview: {
         Args: { p_booking_date: string; p_slot: string }
         Returns: Json
