@@ -29,6 +29,9 @@ enum BookingSendResult: Equatable, Sendable {
 /// One booking as read back from the server after it was made, or looked up afterwards.
 struct BookedRow: Decodable, Equatable, Sendable {
     var id: String
+    var dog_id: String?
+    var group_id: String?
+    var created_at: String?
     var booking_date: String?
     var slot: String?
     var service: String?
@@ -37,9 +40,12 @@ struct BookedRow: Decodable, Equatable, Sendable {
     /// Pounds, for example 10. The database column is numeric, which JSON may send as a number or a string.
     var deposit_amount: Double?
 
-    init(id: String, booking_date: String? = nil, slot: String? = nil, service: String? = nil,
+    init(id: String, dog_id: String? = nil, group_id: String? = nil, created_at: String? = nil, booking_date: String? = nil, slot: String? = nil, service: String? = nil,
          status: String? = nil, deposit_required: Bool? = nil, deposit_amount: Double? = nil) {
         self.id = id
+        self.dog_id = dog_id
+        self.group_id = group_id
+        self.created_at = created_at
         self.booking_date = booking_date
         self.slot = slot
         self.service = service
@@ -58,12 +64,15 @@ struct BookedRow: Decodable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, booking_date, slot, service, status, deposit_required, deposit_amount
+        case id, dog_id, group_id, created_at, booking_date, slot, service, status, deposit_required, deposit_amount
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
+        dog_id = try container.decodeIfPresent(String.self, forKey: .dog_id)
+        group_id = try container.decodeIfPresent(String.self, forKey: .group_id)
+        created_at = try container.decodeIfPresent(String.self, forKey: .created_at)
         booking_date = try? container.decode(String.self, forKey: .booking_date)
         slot = try? container.decode(String.self, forKey: .slot)
         service = try? container.decode(String.self, forKey: .service)
@@ -196,14 +205,27 @@ enum BookingConfirm {
         )
     }
 
-    /// Pick the booking this request made out of a list of rows: the live one that matches the dog's
-    /// date and slot. A cancelled booking or a no-show is history, never a match. Used when only a lookup, not a reply, tells us what happened.
-    static func matching(_ rows: [BookedRow], date: String, slot: String) -> BookedRow? {
-        rows.first {
-            $0.isLive
-                && ($0.booking_date.map { String($0.prefix(10)) } == date)
-                && ($0.slot.map { String($0.prefix(5)) } == slot)
+    static func recover(_ rows: [BookedRow], request: BookingRequest, sentAt: Date) -> [BookedRow]? {
+        let day = rows.filter { $0.booking_date == request.p_booking_date }
+        var found: [BookedRow] = []
+        for item in request.p_bookings {
+            let matches = day.filter {
+                $0.isLive && $0.dog_id == item.dog_id &&
+                ($0.slot == item.slot || $0.slot == item.slot + ":00")
+            }
+            guard matches.count == 1, let row = matches.first, row.status == "Booked",
+                  !row.id.isEmpty, row.service == item.service, let stamp = row.created_at,
+                  let created = (try? Date(stamp, strategy: .iso8601)) ??
+                    (try? Date(stamp, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))),
+                  (0...300).contains(created.timeIntervalSince(sentAt)) else { return nil }
+            found.append(row)
         }
+        guard !found.isEmpty, Set(found.map(\.id)).count == found.count else { return nil }
+        if found.count == 1 { return found[0].group_id == nil ? found : nil }
+        guard let group = found[0].group_id, !group.isEmpty,
+              found.allSatisfy({ $0.group_id == group }),
+              day.filter({ $0.group_id == group }).count == found.count else { return nil }
+        return found
     }
 }
 

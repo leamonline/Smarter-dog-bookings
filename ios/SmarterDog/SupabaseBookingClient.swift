@@ -189,19 +189,16 @@ final class SupabaseBookingClient: SalonBookingDataClient, SalonCancelClient, Ap
         }
     }
 
-    /// Looks for this dog's bookings on a date, to learn what happened when the reply never arrived.
-    /// It returns every row, cancelled ones included: `BookingConfirm.matching` decides what is live,
-    /// with tested code, and a database filter on status would also hide a row with no status.
-    /// Nil when the lookup fails.
-    func findBookings(dogId: String, date: String) async -> [BookedRow]? {
+    /// Read the whole customer day under RLS so an extra group member is visible.
+    func findBookings(date: String) async -> [BookedRow]? {
         do {
-            return try await supabase
+            let result: PostgrestResponse<[BookedRow]> = try await supabase
                 .from("bookings")
-                .select(Self.bookedColumns)
-                .eq("dog_id", value: dogId)
+                .select(Self.bookedColumns + ",dog_id,group_id,created_at", count: .exact)
                 .eq("booking_date", value: date)
                 .execute()
-                .value
+            guard result.count == result.value.count else { return nil }
+            return result.value
         } catch {
             return nil
         }

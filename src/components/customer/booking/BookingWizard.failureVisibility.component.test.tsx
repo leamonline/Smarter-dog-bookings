@@ -178,7 +178,7 @@ describe("BookingWizard reports failures it cannot explain", () => {
     mocks.createMany.mockRejectedValue(new Error("Failed to fetch"));
     const shown = await confirmAndReadRefusal();
 
-    expect(shown).toContain("we couldn’t save that booking change");
+    expect(shown).toContain("We couldn’t confirm your booking");
     await waitFor(() => expect(submitFailures()).toHaveLength(1));
     const [, , context] = submitFailures()[0];
     expect(context?.tags).toMatchObject({

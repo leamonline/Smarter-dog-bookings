@@ -3,6 +3,11 @@ import { expect, test } from "@playwright/test";
 test.use({ hasTouch: true });
 
 test("staff can reach all seven days and switch weeks without sideways scrolling", async ({ page }) => {
+  // Pin a Monday mid-shift. Opening today during salon hours scrolls the diary
+  // to the "now" row; the day tabs must stay in view regardless, so the test
+  // exercises that case on every run instead of only when CI happens to run
+  // between 08:30 and 13:00 Europe/London on an open day.
+  await page.clock.setFixedTime(new Date("2026-12-14T10:30:00Z"));
   await page.goto("/");
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Bookings" }).click();
   const strip = page.getByRole("tablist", { name: "Day navigation" });
@@ -21,6 +26,14 @@ test("staff can reach all seven days and switch weeks without sideways scrolling
     await expect(page.getByRole("button", { name: "Next week" })).toBeVisible();
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  // Scroll the diary to its end: the day tabs stay pinned at the top.
+  await strip.evaluate(el => {
+    let scroller = el.parentElement;
+    while (scroller && getComputedStyle(scroller).overflowY !== "auto") scroller = scroller.parentElement;
+    scroller!.scrollTop = scroller!.scrollHeight;
+  });
+  await expect(tabs.first()).toBeInViewport({ ratio: 1 });
+  await expect(tabs.last()).toBeInViewport({ ratio: 1 });
   await tabs.last().click();
   const sunday = await tabs.last().getAttribute("id");
   await page.getByRole("button", { name: "Next week" }).click();

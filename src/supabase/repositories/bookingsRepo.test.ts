@@ -6,6 +6,7 @@ import {
   hasCustomerBookingsBefore,
   listCustomerBookings,
   listDepositStamps,
+  listRecoveryDay,
   listOlderCustomerBookings,
   rescheduleCustomerBooking,
 } from "./bookingsRepo";
@@ -301,7 +302,7 @@ describe("customer dashboard reads", () => {
   function fakeQueryClient(result: unknown) {
     const calls: Record<string, unknown[][]> = {};
     const q: Record<string, unknown> = {};
-    for (const m of ["select", "in", "gte", "lt", "or", "order", "limit"]) {
+    for (const m of ["select", "eq", "in", "gte", "lt", "or", "order", "limit"]) {
       calls[m] = [];
       q[m] = vi.fn((...args: unknown[]) => {
         calls[m].push(args);
@@ -315,6 +316,14 @@ describe("customer dashboard reads", () => {
     const from = vi.fn(() => q);
     return { client: { from } as unknown as SupabaseClient, from, calls };
   }
+
+  it("checks a complete day owned by the customer and rejects truncated results", async () => {
+    const { client, calls } = fakeQueryClient({ data: [dbRow], error: null, count: 1 });
+    expect(await listRecoveryDay(client, "owner", dbRow.booking_date)).toEqual([dbRow]);
+    expect(calls.eq).toEqual([["dogs.human_id", "owner"], ["booking_date", dbRow.booking_date]]);
+    const partial = fakeQueryClient({ data: [dbRow], error: null, count: 2 });
+    await expect(listRecoveryDay(partial.client, "owner", dbRow.booking_date)).rejects.toThrow();
+  });
 
   it("reads identity, names and settlement for every saved ID under the customer client", async () => {
     const { client, calls, from } = fakeQueryClient({ data: [dbRow], error: null });

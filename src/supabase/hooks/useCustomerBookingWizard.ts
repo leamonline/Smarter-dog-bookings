@@ -7,6 +7,7 @@
 import { customerReadyFor, customerSupabase } from "../customerClient";
 import {
   createMany,
+  listRecoveryDay,
   getDepositSettings,
   joinWaitlist,
   listBlockedSeats,
@@ -80,6 +81,9 @@ const wizardData = {
   },
   reschedule(input: Parameters<typeof rescheduleCustomerBooking>[1]) {
     return rescheduleCustomerBooking(requireClient(), input);
+  },
+  recoveryDay(humanId: string, date: string) {
+    return listRecoveryDay(requireClient(), humanId, date);
   },
   createBookings(inputs: Parameters<typeof createMany>[1]) {
     return createMany(requireClient(), inputs);
