@@ -34,6 +34,7 @@ export function BookingMainPanel({
   onOpenReminders,
   onOpenTodos,
   onMessageDay,
+  onOpenEmergencyRebooking,
   searchQuery,
   closures = [],
   onReopenClosure,
@@ -86,6 +87,7 @@ export function BookingMainPanel({
         onOpenWaitlist={onOpenWaitlist}
         onOpenTodos={onOpenTodos}
         onMessageDay={onMessageDay}
+        onOpenEmergencyRebooking={onOpenEmergencyRebooking}
       />
 
       {isOpen ? (

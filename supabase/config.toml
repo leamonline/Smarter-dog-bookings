@@ -125,6 +125,8 @@ verify_jwt = false
 verify_jwt = false
 [functions.register-device-token]
 verify_jwt = false
+[functions.emergency-rebooking-invite]
+verify_jwt = false
 [edge_runtime]
 policy = "per_worker"
 [analytics]

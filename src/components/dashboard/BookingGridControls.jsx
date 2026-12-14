@@ -1,5 +1,5 @@
 import { Button } from "../ui";
-import { CalendarDays, Settings as SettingsIcon, BellRing, Clock3, ListChecks, MessageSquare } from "lucide-react";
+import { CalendarDays, Settings as SettingsIcon, BellRing, Clock3, ListChecks, MessageSquare, ShieldAlert } from "lucide-react";
 import { capacityRatio, utilisationColor } from "../../engine/utilisation";
 
 export function BookingGridControls({
@@ -15,6 +15,7 @@ export function BookingGridControls({
   onOpenWaitlist,
   onOpenTodos,
   onMessageDay,
+  onOpenEmergencyRebooking,
 }) {
   // Wordless capacity signal: a slim colour-coded bar + count/cap number.
   // Over-capacity reads as a full rose bar and a number past the cap (e.g.
@@ -119,6 +120,19 @@ export function BookingGridControls({
             {count > 99 ? "99+" : count}
           </button>
         ))}
+
+        {onOpenEmergencyRebooking && (
+          <Button
+            variant="quiet"
+            size="sm"
+            aria-label="Emergency rebooking"
+            iconLeft={<ShieldAlert size={14} aria-hidden="true" />}
+            onClick={onOpenEmergencyRebooking}
+            className="min-h-10 text-brand-coral!"
+          >
+            <span className="hidden md:inline">Emergency rebooking</span>
+          </Button>
+        )}
 
         {onMessageDay && bookingCount > 0 && (
           <button

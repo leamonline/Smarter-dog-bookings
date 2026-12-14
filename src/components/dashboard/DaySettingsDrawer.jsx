@@ -1,6 +1,6 @@
-import { X, Plus, Minus, DoorOpen, DoorClosed, Printer, Clock } from "lucide-react";
+import { X, Plus, Minus, DoorOpen, DoorClosed, Printer, Clock, ShieldAlert } from "lucide-react";
 import { DrawerShell } from "../shared/DrawerShell";
-import { IconButton } from "../ui";
+import { Button, IconButton } from "../ui";
 
 const TITLE_ID = "day-settings-title";
 
@@ -23,6 +23,7 @@ export function DaySettingsDrawer({
   onToggleDayOpen,
   onPrintDaySheet,
   onCloseTimes,
+  onOpenEmergencyRebooking,
 }) {
   if (!open) return null;
 
@@ -114,6 +115,19 @@ export function DaySettingsDrawer({
                   </div>
                 </div>
               </button>
+            )}
+
+            {onOpenEmergencyRebooking && (
+              <div className="mt-2">
+                <Button
+                  variant="ghost"
+                  fullWidth
+                  iconLeft={<ShieldAlert size={15} className="text-brand-coral" aria-hidden="true" />}
+                  onClick={onOpenEmergencyRebooking}
+                >
+                  Emergency rebooking
+                </Button>
+              </div>
             )}
           </section>
 
