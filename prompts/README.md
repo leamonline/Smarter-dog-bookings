@@ -43,10 +43,11 @@ Increment `version` when instructions, constraints or output contracts change ma
 
 - [Booking change](../.agents/skills/smarter-dog-booking-change/SKILL.md) routes authorised booking changes through the policy, write authority and verification sources (excludes generic intake, release reviews and unrelated UI/docs).
 - [Release review](../.agents/skills/smarter-dog-release-review/SKILL.md) gathers read-only evidence for an exact candidate and target (excludes merges, migrations, deploys and implementation).
+- [Codebase memory](../.agents/skills/smarter-dog-codebase-memory/SKILL.md) recalls existing implementations, decisions, overlapping work and stale documentation before work starts, read-only (excludes implementation, release review and hosted access). Claude Code also exposes it as the `codebase-memory` subagent in `.claude/agents/`, which defers to the skill file.
 
-Both skills are at version 2 (refined trigger boundaries and optional-tool fallbacks, 28 November 2026). Record material revisions here with their
-evaluation evidence. Use the [cross-agent workflow evaluation](evals/codex-workflows.md)
-when changing either skill.
+Booking change and release review are at version 2 (refined trigger boundaries and optional-tool fallbacks, 28 November 2026). Record material revisions here with their
+evaluation evidence. Codebase memory is at version 1 (added 14 December 2026, not yet evaluated). Use the [cross-agent workflow evaluation](evals/codex-workflows.md)
+when changing any skill.
 
 ## Runtime prompts
 
