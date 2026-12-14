@@ -50,6 +50,13 @@ focused card, swipe its header down or tap the tucked cards to return to the
 same place in the schedule. Find unpaid grooms and dogs due back in Reports
 under **Later**. See the [Today command centre](../today-command-centre.md#the-stack-viewstodaystack--a-wallet).
 
+## Desktop diary sidebar
+
+Calendar and Revenue start open. Select a card header to open or close it.
+Opening a third card closes the one that has been open longest. Long lists
+scroll inside their card, leaving the header in place. WhatsApp Inbox, Reminders,
+Waitlist and To-do List stay visible even when their counts are zero.
+
 ## Staff calendar subscription
 
 Staff can subscribe to the appointment feed from Settings. Each event is titled
