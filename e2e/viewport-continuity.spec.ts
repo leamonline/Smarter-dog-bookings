@@ -416,6 +416,12 @@ test("More actions closes on Escape when the click does not focus its button", a
 });
 
 test("compact Inbox keeps five fixture rows in reach and all list actions available", async ({ page }) => {
+  // The sample conversations are dated minutes and hours before "now", and the
+  // list groups rows under day headings. Between midnight and about 02:10 the
+  // recent ones straddle two days, an extra heading appears and the fifth row
+  // slips below the fold. Pin the clock to midday so the layout is the same
+  // whenever the suite runs.
+  await page.clock.setFixedTime(new Date("2026-12-09T12:00:00Z"));
   await page.setViewportSize({ width: 466, height: 678 });
   await page.goto("/inbox?filter=all");
   const list = page.getByRole("list", { name: "Conversations" });

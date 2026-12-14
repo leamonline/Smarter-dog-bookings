@@ -78,6 +78,7 @@ let package = Package(
                 "BookingConfirm.swift",
                 "BookingCancel.swift",
                 "CancelFlowModel.swift",
+                "AppBookingSwitch.swift",
                 "SampleCancellationClient.swift",
                 "DogsModels.swift",
                 "StaffDayStack.swift",

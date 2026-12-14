@@ -5,11 +5,17 @@ struct CustomerShell: View {
     var auth: AuthService
     var homeClient: SalonHomeClient? = SupabaseHomeClient.shared
     var showsStripe = true
-    /// False in Release. The same switch as confirming a new booking.
+    /// Forces the confirm step on for previews and sample screens. The real app leaves it false and
+    /// follows the server-side switch instead (`AppBookingSwitch`).
     var canBook = false
     var reminders: CustomerPushCoordinator? = nil
 
     @State private var tab = Tab.home
+    @State private var bookingSwitch = AppBookingSwitch(client: SupabaseBookingClient.shared)
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// Off until the server says this customer may book in the app.
+    private var booksInApp: Bool { canBook || bookingSwitch.isOn }
     @State private var cover: Cover?
 
     private enum Cover: Identifiable {
@@ -64,12 +70,17 @@ struct CustomerShell: View {
             }
         }
         .onAppear { CustomerTabBar.install() }
+        .task { await bookingSwitch.refresh() }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            Task { await bookingSwitch.refresh() }
+        }
         .fullScreenCover(item: $cover) { item in
             switch item {
             case .book:
-                BookGroomView(canBook: canBook, reminders: reminders)
+                BookGroomView(canBook: booksInApp, reminders: reminders)
             case .move(let target):
-                BookGroomView(canBook: canBook, reschedule: target, reminders: reminders)
+                BookGroomView(canBook: booksInApp, reschedule: target, reminders: reminders)
             }
         }
     }
@@ -78,7 +89,7 @@ struct CustomerShell: View {
         CustomerHomeLoader(
             account: account,
             client: homeClient,
-            canBook: canBook,
+            canBook: booksInApp,
             onBook: { cover = .book },
             onReschedule: { groom in
                 if let target = groom.rescheduleTarget() { cover = .move(target) }
@@ -91,7 +102,7 @@ struct CustomerShell: View {
         CustomerHomeLoader(
             account: account,
             client: homeClient,
-            canBook: canBook,
+            canBook: booksInApp,
             onBook: { cover = .book },
             onReschedule: { groom in
                 if let target = groom.rescheduleTarget() { cover = .move(target) }

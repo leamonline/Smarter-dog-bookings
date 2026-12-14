@@ -7,8 +7,8 @@ import SwiftUI
 struct BookingFlowView: View {
     @State private var model: BookingFlowModel
 
-    /// `canBook` switches the confirm step on. It is false everywhere except the Debug-only live
-    /// booking mode, which only runs against the staging project.
+    /// `canBook` switches the confirm step on. This older flow appears only in previews and the
+    /// Debug sample screens; customers book through `BookGroomView`.
     init(client: SalonBookingDataClient? = SupabaseBookingClient.shared, canBook: Bool = false) {
         _model = State(initialValue: BookingFlowModel(client: client, canBook: canBook))
     }

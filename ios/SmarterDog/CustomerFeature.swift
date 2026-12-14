@@ -28,6 +28,16 @@ enum CustomerFeature {
         #endif
     }
 
+    /// The Reschedule button on a coming-up groom. Debug builds only: reschedule is not part of
+    /// the in-app booking rollout, so the server switch alone never shows it in Release.
+    static var reschedulesInApp: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
+    }
+
     /// `dogs.customer_groom_preferences` and `set_customer_dog_groom_preferences` are not
     /// in the database yet. Off in every build, including previews of the live screen.
     /// A SwiftUI preview may still pass sample text so the editor can be looked at.

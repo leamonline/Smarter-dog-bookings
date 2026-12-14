@@ -1,9 +1,11 @@
 import Foundation
 import Supabase
 
-/// Reads for the booking screens, and the two writes (making and cancelling a booking), which are
-/// reached only from the Debug-only staging mode. Row Level Security returns only this customer's rows.
-final class SupabaseBookingClient: SalonBookingDataClient, SalonCancelClient, Sendable {
+/// Reads for the booking screens, and the two writes (making and cancelling a booking). Booking is
+/// reached from the customer screens only when the server-side switch is on for this customer
+/// (`AppBookingSwitch`), and from the Debug-only staging mode. Cancelling is reached only from the
+/// Debug-only staging mode. Row Level Security returns only this customer's rows.
+final class SupabaseBookingClient: SalonBookingDataClient, SalonCancelClient, AppBookingSwitchClient, Sendable {
     private let supabase: SupabaseClient
 
     init(supabase: SupabaseClient) {
@@ -28,6 +30,15 @@ final class SupabaseBookingClient: SalonBookingDataClient, SalonCancelClient, Se
     func loadRules() async -> Data? {
         do {
             return try await supabase.rpc("current_customer_booking_rules").execute().data
+        } catch {
+            return nil
+        }
+    }
+
+    /// The server-side switch for booking in the app. Nil when the read fails.
+    func appBookingEnabled() async -> Bool? {
+        do {
+            return try await supabase.rpc("customer_app_booking_enabled").execute().value
         } catch {
             return nil
         }
@@ -90,7 +101,7 @@ final class SupabaseBookingClient: SalonBookingDataClient, SalonCancelClient, Se
 
     // MARK: cancelling a booking
     //
-    // The second write, behind the same Debug-only staging switch as booking. It goes through
+    // The second write, reached only from the Debug-only staging mode for now. It goes through
     // `cancel_customer_booking` only, which decides ownership, the rest of the visit and the
     // salon's policy itself. Its answer is read by `CancelWire`, which checks the receipt names
     // the booking asked about.
