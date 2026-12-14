@@ -1,5 +1,6 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
+  emergencyStatusAction,
   isValidEmergencyAttempt,
   isValidEmergencySmsAttempt,
   redactInvitationLinks,
@@ -50,4 +51,26 @@ Deno.test("the stored copy of an invitation never holds the token", () => {
   const stored = redactInvitationLinks(sms.text);
   assertEquals(stored, "Smarter Dog: choose here: https://smarterdog.co.uk/book/rebook/[link]");
   assertEquals(stored.includes(token), false);
+});
+
+Deno.test("emergencyStatusAction: any failed status before delivery falls back, whatever the code", () => {
+  // The code is deliberately not an argument: 131026, a paused template
+  // (132015), a rate limit (130429) and an unknown code all mean the same.
+  assertEquals(emergencyStatusAction("failed", null), "whatsapp_undelivered");
+  assertEquals(emergencyStatusAction("failed", { status: "sent" }), "whatsapp_undelivered");
+  assertEquals(emergencyStatusAction("failed", { status: "failed" }), "whatsapp_undelivered");
+});
+
+Deno.test("emergencyStatusAction: a failure after delivery or reading is ignored", () => {
+  assertEquals(emergencyStatusAction("failed", { status: "delivered" }), null);
+  assertEquals(emergencyStatusAction("failed", { status: "read" }), null);
+  assertEquals(emergencyStatusAction("failed", { status: "sent", delivered_at: "2026-12-14T10:00:00Z" }), null);
+  assertEquals(emergencyStatusAction("failed", { status: "sent", read_at: "2026-12-14T10:00:00Z" }), null);
+});
+
+Deno.test("emergencyStatusAction: delivered and read record delivery; other statuses do nothing", () => {
+  assertEquals(emergencyStatusAction("delivered", null), "whatsapp_delivered");
+  assertEquals(emergencyStatusAction("read", { status: "delivered" }), "whatsapp_delivered");
+  assertEquals(emergencyStatusAction("sent", null), null);
+  assertEquals(emergencyStatusAction(undefined, null), null);
 });

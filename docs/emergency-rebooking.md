@@ -57,8 +57,18 @@ notification. The recovery job runs the same thing later.
      the dashboard ("delivered" or "confirmed unsent").
 
 Afterwards, the WhatsApp agent's status webhook marks a delivered invitation
-`delivered`. A sent invitation that Meta reports as 131026 (not on WhatsApp),
-with no earlier delivery, is moved to SMS. The recovery job sends that SMS.
+`delivered`. A sent invitation that Meta later reports as **failed**, with no
+earlier delivery or read receipt, is moved to SMS whatever Meta's error code:
+131026 (not on WhatsApp) is the usual one, but a paused template, a rate limit
+or a policy block leaves the customer just as uninformed. This matches the
+ready-for-collection and reminder fallbacks. The move happens only while the
+closure is active, the visit is unresolved, the customer's channel preference
+allows SMS and they can be texted. The recovery job sends that SMS with a fresh
+link, which revokes the WhatsApp one. The rule is `emergencyStatusAction` in
+`_shared/emergencyRebookingDelivery.ts`.
+
+The staff reschedule path still falls back on 131026 only; changing it is
+separate work.
 
 ## The link is a credential
 

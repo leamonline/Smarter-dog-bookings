@@ -124,3 +124,34 @@ export function emergencyAttemptHooks(
     },
   };
 }
+
+/**
+ * What a Meta delivery status means for an emergency invitation sent on
+ * WhatsApp, or null when it means nothing.
+ *
+ * Any 'failed' status counts, whatever Meta's error code, as long as the
+ * message had not already been delivered or read. This matches the
+ * ready-for-collection and reminder fallbacks, which text on any failure:
+ * the customer needs this link, and a failed message did not reach them.
+ * 131026 (not on WhatsApp) is the common case, but a paused template, a rate
+ * limit or a policy block leaves the customer just as uninformed.
+ *
+ * The database only acts on a notification still recorded as 'sent' on
+ * WhatsApp with this provider id, and only moves it to SMS when the closure is
+ * active, the visit unresolved, the customer's preference allows it and they
+ * can be texted. So a late or repeated status is harmless.
+ */
+export function emergencyStatusAction(
+  status: string | null | undefined,
+  current: {
+    status?: string | null;
+    delivered_at?: string | null;
+    read_at?: string | null;
+  } | null | undefined,
+): "whatsapp_undelivered" | "whatsapp_delivered" | null {
+  if (status === "delivered" || status === "read") return "whatsapp_delivered";
+  if (status !== "failed") return null;
+  const alreadyReached = current?.status === "delivered" || current?.status === "read" ||
+    Boolean(current?.delivered_at) || Boolean(current?.read_at);
+  return alreadyReached ? null : "whatsapp_undelivered";
+}

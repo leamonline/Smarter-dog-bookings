@@ -95,6 +95,7 @@ import {
   shouldAdvanceWhatsAppStatus,
 } from "../_shared/deliveryStatus.ts";
 import { chaseFailedCollectionNotice } from "../_shared/collectionFallback.ts";
+import { emergencyStatusAction } from "../_shared/emergencyRebookingDelivery.ts";
 import { raiseFollowUpTodo } from "../_shared/staffFollowUp.ts";
 import { detectReplyConfirmation } from "../_shared/reminderConfirmation.ts";
 import {
@@ -2614,18 +2615,15 @@ async function handleStatus(supabase: SupabaseClient, status: MetaStatus) {
 
   // Emergency Rebooking invitations. Both actions only touch a notification
   // whose recorded WhatsApp id is this one, so any other message is a no-op.
-  // A definite 131026 (not on WhatsApp) with no earlier delivery moves the
-  // invitation to SMS when the customer can be texted; the recovery job sends it.
+  // Any failure (whatever Meta's code) with no earlier delivery moves the
+  // invitation to SMS when the customer can be texted; the recovery job sends
+  // it. See emergencyStatusAction.
   if (Deno.env.get("EMERGENCY_REBOOKING_ENABLED") === "1") {
-    const undeliverable = status.status === "failed" &&
-      status.errors?.some((error) => Number(error.code) === 131026) &&
-      currentRow?.status !== "delivered" && currentRow?.status !== "read" &&
-      !currentRow?.delivered_at && !currentRow?.read_at;
-    const delivered = status.status === "delivered" || status.status === "read";
-    if (undeliverable || delivered) {
+    const action = emergencyStatusAction(status.status, currentRow);
+    if (action) {
       const { error } = await supabase.rpc("emergency_rebooking_delivery", {
         p_closure_id: null,
-        p_action: undeliverable ? "whatsapp_undelivered" : "whatsapp_delivered",
+        p_action: action,
         p_input: { providerId: status.id },
       });
       if (error) console.error("Could not record emergency invitation delivery status", error.code);
