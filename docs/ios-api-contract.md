@@ -63,6 +63,11 @@ Being signed in is not enough to be staff: `is_staff()` is true only when
 
 ## Customer screens
 
+After a lost or incomplete create reply, BookGroomView offers a read-only appointment check.
+The model reads the customer's bookings for that date under RLS and verifies the
+[complete appointment](product/user-flows.md#new-booking-recovery) before showing a receipt.
+Closing the screen ends the in-memory check. The booking switch still controls creation.
+
 Reads of the customer's own dogs and bookings are normal table reads. Row Level
 Security hides everyone else's rows. Writes that create or change a booking go
 through the RPCs below. Do not insert into `bookings` from the app.
@@ -306,7 +311,7 @@ filters or writes. An embedded `notification_log(...)` select is written
 |---|---|---|
 | `app_conversations` | `ios/SmarterDog/MessengerClient.swift` | `id` |
 | `app_messages` | `ios/SmarterDog/MessengerClient.swift` | `body`, `conversation_id`, `created_at`, `id`, `sender` |
-| `bookings` | `ios/SmarterDog/SupabaseBookingClient.swift` | `booking_date`, `deposit_amount`, `deposit_required`, `dog_id`, `group_id`, `id`, `service`, `slot`, `status` |
+| `bookings` | `ios/SmarterDog/SupabaseBookingClient.swift` | `booking_date`, `created_at`, `deposit_amount`, `deposit_required`, `dog_id`, `group_id`, `id`, `service`, `slot`, `status` |
 | `bookings` | `ios/SmarterDog/SupabaseHomeClient.swift` | `booking_date`, `dog_id`, `group_id`, `id`, `service`, `slot`, `status` |
 | `bookings` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `addons`, `booking_date`, `breed_snapshot`, `cancel_reason`, `checked_in_at`, `completed_at`, `confirmation_channel`, `deposit_amount`, `dog_id`, `dog_name_snapshot`, `group_id`, `id`, `notes`, `notification_log.created_at`, `notification_log.human_id`, `notification_log.sent_at`, `notification_log.status`, `notification_log.trigger_type`, `owner_name_snapshot`, `paid_amount`, `payment`, `payment_method`, `price_override`, `ready_at`, `reminder_confirmed_at`, `reminder_confirmed_source`, `service`, `size`, `slot`, `staff_revision`, `status` |
 | `day_settings` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `is_open`, `setting_date` |
