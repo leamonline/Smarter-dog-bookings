@@ -121,7 +121,7 @@ export function createEmergencyRebookingInviteHandler(customDeps?: EmergencyInvi
 
     const verifiedToken = verifyEmergencyInvitationToken(body.token);
     if (!verifiedToken) {
-      return json({ status: "unavailable" }, 400);
+      return json({ status: "unavailable" }, 401);
     }
 
     const tokenHash = await hashInvitationToken(verifiedToken);

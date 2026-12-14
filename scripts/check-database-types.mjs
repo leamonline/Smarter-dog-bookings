@@ -5,7 +5,6 @@
 // on it). Supports `--write` to sync the committed file while preserving its
 // `__InternalSupabase` header.
 
-import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -216,10 +215,6 @@ function runCli(argv) {
   console.error(
     `Database types drift detected between ${committedPath} (${result.committedLines} lines) and ${generatedPath} (${result.generatedLines} lines).`,
   );
-  if (process.env.GITHUB_ACTIONS === "true") {
-    // Show schema changes even when the generated artifact is inaccessible.
-    spawnSync("git", ["diff", "--no-index", "--no-color", "--", committedPath, generatedPath], { stdio: "inherit" });
-  }
   console.error(`First difference at normalised line ${result.firstDiffLine}:`);
   console.error(`  committed: ${result.committedLine}`);
   console.error(`  generated: ${result.generatedLine}`);

@@ -2830,6 +2830,89 @@ export type Database = {
         }
         Relationships: []
       }
+      dogs: {
+        Row: {
+          age: string | null
+          alerts: string[] | null
+          archived_at: string | null
+          breed: string | null
+          colour: string | null
+          created_at: string | null
+          custom_price: number | null
+          dob: string | null
+          groom_notes: string | null
+          human_id: string
+          id: string
+          is_pregnant: boolean
+          last_groomed_date: string | null
+          microchip: string | null
+          name: string
+          neutered: boolean | null
+          photo_path: string | null
+          reported_size: string | null
+          sex: string | null
+          size: string | null
+          updated_at: string | null
+          vet: string | null
+        }
+        Insert: {
+          age?: string | null
+          alerts?: string[] | null
+          archived_at?: string | null
+          breed?: string | null
+          colour?: string | null
+          created_at?: string | null
+          custom_price?: number | null
+          dob?: string | null
+          groom_notes?: string | null
+          human_id: string
+          id?: string
+          is_pregnant?: boolean
+          last_groomed_date?: string | null
+          microchip?: string | null
+          name: string
+          neutered?: boolean | null
+          photo_path?: string | null
+          reported_size?: string | null
+          sex?: string | null
+          size?: string | null
+          updated_at?: string | null
+          vet?: string | null
+        }
+        Update: {
+          age?: string | null
+          alerts?: string[] | null
+          archived_at?: string | null
+          breed?: string | null
+          colour?: string | null
+          created_at?: string | null
+          custom_price?: number | null
+          dob?: string | null
+          groom_notes?: string | null
+          human_id?: string
+          id?: string
+          is_pregnant?: boolean
+          last_groomed_date?: string | null
+          microchip?: string | null
+          name?: string
+          neutered?: boolean | null
+          photo_path?: string | null
+          reported_size?: string | null
+          sex?: string | null
+          size?: string | null
+          updated_at?: string | null
+          vet?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dogs_human_id_fkey"
+            columns: ["human_id"]
+            isOneToOne: false
+            referencedRelation: "humans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       emergency_closure_events: {
         Row: {
           actor_id: string | null
@@ -3039,8 +3122,22 @@ export type Database = {
             foreignKeyName: "emergency_closure_visits_original_visit_id_fkey"
             columns: ["original_visit_id"]
             isOneToOne: false
+            referencedRelation: "booking_visit_bill_summary"
+            referencedColumns: ["visit_id"]
+          },
+          {
+            foreignKeyName: "emergency_closure_visits_original_visit_id_fkey"
+            columns: ["original_visit_id"]
+            isOneToOne: false
             referencedRelation: "booking_visits"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "emergency_closure_visits_replacement_visit_id_fkey"
+            columns: ["replacement_visit_id"]
+            isOneToOne: false
+            referencedRelation: "booking_visit_bill_summary"
+            referencedColumns: ["visit_id"]
           },
           {
             foreignKeyName: "emergency_closure_visits_replacement_visit_id_fkey"
@@ -3122,89 +3219,6 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
-      }
-      dogs: {
-        Row: {
-          age: string | null
-          alerts: string[] | null
-          archived_at: string | null
-          breed: string | null
-          colour: string | null
-          created_at: string | null
-          custom_price: number | null
-          dob: string | null
-          groom_notes: string | null
-          human_id: string
-          id: string
-          is_pregnant: boolean
-          last_groomed_date: string | null
-          microchip: string | null
-          name: string
-          neutered: boolean | null
-          photo_path: string | null
-          reported_size: string | null
-          sex: string | null
-          size: string | null
-          updated_at: string | null
-          vet: string | null
-        }
-        Insert: {
-          age?: string | null
-          alerts?: string[] | null
-          archived_at?: string | null
-          breed?: string | null
-          colour?: string | null
-          created_at?: string | null
-          custom_price?: number | null
-          dob?: string | null
-          groom_notes?: string | null
-          human_id: string
-          id?: string
-          is_pregnant?: boolean
-          last_groomed_date?: string | null
-          microchip?: string | null
-          name: string
-          neutered?: boolean | null
-          photo_path?: string | null
-          reported_size?: string | null
-          sex?: string | null
-          size?: string | null
-          updated_at?: string | null
-          vet?: string | null
-        }
-        Update: {
-          age?: string | null
-          alerts?: string[] | null
-          archived_at?: string | null
-          breed?: string | null
-          colour?: string | null
-          created_at?: string | null
-          custom_price?: number | null
-          dob?: string | null
-          groom_notes?: string | null
-          human_id?: string
-          id?: string
-          is_pregnant?: boolean
-          last_groomed_date?: string | null
-          microchip?: string | null
-          name?: string
-          neutered?: boolean | null
-          photo_path?: string | null
-          reported_size?: string | null
-          sex?: string | null
-          size?: string | null
-          updated_at?: string | null
-          vet?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "dogs_human_id_fkey"
-            columns: ["human_id"]
-            isOneToOne: false
-            referencedRelation: "humans"
-            referencedColumns: ["id"]
-          },
-        ]
       }
       groom_photos: {
         Row: {
@@ -5144,23 +5158,13 @@ export type Database = {
         }
         Returns: string
       }
-      emit_booking_visit_event: {
-        Args: {
-          p_cancel_reason?: string
-          p_event_type: string
-          p_outcome_key: string
-          p_requested_at?: string
-          p_visit_id: string
-        }
-        Returns: string
-      }
       emergency_rebooking_delivery: {
-        Args: { p_action: string; p_closure_id: string | null; p_input?: Json }
+        Args: { p_action: string; p_closure_id: string; p_input?: Json }
         Returns: Json
       }
       emergency_rebooking_issue_invitation: {
         Args: {
-          p_actor_id?: string | null
+          p_actor_id?: string
           p_actor_type?: string
           p_affected_visit_id: string
           p_token_hash: string
@@ -5183,6 +5187,16 @@ export type Database = {
       emergency_rebooking_submit_choice: {
         Args: { p_action: string; p_input?: Json; p_token_hash: string }
         Returns: Json
+      }
+      emit_booking_visit_event: {
+        Args: {
+          p_cancel_reason?: string
+          p_event_type: string
+          p_outcome_key: string
+          p_requested_at?: string
+          p_visit_id: string
+        }
+        Returns: string
       }
       extend_refund_calendar: {
         Args: {
@@ -5218,10 +5232,6 @@ export type Database = {
         Args: { p_from: string; p_to: string }
         Returns: Json
       }
-      get_emergency_closure_dashboard: {
-        Args: { p_closure_date?: string | null; p_closure_id?: string | null }
-        Returns: Json
-      }
       get_customer_booking_visit_capabilities: {
         Args: { p_visit_id: string }
         Returns: Json
@@ -5237,6 +5247,10 @@ export type Database = {
           median_interval_days: number
           visit_count: number
         }[]
+      }
+      get_emergency_closure_dashboard: {
+        Args: { p_closure_date?: string; p_closure_id?: string }
+        Returns: Json
       }
       get_immediate_slots: {
         Args: never
@@ -5415,10 +5429,7 @@ export type Database = {
           surname: string
         }[]
       }
-      list_emergency_closures: {
-        Args: { p_limit?: number }
-        Returns: Json
-      }
+      list_emergency_closures: { Args: { p_limit?: number }; Returns: Json }
       list_staff_booking_policy_attention: { Args: never; Returns: Json }
       list_staff_booking_visit: { Args: { p_visit_id: string }; Returns: Json }
       list_staff_unified_inbox: {
@@ -5910,7 +5921,7 @@ export type Database = {
       }
       slots_are_hhmm: { Args: { p_slots: string[] }; Returns: boolean }
       staff_approve_emergency_notifications: {
-        Args: { p_closure_id: string; p_visit_ids?: string[] | null }
+        Args: { p_closure_id: string; p_visit_ids?: string[] }
         Returns: Json
       }
       staff_customer_cancellation_history: {
@@ -5926,13 +5937,13 @@ export type Database = {
           p_affected_visit_id: string
           p_allocations: Json
           p_capacity_override?: boolean
-          p_note?: string | null
+          p_note?: string
           p_target_date: string
         }
         Returns: Json
       }
       staff_mark_emergency_visit_manual_assistance: {
-        Args: { p_affected_visit_id: string; p_note?: string | null }
+        Args: { p_affected_visit_id: string; p_note?: string }
         Returns: Json
       }
       staff_reenable_whatsapp_number: {

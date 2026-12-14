@@ -47,7 +47,7 @@ Deno.test("rejects malformed or short tokens before hitting DB", async () => {
   });
 
   const res = await handler(post({ token: "too-short", action: "resolve" }));
-  assertEquals(res.status, 400);
+  assertEquals(res.status, 401);
   assertEquals(await res.json(), { status: "unavailable" });
   assertEquals(calls.length, 0);
 });
