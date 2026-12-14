@@ -2830,6 +2830,299 @@ export type Database = {
         }
         Relationships: []
       }
+      emergency_closure_events: {
+        Row: {
+          actor_id: string | null
+          actor_type: string
+          affected_visit_id: string | null
+          closure_id: string
+          event_type: string
+          id: number
+          occurred_at: string
+          payload: Json
+        }
+        Insert: {
+          actor_id?: string | null
+          actor_type: string
+          affected_visit_id?: string | null
+          closure_id: string
+          event_type: string
+          id?: never
+          occurred_at?: string
+          payload?: Json
+        }
+        Update: {
+          actor_id?: string | null
+          actor_type?: string
+          affected_visit_id?: string | null
+          closure_id?: string
+          event_type?: string
+          id?: never
+          occurred_at?: string
+          payload?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "emergency_closure_events_affected_visit_id_fkey"
+            columns: ["affected_visit_id"]
+            isOneToOne: false
+            referencedRelation: "emergency_closure_visits"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "emergency_closure_events_closure_id_fkey"
+            columns: ["closure_id"]
+            isOneToOne: false
+            referencedRelation: "emergency_closures"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      emergency_closure_reservations: {
+        Row: {
+          closure_id: string
+          created_at: string
+          id: string
+          opened_by_closure: boolean
+          position: number
+          prior_day_is_open: boolean | null
+          release_reason: string | null
+          released_at: string | null
+          reserved_date: string
+          staffing_authorised: boolean
+          staffing_authorised_at: string | null
+          staffing_authorised_by: string | null
+          staffing_note: string | null
+          status: string
+          updated_at: string
+          was_normally_closed: boolean
+        }
+        Insert: {
+          closure_id: string
+          created_at?: string
+          id?: string
+          opened_by_closure?: boolean
+          position: number
+          prior_day_is_open?: boolean | null
+          release_reason?: string | null
+          released_at?: string | null
+          reserved_date: string
+          staffing_authorised?: boolean
+          staffing_authorised_at?: string | null
+          staffing_authorised_by?: string | null
+          staffing_note?: string | null
+          status?: string
+          updated_at?: string
+          was_normally_closed?: boolean
+        }
+        Update: {
+          closure_id?: string
+          created_at?: string
+          id?: string
+          opened_by_closure?: boolean
+          position?: number
+          prior_day_is_open?: boolean | null
+          release_reason?: string | null
+          released_at?: string | null
+          reserved_date?: string
+          staffing_authorised?: boolean
+          staffing_authorised_at?: string | null
+          staffing_authorised_by?: string | null
+          staffing_note?: string | null
+          status?: string
+          updated_at?: string
+          was_normally_closed?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "emergency_closure_reservations_closure_id_fkey"
+            columns: ["closure_id"]
+            isOneToOne: false
+            referencedRelation: "emergency_closures"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      emergency_closure_visits: {
+        Row: {
+          closure_id: string
+          created_at: string
+          customer_responded_at: string | null
+          displacement_state: string
+          dog_ids: string[]
+          followup_todo_id: string | null
+          human_id: string
+          id: string
+          original_booking_ids: string[]
+          original_lines: Json
+          original_visit_id: string
+          replacement_booking_ids: string[] | null
+          replacement_date: string | null
+          replacement_slots: string[] | null
+          replacement_visit_id: string | null
+          resolution_note: string | null
+          resolution_outcome: string | null
+          resolution_status: string
+          resolved_at: string | null
+          resolved_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          closure_id: string
+          created_at?: string
+          customer_responded_at?: string | null
+          displacement_state?: string
+          dog_ids: string[]
+          followup_todo_id?: string | null
+          human_id: string
+          id?: string
+          original_booking_ids: string[]
+          original_lines: Json
+          original_visit_id: string
+          replacement_booking_ids?: string[] | null
+          replacement_date?: string | null
+          replacement_slots?: string[] | null
+          replacement_visit_id?: string | null
+          resolution_note?: string | null
+          resolution_outcome?: string | null
+          resolution_status?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          closure_id?: string
+          created_at?: string
+          customer_responded_at?: string | null
+          displacement_state?: string
+          dog_ids?: string[]
+          followup_todo_id?: string | null
+          human_id?: string
+          id?: string
+          original_booking_ids?: string[]
+          original_lines?: Json
+          original_visit_id?: string
+          replacement_booking_ids?: string[] | null
+          replacement_date?: string | null
+          replacement_slots?: string[] | null
+          replacement_visit_id?: string | null
+          resolution_note?: string | null
+          resolution_outcome?: string | null
+          resolution_status?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "emergency_closure_visits_closure_id_fkey"
+            columns: ["closure_id"]
+            isOneToOne: false
+            referencedRelation: "emergency_closures"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "emergency_closure_visits_followup_todo_id_fkey"
+            columns: ["followup_todo_id"]
+            isOneToOne: false
+            referencedRelation: "salon_todos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "emergency_closure_visits_human_id_fkey"
+            columns: ["human_id"]
+            isOneToOne: false
+            referencedRelation: "humans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "emergency_closure_visits_original_visit_id_fkey"
+            columns: ["original_visit_id"]
+            isOneToOne: false
+            referencedRelation: "booking_visits"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "emergency_closure_visits_replacement_visit_id_fkey"
+            columns: ["replacement_visit_id"]
+            isOneToOne: false
+            referencedRelation: "booking_visits"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      emergency_closures: {
+        Row: {
+          activated_at: string
+          activated_by: string
+          allow_partial_manual_resolution: boolean
+          capacity_summary: Json
+          closure_date: string
+          created_at: string
+          diary_fingerprint: string
+          expected_visit_count: number
+          flagged_review_count: number
+          flagged_review_snapshot: Json
+          id: string
+          idempotency_key: string
+          internal_note: string | null
+          notifications_confirmed_at: string | null
+          notifications_confirmed_by: string | null
+          reason_code: string
+          resolution_trigger: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          activated_at?: string
+          activated_by: string
+          allow_partial_manual_resolution?: boolean
+          capacity_summary?: Json
+          closure_date: string
+          created_at?: string
+          diary_fingerprint: string
+          expected_visit_count?: number
+          flagged_review_count?: number
+          flagged_review_snapshot?: Json
+          id?: string
+          idempotency_key: string
+          internal_note?: string | null
+          notifications_confirmed_at?: string | null
+          notifications_confirmed_by?: string | null
+          reason_code: string
+          resolution_trigger?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          activated_at?: string
+          activated_by?: string
+          allow_partial_manual_resolution?: boolean
+          capacity_summary?: Json
+          closure_date?: string
+          created_at?: string
+          diary_fingerprint?: string
+          expected_visit_count?: number
+          flagged_review_count?: number
+          flagged_review_snapshot?: Json
+          id?: string
+          idempotency_key?: string
+          internal_note?: string | null
+          notifications_confirmed_at?: string | null
+          notifications_confirmed_by?: string | null
+          reason_code?: string
+          resolution_trigger?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       dogs: {
         Row: {
           age: string | null
@@ -4445,6 +4738,7 @@ export type Database = {
       }
     }
     Functions: {
+      activate_emergency_closure: { Args: { p_input: Json }; Returns: Json }
       active_slots: { Args: never; Returns: string[] }
       active_slots_for: { Args: { p_date: string }; Returns: string[] }
       apply_booking_visit_backfill_reconciliation: {
@@ -4860,6 +5154,36 @@ export type Database = {
         }
         Returns: string
       }
+      emergency_rebooking_delivery: {
+        Args: { p_action: string; p_closure_id: string | null; p_input?: Json }
+        Returns: Json
+      }
+      emergency_rebooking_issue_invitation: {
+        Args: {
+          p_actor_id?: string | null
+          p_actor_type?: string
+          p_affected_visit_id: string
+          p_token_hash: string
+          p_ttl_hours?: number
+        }
+        Returns: string
+      }
+      emergency_rebooking_rate_limit: {
+        Args: {
+          p_bucket: string
+          p_max_attempts: number
+          p_window_seconds: number
+        }
+        Returns: boolean
+      }
+      emergency_rebooking_resolve_invitation: {
+        Args: { p_record_view?: boolean; p_token_hash: string }
+        Returns: Json
+      }
+      emergency_rebooking_submit_choice: {
+        Args: { p_action: string; p_input?: Json; p_token_hash: string }
+        Returns: Json
+      }
       extend_refund_calendar: {
         Args: {
           p_calendar_source?: string
@@ -4892,6 +5216,10 @@ export type Database = {
       get_booking_visit_backfill_review: { Args: never; Returns: Json }
       get_booking_visit_policy_events: {
         Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
+      get_emergency_closure_dashboard: {
+        Args: { p_closure_date?: string | null; p_closure_id?: string | null }
         Returns: Json
       }
       get_customer_booking_visit_capabilities: {
@@ -5087,6 +5415,10 @@ export type Database = {
           surname: string
         }[]
       }
+      list_emergency_closures: {
+        Args: { p_limit?: number }
+        Returns: Json
+      }
       list_staff_booking_policy_attention: { Args: never; Returns: Json }
       list_staff_booking_visit: { Args: { p_visit_id: string }; Returns: Json }
       list_staff_unified_inbox: {
@@ -5207,6 +5539,10 @@ export type Database = {
       }
       preview_customer_cancel_visit: {
         Args: { p_visit_id: string }
+        Returns: Json
+      }
+      preview_emergency_closure: {
+        Args: { p_closure_date: string; p_replacement_dates?: string[] }
         Returns: Json
       }
       preview_legacy_visit_opening_money: {
@@ -5573,12 +5909,30 @@ export type Database = {
         Returns: boolean
       }
       slots_are_hhmm: { Args: { p_slots: string[] }; Returns: boolean }
+      staff_approve_emergency_notifications: {
+        Args: { p_closure_id: string; p_visit_ids?: string[] | null }
+        Returns: Json
+      }
       staff_customer_cancellation_history: {
         Args: { p_human_id: string }
         Returns: Json
       }
       staff_customer_no_show_history: {
         Args: { p_human_id: string }
+        Returns: Json
+      }
+      staff_emergency_rebook_visit: {
+        Args: {
+          p_affected_visit_id: string
+          p_allocations: Json
+          p_capacity_override?: boolean
+          p_note?: string | null
+          p_target_date: string
+        }
+        Returns: Json
+      }
+      staff_mark_emergency_visit_manual_assistance: {
+        Args: { p_affected_visit_id: string; p_note?: string | null }
         Returns: Json
       }
       staff_reenable_whatsapp_number: {
@@ -5604,6 +5958,19 @@ export type Database = {
       }
       staff_reschedule_reconciliation: {
         Args: { p_action: string; p_input: Json }
+        Returns: Json
+      }
+      staff_resolve_emergency_visit: {
+        Args: {
+          p_affected_visit_id: string
+          p_cancel_original_as_salon?: boolean
+          p_note: string
+          p_outcome: string
+        }
+        Returns: Json
+      }
+      staff_retry_or_reconcile_emergency_notification: {
+        Args: { p_action: string; p_input?: Json; p_notification_id: string }
         Returns: Json
       }
       staff_waive_booking_deposit: {
