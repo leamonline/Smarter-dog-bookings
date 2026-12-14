@@ -1,5 +1,29 @@
 # Migration history
 
+## Telemetry RPC ownership and input bounds (#1365, #1366, #1487) — applied 14 December 2026
+
+`20261214120000_harden_telemetry_rpcs.sql` (AE-01.F2a/F2b, parent #1346)
+binds `human_id` in `public.log_booking_denial` and `public.log_funnel_event`
+to `smarter_dog_private.owned_human_id()` for non-staff `authenticated` callers
+(preserving explicit `p_human_id` for `service_role` and `public.is_staff()`),
+whitelists/bounds caller-supplied inputs without raising, and adds eight
+`NOT VALID` length `CHECK` backstop constraints on `public.booking_denials`
+and `public.booking_funnel_events`. File SHA-256
+`e0bc59322fed333c9502358ba7ebb5cdf601693f1f42f5a09d3193ba14d2d0d8`. pgTAP
+`286` covers it.
+
+**Staging** (`btjnxvgkpdbfrrqxvkfj`): staging-apply-migrations run
+[49204758310](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/49204758310)
+at PR #1487 head `8f86524e2b52de6166b57249ccd4a5a4ce97fcf1` reported
+`outcome: applied` and `ledgerVerified: true`.
+
+**Production** (`nlzhllhkigmsvrzduefz`): production-apply-migrations run
+[49204854600](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/49204854600)
+at PR #1487 head `8f86524e2b52de6166b57249ccd4a5a4ce97fcf1` reported
+`outcome: applied`, `ledgerVerified: true` and `postcondition: true`. PR
+[#1487](https://github.com/leamonline/Smarter-dog-bookings/pull/1487) merged at
+`11db85a3979a2ee28299f9802e52756a10bcd11b`.
+
 ## iPhone in-app booking switch (#1482) — applied 14 December 2026
 
 `20261214090000_customer_app_booking_switch.sql` adds `app_booking_access`
@@ -1556,11 +1580,29 @@ later migration).
 The shared launcher [`scripts/guard-supabase-hook.sh`](../scripts/guard-supabase-hook.sh) and Node guard [`scripts/guard-supabase-migration.mjs`](../scripts/guard-supabase-migration.mjs) enforce the repository's hosted project boundary (`btjnxvgkpdbfrrqxvkfj` staging vs `nlzhllhkigmsvrzduefz` production) across agent hook configurations without duplicating target-classification logic:
 
 - **MCP gateway restriction (`.mcp.json`):** The repository `.mcp.json` connects Claude Code's `supabase` server to `nlzhllhkigmsvrzduefz` with `read_only=true` and `features=docs,database,debugging`, preventing production writes at the Supabase MCP gateway even if hooks are skipped (for example under `claude --bare`). Antigravity's `supabase_mcp` plugin is user-global outside `.mcp.json`, so its server URL is not repo-controlled and relies on user OAuth scope plus `.agents/hooks.json`.
-- **Claude Code:** `.claude/settings.json` wires `PreToolUse` on `mcp__Supabase__.*|Bash` with `"onFailure": "block"` through `.claude/hooks/guard-supabase-apply-migration.sh` → `scripts/guard-supabase-hook.sh claude`. It permits `apply_migration` on **staging** only (`allow`), hard-blocks (`deny`) production, missing/unknown refs, mutating non-staging Supabase MCP tools (`execute_sql`, `deploy_edge_function`, branch/project mutations), direct hosted CLI/Management API mutations (`supabase db push`, `migration up/repair`, production `functions deploy`/`secrets set`), malformed payloads and Node/guard failures. Read-only Supabase tools prompt (`ask`), and `permissions.allow` intentionally omits Supabase tools.
-- **Antigravity:** `.agents/hooks.json` wires `PreToolUse` on `call_mcp_tool|.*apply_migration.*` to `../scripts/guard-supabase-hook.sh antigravity`. It permits `apply_migration` on **staging** only (`allow`), hard-blocks (`deny`) production, missing/unknown refs, mutating non-staging `supabase_mcp` tools (`execute_sql`, `deploy_edge_function`, etc.), malformed payloads and missing-Node/script failures inside the launcher, requires per-call confirmation ignoring Always-Allow cache (`force_ask`) for read-only non-staging `supabase_mcp` calls, and defers unrelated MCP calls (`ask`). Note: Antigravity's `hooks.md` does not expose a Claude-style `onFailure: "block"` setting if the launcher itself fails to spawn or times out, and `run_command` is not intercepted in `.agents/hooks.json` because Antigravity requires an explicit `decision` on every matched call; CLI target safety relies on [`scripts/check-hosted-supabase-targets.mjs`](../scripts/check-hosted-supabase-targets.mjs) and credential isolation.
-- **Codex:** OpenAI Codex documents `.codex/hooks.json` (`PreToolUse` on `Bash|mcp__.*` requiring `[features] hooks = true` and directory trust), and `scripts/guard-supabase-migration.mjs --agent codex` supports its Claude-compatible JSON contract. This repository does not enable hosted Supabase MCP for Codex, and Codex CLI was unavailable for runtime verification in this environment; Codex enforcement therefore currently rests on [`AGENTS.md`](../AGENTS.md), sandbox/approval gates, [`scripts/check-hosted-supabase-targets.mjs`](../scripts/check-hosted-supabase-targets.mjs) and [`scripts/apply-hosted-migrations.sh`](../scripts/apply-hosted-migrations.sh).
+- **Claude Code** and **Codex** use the shared guard for Bash and MCP calls. Claude requests staging approval and sets `onFailure: "block"`. Codex denies covered calls including staging because the tested host can ignore approval requests. Codex needs hook support, trust and hook review. The tracked hook is not proof that a host loaded it.
+- **Antigravity** checks `call_mcp_tool` and direct Supabase events. Covered staging operations request per-call confirmation. Production and unidentified migration targets are denied.
+- Follow the [agent approval procedure](hosted-supabase-target-guard.md#agent-approvals) for credentials, host limitations and synthetic verification. A read-only connection can still expose customer records.
 
 Production migrations go through the manual workflow above, not through an MCP tool or agent shell.
+
+### Isolated host checks on 14 December 2026
+
+After #1491, Codex CLI 0.172.0-alpha.2 ran a pre-approved counter on staging
+and on launcher crashes, timeouts and malformed output. Claude Code 2.1.346
+fell through to a permission prompt on malformed output. With the #1324
+supervisor and Codex denial in place, all 27 Codex trials blocked. Claude
+denied 18 calls and prompted seven times. Four declines produced zero calls
+and three scripted approvals each produced one staging call. Both hosts
+blocked missing components, malformed responses and launcher timeouts.
+
+These Linux tests used disposable profiles, loopback model responses and a
+local MCP counter. Only the test checkout was trusted. Claude used strict
+mock MCP settings without SessionStart. Antigravity passed 24 adapter checks
+but required sign-in before dispatch. Human prompts, deployed client settings
+and grants still need independent verification. Keep elevated access disabled.
+See [#1324](https://github.com/leamonline/Smarter-dog-bookings/issues/1324)
+for the candidate revision and remaining checks.
 
 ## Automation credential isolation
 

@@ -93,3 +93,23 @@ describe("TodoModal override reschedule requests", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+vi.mock("../../supabase/staffRescheduleNotification", () => ({
+  staffRescheduleNotificationsEnabled: () => mocks.messagingEnabled,
+}));
+
+it("asks before approving and queues an update only when selected", async () => {
+  mocks.messagingEnabled = true;
+  mocks.todoDone = false;
+  mocks.decideRescheduleRequest.mockReset().mockResolvedValue({ ok: true });
+  try {
+    const user = userEvent.setup();
+    render(<TodoModal onClose={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Approve reschedule request" }));
+    expect(mocks.decideRescheduleRequest).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Approve and send message" }));
+    expect(mocks.decideRescheduleRequest).toHaveBeenCalledWith("request-1", "approve", "Approved by staff", true);
+  } finally {
+    mocks.messagingEnabled = false;
+  }
+});

@@ -5,6 +5,7 @@ import SwiftUI
 struct BookGroomView: View {
     @State private var model: BookingFlowModel
     @State private var moveNote: String?
+    @State private var checkedAgain = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     var pickupOffsetMinutes: Int?
@@ -36,6 +37,23 @@ struct BookGroomView: View {
                     model.startAnother()
                     dismiss()
                 }
+            } else if reschedule == nil, case .done(.unsure) = model.confirmState {
+                VStack(spacing: 20) {
+                    Text("We couldn't confirm your booking").font(.headline)
+                    Text("Check your appointments before booking again. If you're unsure, contact the salon.")
+                    if checkedAgain && !model.checkingOutcome {
+                        Text("We still couldn't verify the whole appointment.")
+                    }
+                    V2PrimaryButton(title: model.checkingOutcome ? "Checking…" : "Check appointments",
+                                    enabled: !model.checkingOutcome) {
+                        Task {
+                            await model.checkOutcome()
+                            checkedAgain = true
+                        }
+                    }
+                    Button("Close") { dismiss() }
+                }
+                .padding()
             } else {
                 flow
             }

@@ -49,6 +49,7 @@ interface AllowedService {
 type BookingUpdate = Omit<Booking, "service"> & {
   service: string;
   staff_capacity_override?: boolean;
+  _notifyReschedule?: boolean;
 };
 
 interface UseBookingSaveParams {
@@ -74,6 +75,7 @@ interface UseBookingSaveParams {
   // Both callbacks resolve to the saved record on success and null on
   // failure — runSave only inspects truthiness, so `unknown` is enough.
   onUpdate: (booking: BookingUpdate, fromDateStr: string, toDateStr: string) => Promise<unknown>;
+  askToNotify?: (details: { dogName: string; date: string; slot: string }) => Promise<boolean | null>;
   onRescheduleNotice?: (operationId: string) => void;
   onUpdateDog: (
     dogIdOrName: string,
@@ -101,6 +103,7 @@ export function useBookingSave({
   configPricing,
   onUpdate,
   onUpdateDog,
+  askToNotify,
   onRescheduleNotice,
 }: UseBookingSaveParams) {
   // pendingOverride is null in the happy path. Populated when canBookSlot
@@ -155,6 +158,12 @@ export function useBookingSave({
         setSaveError(slotCheck.reason || "Slot unavailable");
         return;
       }
+
+      const moving = currentDateStr !== toDateStr(editData.date) || booking.slot !== editData.slot;
+      const send = moving && askToNotify
+        ? await askToNotify({ dogName: booking.dogName, date: toDateStr(editData.date), slot: editData.slot })
+        : false;
+      if (send === null) return;
 
       setSaving(true);
       setSaveError("");
@@ -246,6 +255,7 @@ export function useBookingSave({
       const updateResult = await onUpdate(
         {
           ...booking,
+          ...(send ? { _notifyReschedule: true } : {}),
           service: normalizedService,
           addons: editData.addons,
           pickupBy: pickedPickup?.fullName || editData.pickupBy,
@@ -299,6 +309,7 @@ export function useBookingSave({
       configPricing,
       onUpdate,
       onUpdateDog,
+      askToNotify,
       onRescheduleNotice,
     ],
   );

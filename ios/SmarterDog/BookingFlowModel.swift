@@ -32,7 +32,7 @@ protocol SalonBookingDataClient: Sendable {
 
     /// Looks for a booking this dog already has at that date and slot, to learn what happened when the
     /// reply never arrived. Nil if the lookup itself failed.
-    func findBookings(dogId: String, date: String) async -> [BookedRow]?
+    func findBookings(date: String) async -> [BookedRow]?
 
     /// Moves an existing visit with `reschedule_customer_booking`. Nothing is sent when booking is off.
     func reschedule(_ call: RescheduleCall) async -> BookingSendResult
@@ -44,7 +44,7 @@ extension SalonBookingDataClient {
     // client overrides all three.
     func createBooking(_ request: BookingRequest) async -> BookingSendResult { .unknown }
     func loadBookings(ids: [String]) async -> [BookedRow]? { nil }
-    func findBookings(dogId: String, date: String) async -> [BookedRow]? { nil }
+    func findBookings(date: String) async -> [BookedRow]? { nil }
     func reschedule(_ call: RescheduleCall) async -> BookingSendResult { .notSent }
 }
 
@@ -70,6 +70,8 @@ final class BookingFlowModel {
     private(set) var confirmState: ConfirmState = .idle
     /// What was sent, kept so a lookup can find it if the reply never arrived.
     private var sent: BookingRequest?
+    private var sentAt: Date?
+    private(set) var checkingOutcome = false
 
     /// The date step.
     private(set) var rules: BookingRules = .unknown
@@ -540,9 +542,15 @@ final class BookingFlowModel {
         }
         confirmState = .sending
         sent = request
+        sentAt = now()
 
         switch await client.createBooking(request) {
         case .created(let ids):
+            guard ids.count == request.p_bookings.count, Set(ids).count == ids.count,
+                  ids.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+                await lookUpOutcome(summary: summary, request: request)
+                return
+            }
             let rows = await client.loadBookings(ids: ids)
             confirmState = .done(.booked(bookedSummary(summary, ids: ids, rows: rows?.filter { ids.contains($0.id) })))
         case .refused(let message, let details):
@@ -621,24 +629,16 @@ final class BookingFlowModel {
         await lookUpOutcome(summary: summary, request: request)
     }
 
-    /// Looks for each dog's booking at its own slot. The group is created in one go, so any one
-    /// found means the visit exists. The deposit is only stated when every dog's row was found.
     private func lookUpOutcome(summary: BookingSummary, request: BookingRequest) async {
-        guard let client, !request.p_bookings.isEmpty else { confirmState = .done(.unsure); return }
-        let date = request.p_booking_date
-        var found: [BookedRow] = []
-        for row in request.p_bookings {
-            if let rows = await client.findBookings(dogId: row.dog_id, date: date),
-               let match = BookingConfirm.matching(rows, date: date, slot: row.slot) {
-                found.append(match)
-            }
-        }
-        if found.isEmpty {
+        guard !checkingOutcome, let client, let sentAt else { return }
+        checkingOutcome = true
+        defer { checkingOutcome = false }
+        guard let rows = await client.findBookings(date: request.p_booking_date),
+              let found = BookingConfirm.recover(rows, request: request, sentAt: sentAt) else {
             confirmState = .done(.unsure)
-        } else {
-            let complete = found.count == request.p_bookings.count
-            confirmState = .done(.booked(bookedSummary(summary, ids: found.map(\.id), rows: complete ? found : nil)))
+            return
         }
+        confirmState = .done(.booked(bookedSummary(summary, ids: found.map(\.id), rows: found)))
     }
 
     /// `rows` is what was read back for these ids, or nil if the read failed.

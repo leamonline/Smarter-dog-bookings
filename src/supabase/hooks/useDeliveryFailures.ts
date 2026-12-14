@@ -24,6 +24,7 @@ import { registerResume } from "../refreshOnResume.js";
 import { logger } from "../../lib/logger";
 import type { Database } from "../database.types";
 import { META_UNDELIVERABLE, metaFailureSummary } from "../../../supabase/functions/_shared/deliveryStatus";
+import { isUnknownOutcomeLogMessage } from "../../../supabase/functions/_shared/sendOutcome";
 import { isDeliveryUnconfirmed } from "../../../supabase/functions/_shared/twilioDelivery";
 
 type NotificationLogRow = Database["public"]["Tables"]["notification_log"]["Row"];
@@ -87,11 +88,18 @@ const LOOKBACK_DAYS = 120;
 
 // Human-readable label per notification trigger_type.
 const TRIGGER_LABEL: Record<string, string> = {
+  day_closure: "Day closure notice",
   confirmed: "Confirmation",
   reminder: "Reminder",
   ready: "Ready-for-collection",
   cancelled: "Cancellation",
 };
+
+export { isUnknownOutcomeLogMessage };
+
+export function deliveryIsUncertain(error: string | null | undefined): boolean {
+  return isUnknownOutcomeLogMessage(error) || isDeliveryUnconfirmed(error);
+}
 
 export function triggerLabel(triggerType: string): string {
   return TRIGGER_LABEL[baseTrigger(triggerType)] || triggerType;
@@ -99,7 +107,7 @@ export function triggerLabel(triggerType: string): string {
 
 export function uncertainCancellation(failure: FailureInfo): boolean {
   return baseTrigger(failure.trigger_type) === "cancelled" &&
-    (failure.error_message?.startsWith("outcome unknown:") === true ||
+    (isUnknownOutcomeLogMessage(failure.error_message) ||
       failure.error_message?.startsWith("reaped:") === true || isDeliveryUnconfirmed(failure.error_message));
 }
 
@@ -381,7 +389,7 @@ async function refresh(): Promise<void> {
           customerName: meta?.owner_name_snapshot || "Customer",
           dogName: meta?.dog_name_snapshot || "",
           triggers: infos.map((i) => i.trigger_type),
-          unconfirmed: infos.length > 0 && infos.every((i) => isDeliveryUnconfirmed(i.error_message) || uncertainCancellation(i)),
+          unconfirmed: infos.length > 0 && infos.every((i) => deliveryIsUncertain(i.error_message) || uncertainCancellation(i)),
           latestError: newest?.error_message || null,
           latestAt: newest?.created_at || null,
         };

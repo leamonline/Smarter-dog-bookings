@@ -1,4 +1,5 @@
 // src/components/booking/SlotGrid.jsx
+import { useReschedulePrompt } from "../shared/useReschedulePrompt.jsx";
 import { useStaffRescheduleNotice } from "../../hooks/useStaffRescheduleNotice";
 import { useMemo, useCallback, useEffect, useRef } from "react";
 import { getSeatStatesForSlot, canBookSlot } from "../../engine/capacity";
@@ -47,7 +48,8 @@ export function SlotGrid({
   onCloseFromSlot,
 }) {
   const toast = useToast();
-  const { notify: notifyReschedule } = useStaffRescheduleNotice(toast);
+  const { ask, prompt } = useReschedulePrompt();
+  const { enabled, notify: notifyReschedule } = useStaffRescheduleNotice(toast);
 
   // Drop rows that do not occupy a seat (Cancelled and No-show) so the grid
   // never renders a phantom card or counts a freed seat.
@@ -90,7 +92,11 @@ export function SlotGrid({
       const name = booking.dogName || "booking";
       let result;
       try {
-        result = await onMoveBooking(booking, targetSlot);
+        const send = enabled && targetSlot !== booking.slot
+          ? await ask({ dogName: name, date: currentDateStr, slot: targetSlot })
+          : false;
+        if (send === null) return;
+        result = await onMoveBooking(send ? { ...booking, _notifyReschedule: true } : booking, targetSlot);
       } catch {
         result = null;
       }
@@ -105,7 +111,7 @@ export function SlotGrid({
       toast.show(`Moved ${name} to ${targetSlot}`, "success");
       if (result?._rescheduleNotificationOperationId) void notifyReschedule(result._rescheduleNotificationOperationId);
     },
-    [onMoveBooking, canDropAt, toast, notifyReschedule],
+    [onMoveBooking, canDropAt, toast, notifyReschedule, enabled, ask, currentDateStr],
   );
 
   const dnd = useSlotDragAndDrop({
@@ -485,6 +491,7 @@ export function SlotGrid({
 
   return (
     <div>
+      {prompt}
       {rows.map((row) =>
         row.type === "closure"
           ? renderClosure(row.closure, row.slots, row.isLast)

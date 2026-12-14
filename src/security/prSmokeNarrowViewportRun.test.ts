@@ -26,6 +26,8 @@ const playwrightConfig = readFileSync(join(root, "playwright.config.ts"), "utf8"
 
 const ASSERT_SCRIPT = "scripts/assert-playwright-pr-smoke-results.mjs";
 const SELECT_STEP_ID = "changed-specs";
+const DESKTOP_STEP_NAME =
+  "Run production-build PR suite — every spec on desktop Chromium";
 const NARROW_STEP_NAME =
   "Run production-build PR suite — changed specs on tablet and mobile Chromium";
 const WEBKIT_STEP_NAME =
@@ -237,5 +239,32 @@ describe("the PR gate runs changed specs on tablet and mobile", () => {
     const empty = run(mixed, ["desktop"], true);
     expect(empty.status).not.toBe(0);
     expect(empty.stderr).toContain("ran no tests in desktop");
+  });
+
+  it("reuses the offline build after desktop builds it and runs two CI workers", () => {
+    const job = smokeJob();
+    const desktop = step(job, `name: ${DESKTOP_STEP_NAME}`);
+    const webkit = step(job, `name: ${WEBKIT_STEP_NAME}`);
+    const narrow = step(job, `name: ${NARROW_STEP_NAME}`);
+
+    expect(desktop).not.toContain("PLAYWRIGHT_SKIP_BUILD");
+    expect(webkit).toMatch(/PLAYWRIGHT_SKIP_BUILD: "1"/);
+    expect(narrow).toMatch(/PLAYWRIGHT_SKIP_BUILD: "1"/);
+
+    for (const s of [desktop, webkit, narrow]) {
+      expect(s).toContain("--workers=2");
+    }
+
+    expect(playwrightConfig).toContain('process.env.PLAYWRIGHT_SKIP_BUILD === "1"');
+    expect(playwrightConfig).toContain("dist/index.html");
+    expect(playwrightConfig).toContain("workers: process.env.CI ? 2 : undefined");
+  });
+
+  it("avoids requestAnimationFrame stalls in booking-modal-continuity on headless WebKit", () => {
+    const continuitySpec = readFileSync(
+      join(root, "e2e/booking-modal-continuity.spec.ts"),
+      "utf8",
+    );
+    expect(continuitySpec).not.toContain("requestAnimationFrame");
   });
 });

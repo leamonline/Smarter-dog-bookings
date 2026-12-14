@@ -2,7 +2,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "mcp__Supabase__.*|Bash",
+        "matcher": "^(Bash|mcp__.*)$",
         "hooks": [
           {
             "type": "command",

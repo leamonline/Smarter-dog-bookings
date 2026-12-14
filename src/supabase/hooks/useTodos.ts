@@ -223,12 +223,13 @@ async function decideRescheduleRequest(
   requestId: string,
   decision: "approve" | "deny",
   reason: string,
+  notify = false,
 ): Promise<TodoResult> {
   if (!supabase) {
     return { ok: false, error: "Couldn't decide that request." };
   }
 
-  const notifyApproval = decision === "approve" && staffRescheduleNotificationsEnabled();
+  const notifyApproval = notify && decision === "approve" && staffRescheduleNotificationsEnabled();
   const { data, error } = notifyApproval
     ? await supabase.rpc("staff_reschedule_notification", {
       p_operation_id: requestId, p_action: "approve", p_input: { reason },
@@ -302,6 +303,7 @@ export interface UseTodosResult extends TodosState {
     requestId: string,
     decision: "approve" | "deny",
     reason: string,
+    notify?: boolean,
   ) => Promise<TodoResult>;
   completeClosureTask: (taskId: string) => Promise<TodoResult>;
 }

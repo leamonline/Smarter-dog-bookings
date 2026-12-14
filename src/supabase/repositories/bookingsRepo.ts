@@ -813,3 +813,13 @@ export async function listSeatsOnDate(
     .or(occupyingStatusOr());
   return { rows: (data ?? []) as SeatRow[], error: error ?? null };
 }
+
+// Read the complete customer day so an extra member cannot disappear behind a dog filter.
+export async function listRecoveryDay(client: SupabaseClient, humanId: string, date: string) {
+  const { data, error, count } = await client.from("bookings")
+    .select("id,dog_id,booking_date,slot,service,status,group_id,created_at,dogs!inner(human_id)", { count: "exact" })
+    .eq("dogs.human_id", humanId)
+    .eq("booking_date", date);
+  if (error || !data || count !== data.length) throw new Error("Appointment check unavailable");
+  return data;
+}

@@ -42,6 +42,7 @@ export type StaffBookingInput = Partial<Booking> &
 /** An edited booking; the reschedule/edit flows may set the snake_case override flag. */
 export type StaffBookingUpdate = Booking & {
   staff_capacity_override?: boolean;
+  _notifyReschedule?: boolean;
   _cancellationCause?: "customer" | "salon";
   /**
    * The app-level fields this update means to change (e.g. `["status"]`).
@@ -792,7 +793,7 @@ export function useBookings(
         return updateQuery;
       };
 
-      const notifyAppointmentEdit = staffRescheduleNotificationsEnabled() &&
+      const notifyAppointmentEdit = updatedBooking._notifyReschedule === true && staffRescheduleNotificationsEnabled() &&
         !updatedBooking._confirmArrival && !updatedBooking._unconfirmArrival &&
         ((updatePayload.booking_date !== undefined && updatePayload.booking_date !== (currentRow?.booking_date ?? _fromDateStr)) ||
          (updatePayload.slot !== undefined && updatePayload.slot !== currentRow?.slot));
