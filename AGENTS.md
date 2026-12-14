@@ -10,6 +10,7 @@ They complement narrower instructions in a task, issue or implementation plan.
 3. Use [docs/README.md](docs/README.md) to find the governing requirement, specification, architecture decision and runbook.
 4. For substantial or high-risk work, create or update an executable plan under `docs/plans/active/` using [.agent/PLANS.md](.agent/PLANS.md).
 5. Verify claims against the current branch and code. A missing search result is not proof that a concept does not exist.
+6. Before planning substantial or unfamiliar work, run the read-only [codebase memory](.agents/skills/smarter-dog-codebase-memory/SKILL.md) skill (`@codebase-memory` in Claude Code) to find existing implementations, earlier decisions, overlapping issues and PRs, and stale documentation. Skip it for small, well-understood changes.
 
 GitHub Issues and the repository Project own live status, assignment and blockers. Version-controlled documents own durable intent, decisions, contracts and verified history. Do not copy live checklists between them.
 
