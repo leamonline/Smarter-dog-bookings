@@ -271,7 +271,8 @@ describe("household arrivals", () => {
     expect(card("b-later")).toBeInTheDocument();
     openDog();
     expect(head()).not.toHaveTextContent("Bites / Nips");
-    expect(screen.getByText("Safety note for Jack:")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Safety for Jack" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Safety for Fern" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Fern's file" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Check in Fern" }));
     await waitFor(() => expect(rows.get("b-second").status).toBe(BOOKING_STATUS.ARRIVED));

@@ -1,7 +1,7 @@
-Status: Active (decision accepted 2026-12-07; not yet implemented)
+Status: Active (decision accepted 2026-12-07; implementation in review)
 Issue: [#1429](https://github.com/leamonline/Smarter-dog-bookings/issues/1429)
 Base: `claude/laughing-ride-yexqnv` at `500b978`
-Last verified: 2026-12-07
+Last verified: 2026-12-14
 Owners: `src/components/ui/DayCard.jsx`, `src/components/views/today/stack/StackCard.jsx`
 Dependencies: None
 Related requirements: None
@@ -16,6 +16,13 @@ spotted faster on `/today`. The strip shows a red flag next to the safety words,
 and the lifted card opens with a "safety bubble" listing every note on its own
 line. Nothing else on the card changes: same 128px height, same single tap
 target, same words, same accessible name.
+
+## Implementation update, 14 December 2026
+
+The wallet now sizes strips to their contents with a 72px minimum and wraps
+long lines. Preserve this behaviour in place of the original fixed-height
+assumption below. Grouped cards use `HouseholdCard.jsx` for their strips
+and share the expanded safety list. Both paths use the same flag.
 
 ## Why
 
@@ -198,7 +205,8 @@ None needed: no data or behaviour change.
 1. ~~Accept a red safety flag as an exception to "no change to the safety
    colours"?~~ **Decided 2026-12-07: accepted** by the salon, for this day-card
    flag only. `SafetyAlertChip` and other safety colours are unchanged.
-2. Is the flag worth it if most dogs on a typical day carry a note? Check a few
-   real days first.
+2. Checked 14 December. The aggregate for the preceding four weeks showed
+   safety notes on about 7% of completed dog visits, using the current alerts
+   and pregnancy marker. The flag should remain distinctive.
 3. Should "Pregnant" get its own glyph rather than sharing the flag? Not
    proposed here.

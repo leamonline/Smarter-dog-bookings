@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
+import { Flag } from "lucide-react";
 import { rebookDraft } from "../../../../engine/rebookDraft";
 import { money, stackConfirmation } from "../../../../engine/dayStack";
 import { bookedLine } from "../../../../engine/bookingCreator";
@@ -59,11 +60,19 @@ export function dogSafetyFacts(welfare) {
 }
 
 export function SafetyNote({ facts, dogName }) {
+  const headingId = useId();
   if (!facts.length) return null;
   return (
-    <p className="mt-1 rounded bg-brand-coral-light p-3 text-body text-brand-coral-text">
-      <strong>Safety note{dogName ? ` for ${dogName}` : ""}: </strong>{facts.join(", ")}
-    </p>
+    <div className="relative mt-3 rounded-xl border border-brand-coral bg-brand-coral-light p-3 text-body text-brand-coral-text [overflow-wrap:anywhere]">
+      <span aria-hidden="true" className="absolute -top-px left-4 size-3 -translate-y-1/2 rotate-45 border-l border-t border-brand-coral bg-brand-coral-light" />
+      <h3 id={headingId} className="flex items-center gap-2 font-bold">
+        <Flag size={14} fill="currentColor" aria-hidden="true" className="shrink-0" />
+        Safety{dogName ? ` for ${dogName}` : ""}
+      </h3>
+      <ul aria-labelledby={headingId} role="list" className="mt-1 list-disc space-y-1 pl-5">
+        {facts.map((fact, index) => <li key={index}>{fact}</li>)}
+      </ul>
+    </div>
   );
 }
 

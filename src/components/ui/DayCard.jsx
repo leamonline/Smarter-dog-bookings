@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { AlertTriangle, Car, Clock, PhoneOff, X } from "lucide-react";
+import { Flag, Car, Clock, PhoneOff, X } from "lucide-react";
 import { BookingStatusBadge } from "./BookingStatusBadge";
 import "./dayCard.css";
 
@@ -232,7 +232,7 @@ export function DayCard({
             {[
               !lifted && safetyFacts.length ? (
                 <span key="safety" data-stack-safety className="font-bold" style={{ color: "var(--card-ink)" }}>
-                  <AlertTriangle size={12} aria-hidden="true" className="mr-1 inline align-[-1px]" />
+                  <Flag size={14} fill="currentColor" aria-hidden="true" className="mr-1 inline align-[-2px] text-brand-coral-text" />
                   {safetyFacts[0]}{moreSafety}
                 </span>
               ) : null,
