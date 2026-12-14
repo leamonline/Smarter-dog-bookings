@@ -159,3 +159,19 @@ it("never reports an uncertain recipient as a successful resend on HTTP 200", as
   expect(toastShow).toHaveBeenCalledWith(expect.stringMatching(/not confirmed/i), "error");
   expect(toastShow).not.toHaveBeenCalledWith(expect.anything(), "success");
 });
+describe("Day closure notices", () => {
+  const closure = { trigger_type: "day_closure", error_message: "outcome unknown: response lost" };
+
+  it("keeps uncertain broadcasts visible without offering a booking resend", () => {
+    render(<DeliveryFailureCard {...props} failures={[closure]} />);
+    expect(screen.getByText("Day closure notice not confirmed as delivered")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("only resends the reminder when a closure also failed", async () => {
+    resendMock.mockClear();
+    render(<DeliveryFailureCard {...props} failures={[{ ...closure, error_message: "Rejected" }, ...props.failures]} />);
+    await userEvent.click(screen.getByRole("button", { name: "Resend reminder" }));
+    expect(resendMock).toHaveBeenCalledExactlyOnceWith("b1", "reminder");
+  });
+});

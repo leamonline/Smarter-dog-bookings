@@ -4,8 +4,7 @@ import { useStaffMessaging } from "../../../supabase/hooks/useStaffMessaging";
 import { useToast } from "../../../contexts/ToastContext.jsx";
 import { parseSupabaseFunctionError } from "../../../supabase/hooks/inbox/helpers";
 import { normaliseUkMobile, formatPhoneForDisplay } from "../../../utils/phone.js";
-import { baseTrigger, triggerLabel, uncertainCancellation } from "../../../supabase/hooks/useDeliveryFailures";
-import { isDeliveryUnconfirmed } from "../../../../supabase/functions/_shared/twilioDelivery";
+import { baseTrigger, deliveryIsUncertain, isUnknownOutcomeLogMessage, triggerLabel, uncertainCancellation } from "../../../supabase/hooks/useDeliveryFailures";
 import { isHumanPhoneTakenError } from "../../../supabase/hooks/humans/phoneTaken";
 
 function relativeTime(iso) {
@@ -54,7 +53,13 @@ export function DeliveryFailureCard({ booking, failures, primaryHuman, onUpdateH
       other.human_id === failure.human_id && uncertainCancellation(other)
     )
   )?.cancellation_event_id;
-  const retryTriggers = triggers.filter((trigger) => trigger !== "cancelled" || retryEvent);
+  const retryTriggers = triggers.filter((trigger) => {
+    if (trigger === "cancelled") return Boolean(retryEvent);
+    if (trigger !== "confirmed" && trigger !== "reminder") return false;
+    return !failures.some((f) =>
+      baseTrigger(f.trigger_type) === trigger && isUnknownOutcomeLogMessage(f.error_message)
+    );
+  });
   const currentPhone = primaryHuman?.phone || "";
 
   const startEdit = () => {
@@ -142,7 +147,7 @@ export function DeliveryFailureCard({ booking, failures, primaryHuman, onUpdateH
           <div className="text-body font-bold text-red-800">
             {/* "Didn't reach" is a claim only a reported failure supports. A
                 Twilio accept with no receipt is unknown, not failed (#1017). */}
-            {failures.every((f) => isDeliveryUnconfirmed(f.error_message) || uncertainCancellation(f)) ||
+            {failures.every((f) => deliveryIsUncertain(f.error_message) || uncertainCancellation(f)) ||
               (triggers.length === 1 && cancellations.some(uncertainCancellation))
               ? triggers.length === 1
                 ? `${triggerLabel(triggers[0])} not confirmed as delivered`
@@ -166,6 +171,9 @@ export function DeliveryFailureCard({ booking, failures, primaryHuman, onUpdateH
 
           {cancellations.some((f) => uncertainCancellation(f) || !f.cancellation_event_id) && (
             <p>A cancellation may have been sent. Check provider records before contacting the customer.</p>
+          )}
+          {triggers.includes("day_closure") && (
+            <p>Day closure notices can’t be resent from this booking. Check provider records before contacting the customer.</p>
           )}
           {retryTriggers.length > 0 && <>
           {/* Current number + inline fix */}
@@ -231,9 +239,11 @@ export function DeliveryFailureCard({ booking, failures, primaryHuman, onUpdateH
               <Send size={13} className={resending ? "animate-pulse" : ""} aria-hidden="true" />
               {resending
                 ? "Resending…"
-                : retryTriggers.length === 1
-                  ? "Resend message"
-                  : "Resend all"}
+                : retryTriggers.length < triggers.length
+                  ? `Resend ${retryTriggers.map(triggerLabel).join(" and ").toLowerCase()}`
+                  : retryTriggers.length === 1
+                    ? "Resend message"
+                    : "Resend all"}
             </button>
           </div>
           </>}
