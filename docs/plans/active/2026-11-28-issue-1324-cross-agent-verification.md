@@ -51,6 +51,8 @@ Complete runtime verification of migration and mutation protections across Codex
 
 ## Evidence status across Stages 1–5
 
+Historical record from November. Use the current checkpoint below for the next action.
+
 ### Stage 1 — Credential isolation implementation & owner token checkpoint
 
 #### Implemented & synthetically verified (machine-local `/Users/leam/.gemini/config/`)
@@ -186,6 +188,22 @@ Per owner approval of **documentation reconciliation** (do not start until Stage
 - `npm run test -- src/security/migrationGuardHooks.test.ts src/security/docsLinkCheck.test.ts src/security/productionApplyMigrationsWorkflow.test.ts`
 
 ## Checkpoint
+
+- **Revision and ownership** — Codex, [PR #1491](https://github.com/leamonline/Smarter-dog-bookings/pull/1491),
+  `codex/1324-supabase-approvals`, base `eff1b407`, implementation `d481734d`.
+  No credential, trust, deployment or hosted permission changes in this PR.
+- **Evidence, 14 December** — The three focused guard and migration workflow
+  suites passed 41 tests. Codex CLI 0.172.0-alpha.2 in an isolated home
+  listed no project hooks in the untrusted checkout. A temporary user-level
+  copy of the same file parsed as one untrusted PreToolUse command. Neither
+  result demonstrates live interception. Prior scoped-token checks covered
+  selected read endpoints only and do not verify the separate OAuth connector.
+- **Next** — Verify the [host matrix](../../hosted-supabase-target-guard.md#host-configuration-and-evidence)
+  on the reviewed revision with disposable mocks. Verify effective permissions
+  independently before relying on any connector. The prior local credential
+  instructions below are historical and must not be executed as a new grant.
+
+### Historical checkpoint (November)
 
 - **Revision and ownership** — Issue [#1324](https://github.com/leamonline/Smarter-dog-bookings/issues/1324), Draft PR [#1326](https://github.com/leamonline/Smarter-dog-bookings/pull/1326) (`DO NOT MERGE`), branch `feat/1324-cross-agent-verification` from `main@70d18818`. Codex Desktop completed Stage 2 (`7232496959`).
 - **Evidence** — Stage 1 backups (`backups/2026-11-28-pre-stage1/`), Keychain stdio bridge (`supabase-mcp-keychain-bridge.mjs`), non-mutating verifier (`verify-supabase-isolation.mjs`), and `/Users/leam/.gemini/config/mcp_config.json` entries staged; synthetic bridge suite passed (`ALL_SYNTHETIC_BRIDGE_TESTS_PASSED`); `"supabase"` plugin preserved until replacement connections verify; Stage 5 archival targets audited.
