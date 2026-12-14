@@ -7,6 +7,10 @@
 > relevant route from [`docs/README.md`](docs/README.md) first. They are the tool-neutral authority;
 > this file adds repository detail useful to Claude. Nothing in this file grants production access,
 > permission to inspect sensitive material or authority to bypass a release control.
+>
+> Before planning substantial work, run the read-only `@codebase-memory` subagent
+> ([`.claude/agents/codebase-memory.md`](.claude/agents/codebase-memory.md)). It follows the shared
+> [codebase memory skill](.agents/skills/smarter-dog-codebase-memory/SKILL.md) that Codex and Antigravity use.
 
 ## What this is
 
