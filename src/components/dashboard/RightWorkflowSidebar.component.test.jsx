@@ -1,5 +1,5 @@
 // Component test for the right-rail container. Mocks every hook so
-// the sort + all-calm-collapse logic can be exercised without a
+// the sort and zero-count logic can be exercised without a
 // running Supabase. We pin a small set of scenarios that the operator
 // will hit in practice — all-calm, mixed, attention-first.
 
@@ -96,15 +96,14 @@ describe("RightWorkflowSidebar", () => {
     setupHooks();
   });
 
-  it("collapses to a single calm row when all four cards are calm", () => {
+  it("keeps all four zero counts visible and reminders accessible", () => {
     const onOpenReminders = vi.fn();
     renderRail({ onOpenReminders });
-    const summary = screen.getByText("All caught up");
-    expect(summary).toBeVisible();
-    expect(screen.getByText("Waitlist empty")).not.toBeVisible();
-    expect(screen.queryByLabelText(/WhatsApp inbox/i)).not.toBeInTheDocument();
-    fireEvent.click(summary);
-    fireEvent.click(screen.getByRole("button", { name: "No bookings tomorrow" }));
+    for (const name of [/WhatsApp inbox/, /Reminders/, /Waitlist/, /To-do list/]) {
+      expect(screen.getByRole("button", { name })).toHaveTextContent(/0$/);
+    }
+    fireEvent.click(screen.getByRole("button", { name: /Reminders/ }));
+    fireEvent.click(screen.getByRole("button", { name: "View reminders" }));
     expect(onOpenReminders).toHaveBeenCalledOnce();
   });
 
@@ -143,15 +142,7 @@ describe("RightWorkflowSidebar", () => {
     expect(screen.getByText("Open inbox")).not.toBeVisible();
     fireEvent.click(summary);
     expect(screen.getByText("Open inbox")).toBeVisible();
-    // ...while the calm cards drop into the compact summary row instead of
-    // competing as full cards.
-    expect(screen.queryByLabelText(/Waitlist/i)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/To-do list/i)).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("status", { name: /right rail summary/i }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/waitlist empty/i)).toBeInTheDocument();
-    expect(screen.getByText(/all sorted/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Waitlist/ })).toHaveTextContent("Waitlist0");
   });
 
   it("orders attention before active among the loud cards", () => {
@@ -180,8 +171,7 @@ describe("RightWorkflowSidebar", () => {
     const inboxIdx = labels.findIndex((l) => l?.startsWith("WhatsApp inbox"));
     const todoIdx = labels.findIndex((l) => l?.startsWith("To-do list"));
 
-    // To-do (attention) sorts before Inbox (active) among the full cards; the
-    // calm waitlist/reminders are now chips in the summary row, not regions.
+    // To-do (attention) sorts before Inbox (active).
     expect(todoIdx).toBeGreaterThanOrEqual(0);
     expect(inboxIdx).toBeGreaterThanOrEqual(0);
     expect(todoIdx).toBeLessThan(inboxIdx);

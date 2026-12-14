@@ -39,7 +39,7 @@ export function BookingHistoryCard({ limit = 10 } = {}) {
 
   return (
     <section aria-label="Recent booking activity">
-      <SidebarCard title="Recent activity" icon={History} count={newCount ? `${newCount} new` : events.length}>
+      <SidebarCard title="Booking activity" icon={History}>
         <div className="px-3 pb-3">
           {error && (
             <div role="alert" className="text-caption text-red-700 bg-red-50 border border-red-200 rounded-lg p-2 mt-2">
@@ -50,7 +50,8 @@ export function BookingHistoryCard({ limit = 10 } = {}) {
             </div>
           )}
 
-          <div className="mt-3 border-t border-slate-100 pt-3 animate-pop-in">
+          <div className="animate-pop-in">
+            <p className="mb-2 text-xs text-ink-muted">{newCount} new in the last hour</p>
             {loading && events.length === 0 && (
               <p className="text-xs text-slate-500 italic" role="status">Loading…</p>
             )}

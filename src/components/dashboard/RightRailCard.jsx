@@ -277,10 +277,13 @@ export function RightRailCard({
     return (
       <section aria-label={ariaLabel} aria-busy={loading || undefined}>
         <SidebarCard title={compactHeading} icon={Icon}
-          count={loading ? null : primaryNumber} urgent={tone === "attention"}>
+          count={loading || compact === "error" ? null : primaryNumber ?? 0} urgent={tone === "attention"}>
           <div className="px-3 pb-3">
             {compactHeading !== heading && <p className="mb-2 text-xs font-semibold">{heading}</p>}
-            {body}
+            {compact === "error" ? (<>
+              <p role="status">Update unavailable</p>
+              {isCalm && cta && <button type="button" onClick={cta.onClick} className={theme.cta}>{cta.label}</button>}
+            </>) : body}
           </div>
         </SidebarCard>
       </section>

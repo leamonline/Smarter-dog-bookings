@@ -54,7 +54,8 @@ under **Later**. See the [Today command centre](../today-command-centre.md#the-s
 
 Calendar and Revenue start open. Select a card header to open or close it.
 Opening a third card closes the one that has been open longest. Long lists
-scroll inside their card, leaving the header in place.
+scroll inside their card, leaving the header in place. WhatsApp Inbox, Reminders,
+Waitlist and To-do List stay visible even when their counts are zero.
 
 ## Staff calendar subscription
 

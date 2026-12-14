@@ -27,17 +27,17 @@ export function SidebarCard({ title, icon: Icon, count, urgent, children }) {
   }
 
   return (
-    <div className="overflow-hidden rounded-card border border-slate-200 bg-white">
+    <div className={`overflow-hidden rounded-card border bg-white shadow-sm ${expanded ? "border-teal-200" : "border-slate-200"}`}>
       <button type="button" aria-expanded={expanded} onClick={toggle}
-        className="flex w-full min-h-11 cursor-pointer items-center gap-2 px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-brand-ink hover:bg-slate-50 focus-visible:outline-offset-[-3px]">
-        <Icon size={16} className="shrink-0 text-brand-teal-text" aria-hidden="true" />
+        className="flex w-full min-h-[42px] aria-expanded:bg-teal-50 cursor-pointer items-center gap-2 px-3 py-2 text-left text-[13px] font-bold uppercase text-slate-800 hover:bg-slate-50 focus-visible:outline-offset-[-3px]">
+        <Icon size={16} className="shrink-0 text-teal-600" aria-hidden="true" />
         <span className="flex-1">{title}</span>
         {count != null && (
-          <span className={`rounded-full px-2 py-0.5 ${urgent ? "bg-red-50 text-red-700" : "bg-teal-50 text-brand-teal-text"}`}>{count}</span>
+          <span className={`rounded-full px-2 py-0.5 ${urgent ? "bg-red-50 text-red-700" : "bg-slate-100 text-slate-600"}`}>{count}</span>
         )}
         <ChevronDown size={14} className={expanded ? "rotate-180" : ""} aria-hidden="true" />
       </button>
-      <div hidden={!expanded} className="max-h-[min(22rem,50vh)] overflow-y-auto">{children}</div>
+      <div hidden={!expanded} className={`max-h-[min(24rem,55vh)] overflow-y-auto ${title === "Calendar" ? "min-h-[min(382px,55vh)]" : "min-h-[min(10rem,45vh)] pt-3"}`}>{children}</div>
     </div>
   );
 }

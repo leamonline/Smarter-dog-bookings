@@ -11,7 +11,7 @@ export function DashboardShell({ left, main, workflow }) {
         <div className={`hidden lg:block lg:order-1 ${COLUMN_FILL} lg:overflow-y-auto`}>
           <SidebarGroup>
             {left}
-            {workflow && <div className="hidden xl:block mt-4">{workflow}</div>}
+            {workflow && <div className="hidden xl:block mt-2">{workflow}</div>}
           </SidebarGroup>
         </div>
       )}
