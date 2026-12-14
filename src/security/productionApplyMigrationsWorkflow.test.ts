@@ -413,15 +413,15 @@ describe("the Claude permission for apply_migration is guarded", () => {
     // unless `onFailure: "block"` is set and `permissions.allow` is absent.
     expect(settings.permissions).toBeUndefined();
     const matcher = settings.hooks.PreToolUse.find((entry: { matcher?: string }) =>
-      entry.matcher?.includes("mcp__Supabase__"),
+      entry.matcher && new RegExp(entry.matcher).test("mcp__Supabase__apply_migration"),
     );
     expect(matcher).toBeDefined();
     expect(matcher.hooks[0].onFailure).toBe("block");
   });
 
-  it("permits staging only and explicitly denies non-staging, unknown, malformed and failed guard calls", () => {
+  it("prompts on staging and explicitly denies non-staging, unknown, malformed and failed guard calls", () => {
     const matcher = settings.hooks.PreToolUse.find((entry: { matcher?: string }) =>
-      entry.matcher?.includes("mcp__Supabase__"),
+      entry.matcher && new RegExp(entry.matcher).test("mcp__Supabase__apply_migration"),
     );
     expect(matcher).toBeDefined();
     // Quoted, with a working-directory fallback: an unquoted path with a space
@@ -450,7 +450,7 @@ describe("the Claude permission for apply_migration is guarded", () => {
           tool_input: { project_id: stagingRef },
         }),
       ),
-    ).toBe("allow");
+    ).toBe("ask");
     expect(
       runAdapter(
         JSON.stringify({

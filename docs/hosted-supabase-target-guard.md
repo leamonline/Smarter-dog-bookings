@@ -3,7 +3,7 @@
 **Status:** Active
 **Authority:** Executable repository target-control contract
 **Issue:** [#618](https://github.com/leamonline/Smarter-dog-bookings/issues/618)
-**Last verified:** 15 November 2026
+**Last verified:** 15 November 2026 (inventory), 14 December 2026 (agent approval policy)
 
 ## Rule
 
@@ -22,6 +22,73 @@ previous operation.
 This guard does not grant authority for a production operation. Production
 migrations, data access, function deployment and secret changes still require
 the separate human authority defined in [ADR 006](architecture/decisions/006-manual-target-verified-database-rollout.md).
+
+## Agent approvals
+
+[Issue #1324](https://github.com/leamonline/Smarter-dog-bookings/issues/1324)
+and [AGENTS.md](../AGENTS.md#supabase-access-for-every-agent) apply across
+Codex, Claude Code, Antigravity and any other client.
+
+| Operation | Staging | Production |
+|---|---|---|
+| Schema and sanitised diagnostics | Scoped reads | Scoped reads |
+| Customer records | Synthetic fixtures only | Specific owner approval |
+| Unrestricted SQL, migration, function deployment, secret change or restore | Specific owner approval | Specific owner approval and existing release controls |
+
+Use the matching HTTP secret (`SUPABASE_STAGING_DIAGNOSTICS_TOKEN` or
+`SUPABASE_PROD_DIAGNOSTICS_TOKEN`) only with `api.supabase.com`. Production
+diagnostics do not include Database access. Use versioned schema evidence or
+a separately approved limited metadata route if a live check is unavailable.
+Keep the two credentials separate. Neither changes the OAuth grants on a
+general connector. Never record tokens, raw query results or personal data.
+
+### Before an elevated operation
+
+1. Name the project, exact operation, affected data or revision, impact,
+   validation and recovery. Record the owner's approval for that scope.
+2. Use an independently controlled route. Production migrations still require
+   the [manual workflow](migrations.md). Verify effective branch protections,
+   dispatch rights and required reviewers in GitHub before release. A main-only
+   rule does not require a second person. On 14 December the private repo's
+   Production environment reported only a branch policy, superseding the
+   7 December public-repository observation.
+3. If the host can silently approve or skip a prompt, keep elevated credentials
+   out of that session. Have the owner execute the reviewed operation separately.
+   Record the outcome, revoke temporary access and obtain fresh approval for
+   changes to scope. Never override a guard denial via another agent.
+
+### Host configuration and evidence
+
+The [Codex hook](../.codex/hooks.json) runs the [shared launcher](../scripts/guard-supabase-hook.sh)
+for Bash and MCP events. Review the command and checkout before trusting them.
+Where supported, an owner can configure the Supabase app in personal Codex
+settings using the following template. Replace the placeholder with the
+verified app identifier for that host. An installed plugin ID alone does
+not prove a match. Do not change global approval defaults.
+
+```toml
+[apps."<verified-supabase-app-id>"]
+default_tools_approval_mode = "prompt"
+approvals_reviewer = "user"
+```
+
+See [Codex configuration](https://developers.openai.com/codex/config-reference/).
+The guard asks for confirmation even on general connector reads. It denies
+direct production mutations and requests approval on identified staging
+operations. Shell matching covers selected direct CLI and Management API
+commands. Hooks cannot mediate arbitrary scripts, code-mode calls, unregistered
+aliases, connectors on other hosts or indirect releases via GitHub.
+
+Run `npm test -- src/security/migrationGuardHooks.test.ts` for local decisions.
+For each host, separately use a fresh session with **only** a disposable mock
+MCP server, synthetic references and a call counter. Test staging approval
+and refusal, direct production denial, missing targets, a broken launcher,
+timeout and malformed output. Check the prompt reaches a human. Require zero
+mock invocations on refusal or failure and exactly one for the approved staging
+request. Record host version, trust state, candidate SHA, observed prompts,
+invocation counts and gaps. If the host skips dispatch or permits a failed
+hook, keep it restricted and record the limitation on #1324. Never use a
+production write to prove a denial.
 
 ## Current inventory
 

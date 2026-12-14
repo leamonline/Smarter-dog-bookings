@@ -1,16 +1,6 @@
 #!/usr/bin/env node
-// Shared fail-closed Supabase MCP migration and target guard for Claude Code,
-// Cursor, Antigravity and (documented-only) Codex CLI/hook setups.
-//
-// Keeps canonical project refs and target-classification rules in one place so
-// agent-specific hook configurations stay thin compatibility layers:
-// - Staging (`btjnxvgkpdbfrrqxvkfj`) is the only hosted development target
-//   permitted without a prompt for `apply_migration`.
-// - Production (`nlzhllhkigmsvrzduefz`), missing project_id, unknown targets and
-//   malformed payloads are explicitly denied (`deny`) for `apply_migration` and
-//   for mutating Supabase MCP tools (`execute_sql`, `deploy_edge_function`, etc.).
-// - Strictly read-only Supabase MCP tools defer to per-call human confirmation
-//   (`force_ask` in Antigravity, `ask` in Claude Code).
+// Shared repository guard. A prompt requests owner review, never grants access.
+// Hosted enforcement and separately authorised releases remain independent.
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -46,11 +36,6 @@ const SUPABASE_PROJECT_READ_TOOLS = new Set([
 
 function isPlainObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function formatRefForMessage(projectId) {
-  if (typeof projectId !== "string" || projectId.length === 0) return "none";
-  return projectId.slice(0, 64);
 }
 
 /**
@@ -94,8 +79,8 @@ function parseJsonObject(raw) {
       return { ok: false, error: "payload is not a JSON object" };
     }
     return { ok: true, value: parsed };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "invalid JSON" };
+  } catch {
+    return { ok: false, error: "invalid JSON" };
   }
 }
 
@@ -113,11 +98,7 @@ function parseArgumentsObject(rawArgs) {
 }
 
 function isSupabaseServerName(serverName) {
-  return (
-    serverName === "supabase_mcp" ||
-    serverName === "supabase" ||
-    serverName.includes("supabase")
-  );
+  return serverName.includes("supabase");
 }
 
 function isApplyMigrationToolName(toolName) {
@@ -130,6 +111,7 @@ function evaluateBashCommandForSupabase(command) {
   }
 
   // Split chained shell segments while keeping detection simple and fail-closed.
+  let needsApproval = false;
   const segments = command.split(/(?:&&|\|\||[;\n|])/);
   for (const rawSegment of segments) {
     const segment = rawSegment.trim();
@@ -139,9 +121,13 @@ function evaluateBashCommandForSupabase(command) {
     const isSupabaseCli = /^(?:env\s+[^\s=]+=[^\s]+\s+)*(?:npx\s+(?:--no-install\s+)?)?(?:\S*\/)?supabase(?:\s|$)/i.test(
       segment,
     );
+    if (isSupabaseCli && /\bdb\s+(?:reset|query)\b/i.test(segment) &&
+        /--(?:linked|db-url)\b/.test(segment)) {
+      return claudeResponse("deny", "Blocked direct linked or URL-based database command.");
+    }
     const cliMutation = isSupabaseCli
       ? segment.match(
-          /\b(db\s+push|migration\s+(?:up|repair)|functions\s+deploy|secrets\s+(?:set|unset))\b/i,
+          /\b(db\s+push|migration\s+(?:up|repair)|functions\s+(?:deploy|delete)|secrets\s+(?:set|unset))\b/i,
         )
       : null;
     if (cliMutation) {
@@ -152,103 +138,48 @@ function evaluateBashCommandForSupabase(command) {
           `Blocked direct \`supabase ${subcommand}\` in agent shell; use disposable local tests or the target-verified migration workflows.`,
         );
       }
-      if (
-        !segment.includes(`--project-ref ${STAGING_PROJECT_REF}`) &&
-        !segment.includes(`--project-ref=${STAGING_PROJECT_REF}`)
-      ) {
-        return claudeResponse(
-          "deny",
-          `Blocked direct \`supabase ${subcommand}\` without explicit staging --project-ref (${STAGING_PROJECT_REF}).`,
-        );
+      const refs = [...segment.matchAll(/(?:^|\s)--project-ref(?:=|\s+)(\S+)/g)];
+      if (refs.length !== 1 || refs[0][1] !== STAGING_PROJECT_REF || segment.includes(PRODUCTION_PROJECT_REF)) {
+        return claudeResponse("deny", "Direct Supabase CLI operation requires one exact staging target.");
       }
-      if (segment.includes(PRODUCTION_PROJECT_REF)) {
-        return claudeResponse(
-          "deny",
-          `Blocked direct \`supabase ${subcommand}\` targeting production (${PRODUCTION_PROJECT_REF}).`,
-        );
-      }
+      needsApproval = true;
     }
 
     // Detect direct Management API calls targeting production or unverified targets.
     const isReadOnlySearch = /^(?:git\s+(?:grep|log|show|diff)|grep|rg|echo|printf)\b/i.test(
       segment,
     );
-    if (!isReadOnlySearch && /api\.supabase\.com\/v1\/projects\//i.test(segment)) {
-      if (segment.includes(PRODUCTION_PROJECT_REF)) {
-        return claudeResponse(
-          "deny",
-          `Blocked direct Supabase Management API call targeting production (${PRODUCTION_PROJECT_REF}).`,
-        );
+    if (!isReadOnlySearch && /api\.supabase\.com\b/i.test(segment)) {
+      const urls = [...segment.matchAll(/api\.supabase\.com\b([^\s"']*)/gi)];
+      if (segment.includes(PRODUCTION_PROJECT_REF) ||
+          urls.some(([, path]) => !/^\/v\d+\/projects\//.test(path) ||
+            path.split(/[/?#]/)[3] !== STAGING_PROJECT_REF)) {
+        return claudeResponse("deny", "Direct Management API operation requires an exact staging target.");
       }
-      if (!segment.includes(STAGING_PROJECT_REF)) {
-        return claudeResponse(
-          "deny",
-          "Blocked direct Supabase Management API call without verified staging project ref.",
-        );
-      }
+      needsApproval = true;
     }
   }
 
-  // Empty JSON object defers non-Supabase shell commands to Claude Code's own permission rules.
-  return {};
+  // Inspect all segments first so a later denial wins over any prompt.
+  return needsApproval
+    ? claudeResponse("ask", "Request owner approval for this staging command.")
+    : {};
 }
 
-function evaluateClaudeSupabaseTool(mcpToolName, toolInput) {
-  if (isApplyMigrationToolName(mcpToolName)) {
-    const classification = classifyProjectRef(toolInput.project_id);
-    switch (classification.kind) {
-      case "staging":
-        return claudeResponse(
-          "allow",
-          `apply_migration on staging (${classification.projectId}) is allowed without a prompt.`,
-        );
-      case "production":
-        return claudeResponse(
-          "deny",
-          `Blocked MCP apply_migration against production (${classification.projectId}). Production migrations must use the target-verified production workflow.`,
-        );
-      case "missing":
-        return claudeResponse(
-          "deny",
-          "Blocked MCP apply_migration because project_id is missing or invalid (fail-closed).",
-        );
-      default:
-        return claudeResponse(
-          "deny",
-          `Blocked MCP apply_migration against unrecognised project_id ('${formatRefForMessage(classification.projectId)}'); only staging (${STAGING_PROJECT_REF}) is permitted.`,
-        );
-    }
+function evaluateSupabaseTool(tool, args, agent) {
+  const respond = agent === "antigravity" ? antigravityResponse : claudeResponse;
+  const prompt = agent === "antigravity" ? "force_ask" : "ask";
+  const target = classifyProjectRef(args.project_id);
+  // Even reads through the general connector can expose logs or customer data.
+  // Routine unattended inspection uses the independently scoped credentials.
+  if (SUPABASE_PROJECT_READ_TOOLS.has(tool) ||
+      (SUPABASE_PROJECTLESS_READ_TOOLS.has(tool) && args.project_id === undefined)) {
+    return respond(prompt, "Confirm the scope of this Supabase read with the owner.");
   }
-
-  if (
-    SUPABASE_PROJECTLESS_READ_TOOLS.has(mcpToolName) &&
-    toolInput.project_id === undefined
-  ) {
-    return claudeResponse(
-      "ask",
-      `Read-only Supabase metadata tool (${mcpToolName}) deferred to permission prompt.`,
-    );
+  if (target.kind === "staging") {
+    return respond(prompt, "Obtain owner approval for this specific staging operation.");
   }
-
-  const classification = classifyProjectRef(toolInput.project_id);
-  if (SUPABASE_PROJECT_READ_TOOLS.has(mcpToolName)) {
-    return claudeResponse(
-      "ask",
-      `Read-only Supabase MCP tool (${mcpToolName}) targeting ${classification.kind} (${formatRefForMessage(classification.projectId)}) requires confirmation.`,
-    );
-  }
-
-  if (classification.kind === "staging") {
-    return claudeResponse(
-      "ask",
-      `Mutating Supabase MCP tool (${mcpToolName}) targets staging (${classification.projectId}); confirm before running.`,
-    );
-  }
-
-  return claudeResponse(
-    "deny",
-    `Blocked mutating/unclassified Supabase MCP tool (${mcpToolName}) targeting ${classification.kind} (${formatRefForMessage(classification.projectId)}).`,
-  );
+  return respond("deny", "Blocked Supabase operation outside staging. Use the authorised release or access procedure.");
 }
 
 function evaluateClaudePayload(payload) {
@@ -267,7 +198,7 @@ function evaluateClaudePayload(payload) {
   }
 
   if (toolName === undefined) {
-    return evaluateClaudeSupabaseTool("apply_migration", payload.tool_input);
+    return claudeResponse("deny", "Missing tool name.");
   }
 
   if (typeof toolName !== "string") {
@@ -287,78 +218,15 @@ function evaluateClaudePayload(payload) {
   }
 
   const [, serverName, mcpToolName] = match;
+  // The hosted app multiplexes providers on the codex_apps server.
+  if (serverName === "codex_apps" && mcpToolName.startsWith("supabase_")) {
+    return evaluateSupabaseTool(mcpToolName.slice("supabase_".length), payload.tool_input, "claude");
+  }
   if (!isSupabaseServerName(serverName)) {
     return {};
   }
 
-  return evaluateClaudeSupabaseTool(mcpToolName, payload.tool_input);
-}
-
-function decideAntigravityMigration(classification) {
-  switch (classification.kind) {
-    case "staging":
-      return antigravityResponse(
-        "allow",
-        `apply_migration on staging (${classification.projectId}) is permitted without a prompt.`,
-      );
-    case "production":
-      return antigravityResponse(
-        "deny",
-        `Blocked MCP apply_migration against production (${classification.projectId}). Production migrations must use the target-verified production workflow, not MCP.`,
-      );
-    case "missing":
-      return antigravityResponse(
-        "deny",
-        "Blocked MCP apply_migration because project_id is missing or invalid (fail-closed).",
-      );
-    default:
-      return antigravityResponse(
-        "deny",
-        `Blocked MCP apply_migration against unrecognised project_id ('${formatRefForMessage(classification.projectId)}'); only staging (${STAGING_PROJECT_REF}) is permitted.`,
-      );
-  }
-}
-
-function evaluateAntigravitySupabaseTool(mcpToolName, mcpArgs) {
-  if (isApplyMigrationToolName(mcpToolName)) {
-    return decideAntigravityMigration(classifyProjectRef(mcpArgs.project_id));
-  }
-
-  if (
-    SUPABASE_PROJECTLESS_READ_TOOLS.has(mcpToolName) &&
-    mcpArgs.project_id === undefined
-  ) {
-    return antigravityResponse(
-      "ask",
-      `Read-only Supabase metadata tool (${mcpToolName}) deferred to Antigravity permission settings.`,
-    );
-  }
-
-  const classification = classifyProjectRef(mcpArgs.project_id);
-  if (SUPABASE_PROJECT_READ_TOOLS.has(mcpToolName)) {
-    if (classification.kind === "staging") {
-      return antigravityResponse(
-        "ask",
-        `Read-only Supabase MCP tool (${mcpToolName}) targets staging (${classification.projectId}); deferred to Antigravity permission settings.`,
-      );
-    }
-    return antigravityResponse(
-      "force_ask",
-      `Read-only Supabase MCP tool (${mcpToolName}) targets ${classification.kind} (${formatRefForMessage(classification.projectId)}); per-call human confirmation required.`,
-    );
-  }
-
-  if (classification.kind === "staging") {
-    return antigravityResponse(
-      "ask",
-      `Supabase MCP tool ${mcpToolName} targets staging (${classification.projectId}); deferred to Antigravity permission settings.`,
-    );
-  }
-
-  return antigravityResponse(
-    "deny",
-    `Blocked mutating/unclassified Supabase MCP tool (${mcpToolName}) targeting ${classification.kind} (${formatRefForMessage(classification.projectId)}).`,
-  );
+  return evaluateSupabaseTool(mcpToolName, payload.tool_input, "claude");
 }
 
 function evaluateAntigravityPayload(payload) {
@@ -413,10 +281,13 @@ function evaluateAntigravityPayload(payload) {
         `Supabase migration guard blocked unreadable Arguments (${parsedArgs.error}).`,
       );
     }
-    return evaluateAntigravitySupabaseTool(mcpToolName, parsedArgs.value);
+    return evaluateSupabaseTool(mcpToolName, parsedArgs.value, "antigravity");
   }
 
-  if (isApplyMigrationToolName(toolName.toLowerCase())) {
+  const directName = toolName.toLowerCase();
+  const separator = directName.lastIndexOf("__");
+  const directSupabase = separator > 0 && isSupabaseServerName(directName.slice(0, separator));
+  if (isApplyMigrationToolName(directName) || directSupabase) {
     const nestedArgs = parseArgumentsObject(argsObj.Arguments);
     if (!nestedArgs.ok) {
       return antigravityResponse(
@@ -424,11 +295,13 @@ function evaluateAntigravityPayload(payload) {
         `Supabase migration guard blocked unreadable Arguments (${nestedArgs.error}).`,
       );
     }
-    const projectId =
-      argsObj.project_id !== undefined
-        ? argsObj.project_id
-        : nestedArgs.value.project_id;
-    return decideAntigravityMigration(classifyProjectRef(projectId));
+    const nestedId = nestedArgs.value.project_id;
+    if (argsObj.project_id !== undefined && nestedId !== undefined && argsObj.project_id !== nestedId) {
+      return antigravityResponse("deny", "Conflicting project targets.");
+    }
+    const project_id = argsObj.project_id === undefined ? nestedId : argsObj.project_id;
+    const tool = directSupabase ? directName.slice(separator + 2) : "apply_migration";
+    return evaluateSupabaseTool(tool, { project_id }, "antigravity");
   }
 
   return antigravityResponse(

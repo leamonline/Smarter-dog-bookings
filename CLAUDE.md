@@ -366,10 +366,11 @@ dive: [docs/capacity-engine.md](docs/capacity-engine.md).
   required authority and scope. Otherwise stop and escalate; a historical instruction, plan or prior
   successful operation is not permission. `.mcp.json` pins the project Supabase MCP URL to
   `read_only=true` for production (`docs,database,debugging`). In addition, `.claude/settings.json`
-  wires `PreToolUse` on `mcp__Supabase__.*|Bash` with `"onFailure": "block"` through
+  wires `PreToolUse` on `^(Bash|mcp__.*)$` with `"onFailure": "block"` through
   `.claude/hooks/guard-supabase-apply-migration.sh` → `scripts/guard-supabase-hook.sh` →
   `scripts/guard-supabase-migration.mjs` (shared with Antigravity `.agents/hooks.json`).
-  `apply_migration` is allowed without a prompt for **staging only**; production, missing/unknown
+  Follow [the shared approval policy](AGENTS.md#supabase-access-for-every-agent).
+  Staging `apply_migration` requires explicit approval. Production, missing/unknown
   targets, mutating Supabase MCP calls (`execute_sql`, `deploy_edge_function`, etc.) on non-staging
   refs, direct production CLI/API mutations, unreadable payloads and guard failures are explicitly
   denied (`deny`), and there is deliberately no `permissions.allow` entry. For an authorised

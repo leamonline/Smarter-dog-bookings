@@ -3,11 +3,37 @@
 - Status: Active
 - Issue: [#1324](https://github.com/leamonline/Smarter-dog-bookings/issues/1324)
 - Base: `main@70d188181a369868760e6d6e47e46d5c30f83b37`
-- Last verified: 28 November 2026
+- Last verified: 14 December 2026 (repository review)
 - Owners: Cross-agent runtime verification, Codex/Claude/Antigravity compatibility and Stage 1 credential isolation
 - Dependencies: Completed foundation in [#1322](https://github.com/leamonline/Smarter-dog-bookings/issues/1322) / [completed plan](../completed/2026-11-28-cross-agent-compatibility.md)
 - Related requirements: Synthetic verification, explicit target controls and approval boundaries in [AGENTS.md](../../../AGENTS.md)
 - Related ADRs: [ADR 006](../../architecture/decisions/006-manual-target-verified-database-rollout.md)
+
+## 14 December 2026 revision · owner approval per operation
+
+Base `main@eff1b407`. This section supersedes the earlier staging auto-allow
+and credential proposals below. PRs #1326 and #1357 merged. Neither merge
+verifies the permissions of a running host. Scoped diagnostics tokens and the
+separate app connector have independent authority. The last account inspection
+reported inherited low-risk approval. Do not assume a human prompt.
+
+1. Apply the [shared policy](../../../AGENTS.md) to repository instructions,
+   remove unattended staging mutations and connect the Codex adapter. Preserve
+   production denials and target-verified release workflows. Do not enable trust,
+   change credentials or install user settings.
+2. Run the guard suite and repository checks. Exercise the tracked Codex command
+   from a nested directory and simulate a missing launcher. Use synthetic inputs.
+3. Verify host dispatch independently before accepting any elevated route.
+   Repeat the Stage 2–4 exercises below with the new staging expectation:
+   approval requested, zero mock calls on refusal and one on explicit approval.
+   Record host versions, decisions, call counts and exclusions on #1324.
+4. Reconcile effective grants on each connector and GitHub release permissions,
+   then perform the Stage 5 documentation handover and independent review.
+   Leave the issue open pending runtime evidence or owner decisions.
+
+Rollback: disable the affected hosted connector before reverting these changes
+if a host is incompatible. The previous guard automatically permitted staging
+migrations. Never fall back to a broader credential.
 
 ## Goal
 
@@ -24,6 +50,8 @@ Complete runtime verification of migration and mutation protections across Codex
 - **PR #1320:** Untouched (`OPEN`, `codex/1193-inbox-controls`, head `132610a2b20bced4cf4b199bd1ad3053c776bf2d`).
 
 ## Evidence status across Stages 1–5
+
+Historical record from November. Use the current checkpoint below for the next action.
 
 ### Stage 1 — Credential isolation implementation & owner token checkpoint
 
@@ -160,6 +188,22 @@ Per owner approval of **documentation reconciliation** (do not start until Stage
 - `npm run test -- src/security/migrationGuardHooks.test.ts src/security/docsLinkCheck.test.ts src/security/productionApplyMigrationsWorkflow.test.ts`
 
 ## Checkpoint
+
+- **Revision and ownership** — Codex, [PR #1491](https://github.com/leamonline/Smarter-dog-bookings/pull/1491),
+  `codex/1324-supabase-approvals`, base `eff1b407`, implementation `d481734d`.
+  No credential, trust, deployment or hosted permission changes in this PR.
+- **Evidence, 14 December** — The three focused guard and migration workflow
+  suites passed 41 tests. Codex CLI 0.172.0-alpha.2 in an isolated home
+  listed no project hooks in the untrusted checkout. A temporary user-level
+  copy of the same file parsed as one untrusted PreToolUse command. Neither
+  result demonstrates live interception. Prior scoped-token checks covered
+  selected read endpoints only and do not verify the separate OAuth connector.
+- **Next** — Verify the [host matrix](../../hosted-supabase-target-guard.md#host-configuration-and-evidence)
+  on the reviewed revision with disposable mocks. Verify effective permissions
+  independently before relying on any connector. The prior local credential
+  instructions below are historical and must not be executed as a new grant.
+
+### Historical checkpoint (November)
 
 - **Revision and ownership** — Issue [#1324](https://github.com/leamonline/Smarter-dog-bookings/issues/1324), Draft PR [#1326](https://github.com/leamonline/Smarter-dog-bookings/pull/1326) (`DO NOT MERGE`), branch `feat/1324-cross-agent-verification` from `main@70d18818`. Codex Desktop completed Stage 2 (`7232496959`).
 - **Evidence** — Stage 1 backups (`backups/2026-11-28-pre-stage1/`), Keychain stdio bridge (`supabase-mcp-keychain-bridge.mjs`), non-mutating verifier (`verify-supabase-isolation.mjs`), and `/Users/leam/.gemini/config/mcp_config.json` entries staged; synthetic bridge suite passed (`ALL_SYNTHETIC_BRIDGE_TESTS_PASSED`); `"supabase"` plugin preserved until replacement connections verify; Stage 5 archival targets audited.
