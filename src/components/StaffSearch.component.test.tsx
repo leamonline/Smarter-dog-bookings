@@ -75,4 +75,21 @@ describe("staff search", () => {
     expect(await screen.findByText(/Couldn’t complete/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Jess Hill .* Customer/ })).toBeInTheDocument();
   });
+
+  it("prevents searchbox blur on result mousedown before click closes and opens the customer", () => {
+    const actions = props();
+    render(<StaffSearch {...actions} />);
+    const searchbox = screen.getByRole("searchbox");
+    searchbox.focus();
+    search("Jess");
+
+    const customerButton = screen.getByRole("button", { name: /Jess Hill .* Customer/ });
+    const mousedownAllowed = fireEvent.mouseDown(customerButton);
+    expect(mousedownAllowed).toBe(false);
+    expect(searchbox).toHaveFocus();
+
+    fireEvent.click(customerButton);
+    expect(actions.onClose).toHaveBeenCalledTimes(1);
+    expect(actions.onOpenHuman).toHaveBeenCalledWith("h1");
+  });
 });

@@ -1792,9 +1792,9 @@ button.human-empty-pack:hover {
   top: var(--dialog-visible-top, 0px);
   bottom: auto;
   height: var(--dialog-visible-height, 100dvh);
-  padding: max(env(safe-area-inset-top), min(8dvh, 5rem))
+  padding: max(env(safe-area-inset-top), clamp(0.5rem, calc(var(--dialog-visible-height, 100dvh) - 420px), min(8dvh, 5rem)))
     max(env(safe-area-inset-right), 0.75rem)
-    max(env(safe-area-inset-bottom), 0.75rem)
+    max(env(safe-area-inset-bottom), clamp(0.5rem, calc(var(--dialog-visible-height, 100dvh) - 420px), 0.75rem))
     max(env(safe-area-inset-left), 0.75rem);
 }
 :root[data-keyboard-open] .staff-search-overlay {
