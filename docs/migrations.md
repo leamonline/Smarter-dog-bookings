@@ -1,5 +1,29 @@
 # Migration history
 
+## iPhone in-app booking switch (#1482) — applied 14 December 2026
+
+`20261214090000_customer_app_booking_switch.sql` adds `app_booking_access`
+(one row, `mode` `off` | `named` | `everyone`, default `off`),
+`app_booking_testers` and `customer_app_booking_enabled()`. Both tables have
+RLS on, no policies and no Data API grants; the function is the only reader
+and only `authenticated` may call it. File SHA-256
+`f1d118ccfe0fa26183e43714f8c69808cb40cd750a9879becd7a7dd9776e51e1`. pgTAP
+`285` covers it.
+
+**Staging** (`btjnxvgkpdbfrrqxvkfj`): staging-apply-migrations run
+[49186406201](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/49186406201)
+at PR head `fe8a6742642eb65fe6be9294b9f96f4d719e497b` succeeded. A read-only
+check afterwards showed `mode = 'off'`, no testers, and no `anon` execute.
+
+**Production** (`nlzhllhkigmsvrzduefz`): the owner-approved
+production-apply-migrations run
+[49187780042](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/49187780042)
+at PR head `5cfde950de1dd75267b95e90abe7bb33a91a828b` reported
+`outcome: applied`, `ledgerVerified: true` and `postcondition: true`. A
+read-only check afterwards showed `mode = 'off'`, no testers, `anon` cannot
+call the function and `authenticated` can. Nothing changed for customers:
+the switch is off until the owner sets the mode.
+
 ## Merge-human visit-child preflight guard (#1459) — applied 10 December 2026
 
 `20261210020000_merge_humans_visit_child_preflight.sql` replaces
