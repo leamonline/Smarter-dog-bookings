@@ -1,5 +1,29 @@
 # Migration history
 
+## Telemetry RPC ownership and input bounds (#1365, #1366, #1487) — applied 14 December 2026
+
+`20261214120000_harden_telemetry_rpcs.sql` (AE-01.F2a/F2b, parent #1346)
+binds `human_id` in `public.log_booking_denial` and `public.log_funnel_event`
+to `smarter_dog_private.owned_human_id()` for non-staff `authenticated` callers
+(preserving explicit `p_human_id` for `service_role` and `public.is_staff()`),
+whitelists/bounds caller-supplied inputs without raising, and adds eight
+`NOT VALID` length `CHECK` backstop constraints on `public.booking_denials`
+and `public.booking_funnel_events`. File SHA-256
+`e0bc59322fed333c9502358ba7ebb5cdf601693f1f42f5a09d3193ba14d2d0d8`. pgTAP
+`286` covers it.
+
+**Staging** (`btjnxvgkpdbfrrqxvkfj`): staging-apply-migrations run
+[49204758310](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/49204758310)
+at PR #1487 head `8f86524e2b52de6166b57249ccd4a5a4ce97fcf1` reported
+`outcome: applied` and `ledgerVerified: true`.
+
+**Production** (`nlzhllhkigmsvrzduefz`): production-apply-migrations run
+[49204854600](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/49204854600)
+at PR #1487 head `8f86524e2b52de6166b57249ccd4a5a4ce97fcf1` reported
+`outcome: applied`, `ledgerVerified: true` and `postcondition: true`. PR
+[#1487](https://github.com/leamonline/Smarter-dog-bookings/pull/1487) merged at
+`11db85a3979a2ee28299f9802e52756a10bcd11b`.
+
 ## iPhone in-app booking switch (#1482) — applied 14 December 2026
 
 `20261214090000_customer_app_booking_switch.sql` adds `app_booking_access`
