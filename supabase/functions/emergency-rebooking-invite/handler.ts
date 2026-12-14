@@ -17,13 +17,9 @@ export function verifyEmergencyInvitationToken(raw: unknown): string | null {
   return trimmed;
 }
 
-export async function hashInvitationToken(token: string): Promise<string> {
-  const bytes = new TextEncoder().encode(token);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
+// One hash for issuing (emergency-rebooking-notify) and resolving (here).
+export { hashInvitationToken } from "../_shared/emergencyRebookingDelivery.ts";
+import { hashInvitationToken } from "../_shared/emergencyRebookingDelivery.ts";
 
 function getClientIp(req: Request): string {
   const cf = req.headers.get("cf-connecting-ip");
@@ -121,7 +117,9 @@ export function createEmergencyRebookingInviteHandler(customDeps?: EmergencyInvi
 
     const verifiedToken = verifyEmergencyInvitationToken(body.token);
     if (!verifiedToken) {
-      return json({ status: "unavailable" }, 400);
+      // Not a token at all: refused before any lookup. The body is the same
+      // uniform "unavailable" the page shows for an unknown or spent link.
+      return json({ status: "unavailable" }, 401);
     }
 
     const tokenHash = await hashInvitationToken(verifiedToken);

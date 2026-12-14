@@ -111,7 +111,7 @@ describe('emergency rebooking migrations security and invariants', () => {
   it('keeps customer invitation and delivery RPCs restricted to service_role only', () => {
     const serviceRoleRpcs = [
       'public.emergency_rebooking_rate_limit(text, integer, integer)',
-      'public.emergency_rebooking_issue_invitation(uuid, text, integer, text, uuid)',
+      'public.emergency_rebooking_issue_invitation(uuid, text, integer, text, uuid, uuid)',
       'public.emergency_rebooking_resolve_invitation(text, boolean)',
       'public.emergency_rebooking_submit_choice(text, text, jsonb)',
       'public.emergency_rebooking_delivery(uuid, text, jsonb)',

@@ -15,7 +15,7 @@
 --   * Customer invitation/rebooking/decline RPCs (service_role only, invoked
 --     by the rate-limited Edge Function using SHA-256 token hashes):
 --       - public.emergency_rebooking_rate_limit(text, integer, integer)
---       - public.emergency_rebooking_issue_invitation(uuid, text, integer, text, uuid)
+--       - public.emergency_rebooking_issue_invitation(uuid, text, integer, text, uuid, uuid)
 --       - public.emergency_rebooking_resolve_invitation(text, boolean)
 --       - public.emergency_rebooking_submit_choice(text, text, jsonb)
 --   * Staff operational RPCs (authenticated + public.is_staff()):
@@ -473,7 +473,8 @@ create or replace function public.emergency_rebooking_issue_invitation(
   p_token_hash text,
   p_ttl_hours integer default 168,
   p_actor_type text default 'system',
-  p_actor_id uuid default null
+  p_actor_id uuid default null,
+  p_recipient_id uuid default null
 )
 returns uuid
 language plpgsql
@@ -485,6 +486,7 @@ declare
   v_closure public.emergency_closures%rowtype;
   v_ttl integer := greatest(1, least(coalesce(p_ttl_hours, 168), 720));
   v_inv_id uuid;
+  v_recipient_id uuid;
 begin
   if p_affected_visit_id is null or p_token_hash is null or p_token_hash !~ '^[a-f0-9]{64}$' then
     raise exception 'invalid_invitation_parameters' using errcode = '22023';
@@ -513,17 +515,32 @@ begin
     raise exception 'invitation_target_not_active' using errcode = '22023';
   end if;
 
+  -- A link goes only to the visit's owner or to someone this closure was
+  -- told to notify about it.
+  v_recipient_id := coalesce(p_recipient_id, v_visit.human_id);
+  if v_recipient_id <> v_visit.human_id and not exists (
+    select 1
+      from smarter_dog_private.emergency_rebooking_notifications n
+     where n.affected_visit_id = v_visit.id
+       and n.recipient_id = v_recipient_id
+  ) then
+    raise exception 'invitation_recipient_not_notified' using errcode = '22023';
+  end if;
+
+  -- A new link replaces only the same person's earlier link for this visit.
   update smarter_dog_private.emergency_rebooking_invitations
      set status = 'revoked',
          revoked_at = now(),
          revoked_reason = 'superseded'
    where affected_visit_id = p_affected_visit_id
+     and recipient_id = v_recipient_id
      and status = 'active';
 
   insert into smarter_dog_private.emergency_rebooking_invitations (
     closure_id,
     affected_visit_id,
     human_id,
+    recipient_id,
     token_hash,
     status,
     expires_at
@@ -531,6 +548,7 @@ begin
     v_visit.closure_id,
     v_visit.id,
     v_visit.human_id,
+    v_recipient_id,
     p_token_hash,
     'active',
     now() + make_interval(hours => v_ttl)
@@ -552,9 +570,9 @@ begin
 end;
 $$;
 
-revoke all on function public.emergency_rebooking_issue_invitation(uuid, text, integer, text, uuid)
+revoke all on function public.emergency_rebooking_issue_invitation(uuid, text, integer, text, uuid, uuid)
   from public, anon, authenticated;
-grant execute on function public.emergency_rebooking_issue_invitation(uuid, text, integer, text, uuid)
+grant execute on function public.emergency_rebooking_issue_invitation(uuid, text, integer, text, uuid, uuid)
   to service_role;
 
 create or replace function public.emergency_rebooking_resolve_invitation(
@@ -2398,5 +2416,31 @@ revoke all on function public.emergency_rebooking_delivery(uuid, text, jsonb)
   from public, anon, authenticated;
 grant execute on function public.emergency_rebooking_delivery(uuid, text, jsonb)
   to service_role;
+
+-- Recovery sweep for invitations: approved ones nobody sent yet (the staff
+-- request failed, or a WhatsApp bounce moved one to SMS), stale reservations,
+-- and attempts stuck in `sending`, which the `recover` action marks
+-- delivery_unknown for staff to reconcile. It posts only while such work
+-- exists, and the endpoint sends nothing unless EMERGENCY_REBOOKING_ENABLED=1
+-- and the notification route is configured.
+select cron.schedule(
+  'emergency-rebooking-notification-recovery',
+  '*/2 * * * *',
+  $cron$
+    select net.http_post(
+      url := public.get_supabase_url() || '/functions/v1/notify-booking-confirmed',
+      headers := jsonb_build_object(
+        'Content-Type', 'application/json',
+        'Authorization', 'Bearer ' || coalesce(public.get_webhook_secret(), '')
+      ),
+      body := '{"emergency_rebooking_recovery":true}'::jsonb
+    )
+    where exists (
+      select 1 from smarter_dog_private.emergency_rebooking_notifications
+      where state = 'pending'
+         or (state in ('reserved', 'sending') and attempted_at < now() - interval '2 minutes')
+    );
+  $cron$
+);
 
 commit;

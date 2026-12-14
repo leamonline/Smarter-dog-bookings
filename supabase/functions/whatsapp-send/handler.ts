@@ -72,6 +72,7 @@
 
 import { bookingEntryInteractive } from "../_shared/bookingEntry.ts";
 import { createInternalInvoker } from "../_shared/internalInvoker.ts";
+import { EMERGENCY_ATTEMPT_INACTIVE, emergencyAttemptHooks, isValidEmergencyAttempt } from "../_shared/emergencyRebookingDelivery.ts";
 import { dispatchStaffReschedule, type StaffRescheduleSend } from "./staffReschedule.ts";
 import { realFirstName } from "../_shared/customerName.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -168,6 +169,11 @@ interface TemplateMode {
   mode: "template" | "collection";
   booking_id?: string;
   reschedule_attempt?: { operationId: string; attemptId: string };
+  // Emergency Rebooking invitation (internal callers only). The button
+  // parameter is the customer's private link token: it goes to Meta and
+  // nowhere else, never into the recorded message or a log line.
+  emergency_attempt?: { closureId: string; attemptId: string; invitationId: string };
+  button_url_param?: string;
   to: string;
   template_name: string;
   language?: string;
@@ -1066,6 +1072,7 @@ async function handleTemplateMode(
   observed: string[],
   markAccepted?: (providerId: string | null) => Promise<void>,
   beforeProvider?: () => Promise<boolean>,
+  inactiveCode = "reschedule_reservation_inactive",
 ): Promise<Response> {
   if (!body.to || !body.template_name) {
     return json(req, { error: "to and template_name are required" }, 400);
@@ -1083,11 +1090,14 @@ async function handleTemplateMode(
   const headerComponent = TEMPLATES_WITH_LOCATION_HEADER.has(body.template_name)
     ? [{ type: "header", parameters: [{ type: "location", location: SALON_LOCATION }] }]
     : [];
-  const componentList = [...headerComponent, ...bodyComponent];
+  const buttonComponent = body.button_url_param
+    ? [{ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: body.button_url_param }] }]
+    : [];
+  const componentList = [...headerComponent, ...bodyComponent, ...buttonComponent];
   const components = componentList.length ? componentList : undefined;
 
   if (beforeProvider && !await beforeProvider()) {
-    return json(req, { ok: false, code: "reschedule_reservation_inactive" }, 409);
+    return json(req, { ok: false, code: inactiveCode }, 409);
   }
 
   let metaRes: MetaSendSuccess;
@@ -1526,6 +1536,9 @@ export async function handleSendRequest(req: Request): Promise<Response> {
         !parsed.reschedule_attempt?.operationId || !parsed.reschedule_attempt.attemptId)) {
       return json(req, { ok: false, outcome: "not_sent", error: "Invalid staff reschedule attempt." }, 400);
     }
+    if (!isValidEmergencyAttempt(parsed, auth.internal === true)) {
+      return json(req, { ok: false, outcome: "not_sent", error: "Invalid emergency rebooking attempt." }, 400);
+    }
     if (parsed.mode === "template" && /^ready_for_collection_v[12]$/.test(parsed.template_name)) {
       return json(req, { ok: false, outcome: "not_sent", error: "Open the Ready booking in Today to send a collection notice." }, 409);
     }
@@ -1610,7 +1623,9 @@ export async function handleSendRequest(req: Request): Promise<Response> {
         {
           error: "This customer has opted out of WhatsApp messages",
           reason: optOut.reason,
-          ...(parsed.mode === "template" && parsed.reschedule_attempt ? { outcome: "not_sent" } : {}),
+          ...(parsed.mode === "template" && (parsed.reschedule_attempt || parsed.emergency_attempt)
+            ? { outcome: "not_sent" }
+            : {}),
         },
         409,
       );
@@ -1648,6 +1663,11 @@ export async function handleSendRequest(req: Request): Promise<Response> {
         bookingId: parsed.booking_id, recipientId: parsed.human_id, phone: parsed.to, channel: "whatsapp",
       }, (body, status) => json(req, body, status),
       (markAccepted) => handleTemplateMode(req, supabase, parsed, observed, markAccepted));
+    } else if (parsed.mode === "template" && parsed.emergency_attempt) {
+      const hooks = emergencyAttemptHooks(supabase, parsed.emergency_attempt, "whatsapp");
+      return await handleTemplateMode(
+        req, supabase, parsed, observed, hooks.markAccepted, hooks.beforeProvider, EMERGENCY_ATTEMPT_INACTIVE,
+      );
     } else if (parsed.mode === "template") {
       const attempt = parsed.reschedule_attempt;
       const startRescheduleAttempt = attempt ? async () => {

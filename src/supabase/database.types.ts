@@ -5163,6 +5163,7 @@ export type Database = {
           p_actor_id?: string | null
           p_actor_type?: string
           p_affected_visit_id: string
+          p_recipient_id?: string | null
           p_token_hash: string
           p_ttl_hours?: number
         }

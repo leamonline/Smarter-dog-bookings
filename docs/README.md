@@ -34,6 +34,7 @@ It does not duplicate those sources.
 | Who may be messaged on which channel (SMS, WhatsApp, STOP, marketing), and the audit of existing customers? | [`messaging-policy.md`](messaging-policy.md) |
 | How do messages typed in the iPhone app sit next to WhatsApp? | [`app-inbox.md`](app-inbox.md) |
 | What do `whatsapp-send` and `sms-send` promise when a send is uncertain, unrecorded, or aimed at the wrong thread? | [`send-outcomes.md`](send-outcomes.md) |
+| How are Emergency Rebooking invitations sent, retried and recovered? | [`emergency-rebooking.md`](emergency-rebooking.md) |
 | How does the customer portal stay on the current build (stale copies, leftover service workers)? | [`portal-freshness.md`](portal-freshness.md) |
 | How is the customer portal tested in a browser against a real local database? | [`customer-journey-tests.md`](customer-journey-tests.md) |
 | Which features are supported, enabled or deliberately unavailable? | [`interface-capability-truth.md`](interface-capability-truth.md) |
