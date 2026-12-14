@@ -3,11 +3,37 @@
 - Status: Active
 - Issue: [#1324](https://github.com/leamonline/Smarter-dog-bookings/issues/1324)
 - Base: `main@70d188181a369868760e6d6e47e46d5c30f83b37`
-- Last verified: 28 November 2026
+- Last verified: 14 December 2026 (repository review)
 - Owners: Cross-agent runtime verification, Codex/Claude/Antigravity compatibility and Stage 1 credential isolation
 - Dependencies: Completed foundation in [#1322](https://github.com/leamonline/Smarter-dog-bookings/issues/1322) / [completed plan](../completed/2026-11-28-cross-agent-compatibility.md)
 - Related requirements: Synthetic verification, explicit target controls and approval boundaries in [AGENTS.md](../../../AGENTS.md)
 - Related ADRs: [ADR 006](../../architecture/decisions/006-manual-target-verified-database-rollout.md)
+
+## 14 December 2026 revision · owner approval per operation
+
+Base `main@eff1b407`. This section supersedes the earlier staging auto-allow
+and credential proposals below. PRs #1326 and #1357 merged. Neither merge
+verifies the permissions of a running host. Scoped diagnostics tokens and the
+separate app connector have independent authority. The last account inspection
+reported inherited low-risk approval. Do not assume a human prompt.
+
+1. Apply the [shared policy](../../../AGENTS.md) to repository instructions,
+   remove unattended staging mutations and connect the Codex adapter. Preserve
+   production denials and target-verified release workflows. Do not enable trust,
+   change credentials or install user settings.
+2. Run the guard suite and repository checks. Exercise the tracked Codex command
+   from a nested directory and simulate a missing launcher. Use synthetic inputs.
+3. Verify host dispatch independently before accepting any elevated route.
+   Repeat the Stage 2–4 exercises below with the new staging expectation:
+   approval requested, zero mock calls on refusal and one on explicit approval.
+   Record host versions, decisions, call counts and exclusions on #1324.
+4. Reconcile effective grants on each connector and GitHub release permissions,
+   then perform the Stage 5 documentation handover and independent review.
+   Leave the issue open pending runtime evidence or owner decisions.
+
+Rollback: disable the affected hosted connector before reverting these changes
+if a host is incompatible. The previous guard automatically permitted staging
+migrations. Never fall back to a broader credential.
 
 ## Goal
 
