@@ -220,12 +220,12 @@ export function EmergencyClosureSetupStages({
               )}
 
               {preview.flaggedVisits.length > 0 && (
-                <Card padding="compact" className="border-amber-300 bg-amber-50 flex flex-col gap-2">
-                  <div className="text-xs font-bold text-amber-900">
+                <Card padding="compact" className="border-feedback-warning bg-feedback-warning-tint flex flex-col gap-2">
+                  <div className="text-xs font-bold text-feedback-warning-ink">
                     Flagged states requiring staff review
                   </div>
                   {preview.flaggedVisits.map((flag, idx) => (
-                    <div key={flag.visitId ?? `flag-${idx}`} className="text-xs text-amber-900">
+                    <div key={flag.visitId ?? `flag-${idx}`} className="text-xs text-feedback-warning-ink">
                       <strong>{flag.humanName || "Customer"}</strong> ({flag.firstSlot}):{" "}
                       {FLAG_REASON_LABELS[flag.flagReason] ?? flag.flagReason}
                     </div>
@@ -387,7 +387,7 @@ export function EmergencyClosureSetupStages({
             <Card
               padding="compact"
               className={`flex flex-col gap-2 ${
-                preview.capacitySufficient ? "border-brand-green-300" : "border-amber-300 bg-amber-50"
+                preview.capacitySufficient ? "border-brand-green-300" : "border-feedback-warning bg-feedback-warning-tint"
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
@@ -404,7 +404,7 @@ export function EmergencyClosureSetupStages({
               </div>
               {!preview.capacitySufficient && preview.totalAffectedDogs > 0 && (
                 <div className="flex flex-col gap-2">
-                  <p className="text-xs text-amber-900 m-0">
+                  <p className="text-xs text-feedback-warning-ink m-0">
                     The chosen replacement dates cannot hold every displaced dog automatically. Add more dates,
                     or opt in explicitly to resolve remaining visits manually by phone.
                   </p>
