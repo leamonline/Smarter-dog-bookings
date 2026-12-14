@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { AlertTriangle, ChevronDown } from "lucide-react";
+import { Flag, ChevronDown } from "lucide-react";
 import { PAYMENT_METHODS } from "../../../../constants/salon";
 import { STATUS_TONES } from "../../../../constants/statusPalette";
 import { needsRearranging, REARRANGE_LABEL } from "../../../../engine/closedDay";
@@ -46,8 +46,8 @@ function DogStrip({ dog }) {
       {onTheWay ? " · On the way" : ""}
       {undelivered ? ` · ${undelivered.chip}` : ""}
       {safety.length ? (
-        <strong className="block text-brand-coral-text">
-          <AlertTriangle size={13} aria-hidden="true" className="mr-1 inline align-[-2px]" />
+        <strong className="block" style={{ color: "var(--card-ink)" }}>
+          <Flag size={14} fill="currentColor" aria-hidden="true" className="mr-1 inline align-[-2px] text-brand-coral-text" />
           {safety.join(", ")}
         </strong>
       ) : null}

@@ -159,11 +159,11 @@ handling restrictions such as Pregnant first, then the recorded behaviour
 warnings, then free text nobody categorised, then the softer caution and
 information notes. Order comes only from the tone staff recorded; nothing is
 inferred from age, breed or a diagnosis, and no warning is reworded or dropped.
-The line truncates from the end, so the owner's surname gives way before the
-warning does. Every warning is in the strip's accessible name, and the lifted
-card lists each one in full. It was a separate 44px button (`SafetySummary`)
-until November 2026; the strip became the card's only tap target, so the
-summary became words inside it and the component was removed. Directory cards
+A filled 14px flag in `text-brand-coral-text` marks the warning. Keep the
+words in the card ink for contrast. The decorative flag has no interaction
+or tooltip. Every warning is in the strip's accessible name. Lifting the
+card reveals a coral Safety bubble with an ordered sequence of list items,
+one per warning. Grouped visits name the dog in each heading. Directory cards
 still use `SafetyAlertChip`.
 
 `ToggleChip` is the on/off pill (a filter, an add-on, a channel): a real button with

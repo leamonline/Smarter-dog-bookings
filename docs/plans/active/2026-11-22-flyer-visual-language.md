@@ -202,7 +202,8 @@ design-system rules, tokens, fonts and shared UI components.
 - No change to booking, capacity, pricing, messaging, notifications or data.
 - No dark mode.
 - No checkerboard anywhere.
-- No change to the safety colours (`SafetyAlertChip` and day-card safety words).
+- Keep `SafetyAlertChip` and day-card warning text colours unchanged. The
+  salon approved a decorative coral day-card flag on 7 December 2026 (#1429).
 - No decoration inside calendar rows, day-stack strips, inbox threads or side
   panels.
 - The marketing website, the iPhone app and email templates are later,

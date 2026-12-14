@@ -1160,7 +1160,10 @@ describe("several warnings", () => {
     expect(head("bathing").getAttribute("aria-label")).toContain(`${ordered[0]} +1`);
     fireEvent.click(head("bathing"));
     const details = card("bathing").querySelector("[data-stack-details]");
-    expect(details.textContent).toContain(ordered.join(", "));
+    const heading = within(details).getByRole("heading", { name: "Safety" });
+    expect(heading.querySelector(".lucide-flag")).toHaveAttribute("aria-hidden", "true");
+    const list = within(details).getByRole("list", { name: "Safety" });
+    expect(within(list).getAllByRole("listitem").map(item => item.textContent)).toEqual(ordered);
     expect(head("bathing").contains(details)).toBe(false);
   });
 });

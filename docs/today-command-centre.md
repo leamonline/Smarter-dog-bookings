@@ -117,7 +117,11 @@ reopens it. If the named appointment leaves the day, the lift is cleared.
 Dog photos load in the focused view when available. A dog without a photo
 has no empty frame.
 
-The full view holds the safety note in full, any delivery problem, the visit
+The full view starts with a coral Safety bubble for each dog with warnings.
+A flag marks the heading and each warning has its own list item. Grouped
+appointments include the dog's name in each heading.
+
+The rest of the view holds any delivery problem, the visit
 notes and the dog's usual-groom notes, the photo (never in the strip), the
 owner, phone, last visit, when and by whom the booking was made, and price,
 then the available actions. The phone number is copyable, and the Call action dials it. A safety warning appears once in the focused view.
@@ -219,13 +223,15 @@ that finished last week is a number about the wrong moment.
 adds a clock icon), and the timing goes bold. The hue stays whatever the status
 says it is.
 
-**The safety note is words, not an icon**, at the start of line 2 so the
-overlap can never hide it, and in full in the lifted view and in the strip's
-accessible name. It used to be a separate 44px button (`SafetySummary`) in a
-reserved header row; the strip is now the only tap target, so it became words
-inside it and `SafetySummary` was removed. The board before that showed a
-coral triangle with the text in a `title` tooltip, which reaches neither a
-touch user nor a screen reader — and this is welfare information.
+**Safety on the strip.** A filled 14px coral flag precedes the first warning
+on line 2. The words stay bold in the card's ink. The strip remains the only
+tap target. Screen readers skip the flag and hear every warning in full.
+Tapping the strip shows the ordered list without repeating it in the header.
+
+```text
+09:30  Nell                                     Ready
+⚑ Bites / Nips +1 · Cocker spaniel · Full Groom
+```
 
 ### Check out
 

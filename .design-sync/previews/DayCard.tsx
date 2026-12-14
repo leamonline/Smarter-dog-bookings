@@ -21,7 +21,6 @@ export const Expected = () => (
       subtitle="Cockapoo · Full Groom"
       timing="Due in 20 min"
       balance={{ kind: "due", text: "£38.00" }}
-      expanded={false}
       onToggle={noop}
     />
   </Stack>
@@ -41,7 +40,6 @@ export const ReadyOverdue = () => (
       readyOverdue
       balance={{ kind: "paid" }}
       onTheWay
-      expanded={false}
       onToggle={noop}
     />
   </Stack>
@@ -57,9 +55,8 @@ export const WithSafetyNote = () => (
       dogName="Rex"
       subtitle="German Shepherd · Bath & De-shed"
       timing="In the salon"
-      safetyFacts={["Can be nervous with clippers", "Muzzle on request"]}
+      safetyFacts={["Muzzle on request"]}
       balance={{ kind: "unknown" }}
-      expanded={false}
       onToggle={noop}
     />
   </Stack>
@@ -76,7 +73,6 @@ export const ManySafetyNotes = () => (
       subtitle="German Shepherd · Bath & De-shed"
       timing="In the salon"
       safetyFacts={["Bites / Nips", "Reactive to dogs", "Fear of dryer", "Sensitive paws"]}
-      expanded={false}
       onToggle={noop}
     />
   </Stack>
@@ -94,7 +90,8 @@ export const Expanded = () => (
       subtitle="Miniature Poodle · Full Groom"
       timing="In the salon"
       balance={{ kind: "due", text: "£42.00" }}
-      expanded
+      lifted
+      onClose={noop}
       onToggle={noop}
     >
       <div style={{ paddingTop: 12, fontSize: 14, lineHeight: 1.5 }}>
@@ -118,7 +115,6 @@ export const NoShow = () => (
       subtitle="Border Terrier · Puppy Groom"
       timing="Didn't arrive"
       dimmed
-      expanded={false}
       onToggle={noop}
     />
   </Stack>
