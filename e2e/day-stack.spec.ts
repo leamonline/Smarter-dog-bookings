@@ -97,6 +97,10 @@ test("a safety note is readable without a tap", async ({ page }) => {
   const safety = maxCard.locator("[data-stack-head] [data-stack-safety]");
   await expect(safety).toHaveText("Bites / Nips");
   await expect(safety).toBeVisible();
+  const flag = safety.locator("svg.lucide-flag");
+  await expect(flag).toBeVisible();
+  await expect(flag).toHaveCSS("color", "rgb(184, 58, 79)");
+  await expect(flag).toHaveAttribute("aria-hidden", "true");
 });
 
 test("a Booked dog's colour says where it stands on confirmation", async ({ page }) => {
@@ -591,6 +595,7 @@ test("expanded details show the safety note once", async ({ page }) => {
   await expect(max.locator("[data-stack-head]")).toContainText("Bites / Nips");
   await openDog(page, "Max");
   await expect(max.locator("[data-stack-head]")).not.toContainText("Bites / Nips");
-  await expect(max.getByText("Safety note:", { exact: false })).toBeVisible();
+  await expect(max.getByRole("heading", { name: "Safety" })).toBeVisible();
+  await expect(max.getByRole("list", { name: "Safety" })).toContainText("Bites / Nips");
   await expect(max.getByText(/Bites \/ Nips/)).toHaveCount(1);
 });

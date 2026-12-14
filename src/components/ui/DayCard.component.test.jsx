@@ -70,6 +70,7 @@ describe("DayCard states", () => {
 
   it("puts breed, service and the owner's surname on line two", () => {
     const { container } = renderCard();
+    expect(container.querySelector(".lucide-flag")).toBeNull();
     expect(container.querySelector(".wallet-line-2 [data-stack-subtitle]")).toHaveTextContent("Cockapoo · Full Groom · Lee");
   });
 
@@ -77,6 +78,12 @@ describe("DayCard states", () => {
     const { container } = renderCard({ safetyFacts: ["Bites / Nips", "Pregnant", "Muzzle"] });
     const safety = container.querySelector(".wallet-line-2 [data-stack-safety]");
     expect(safety).toHaveTextContent("Bites / Nips +2");
+    const flag = safety.querySelector("svg.lucide-flag");
+    expect(flag).toHaveAttribute("width", "14");
+    expect(flag).toHaveAttribute("fill", "currentColor");
+    expect(flag).toHaveAttribute("aria-hidden", "true");
+    expect(flag).toHaveClass("text-brand-coral-text");
+    expect(safety.closest("button")).toHaveAccessibleName(/Safety note: Bites \/ Nips\. Pregnant\. Muzzle/);
     expect(safety.closest("[data-stack-meta]").firstElementChild).toBe(safety);
   });
 
