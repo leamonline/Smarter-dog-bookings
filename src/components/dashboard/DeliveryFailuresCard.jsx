@@ -61,7 +61,7 @@ export function DeliveryFailuresCard({ bare = false, data, onSelectFailure }) {
               <button
                 type="button"
                 onClick={() => onSelectFailure(f)}
-                aria-label={`Open ${f.customerName}'s booking${f.bookingDate ? ` on ${fmtDate(f.bookingDate)}` : ""} to resend`}
+                aria-label={`Open ${f.customerName}'s booking${f.bookingDate ? ` on ${fmtDate(f.bookingDate)}` : ""} to review delivery`}
                 className={`${rowClass} flex-1 min-w-0 text-left cursor-pointer hover:bg-white hover:border-red-200 transition-colors`}
               >
                 {body}

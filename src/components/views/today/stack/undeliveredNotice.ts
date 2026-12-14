@@ -1,7 +1,7 @@
 // The words the Today card uses for a booking whose WhatsApp confirmation or
 // reminder never reached the customer. Kept apart from StackCard so the
 // wording can be tested without rendering the stack.
-import { baseTrigger, triggerLabel, type FailureInfo } from "../../../../supabase/hooks/useDeliveryFailures";
+import { baseTrigger, deliveryIsUncertain, triggerLabel, type FailureInfo } from "../../../../supabase/hooks/useDeliveryFailures";
 
 export interface UndeliveredNotice {
   /** Short enough for the header's safety row. */
@@ -31,7 +31,7 @@ function channelWord(channel: string | null | undefined): string {
 }
 
 export function undeliveredNotice(
-  failures: readonly Pick<FailureInfo, "trigger_type" | "human_id" | "channel">[] | null | undefined,
+  failures: readonly (Pick<FailureInfo, "trigger_type" | "human_id" | "channel"> & { error_message?: string | null })[] | null | undefined,
   ownerId: string | null | undefined,
   isUnreachable: (humanId: string | null) => boolean = () => false,
 ): UndeliveredNotice | null {
@@ -52,6 +52,14 @@ export function undeliveredNotice(
   const who = callOwner ? "them" : "the contact on this booking";
   const act = callOwner ? "Give them a ring" : "Check who that is in the booking before ringing";
 
+  if (deliveryIsUncertain(leadFailure.error_message)) {
+    return {
+      chip: `${triggerLabel(lead)} delivery unconfirmed`,
+      detail: `We don’t know whether our ${via} ${what} reached ${who}. ${act} to check.`,
+      callOwner,
+      humanId,
+    };
+  }
   if (isUnreachable(humanId)) {
     return {
       chip: "Not on WhatsApp",
