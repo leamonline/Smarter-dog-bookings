@@ -420,6 +420,7 @@ jobs:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/pr-gate-results/pr-desktop-results.json
         run: |
           npx playwright test --project=desktop \
+            --workers=2 \
             --reporter=line,github,html,json
           node scripts/assert-playwright-pr-smoke-results.mjs \
             pr-gate-results/pr-desktop-results.json desktop
@@ -430,10 +431,12 @@ jobs:
       - name: Run production-build PR suite — smoke and continuity journeys on WebKit
         env:
           PLAYWRIGHT_PR_SMOKE: "1"
+          PLAYWRIGHT_SKIP_BUILD: "1"
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/pr-gate-results/pr-webkit-results.json
         run: |
           npx playwright test e2e/smoke.spec.ts e2e/viewport-continuity.spec.ts e2e/booking-modal-continuity.spec.ts \
             --project=mobile-webkit \
+            --workers=2 \
             --reporter=line,github,html,json
           node scripts/assert-playwright-pr-smoke-results.mjs \
             pr-gate-results/pr-webkit-results.json mobile-webkit
@@ -457,11 +460,13 @@ jobs:
         if: steps.changed-specs.outputs.specs != ''
         env:
           SPECS: ${{ steps.changed-specs.outputs.specs }}
+          PLAYWRIGHT_SKIP_BUILD: "1"
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/pr-gate-results/pr-narrow-results.json
           PR_SMOKE_ALLOW_SKIPPED: "1"
         run: |
           if [ "$SPECS" = all ]; then set --; else set -- $SPECS; fi
           npx playwright test "$@" --project=tablet --project=mobile \
+            --workers=2 \
             --reporter=line,github,html,json
           node scripts/assert-playwright-pr-smoke-results.mjs \
             pr-gate-results/pr-narrow-results.json tablet mobile

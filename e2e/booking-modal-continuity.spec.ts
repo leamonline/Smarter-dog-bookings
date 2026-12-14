@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 
 const BREAKPOINT_SWEEP = [
   360,
@@ -14,12 +14,6 @@ const BREAKPOINT_SWEEP = [
   1439,
   1440,
 ];
-
-async function settleLayout(page: Page) {
-  await page.evaluate(
-    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-  );
-}
 
 async function expectInsideViewport(locator: Locator) {
   await expect.poll(async () => {
@@ -51,13 +45,12 @@ test.describe("Booking and modal resize continuity", () => {
 
     for (const width of [1023, 1024, 700, 1279, 1280, 1439, 1440, 360, 1024]) {
       await page.setViewportSize({ width, height: width === 700 ? 520 : 900 });
-      await settleLayout(page);
 
-      await expect(note).toHaveValue("Keep this while the phone unfolds");
-      await expect(note).toBeFocused();
       if (width >= 1024) await expect(summary).toBeVisible();
       else await expect(summary).toBeHidden();
-      expect(await frame.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+      await expect(note).toHaveValue("Keep this while the phone unfolds");
+      await expect(note).toBeFocused();
+      await expect.poll(() => frame.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
       expect(page.url()).toBe(url);
       expect(await page.evaluate(() => history.length)).toBe(historyLength);
     }
@@ -92,7 +85,6 @@ test.describe("Booking and modal resize continuity", () => {
 
     for (const width of BREAKPOINT_SWEEP) {
       await page.setViewportSize({ width, height: width === 700 ? 520 : 900 });
-      await settleLayout(page);
 
       await expect(dialog).toHaveCount(1);
       await expect(service).toHaveValue("bath-and-brush");
@@ -100,7 +92,7 @@ test.describe("Booking and modal resize continuity", () => {
       await expect(scrollBody).toHaveAttribute("data-continuity-marker", "staff-booking-draft");
       await expect.poll(() => scrollBody.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
       await expectInsideViewport(dialog.getByRole("button", { name: /book & send confirmation/i }));
-      expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+      await expect.poll(() => dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
       expect(page.url()).toBe(url);
       expect(await page.evaluate(() => history.length)).toBe(historyLength);
     }
@@ -132,7 +124,6 @@ test.describe("Booking and modal resize continuity", () => {
 
     for (const width of [639, 640, 639, 640]) {
       await page.setViewportSize({ width, height: 760 });
-      await settleLayout(page);
 
       await expect(dialog).toHaveAttribute("data-continuity-marker", "entity-dialog");
       await expect(dialog).toHaveAttribute("aria-modal", "true");
@@ -142,15 +133,13 @@ test.describe("Booking and modal resize continuity", () => {
       expect(page.url()).toBe(url);
       expect(await page.evaluate(() => history.length)).toBe(historyLength);
 
-      const box = await dialog.boundingBox();
-      expect(box).not.toBeNull();
-      if (width < 640) {
-        expect(box!.width).toBeGreaterThanOrEqual(width - 1);
-        expect(box!.height).toBeGreaterThanOrEqual(759);
-      } else {
-        expect(box!.width).toBeLessThan(width);
-        expect(box!.height).toBeLessThan(760);
-      }
+      await expect.poll(async () => {
+        const box = await dialog.boundingBox();
+        if (!box) return false;
+        return width < 640
+          ? box.width >= width - 1 && box.height >= 759
+          : box.width < width && box.height < 760;
+      }).toBe(true);
     }
 
     await page.keyboard.press("Escape");

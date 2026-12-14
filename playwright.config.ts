@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
 // Playwright config for Smarter Dog Bookings E2E.
@@ -29,6 +30,12 @@ const PORT = Number(process.env.PLAYWRIGHT_PORT) || 4173;
 const baseURL =
   process.env.PLAYWRIGHT_BASE_URL || `http://127.0.0.1:${PORT}`;
 const isPullRequestSmoke = process.env.PLAYWRIGHT_PR_SMOKE === "1";
+const skipBuild = process.env.PLAYWRIGHT_SKIP_BUILD === "1";
+if (skipBuild && !existsSync(new URL("./dist/index.html", import.meta.url))) {
+  throw new Error(
+    "PLAYWRIGHT_SKIP_BUILD=1 requires an existing dist/index.html built with the offline E2E env vars.",
+  );
+}
 // Hosted sandboxes (Claude Code on the web, similar containers) ship a
 // pre-installed Chromium rather than the headless-shell build this Playwright
 // version downloads. Point PLAYWRIGHT_CHROMIUM_EXECUTABLE at that binary (for
@@ -42,6 +49,9 @@ const chromiumLaunch = chromiumExecutable
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
+  // Private-repo ubuntu-24.04 runners have 2 vCPUs, so Playwright's default
+  // floor(cpus / 2) pins CI to 1 worker; run 2 workers across both cores.
+  workers: process.env.CI ? 2 : undefined,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI
@@ -117,7 +127,9 @@ export default defineConfig({
         },
       ],
   webServer: {
-    command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,
+    command: skipBuild
+      ? `npm run preview -- --port ${PORT} --strictPort`
+      : `npm run build && npm run preview -- --port ${PORT} --strictPort`,
     env: {
       VITE_FORCE_OFFLINE: "1",
       VITE_E2E_PENDING_SIGNUPS: "7",
