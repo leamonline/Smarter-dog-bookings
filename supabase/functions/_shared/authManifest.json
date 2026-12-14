@@ -211,6 +211,23 @@
       ],
       "failsClosedOnEmptySecret": true,
       "emptySecretRationale": "isValidTwilioSignature returns false for an empty token, URL or header, and timingSafeEqualHeader returns false when either side is empty. The handler also answers 500 before reading the body when TWILIO_AUTH_TOKEN or TWILIO_STATUS_CALLBACK_URL is unset."
+    },
+    "invitation-token": {
+      "description": "Cryptographic emergency-rebooking invitation token (24-128 URL-safe chars), verified before lookup and SHA-256 hashed before hitting service_role RPCs, paired with origin allowlisting, per-IP/per-token rate limiting, and a default-off feature flag.",
+      "requiredPrimitives": [
+        "verifyEmergencyInvitationToken",
+        "buildAllowedOrigins"
+      ],
+      "flowOnlyPrimitives": [
+        "buildAllowedOrigins"
+      ],
+      "unauthorizedStatuses": [
+        400,
+        404,
+        429
+      ],
+      "failsClosedOnEmptySecret": true,
+      "emptySecretRationale": "verifyEmergencyInvitationToken returns null for any missing, short or non-token string, causing an immediate 400 exit before DB lookup; EMERGENCY_REBOOKING_ENABLED defaults off and returns uniform unavailable."
     }
   },
   "functions": {
@@ -311,6 +328,20 @@
       "unauthorizedResponse": "401 missing authorization / invalid token, 403 not staff",
       "emptySecretBehaviour": "n/a — no shared secret",
       "notes": "Read-only aggregate. Returns 500 rather than allowing the request when the is_staff() RPC itself errors."
+    },
+    "emergency-rebooking-invite": {
+      "authFamily": "invitation-token",
+      "authSource": "handler.ts",
+      "caller": "displaced customer browser via /book/rebook/:token",
+      "role": "customer_invitation",
+      "gatewayVerifyJwt": false,
+      "configToml": "declared-false",
+      "serviceRole": true,
+      "originPolicy": "EMERGENCY_REBOOKING_ALLOWED_ORIGINS",
+      "replayDefence": "per-visit idempotencyKey + receipt replay + single-use consumed status on invitation",
+      "unauthorizedResponse": "200/400/404 uniform unavailable, 429 rate-limited",
+      "emptySecretBehaviour": "closed — verifyEmergencyInvitationToken rejects invalid tokens before DB access and EMERGENCY_REBOOKING_ENABLED defaults off",
+      "notes": "Hashes the unguessable invitation token with SHA-256 and delegates strictly to service_role RPCs scoped to that closure and visit. index.ts is a serve() shim; the gate lives in handler.ts."
     },
     "notify-booking-cancelled": {
       "authFamily": "webhook-bearer",

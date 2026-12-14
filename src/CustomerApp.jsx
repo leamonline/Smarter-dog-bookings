@@ -35,6 +35,9 @@ const PendingApprovalGate = lazy(() =>
 const BookingWizard = lazy(() =>
   import("./components/customer/booking/BookingWizard").then((module) => ({ default: module.BookingWizard })),
 );
+const EmergencyRebookPage = lazy(() =>
+  import("./components/customer/rebook/EmergencyRebookPage.jsx").then((module) => ({ default: module.EmergencyRebookPage })),
+);
 
 export default function CustomerApp() {
   // Wrap the whole app in ToastProvider so customer-facing save flows
@@ -52,6 +55,19 @@ export default function CustomerApp() {
 }
 
 function CustomerAppContent() {
+  const location = useLocation();
+  if (location.pathname === "/rebook" || location.pathname.startsWith("/rebook/")) {
+    return (
+      <Routes>
+        <Route path="rebook/:token" element={<EmergencyRebookPage />} />
+        <Route path="rebook" element={<EmergencyRebookPage />} />
+      </Routes>
+    );
+  }
+  return <CustomerAuthedApp />;
+}
+
+function CustomerAuthedApp() {
   const auth = useCustomerAuth();
   // Remount gates as well as routes. Late profile/signup reads must never
   // complete a different account's gates.
