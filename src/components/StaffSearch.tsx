@@ -66,7 +66,7 @@ function SearchDialog({ data, isOnline, onClose, onOpenDog, onOpenHuman, onOpenB
             : !items.length ? (term ? "No matches found." : "Open a dog, customer or booking to see it here.") : null}
         </div>
         {items.map(item => (
-          <Button key={item.kind + item.id} variant="quiet" aria-label={[item.title, item.subtitle, item.kind].filter(Boolean).join(" ")} className="w-full text-left" onClick={() => choose(item)}>
+          <Button key={item.kind + item.id} variant="quiet" aria-label={[item.title, item.subtitle, item.kind].filter(Boolean).join(" ")} className="w-full text-left" onMouseDown={event => event.preventDefault()} onClick={() => choose(item)}>
             <span className="min-w-0 flex-1 whitespace-normal break-words">
               <span className="block text-ink">{item.title}</span>
               <span className="block font-normal text-slate-600">{item.subtitle}</span>
