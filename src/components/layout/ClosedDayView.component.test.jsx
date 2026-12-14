@@ -12,6 +12,17 @@ vi.mock("../booking/BookingCardNew.jsx", () => ({
 const booking = (id, slot, status, dogName = id) => ({ id, slot, status, dogName });
 
 describe("ClosedDayView", () => {
+  it("keeps the last appointment and reopen action in the desktop scroll region", () => {
+    const bookings = Array.from({ length: 10 }, (_, index) =>
+      booking(String(index), String(8 + index).padStart(2, "0") + ":00", "Booked", "Dog " + index)
+    );
+    render(<ClosedDayView onOpen={vi.fn()} bookings={bookings} />);
+    const list = screen.getByRole("region", { name: "Closed day appointments" });
+    expect(list).toHaveClass("lg:min-h-0", "lg:overflow-y-auto");
+    expect(within(list).getByText("17:00 Dog 9")).toBeInTheDocument();
+    expect(within(list).getByRole("button", { name: "Reopen the day" })).toBeInTheDocument();
+  });
+
   it("says nothing is scheduled when the closed day is empty", () => {
     render(<ClosedDayView onOpen={() => {}} bookings={[]} />);
     expect(screen.getByText("Nothing scheduled for today.")).toBeInTheDocument();

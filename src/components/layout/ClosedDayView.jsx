@@ -23,7 +23,12 @@ export function ClosedDayView({ onOpen, bookings = [], dateObj = null }) {
   const toRearrange = sorted.filter((booking) => needsRearranging(booking, false));
 
   return (
-    <div className="bg-sd-cloud-tint rounded-b-tile border border-slate-200 border-t-0">
+    <div
+      className="bg-sd-cloud-tint rounded-b-tile border border-slate-200 border-t-0 lg:min-h-0 lg:overflow-y-auto"
+      role="region"
+      aria-label="Closed day appointments"
+      tabIndex={0}
+    >
       {sorted.length > 0 ? (
         <div className="flex flex-col gap-3 p-3 md:p-4">
           {toRearrange.length > 0 ? (

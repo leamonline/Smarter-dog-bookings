@@ -17,14 +17,14 @@ function renderShell() {
     <DashboardShell
       left={<div>Week overview</div>}
       main={<div>Booking grid</div>}
-      right={<div>Workflow</div>}
+      workflow={<div>Workflow</div>}
     />,
   );
   return {
     grid: screen.getByText("Booking grid").parentElement.parentElement,
     leftColumn: screen.getByText("Week overview").parentElement,
     middle: screen.getByText("Booking grid").parentElement,
-    rightColumn: screen.getByText("Workflow").parentElement,
+    workflow: screen.getByText("Workflow").parentElement,
   };
 }
 
@@ -53,21 +53,28 @@ describe("DashboardShell", () => {
   it("gives every column the fill contract, the sidebar included", () => {
     // The left rail used to define the row height; being a scroller like the
     // others is what stops a short window forcing everyone else short too.
-    const { leftColumn, middle, rightColumn } = renderShell();
+    const { leftColumn, middle } = renderShell();
 
-    for (const column of [leftColumn, middle, rightColumn]) {
+    for (const column of [leftColumn, middle]) {
       expect(column.className).toContain("lg:h-full");
       expect(column.className).toContain("lg:min-h-0");
     }
     expect(leftColumn.className).toContain("lg:overflow-y-auto");
-    expect(rightColumn.className).toContain("lg:overflow-y-auto");
+
     expect(middle.className).toContain("lg:overflow-hidden");
   });
 
-  it("sets no inline height on any column", () => {
-    const { grid, leftColumn, middle, rightColumn } = renderShell();
+  it("places workflow below revenue in the same desktop scroller", () => {
+    const { grid, leftColumn, workflow } = renderShell();
+    expect(grid.children).toHaveLength(2);
+    expect(leftColumn.lastElementChild).toBe(workflow);
+    expect(workflow).toHaveClass("hidden", "xl:block");
+  });
 
-    for (const el of [grid, leftColumn, middle, rightColumn]) {
+  it("sets no inline height on any column", () => {
+    const { grid, leftColumn, middle } = renderShell();
+
+    for (const el of [grid, leftColumn, middle]) {
       expect(el.style.height).toBe("");
       expect(el.style.maxHeight).toBe("");
       expect(el.style.getPropertyValue("--dashboard-row-height")).toBe("");
@@ -78,9 +85,9 @@ describe("DashboardShell", () => {
     // Below lg the left column is display:none and measures 0. That is what
     // made the old measured cap outlive its layout and clip the booking grid
     // on phones. An unscoped height utility would be the same mistake in CSS.
-    const { grid, leftColumn, middle, rightColumn } = renderShell();
+    const { grid, leftColumn, middle } = renderShell();
 
-    for (const el of [grid, leftColumn, middle, rightColumn]) {
+    for (const el of [grid, leftColumn, middle]) {
       for (const token of el.className.split(/\s+/).filter(Boolean)) {
         if (/^(h-|min-h-|max-h-|overflow-)/.test(token)) {
           throw new Error(`"${token}" is unscoped — it would apply below lg too`);
@@ -90,9 +97,9 @@ describe("DashboardShell", () => {
   });
 
   it("stops pinning columns that nothing scrolls underneath any more", () => {
-    const { leftColumn, middle, rightColumn } = renderShell();
+    const { leftColumn, middle } = renderShell();
 
-    for (const column of [leftColumn, middle, rightColumn]) {
+    for (const column of [leftColumn, middle]) {
       expect(column.className).not.toContain("sticky");
     }
   });

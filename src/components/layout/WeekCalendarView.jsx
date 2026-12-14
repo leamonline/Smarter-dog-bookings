@@ -381,18 +381,13 @@ export function WeekCalendarView({
               searchQuery={searchQuery}
             />
           }
-          right={
-            // Desktop (xl+) only: the full stacked workflow sidebar. Below
-            // xl the workflow signals live as badges on the day's controls
-            // bar (reminders / waitlist / tasks), so this column is empty.
-            <div className="hidden xl:block">
-              <RightWorkflowSidebar
-                onOpenWaitlist={() => setShowWaitlist(true)}
-                onOpenTodos={() => setShowTodos(true)}
-                onOpenReminders={() => setShowReminders(true)}
-                onSelectFailure={handleSelectFailure}
-              />
-            </div>
+          workflow={
+            <RightWorkflowSidebar
+              onOpenWaitlist={() => setShowWaitlist(true)}
+              onOpenTodos={() => setShowTodos(true)}
+              onOpenReminders={() => setShowReminders(true)}
+              onSelectFailure={handleSelectFailure}
+            />
           }
         />
       </PullToRefresh>

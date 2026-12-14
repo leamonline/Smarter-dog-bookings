@@ -8,6 +8,7 @@
 // when every card is calm. Activity feed stays below the rail.
 // ============================================================
 
+import { CompactWorkflow } from "./CompactWorkflow";
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { WhatsAppInboxCard } from "./WhatsAppInboxCard.jsx";
@@ -202,15 +203,14 @@ export function RightWorkflowSidebar({ onOpenWaitlist, onOpenTodos, onOpenRemind
 
   return (
     <aside
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-2"
       aria-label="Workflow inbox and quick actions"
     >
-      {/* Loud cards (attention / active) stay full and sit on top; the calm
-          remainder collapses into one compact summary row beneath them so it
-          supports the schedule rather than competing with it. */}
-      {loud.map((c) => (
-        <div key={c.key}>{c.node}</div>
-      ))}
+      <CompactWorkflow.Provider value={true}>
+        {loud.map((c) => (
+          <div key={c.key}>{c.node}</div>
+        ))}
+      </CompactWorkflow.Provider>
       {hasError && <p role="alert">Some workflow updates couldn’t be loaded.</p>}
       {calmChips.length > 0 && (
         <RightRailCalmRow chips={calmChips} allClear={!hasError && loud.length === 0} />

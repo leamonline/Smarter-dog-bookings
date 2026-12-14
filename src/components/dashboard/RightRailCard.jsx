@@ -22,7 +22,9 @@
 // (tone, accent) variant lives explicitly in THEME below.
 // ============================================================
 
-import { ArrowRight } from "lucide-react";
+import { useContext } from "react";
+import { CompactWorkflow } from "./CompactWorkflow";
+import { ArrowRight, ChevronDown } from "lucide-react";
 import { SkeletonBlock } from "../ui/Skeleton.jsx";
 
 const THEME = {
@@ -198,43 +200,13 @@ export function RightRailCard({
   loading = false,
   bare = false,
 }) {
+  const compact = useContext(CompactWorkflow);
   const theme = THEME[accent]?.[tone] ?? THEME.emerald.active;
   const isCalm = tone === "calm";
   const frame = bare ? BARE_FRAME[tone] : theme.frame;
 
-  return (
-    <section
-      aria-label={ariaLabel}
-      aria-busy={loading || undefined}
-      className={[
-        "block w-full font-[inherit] overflow-hidden",
-        frame,
-        "motion-safe:transition-[background-color,border-color,box-shadow] motion-safe:duration-200",
-      ].join(" ")}
-    >
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <h2
-            className={`text-label truncate ${theme.heading}`}
-          >
-            {heading}
-          </h2>
-          {/* Status pills ("Pending", "Needs reply") removed — the card's
-              tone (colour, numeral, CTA) already carries the urgency. */}
-        </div>
-        <span
-          className={`relative w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${theme.iconWrap}`}
-        >
-          <Icon size={14} strokeWidth={2.4} aria-hidden="true" />
-          {tone === "attention" && theme.iconDot && (
-            <span
-              className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${theme.iconDot}`}
-              aria-hidden="true"
-            />
-          )}
-        </span>
-      </div>
-
+  const body = (
+    <>
       {/* Primary body — big numeral OR muted line, depending on tone */}
       <div className="mb-2">
         {loading ? (
@@ -295,6 +267,59 @@ export function RightRailCard({
           {cta.label}
           <ArrowRight size={isCalm ? 12 : 14} strokeWidth={2.5} aria-hidden="true" />
         </button>
+      )}
+    </>
+  );
+
+  return (
+    <section
+      aria-label={ariaLabel}
+      aria-busy={loading || undefined}
+      className={[
+        "block w-full font-[inherit] overflow-hidden",
+        frame,
+        compact ? "p-0!" : "",
+        "motion-safe:transition-[background-color,border-color,box-shadow] motion-safe:duration-200",
+      ].join(" ")}
+    >
+      {compact ? (
+        <details className="group">
+          <summary className={`flex min-h-11 cursor-pointer items-center gap-2 px-3 py-2 text-sm font-bold list-none [&::-webkit-details-marker]:hidden ${theme.heading}`}>
+            <Icon size={16} className="shrink-0" aria-hidden="true" />
+            <span className="flex-1">{heading}</span>
+            {!loading && primaryNumber != null && (
+              <span className={`rounded-full px-2 py-0.5 text-xs ${theme.pill}`}>{primaryNumber}</span>
+            )}
+            <ChevronDown size={14} className="shrink-0 group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          <div className="px-3 pb-3">{body}</div>
+        </details>
+      ) : (
+        <>
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2
+                className={`text-label truncate ${theme.heading}`}
+              >
+                {heading}
+              </h2>
+              {/* Status pills ("Pending", "Needs reply") removed — the card's
+                  tone (colour, numeral, CTA) already carries the urgency. */}
+            </div>
+            <span
+              className={`relative w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${theme.iconWrap}`}
+            >
+              <Icon size={14} strokeWidth={2.4} aria-hidden="true" />
+              {tone === "attention" && theme.iconDot && (
+                <span
+                  className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${theme.iconDot}`}
+                  aria-hidden="true"
+                />
+              )}
+            </span>
+          </div>
+          {body}
+        </>
       )}
     </section>
   );

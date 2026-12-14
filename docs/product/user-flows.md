@@ -24,7 +24,10 @@ and verifies the booking before showing the appointment.
 In **Bookings**, tap the date to choose from a month, swipe horizontally
 on the mobile schedule or use the day arrows. Use **Jump to now** on the
 current day. Daily capacity is beside **Week overview**, which opens
-weekly figures. Expand **All caught up** for quiet workflow tools.
+weekly figures. On desktop, expand a workflow row below **Revenue** for its
+details and actions. Expand **All caught up** for quiet workflow tools.
+On closed days, scroll the appointment list to reach later bookings and
+**Reopen the day**. On phones, scroll the page.
 
 For a repeat visit, use **Book again** on the appointment or rebook a
 collected dog on Today. The new draft carries the dog, service and add-ons.

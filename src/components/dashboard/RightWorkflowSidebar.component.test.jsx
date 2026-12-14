@@ -129,7 +129,7 @@ describe("RightWorkflowSidebar", () => {
     expect(screen.getByRole("alert")).toBeVisible();
   });
 
-  it("keeps loud cards full but collapses the calm ones into a summary row", () => {
+  it("keeps counts visible and expands the inbox actions on demand", () => {
     setupHooks({
       // active inbox is loud; reminders / waitlist / todos stay calm.
       inbox: {
@@ -138,8 +138,11 @@ describe("RightWorkflowSidebar", () => {
       },
     });
     renderRail();
-    // The loud inbox stays a full card...
-    expect(screen.getByLabelText(/WhatsApp inbox/i)).toBeInTheDocument();
+    const summary = screen.getByLabelText(/WhatsApp inbox/i).querySelector("summary");
+    expect(summary).toHaveTextContent("WhatsApp inbox2");
+    expect(screen.getByText("Open inbox")).not.toBeVisible();
+    fireEvent.click(summary);
+    expect(screen.getByText("Open inbox")).toBeVisible();
     // ...while the calm cards drop into the compact summary row instead of
     // competing as full cards.
     expect(screen.queryByLabelText(/Waitlist/i)).not.toBeInTheDocument();
