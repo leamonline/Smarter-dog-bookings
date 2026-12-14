@@ -15,6 +15,7 @@ import { useToast } from "../../contexts/ToastContext.jsx";
 import { useSalon } from "../../contexts/SalonContext";
 import { FloatingDecor } from "../decor/index.jsx";
 import { BOOKING_STATUS } from "../../constants/index";
+import { isEmergencyRebookingEnabled } from "../../lib/emergencyRebookingFlag";
 
 import { DashboardShell } from "../dashboard/DashboardShell.jsx";
 import { LeftSidebar } from "../dashboard/LeftSidebar.jsx";
@@ -49,6 +50,11 @@ const BroadcastMessageModal = lazy(() =>
 const CloseTimesDialog = lazy(() =>
   import("../modals/CloseTimesDialog.jsx").then((module) => ({
     default: module.CloseTimesDialog,
+  })),
+);
+const EmergencyRebookingModal = lazy(() =>
+  import("../emergency/EmergencyRebookingModal.jsx").then((module) => ({
+    default: module.EmergencyRebookingModal,
   })),
 );
 
@@ -104,6 +110,8 @@ export function WeekCalendarView({
   const swipe = useRef(null);
   const [showReminders, setShowReminders] = useState(false);
   const [showBroadcast, setShowBroadcast] = useState(false);
+  const emergencyRebookingEnabled = isEmergencyRebookingEnabled();
+  const [showEmergencyRebooking, setShowEmergencyRebooking] = useState(false);
   // Partial-day closures. `closeTimesFrom` is the start slot the authoring
   // dialog opens on (null = shut); `editingClosure` reuses the same dialog to
   // change just the reason on an existing card.
@@ -374,6 +382,9 @@ export function WeekCalendarView({
               onOpenReminders={() => setShowReminders(true)}
               onOpenTodos={() => setShowTodos(true)}
               onMessageDay={() => setShowBroadcast(true)}
+              onOpenEmergencyRebooking={
+                emergencyRebookingEnabled ? () => setShowEmergencyRebooking(true) : undefined
+              }
               onCloseDay={() => setConfirmDayToggle("close")}
               onOpenDay={() => setConfirmDayToggle("open")}
               onOpenDaySettings={() => setShowDaySettings(true)}
@@ -442,6 +453,14 @@ export function WeekCalendarView({
         }}
         onToggleDayOpen={() => setConfirmDayToggle(isOpen ? "close" : "open")}
         onPrintDaySheet={handlePrintDaySheet}
+        onOpenEmergencyRebooking={
+          emergencyRebookingEnabled
+            ? () => {
+                setShowDaySettings(false);
+                setShowEmergencyRebooking(true);
+              }
+            : undefined
+        }
       />
 
       {showDatePicker && (
@@ -502,6 +521,22 @@ export function WeekCalendarView({
           <BroadcastMessageModal
             defaultDate={currentDateStr}
             onClose={() => setShowBroadcast(false)}
+          />
+        </Suspense>
+      )}
+
+      {emergencyRebookingEnabled && showEmergencyRebooking && (
+        <Suspense fallback={<LoadingSpinner />}>
+          <EmergencyRebookingModal
+            defaultDateStr={currentDateStr}
+            onSelectDate={(isoDate) => {
+              const [y, m, d] = isoDate.split("-").map(Number);
+              if (y && m && d) {
+                handleDatePick(new Date(y, m - 1, d, 12, 0, 0));
+              }
+            }}
+            onRefreshDiary={onRefresh}
+            onClose={() => setShowEmergencyRebooking(false)}
           />
         </Suspense>
       )}
