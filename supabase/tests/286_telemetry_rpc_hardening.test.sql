@@ -44,6 +44,7 @@ create temporary table _denial_ids (
   label text primary key,
   id uuid not null
 ) on commit drop;
+grant select, insert on table _denial_ids to authenticated, service_role;
 
 -- ── 1. log_booking_denial ownership binding (#1365) ─────────────────────
 
