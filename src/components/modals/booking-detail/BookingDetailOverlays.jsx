@@ -1,3 +1,4 @@
+import { useReschedulePrompt } from "../../shared/useReschedulePrompt.jsx";
 import { lazy, Suspense } from "react";
 import { buildSlotGrid } from "../../../engine/slotGrid";
 import { canBookSlot } from "../../../engine/capacity";
@@ -72,6 +73,7 @@ export function BookingDetailOverlays({
   onClose,
 }) {
   const toast = useToast();
+  const { ask, prompt } = useReschedulePrompt();
   const rescheduleNotice = useStaffRescheduleNotice(toast);
   const { uploadPhoto } = useGroomPhotos();
 
@@ -118,6 +120,7 @@ export function BookingDetailOverlays({
 
   return (
     <>
+      {prompt}
       {showDatePicker && (
         <Suspense fallback={null}>
           <DatePickerModal
@@ -159,18 +162,22 @@ export function BookingDetailOverlays({
                   setShowReschedule(false);
                   return;
                 }
-                const moved = await rescheduleNotice.move({
-                  bookingId: booking.id,
-                  revision: booking.staffRevision,
-                  date: newDateStr,
-                  slot: newSlot,
-                  capacityOverride: options.capacityOverride === true,
-                });
-                if (moved) {
-                  setShowReschedule(false);
-                  onClose();
+                const send = await ask({ dogName: booking.dogName, date: newDateStr, slot: newSlot });
+                if (send === null) return;
+                if (send) {
+                  const moved = await rescheduleNotice.move({
+                    bookingId: booking.id,
+                    revision: booking.staffRevision,
+                    date: newDateStr,
+                    slot: newSlot,
+                    capacityOverride: options.capacityOverride === true,
+                  });
+                  if (moved) {
+                    setShowReschedule(false);
+                    onClose();
+                  }
+                  return;
                 }
-                return;
               }
               const oldDateStr = currentDateStr;
               const oldSlot = booking.slot;
@@ -203,7 +210,7 @@ export function BookingDetailOverlays({
               }
               setShowReschedule(false);
               toast.show("Booking rescheduled", "success", () => {
-                onUpdate({ ...booking, slot: oldSlot, _changedFields: ["slot"] }, newDateStr, oldDateStr);
+                onUpdate({ ...booking, staffRevision: result?.staffRevision ?? booking.staffRevision, slot: oldSlot, _changedFields: ["slot"] }, newDateStr, oldDateStr);
               });
               onClose();
             }}

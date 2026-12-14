@@ -124,6 +124,8 @@ it("dispatches for the saved move and does not dispatch again after cancelling a
     const onUpdate = vi.fn();
     renderOverlays({ onUpdate, onClose: vi.fn(), setShowReschedule: vi.fn() });
     fireEvent.click(await screen.findByRole("button", { name: "Confirm Move" }));
+    expect(notice.save).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Move and send message" }));
     expect(await screen.findByText("Booking moved. Customer update pending.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(await screen.findByText("Booking move undone.")).toBeTruthy();
@@ -133,5 +135,26 @@ it("dispatches for the saved move and does not dispatch again after cancelling a
     notice.enabled = false;
     notice.save.mockReset();
     notice.dispatch.mockReset();
+  }
+});
+
+it("lets staff go back without saving, then move without queuing a message", async () => {
+  notice.enabled = true;
+  try {
+    const onUpdate = vi.fn().mockResolvedValue({ staffRevision: 1 });
+    renderOverlays({ onUpdate, onClose: vi.fn(), setShowReschedule: vi.fn() });
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm Move" }));
+    expect(await screen.findByText(/Tue,? 2 Jun 2026 at 09:30/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Go back" }));
+    expect(onUpdate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Move" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Move only" }));
+    expect(await screen.findByText("Booking rescheduled")).toBeTruthy();
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    expect(onUpdate.mock.calls[0][0]._notifyReschedule).toBeUndefined();
+    expect(notice.save).not.toHaveBeenCalled();
+    expect(notice.dispatch).not.toHaveBeenCalled();
+  } finally {
+    notice.enabled = false;
   }
 });

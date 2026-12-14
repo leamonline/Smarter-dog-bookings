@@ -219,3 +219,26 @@ describe("useBookingSave result handling", () => {
     expect(params.setIsEditing).not.toHaveBeenCalled();
   });
 });
+
+describe("reschedule messaging choice", () => {
+  it("does not prompt when only the notes change", async () => {
+    const params = makeParams({ askToNotify: vi.fn() });
+    const { result } = renderHook(() => useBookingSave(params));
+    await act(() => result.current.save());
+    expect(params.askToNotify).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false, null])("applies the decision before saving edits (%s)", async (choice) => {
+    const params = makeParams({ askToNotify: vi.fn().mockResolvedValue(choice) });
+    params.editData.slot = "10:00";
+    const { result } = renderHook(() => useBookingSave(params));
+    await act(() => result.current.save());
+    expect(params.askToNotify).toHaveBeenCalledOnce();
+    if (choice === null) {
+      expect(params.onUpdateDog).not.toHaveBeenCalled();
+      expect(params.onUpdate).not.toHaveBeenCalled();
+    } else {
+      expect(params.onUpdate.mock.calls[0][0]._notifyReschedule === true).toBe(choice);
+    }
+  });
+});

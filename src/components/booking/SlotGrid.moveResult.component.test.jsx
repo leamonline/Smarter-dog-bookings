@@ -104,3 +104,23 @@ describe("SlotGrid — a drag move reads the saved result", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+const messaging = vi.hoisted(() => ({ enabled: false }));
+vi.mock("../../supabase/staffRescheduleNotification", () => ({
+  staffRescheduleNotificationsEnabled: () => messaging.enabled,
+}));
+
+it("asks before writing a drag move and forwards the send choice", async () => {
+  messaging.enabled = true;
+  try {
+    const move = vi.fn().mockResolvedValue(booking);
+    renderGrid(move);
+    dragCardToFirstFreeSeat();
+    expect(move).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Move and send message" }));
+    await waitFor(() => expect(move).toHaveBeenCalledOnce());
+    expect(move.mock.calls[0][0]._notifyReschedule).toBe(true);
+  } finally {
+    messaging.enabled = false;
+  }
+});
