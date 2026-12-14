@@ -59,8 +59,12 @@ general connector. Never record tokens, raw query results or personal data.
 
 ### Host configuration and evidence
 
-The [Codex hook](../.codex/hooks.json) runs the [shared launcher](../scripts/guard-supabase-hook.sh)
-for Bash and MCP events. Review the command and checkout before trusting them.
+The [Codex hook](../.codex/hooks.json) and Claude adapter run the
+[supervisor](../scripts/guard-supabase-pretool.mjs) for Bash and MCP events.
+It gives the [shared launcher](../scripts/guard-supabase-hook.sh) four seconds
+within the ten-second host deadline and checks the response against the
+decision for the original input. An empty object only passes for unrelated
+requests. Review the command and checkout before trusting them.
 Where supported, an owner can configure the Supabase app in personal Codex
 settings using the following template. Replace the placeholder with the
 verified app identifier for that host. An installed plugin ID alone does
@@ -73,9 +77,14 @@ approvals_reviewer = "user"
 ```
 
 See [Codex configuration](https://developers.openai.com/codex/config-reference/).
-The guard asks for confirmation even on general connector reads. It denies
-direct production mutations and requests approval on identified staging
-operations. Shell matching covers selected direct CLI and Management API
+The personal prompt setting is an additional safeguard. Codex CLI
+0.172.0-alpha.2 ignored hook `ask` on a pre-approved mock tool. The Codex
+adapter therefore denies covered operations including staging and general
+connector reads. Approval in chat cannot override this denial. Use the scoped
+diagnostics route above or have the owner execute an authorised operation
+separately through the existing release or access procedure. Claude requests
+approval for staging and general reads. Both deny direct production mutations.
+Shell matching covers selected direct CLI and Management API
 commands. Hooks cannot mediate arbitrary scripts, code-mode calls, unregistered
 aliases, connectors on other hosts or indirect releases via GitHub.
 
@@ -84,8 +93,11 @@ For each host, separately use a fresh session with **only** a disposable mock
 MCP server, synthetic references and a call counter. Test staging approval
 and refusal, direct production denial, missing targets, a broken launcher,
 timeout and malformed output. Check the prompt reaches a human. Require zero
-mock invocations on refusal or failure and exactly one for the approved staging
-request. Record host version, trust state, candidate SHA, observed prompts,
+mock invocations on refusal or failure. Require exactly one on approved
+staging calls where supported. Codex must deny even with tool pre-approval
+and record zero calls. Repeat with the launcher missing, returning truncated
+JSON, exiting nonzero and sleeping beyond the deadline. Test only in a
+disposable copy. A skipped or stalled supervisor remains a host-level risk. Record host version, trust state, candidate SHA, observed prompts,
 invocation counts and gaps. If the host skips dispatch or permits a failed
 hook, keep it restricted and record the limitation on #1324. Never use a
 production write to prove a denial.

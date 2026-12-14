@@ -1580,11 +1580,29 @@ later migration).
 The shared launcher [`scripts/guard-supabase-hook.sh`](../scripts/guard-supabase-hook.sh) and Node guard [`scripts/guard-supabase-migration.mjs`](../scripts/guard-supabase-migration.mjs) enforce the repository's hosted project boundary (`btjnxvgkpdbfrrqxvkfj` staging vs `nlzhllhkigmsvrzduefz` production) across agent hook configurations without duplicating target-classification logic:
 
 - **MCP gateway restriction (`.mcp.json`):** The repository `.mcp.json` connects Claude Code's `supabase` server to `nlzhllhkigmsvrzduefz` with `read_only=true` and `features=docs,database,debugging`, preventing production writes at the Supabase MCP gateway even if hooks are skipped (for example under `claude --bare`). Antigravity's `supabase_mcp` plugin is user-global outside `.mcp.json`, so its server URL is not repo-controlled and relies on user OAuth scope plus `.agents/hooks.json`.
-- **Claude Code** and **Codex** use the shared guard for Bash and MCP calls. Claude sets `onFailure: "block"`. Codex needs hook support, trust and hook review. The tracked hook is not proof that a host loaded it.
+- **Claude Code** and **Codex** use the shared guard for Bash and MCP calls. Claude requests staging approval and sets `onFailure: "block"`. Codex denies covered calls including staging because the tested host can ignore approval requests. Codex needs hook support, trust and hook review. The tracked hook is not proof that a host loaded it.
 - **Antigravity** checks `call_mcp_tool` and direct Supabase events. Covered staging operations request per-call confirmation. Production and unidentified migration targets are denied.
 - Follow the [agent approval procedure](hosted-supabase-target-guard.md#agent-approvals) for credentials, host limitations and synthetic verification. A read-only connection can still expose customer records.
 
 Production migrations go through the manual workflow above, not through an MCP tool or agent shell.
+
+### Isolated host checks on 14 December 2026
+
+After #1491, Codex CLI 0.172.0-alpha.2 ran a pre-approved counter on staging
+and on launcher crashes, timeouts and malformed output. Claude Code 2.1.346
+fell through to a permission prompt on malformed output. With the #1324
+supervisor and Codex denial in place, all 27 Codex trials blocked. Claude
+denied 18 calls and prompted seven times. Four declines produced zero calls
+and three scripted approvals each produced one staging call. Both hosts
+blocked missing components, malformed responses and launcher timeouts.
+
+These Linux tests used disposable profiles, loopback model responses and a
+local MCP counter. Only the test checkout was trusted. Claude used strict
+mock MCP settings without SessionStart. Antigravity passed 24 adapter checks
+but required sign-in before dispatch. Human prompts, deployed client settings
+and grants still need independent verification. Keep elevated access disabled.
+See [#1324](https://github.com/leamonline/Smarter-dog-bookings/issues/1324)
+for the candidate revision and remaining checks.
 
 ## Automation credential isolation
 
