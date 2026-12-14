@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -331,7 +331,7 @@ describe("cross-agent Supabase migration guard", () => {
     expect(JSON.parse(stagingOut.stdout).hookSpecificOutput.permissionDecision).toBe(
       "ask",
     );
-    expect(evalClaude(staging, "codex")).toBe("ask");
+    expect(evalClaude(staging, "codex")).toBe("deny");
 
     const deniedPayloads = [
       JSON.stringify({
@@ -494,7 +494,8 @@ describe("owner approval boundaries (#1324)", () => {
         const staging = project_id === STAGING_PROJECT_REF;
         for (const prefix of ["mcp__supabase-staging__", "mcp__codex_apps__supabase_"]) {
           const input = JSON.stringify({ tool_name: prefix + tool, tool_input: { project_id } });
-          expect(evalClaude(input, "codex")).toBe(staging ? "ask" : "deny");
+          expect(evalClaude(input)).toBe(staging ? "ask" : "deny");
+          expect(evalClaude(input, "codex")).toBe("deny");
         }
         const call = antigravityCallMcpPayload("supabase", tool, { project_id });
         expect(evalAntigravity(call).decision).toBe(staging ? "force_ask" : "deny");
@@ -525,10 +526,13 @@ describe("owner approval boundaries (#1324)", () => {
   });
 
   it("asks for staging shell operations and gives denial precedence in chains", () => {
-    const shell = (command: string) =>
-      evalClaude(JSON.stringify({ tool_name: "Bash", tool_input: { command } }), "codex");
+    const shell = (command: string, agent: "claude" | "codex" = "claude") =>
+      evalClaude(JSON.stringify({ tool_name: "Bash", tool_input: { command } }), agent);
     const deploy = "supabase functions deploy example --project-ref " + STAGING_PROJECT_REF;
     expect(shell(deploy)).toBe("ask");
+    expect(shell(deploy, "codex")).toBe("deny");
+    expect(shell("supabase db reset --local", "codex")).toBe("none");
+    expect(shell(deploy + " && supabase db push", "codex")).toBe("deny");
     expect(shell("supabase functions delete example --project-ref " + PRODUCTION_PROJECT_REF)).toBe("deny");
     expect(shell("supabase secrets set EXAMPLE=value --project-ref " + STAGING_PROJECT_REF)).toBe("ask");
     expect(shell("supabase db reset --linked")).toBe("deny");
@@ -559,6 +563,38 @@ describe("owner approval boundaries (#1324)", () => {
     const missing = mkdtempSync(join(tmpdir(), "missing launcher "));
     tempDirs.push(missing);
     execFileSync("git", ["init", "-q", missing]);
-    expect(run(missing).status).toBe(2);
+    const failure = run(missing);
+    expect(failure.status).toBe(2);
+    expect(failure.stderr.trim()).not.toBe("");
   });
+
+  it.each(["codex", "claude"])("rejects invalid launcher results in %s", (agent) => {
+    const dir = mkdtempSync(join(tmpdir(), "hook fixture "));
+    tempDirs.push(dir);
+    execFileSync("git", ["init", "-q", dir]);
+    for (const file of [".claude/hooks/guard-supabase-apply-migration.sh",
+      "scripts/guard-supabase-migration.mjs", "scripts/guard-supabase-pretool.mjs"]) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      copyFileSync(join(root, file), join(dir, file));
+    }
+    const command = agent === "codex"
+      ? JSON.parse(readFileSync(join(root, ".codex/hooks.json"), "utf8")).hooks.PreToolUse[0].hooks[0].command
+      : "./.claude/hooks/guard-supabase-apply-migration.sh";
+    const run = (tool_name: string) => {
+      const input = JSON.stringify({ tool_name, tool_input: { project_id: PRODUCTION_PROJECT_REF } });
+      const result = spawnSync("sh", ["-c", command], { cwd: dir, input, encoding: "utf8" });
+      expect(result.status).toBe(0);
+      return JSON.parse(result.stdout);
+    };
+    const launcher = join(dir, "scripts/guard-supabase-hook.sh");
+    for (const body of ["exit 1", "exit 0", "exec sleep 12", "echo bad-json", "echo '{'", "echo '{}'",
+      ...["allow", "ask"].map(permissionDecision => `echo '${JSON.stringify({
+        hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision, permissionDecisionReason: "fake" },
+      })}'`)]) {
+      writeFileSync(launcher, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+      expect(run("mcp__supabase__execute_sql").hookSpecificOutput.permissionDecision).toBe("deny");
+    }
+    copyFileSync(sharedLauncherPath, launcher);
+    expect(run("mcp__github__fetch_issue")).toEqual({});
+  }, 15000);
 });

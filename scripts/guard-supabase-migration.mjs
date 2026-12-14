@@ -336,9 +336,16 @@ export function evaluateMigrationGuard(rawInput, agent) {
         );
   }
 
-  return isClaudeLike
-    ? evaluateClaudePayload(parsed.value)
-    : evaluateAntigravityPayload(parsed.value);
+  if (!isClaudeLike) return evaluateAntigravityPayload(parsed.value);
+  const result = evaluateClaudePayload(parsed.value);
+  // Codex can ignore unsupported "ask" and run a pre-approved MCP tool.
+  if (agent === "codex" && result.hookSpecificOutput?.permissionDecision === "ask") {
+    return claudeResponse(
+      "deny",
+      "Codex cannot guarantee per-call approval. Use a separately verified owner-controlled route.",
+    );
+  }
+  return result;
 }
 
 function resolveAgentArg(argv) {

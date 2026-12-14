@@ -9,6 +9,22 @@
 - Related requirements: Synthetic verification, explicit target controls and approval boundaries in [AGENTS.md](../../../AGENTS.md)
 - Related ADRs: [ADR 006](../../architecture/decisions/006-manual-target-verified-database-rollout.md)
 
+## 14 December 2026 host failures after #1491
+
+Base `ae723ece`. This overrides staging prompt expectations below for Codex.
+Reproduced unsupported Codex ask and failed hooks reaching a pre-approved mock,
+and malformed Claude output falling through to host permissions. Deny covered
+Codex requests, preserve Claude staging review, validate both launcher results
+within the host deadline, then repeat isolated dispatch and repository tests.
+Leave elevated access unavailable. Revert the adapter change if unrelated
+operations regress and keep the connector disabled during investigation.
+
+Checkpoint on 14 December 2026. The [isolated host checks](../../migrations.md#isolated-host-checks-on-14-december-2026)
+passed 52 dispatch trials and 24 Antigravity adapter cases. The three focused
+suites passed 43 tests. Next verify Desktop and Cloud dispatch, human prompt
+delivery, authenticated Claude evaluations, Antigravity host failures and
+independent credential and release controls before the final handover exercise.
+
 ## 14 December 2026 revision · owner approval per operation
 
 Base `main@eff1b407`. This section supersedes the earlier staging auto-allow
