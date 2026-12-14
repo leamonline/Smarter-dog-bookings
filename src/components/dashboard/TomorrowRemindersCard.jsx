@@ -220,6 +220,7 @@ export function TomorrowRemindersCard({ bare = false, data, onOpen }) {
       <RightRailCard
         tone={tone.tone}
         accent="amber"
+        compactHeading="Reminders"
         heading={`Reminders for ${formatTargetDateShort(targetDate)}`}
         icon={Clock}
         pillLabel={tone.pillLabel}

@@ -138,7 +138,7 @@ describe("RightWorkflowSidebar", () => {
       },
     });
     renderRail();
-    const summary = screen.getByLabelText(/WhatsApp inbox/i).querySelector("summary");
+    const summary = screen.getByLabelText(/WhatsApp inbox/i).querySelector("button[aria-expanded]");
     expect(summary).toHaveTextContent("WhatsApp inbox2");
     expect(screen.getByText("Open inbox")).not.toBeVisible();
     fireEvent.click(summary);

@@ -1,3 +1,4 @@
+import { SidebarCard } from "./SidebarCard.jsx";
 // ============================================================
 // src/components/dashboard/BookingHistoryCard.jsx
 //
@@ -20,14 +21,13 @@
 // cancellations, and reconfirmations appear instantly.
 // ============================================================
 
-import { useState, useMemo } from "react";
+import { useMemo } from "react";
 import { useBookingEvents } from "../../supabase/hooks/useBookingEvents";
 import { eventSentence, EVENT_TONE, formatRelative } from "../../lib/bookingEventFormat.js";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { History } from "lucide-react";
 
 export function BookingHistoryCard({ limit = 10 } = {}) {
   const { events, loading, error, refresh } = useBookingEvents({ limit });
-  const [isExpanded, setIsExpanded] = useState(false);
 
   // Track "new" events (e.g., occurred in the last hour)
   const newCount = useMemo(() => {
@@ -37,50 +37,19 @@ export function BookingHistoryCard({ limit = 10 } = {}) {
     ).length;
   }, [events]);
 
-  const toggleExpand = () => setIsExpanded((prev) => !prev);
-
   return (
-    <section
-      aria-label="Recent booking activity"
-      className="rounded-card border border-slate-200 shadow-card-resting overflow-hidden bg-white transition-all duration-200"
-    >
-      <div className="p-4">
-        <div className="flex items-center justify-between">
-          <div className="min-w-0 flex-1">
-            <h2 className="text-micro font-bold text-slate-500 uppercase tracking-wider">
-              Recent booking activity
-            </h2>
-            {!isExpanded && (
-              <p className="text-xs text-slate-500 font-semibold mt-1 truncate">
-                Recent activity {newCount > 0 ? `· ${newCount} new` : `· ${events.length} events`}
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={toggleExpand}
-            aria-expanded={isExpanded}
-            className="w-8 h-8 rounded-full bg-sd-cloud-tint text-slate-600 flex items-center justify-center cursor-pointer border border-slate-200 transition-colors hover:bg-slate-100 min-h-[36px] min-w-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-ink"
-            aria-label={isExpanded ? "Collapse activity history" : "Expand activity history"}
-          >
-            {isExpanded ? (
-              <ChevronUp size={14} strokeWidth={2.4} aria-hidden="true" />
-            ) : (
-              <ChevronDown size={14} strokeWidth={2.4} aria-hidden="true" />
-            )}
-          </button>
-        </div>
+    <section aria-label="Recent booking activity">
+      <SidebarCard title="Recent activity" icon={History} count={newCount ? `${newCount} new` : events.length}>
+        <div className="px-3 pb-3">
+          {error && (
+            <div role="alert" className="text-caption text-red-700 bg-red-50 border border-red-200 rounded-lg p-2 mt-2">
+              Couldn&apos;t load activity — give it another go.
+              <button type="button" onClick={refresh} className="ml-2 underline font-semibold cursor-pointer bg-transparent border-none">
+                Retry
+              </button>
+            </div>
+          )}
 
-        {error && (
-          <div role="alert" className="text-caption text-red-700 bg-red-50 border border-red-200 rounded-lg p-2 mt-2">
-            Couldn&apos;t load activity — give it another go.
-            <button type="button" onClick={refresh} className="ml-2 underline font-semibold cursor-pointer bg-transparent border-none">
-              Retry
-            </button>
-          </div>
-        )}
-
-        {isExpanded && (
           <div className="mt-3 border-t border-slate-100 pt-3 animate-pop-in">
             {loading && events.length === 0 && (
               <p className="text-xs text-slate-500 italic" role="status">Loading…</p>
@@ -113,8 +82,8 @@ export function BookingHistoryCard({ limit = 10 } = {}) {
               })}
             </ul>
           </div>
-        )}
-      </div>
+        </div>
+      </SidebarCard>
     </section>
   );
 }
