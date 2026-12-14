@@ -83,3 +83,4 @@ xcuserdata/
 # Python bytecode (AE-07: two .pyc files were committed by mistake and removed)
 __pycache__/
 *.pyc
+ios/Config/InternalBeta.generated.xcconfig

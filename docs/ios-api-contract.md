@@ -346,3 +346,27 @@ names each one. Removing an entry there makes the absence fail CI.
 
 - `set_customer_dog_groom_preferences` — `SupabaseDogsClient.saveGroomPreferences` sends `p_dog_id` and `p_text`. `CustomerFeature.groomPreferencesEnabled` is false in every build, and the Swift source says the RPC is not in the database yet.
 - `dogs.customer_groom_preferences` — `SupabaseDogsClient.loadDogs` selects this column only when that same switch is on. `dogs.Row` has no such column.
+
+## Named internal TestFlight booking tools
+
+Only the **Internal TestFlight Build** workflow should set `IOS_TESTER_SHA256`.
+Use the 64 lowercase hex characters of SHA-256 over the lowercase, hyphenated
+customer Auth user UUID as UTF-8 with no newline. Never use an email, phone,
+staff ID or human ID. Keep the value out of Git and logs. It is visible in
+the archive and only selects UI. Keep the Apple internal group limited to
+the intended person. Staff screens continue to require a staff login.
+
+The signed-in customer must match the archive and receive a fresh positive
+`customer_app_booking_enabled()` result. For this pilot verify named mode
+with only the intended human enrolled. General booking alone cannot enable
+these tools for another customer. The internal customer can select several
+dogs, move an eligible appointment or open the cancellation confirmation on
+Home or Bookings. Existing RPC ownership, capacity and visit rules apply.
+No extra push delivery, payment collection or grooming preference writes.
+
+Verify on synthetic staging data before live activation. Exercise an unlisted
+login on the same phone, revoked access on foreground, and return from each
+sheet. Verify both tabs against stored appointments. If withdrawing the pilot,
+expire the archive, remove the workflow variable and restore prior server
+access under separate approval. A failed refresh hides the extra tools.
+Existing bookings and payments persist.
