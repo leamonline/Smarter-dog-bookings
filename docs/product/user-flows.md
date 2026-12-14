@@ -177,6 +177,21 @@ the AI preflight is simplified.
 
 **Requirements:** `REQ-CAP-001`, `REQ-CAP-002`.
 
+### New booking recovery
+
+A known refusal or failed preflight lets the customer correct their choices.
+If the create reply is missing or incomplete, the portal and iPhone app offer
+a read-only appointment check. Refreshing the same portal entry preserves
+the check for that customer. A new entry or another device starts separately.
+
+Each requested dog must have one distinct Booked row on the selected date
+at its own slot with the requested service. A single dog must be ungrouped.
+Multiple dogs must form one complete group. Both clients accept creation
+timestamps from submission through five minutes afterwards. Clock skew can
+leave a real booking unresolved. An incomplete or ambiguous check shows no
+deposit and directs the customer to the salon before rebooking. A match
+shows an existing appointment without proving which request created it.
+
 ## `FLOW-04` — notification delivery fails or becomes uncertain
 
 ### Current

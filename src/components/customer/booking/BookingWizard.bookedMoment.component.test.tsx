@@ -4,13 +4,14 @@
 // only some of each dog's fields, so the polaroid never had a path to show.
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   from: vi.fn(),
   createMany: vi.fn(),
+  listRecoveryDay: vi.fn(),
   listOnDateForCapacity: vi.fn(),
   listBlockedSeats: vi.fn(),
   listImmediateSlots: vi.fn(),
@@ -50,6 +51,7 @@ vi.mock("../../../supabase/repositories/dogsRepo", () => ({
 
 vi.mock("../../../supabase/repositories/bookingsRepo", () => ({
   createMany: mocks.createMany,
+  listRecoveryDay: mocks.listRecoveryDay,
   joinWaitlist: vi.fn(),
   listOnDateForCapacity: mocks.listOnDateForCapacity,
   listBlockedSeats: mocks.listBlockedSeats,
@@ -98,10 +100,16 @@ vi.mock("../../../supabase/hooks/useCustomerDogPhoto", () => ({
 
 import { BookingWizard } from "./BookingWizard";
 
-async function book() {
+function HistoryProbe() {
+  const location = useLocation();
+  return <output data-testid="entry">{JSON.stringify(location.state)}</output>;
+}
+
+async function submit() {
   const user = userEvent.setup();
   const view = render(
     <MemoryRouter initialEntries={["/customer/book"]}>
+      <HistoryProbe />
       <BookingWizard
         humanRecord={{ id: "human-1", name: "Alex", surname: "Taylor" }}
         onComplete={() => {}}
@@ -111,6 +119,11 @@ async function book() {
   );
   await vi.waitFor(() => expect(mocks.changeDeadlinePreview).toHaveBeenCalled());
   await user.click(await screen.findByRole("button", { name: "Confirm appointment" }));
+  return view;
+}
+
+async function book() {
+  const view = await submit();
   await screen.findByRole("heading", { name: "All booked in!" });
   return view.container;
 }
@@ -138,6 +151,36 @@ describe("BookingWizard — the booked moment", () => {
       data: { deadline: "2099-06-14T09:00:00", passed: false, allowCancellations: true, minCancellationHours: 24 },
       error: null,
     });
+  });
+
+  it("checks a lost reply without submitting again, including after a refresh", async () => {
+    mocks.listForHuman.mockResolvedValue(dogs(null));
+    mocks.createMany.mockRejectedValueOnce(new Error("Failed to fetch"));
+    const user = userEvent.setup();
+    const view = await submit();
+    mocks.listRecoveryDay.mockResolvedValueOnce([]);
+    await user.click(await screen.findByRole("button", { name: "Check appointments" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("couldn’t find");
+    expect(screen.queryByText("Confirm appointment")).toBeNull();
+    const state = JSON.parse(screen.getByTestId("entry").textContent ?? "null");
+    expect(JSON.stringify(state)).not.toContain("Alfie");
+    const { sentAt, date } = state.pendingBooking;
+    view.unmount();
+
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/customer/book", state }]}>
+        <BookingWizard humanRecord={{ id: "human-1", name: "Alex", surname: "Taylor" }}
+          onComplete={() => {}} onCancel={() => {}} />
+      </MemoryRouter>,
+    );
+    mocks.listRecoveryDay.mockResolvedValueOnce([{
+      id: "booking-1", dog_id: "dog-1", booking_date: date, slot: "09:00:00",
+      service: "full-groom", status: "Booked", created_at: new Date(sentAt).toISOString(), group_id: null,
+    }]);
+    await user.click(await screen.findByRole("button", { name: "Check appointments" }));
+    await screen.findByRole("heading", { name: "All booked in!" });
+    expect(mocks.createMany).toHaveBeenCalledTimes(1);
+    expect(mocks.listRecoveryDay).toHaveBeenCalledTimes(2);
   });
 
   it("frames the dog's own photo in the polaroid, with the service mascot on its corner", async () => {

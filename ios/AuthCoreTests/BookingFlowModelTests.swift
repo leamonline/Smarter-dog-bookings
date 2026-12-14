@@ -41,7 +41,7 @@ final class BookingFlowModelTests: XCTestCase {
             return sendResult
         }
         func loadBookings(ids: [String]) async -> [BookedRow]? { readBack }
-        func findBookings(dogId: String, date: String) async -> [BookedRow]? {
+        func findBookings(date: String) async -> [BookedRow]? {
             lookups += 1
             return found
         }
@@ -718,7 +718,7 @@ final class BookingFlowModelTests: XCTestCase {
     func testAReplyThatNeverArrivesIsLookedUpAndNeverSentAgain() async {
         let (model, client) = await summaryStep { client in
             client.sendResult = .unknown
-            client.found = [BookedRow(id: "b9", booking_date: "2026-11-24", slot: "09:30:00", deposit_required: false)]
+            client.found = [BookedRow(id: "b9", dog_id: "1", created_at: "2026-11-23T12:00:01Z", booking_date: "2026-11-24", slot: "09:30:00", service: "full-groom", status: "Booked", deposit_required: false)]
         }
         await model.confirm()
         XCTAssertEqual(client.sentRequests.count, 1, "one request, not a retry")
@@ -742,7 +742,7 @@ final class BookingFlowModelTests: XCTestCase {
         await model.checkOutcome()
         XCTAssertEqual(client.sentRequests.count, 1)
         XCTAssertEqual(model.confirmState, .done(.unsure))
-        client.found = [BookedRow(id: "b9", booking_date: "2026-11-24", slot: "09:30")]
+        client.found = [BookedRow(id: "b9", dog_id: "1", created_at: "2026-11-23T12:00:01Z", booking_date: "2026-11-24", slot: "09:30", service: "full-groom", status: "Booked")]
         await model.checkOutcome()
         guard case .done(.booked) = model.confirmState else { return XCTFail("\(model.confirmState)") }
         XCTAssertEqual(client.sentRequests.count, 1)
@@ -791,7 +791,7 @@ final class BookingFlowModelTests: XCTestCase {
             client.sendResult = .unknown
             client.found = [
                 BookedRow(id: "old", booking_date: "2026-11-24", slot: "09:30", status: "Cancelled", deposit_required: true, deposit_amount: 10),
-                BookedRow(id: "new", booking_date: "2026-11-24", slot: "09:30", status: "Booked", deposit_required: false),
+                BookedRow(id: "new", dog_id: "1", created_at: "2026-11-23T12:00:01Z", booking_date: "2026-11-24", slot: "09:30", service: "full-groom", status: "Booked", deposit_required: false),
             ]
         }
         await model.confirm()

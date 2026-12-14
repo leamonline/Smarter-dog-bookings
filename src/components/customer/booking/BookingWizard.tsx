@@ -1,3 +1,5 @@
+import { pendingBooking, type PendingBooking } from "../../../engine/bookingRecovery";
+import { BookingRecovery } from "./BookingRecovery";
 import { formatSlot } from "./formatSlot";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -99,6 +101,10 @@ export function BookingWizard(props: BookingWizardProps) {
   // Only consult history on entry. A refresh must not mount the editable
   // wizard, restore a draft or start another booking attempt.
   const [restored] = useState(() => restoredBooking(location.state, props.humanRecord.id));
+  const [pending] = useState(() => pendingBooking(location.state, props.humanRecord.id));
+  if (pending && pending.humanId === props.humanRecord.id) {
+    return <BookingRecovery pending={pending} onComplete={props.onComplete} />;
+  }
   if (restored && restored.humanId === props.humanRecord.id) {
     return <SavedBookingReceipt saved={restored} onComplete={props.onComplete} />;
   }
@@ -151,6 +157,7 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
   );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingBooking | null>(null);
   const [saved, setSaved] = useState<SavedBooking | null>(null);
   const booked = saved !== null;
   useEffect(() => {
@@ -189,7 +196,7 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
   useBookingDraftAutosave({
     save: saveDraft,
     clear: clearDraft,
-    finished: booked || waitlistJoined,
+    finished: booked || waitlistJoined || pending !== null,
     step,
     selectedDogs,
     services,
@@ -250,10 +257,14 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
     dogsLoading,
   });
 
+  const creating = useRef(false);
   const handleConfirm = async () => {
+    if (creating.current || pending) return;
     if (!slotAllocation || !selectedDate) return;
     // Logged from the confirm click itself, synchronously before any await,
     // so the captured occurred_at orders it correctly against "booked".
+    creating.current = true;
+    let attempt: PendingBooking | null = null;
     fireFunnel("confirm");
     setSubmitting(true);
     setError(null);
@@ -347,6 +358,14 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
         return;
       }
 
+      if (!rescheduleFrom) {
+        const entry = {
+          humanId: humanRecord.id, date: selectedDate, sentAt: Date.now(),
+          lines: inputs.map(({ dogId, slot, service }) => ({ dogId, slot, service })),
+        };
+        await navigate(location.pathname, { replace: true, state: { pendingBooking: entry } });
+        attempt = entry;
+      }
       const { ids: insertedIds, error: insertError } = rescheduleFrom
         ? await wizard.reschedule({
             bookingId: rescheduleFrom.id,
@@ -356,6 +375,10 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
           })
         : await wizard.createBookings(inputs);
       if (insertError) {
+        if (attempt && /^[A-Z0-9]{5}$/.test(insertError.code ?? "")) {
+          attempt = null;
+          void navigate(location.pathname, { replace: true, state: null });
+        }
         // Preserve the original Postgres error code so the catch
         // block's trigger-error matcher (P0001) still fires, and the DETAIL
         // so the gate's own reason code survives (#665). Re-wrapping with
@@ -367,6 +390,12 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
         throw err;
       }
 
+      if (attempt && (insertedIds.length !== inputs.length ||
+          new Set(insertedIds).size !== inputs.length ||
+          insertedIds.some(id => typeof id !== "string" || !id.trim()))) {
+        throw new Error("Incomplete booking response");
+      }
+      attempt = null;
       // Commit the terminal state before any deposit read. Only the receipt
       // can retry that read and it has no submit handler.
       setSaved({
@@ -380,6 +409,7 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
       fireFunnel("booked");
       clearFunnelSession();
     } catch (err) {
+      if (attempt) setPending(attempt);
       // The server-side capacity/calendar triggers raise engineer-facing
       // messages like "Slot is full", "Capped at 1 (2-2-1 rule)",
       // "Back-to-back large dogs only allowed at 12:30 + 13:00". We LOG those
@@ -469,6 +499,7 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
             : "Sorry, we couldn’t save that booking change. Please try again, or message us if it keeps happening.",
       );
     } finally {
+      creating.current = false;
       setSubmitting(false);
     }
   };
@@ -494,6 +525,7 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
     }
   };
 
+  if (pending) return <BookingRecovery pending={pending} onComplete={onComplete} />;
   if (rescheduleFrom?.invalid) {
     return <InvalidRescheduleScreen onComplete={onComplete} />;
   }

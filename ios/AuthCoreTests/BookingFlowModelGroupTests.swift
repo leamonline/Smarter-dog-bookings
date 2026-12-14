@@ -27,7 +27,7 @@ final class BookingFlowModelGroupTests: XCTestCase {
             return sendResult
         }
         func loadBookings(ids: [String]) async -> [BookedRow]? { readBack }
-        func findBookings(dogId: String, date: String) async -> [BookedRow]? { foundByDog[dogId] ?? [] }
+        func findBookings(date: String) async -> [BookedRow]? { foundByDog.values.flatMap { $0 } }
     }
 
     // Monday 23 November 2026, 12:00 London. Tomorrow, Tuesday 24 November, is open.
@@ -269,8 +269,8 @@ final class BookingFlowModelGroupTests: XCTestCase {
         let (model, client) = await summaryStep { client in
             client.sendResult = .unknown
             client.foundByDog = [
-                "1": [BookedRow(id: "b1", booking_date: "2026-11-24", slot: "09:30:00", status: "Booked", deposit_required: false)],
-                "2": [BookedRow(id: "b2", booking_date: "2026-11-24", slot: "09:30:00", status: "Booked", deposit_required: false)],
+                "1": [BookedRow(id: "b1", dog_id: "1", group_id: "group", created_at: "2026-11-23T12:00:01Z", booking_date: "2026-11-24", slot: "09:30:00", service: "full-groom", status: "Booked", deposit_required: false)],
+                "2": [BookedRow(id: "b2", dog_id: "2", group_id: "group", created_at: "2026-11-23T12:00:01Z", booking_date: "2026-11-24", slot: "09:30:00", service: "bath-and-brush", status: "Booked", deposit_required: false)],
             ]
         }
         await model.confirm()
@@ -280,15 +280,39 @@ final class BookingFlowModelGroupTests: XCTestCase {
         XCTAssertEqual(booked.deposit, .none)
     }
 
-    func testALookupThatFindsOnlyOneDogStillCountsAsBookedButSaysNothingAboutTheDeposit() async {
+    func testUncertainGroupRejectsStaleSplitAndDuplicateRowsWithoutResending() async {
+        let (model, client) = await summaryStep { $0.sendResult = .created(ids: ["b1"]) }
+        await model.confirm()
+        XCTAssertEqual(model.confirmState, .done(.unsure))
+        let first = BookedRow(id: "b1", dog_id: "1", group_id: "g", created_at: "2026-11-23T12:00:01.123+00:00",
+                              booking_date: "2026-11-24", slot: "09:30", service: "full-groom", status: "Booked")
+        var second = BookedRow(id: "b2", dog_id: "2", group_id: "g", created_at: "2026-11-23T11:59:59Z",
+                               booking_date: "2026-11-24", slot: "09:30", service: "bath-and-brush", status: "Booked")
+        client.foundByDog = ["1": [first], "2": [second]]
+        await model.checkOutcome()
+        XCTAssertEqual(model.confirmState, .done(.unsure))
+        second.created_at = first.created_at
+        second.group_id = "other"
+        client.foundByDog["2"] = [second]
+        await model.checkOutcome()
+        XCTAssertEqual(model.confirmState, .done(.unsure))
+        second.group_id = "g"
+        client.foundByDog["2"] = [second, second]
+        await model.checkOutcome()
+        XCTAssertEqual(model.confirmState, .done(.unsure))
+        client.foundByDog["2"] = [second]
+        await model.checkOutcome()
+        XCTAssertEqual(model.bookedSummary?.bookingIds, ["b1", "b2"])
+        XCTAssertEqual(client.sentRequests.count, 1)
+    }
+
+    func testPartialGroupStaysUnsure() async {
         let (model, _) = await summaryStep { client in
             client.sendResult = .unknown
-            client.foundByDog = ["1": [BookedRow(id: "b1", booking_date: "2026-11-24", slot: "09:30", status: "Booked", deposit_required: false)]]
+            client.foundByDog = ["1": [BookedRow(id: "b1", dog_id: "1", group_id: "group", created_at: "2026-11-23T12:00:01Z", booking_date: "2026-11-24", slot: "09:30", service: "full-groom", status: "Booked", deposit_required: false)]]
         }
         await model.confirm()
-        guard case .done(.booked(let booked)) = model.confirmState else { return XCTFail("\(model.confirmState)") }
-        XCTAssertEqual(booked.bookingIds, ["b1"])
-        XCTAssertEqual(booked.deposit, .unknown)
+        XCTAssertEqual(model.confirmState, .done(.unsure))
     }
 
     // MARK: the deposit over several rows
