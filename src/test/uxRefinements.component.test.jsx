@@ -195,17 +195,17 @@ describe("UX Refinement: WhatsAppInboxCard generic conversation rows", () => {
 });
 
 describe("UX Refinement: BookingHistoryCard collapsed activity history", () => {
-  it("starts collapsed by default and expands when the history icon is clicked", () => {
+  it("starts collapsed by default and expands when the card header is clicked", () => {
     render(<BookingHistoryCard />);
 
-    expect(screen.getByText(/Recent activity/i)).toBeInTheDocument();
+    const toggleBtn = screen.getByRole("button", { name: /booking activity/i });
+    expect(toggleBtn).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText(/Alfie/i)).not.toBeVisible();
 
-    expect(screen.queryByText(/Alfie/i)).toBeNull();
-
-    const toggleBtn = screen.getByRole("button", { name: /expand activity history/i });
     fireEvent.click(toggleBtn);
 
-    expect(screen.getByText(/Alfie/i)).toBeInTheDocument();
+    expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/Alfie/i)).toBeVisible();
   });
 });
 
