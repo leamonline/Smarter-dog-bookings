@@ -98,7 +98,10 @@ describe("cross-agent Supabase migration guard", () => {
     expect(guardHook.PreToolUse).toHaveLength(1);
 
     const entry = guardHook.PreToolUse[0];
-    expect(entry.matcher).toBe("call_mcp_tool|.*apply_migration.*");
+    const matcher = new RegExp(entry.matcher);
+    for (const name of ["call_mcp_tool", "apply_migration", "supabase_mcp__execute_sql", "supabase__deploy_edge_function"]) {
+      expect(name).toMatch(matcher);
+    }
     expect(entry.hooks).toEqual([
       {
         type: "command",
@@ -117,7 +120,7 @@ describe("cross-agent Supabase migration guard", () => {
     const claudeSettings = JSON.parse(readFileSync(claudeSettingsPath, "utf8"));
     expect(claudeSettings.permissions).toBeUndefined();
     const claudePre = claudeSettings.hooks.PreToolUse[0];
-    expect(claudePre.matcher).toBe("mcp__Supabase__.*|Bash");
+    expect(claudePre.matcher).toBe("^(Bash|mcp__.*)$");
     expect(claudePre.hooks[0].onFailure).toBe("block");
 
     const mcpConfig = JSON.parse(readFileSync(mcpConfigPath, "utf8"));
@@ -151,7 +154,7 @@ describe("cross-agent Supabase migration guard", () => {
     }
   });
 
-  it("permits Antigravity apply_migration only for staging and denies production, missing, unknown, mutating and malformed inputs", () => {
+  it("requires Antigravity approval for staging apply_migration and denies production, missing, unknown, mutating and malformed inputs", () => {
     const stagingCall = antigravityCallMcpPayload("supabase_mcp", "apply_migration", {
       project_id: STAGING_PROJECT_REF,
       name: "test_migration",
@@ -163,14 +166,14 @@ describe("cross-agent Supabase migration guard", () => {
       dirname(antigravityHooksPath),
     );
     expect(stagingResult.status).toBe(0);
-    expect(JSON.parse(stagingResult.stdout).decision).toBe("allow");
+    expect(JSON.parse(stagingResult.stdout).decision).toBe("force_ask");
 
     const stringArgsStaging = antigravityCallMcpPayload(
       "supabase_mcp",
       "apply_migration",
       JSON.stringify({ project_id: STAGING_PROJECT_REF, name: "m", query: "select 1;" }),
     );
-    expect(evalAntigravity(stringArgsStaging).decision).toBe("allow");
+    expect(evalAntigravity(stringArgsStaging).decision).toBe("force_ask");
 
     const directStaging = JSON.stringify({
       hookEventName: "PreToolUse",
@@ -179,7 +182,7 @@ describe("cross-agent Supabase migration guard", () => {
         args: { project_id: STAGING_PROJECT_REF },
       },
     });
-    expect(evalAntigravity(directStaging).decision).toBe("allow");
+    expect(evalAntigravity(directStaging).decision).toBe("force_ask");
 
     const deniedCases = [
       [
@@ -306,10 +309,10 @@ describe("cross-agent Supabase migration guard", () => {
       project_id: STAGING_PROJECT_REF,
       query: "select 1;",
     });
-    expect(evalAntigravity(stagingSql).decision).toBe("ask");
+    expect(evalAntigravity(stagingSql).decision).toBe("force_ask");
 
     const listProjects = antigravityCallMcpPayload("supabase_mcp", "list_projects", {});
-    expect(evalAntigravity(listProjects).decision).toBe("ask");
+    expect(evalAntigravity(listProjects).decision).toBe("force_ask");
 
     const unrelatedMcp = antigravityCallMcpPayload("context7_context7", "query-docs", {
       libraryId: "/vercel/ai",
@@ -326,9 +329,9 @@ describe("cross-agent Supabase migration guard", () => {
     const stagingOut = runClaudeAdapter(staging);
     expect(stagingOut.status).toBe(0);
     expect(JSON.parse(stagingOut.stdout).hookSpecificOutput.permissionDecision).toBe(
-      "allow",
+      "ask",
     );
-    expect(evalClaude(staging, "codex")).toBe("allow");
+    expect(evalClaude(staging, "codex")).toBe("ask");
 
     const deniedPayloads = [
       JSON.stringify({
@@ -480,5 +483,82 @@ describe("cross-agent Supabase migration guard", () => {
           "Blocked direct `supabase db push` in agent shell; use disposable local tests or the target-verified migration workflows.",
       },
     });
+  });
+});
+
+describe("owner approval boundaries (#1324)", () => {
+  it.each(["apply_migration", "execute_sql", "deploy_edge_function", "restore_project",
+    "create_edge_function_secret", "run_notebook", "future_operation"])(
+    "requires approval on staging and denies other targets for %s", (tool) => {
+      for (const project_id of [STAGING_PROJECT_REF, PRODUCTION_PROJECT_REF, undefined, "unknown"]) {
+        const staging = project_id === STAGING_PROJECT_REF;
+        for (const prefix of ["mcp__supabase-staging__", "mcp__codex_apps__supabase_"]) {
+          const input = JSON.stringify({ tool_name: prefix + tool, tool_input: { project_id } });
+          expect(evalClaude(input, "codex")).toBe(staging ? "ask" : "deny");
+        }
+        const call = antigravityCallMcpPayload("supabase", tool, { project_id });
+        expect(evalAntigravity(call).decision).toBe(staging ? "force_ask" : "deny");
+      }
+    },
+  );
+
+  it("checks direct Antigravity operations and rejects conflicting targets", () => {
+    const direct = (name: string, args: object) => evalAntigravity(JSON.stringify({
+      toolCall: { name, args },
+    })).decision;
+    for (const tool of ["supabase_mcp__execute_sql", "supabase__deploy_edge_function", "apply_migration"]) {
+      expect(direct(tool, { project_id: STAGING_PROJECT_REF })).toBe("force_ask");
+      expect(direct(tool, { project_id: PRODUCTION_PROJECT_REF })).toBe("deny");
+      expect(direct(tool, {
+        project_id: STAGING_PROJECT_REF, Arguments: { project_id: PRODUCTION_PROJECT_REF },
+      })).toBe("deny");
+    }
+  });
+
+  it("protects sensitive reads and leaves other apps alone", () => {
+    for (const tool of ["query_logs", "get_notebook", "get_edge_function"]) {
+      const call = antigravityCallMcpPayload("supabase", tool, { project_id: STAGING_PROJECT_REF });
+      expect(evalAntigravity(call).decision).toBe("force_ask");
+    }
+    const other = JSON.stringify({ tool_name: "mcp__codex_apps__github_fetch_issue", tool_input: {} });
+    expect(evalClaude(other, "codex")).toBe("none");
+  });
+
+  it("asks for staging shell operations and gives denial precedence in chains", () => {
+    const shell = (command: string) =>
+      evalClaude(JSON.stringify({ tool_name: "Bash", tool_input: { command } }), "codex");
+    const deploy = "supabase functions deploy example --project-ref " + STAGING_PROJECT_REF;
+    expect(shell(deploy)).toBe("ask");
+    expect(shell("supabase functions delete example --project-ref " + PRODUCTION_PROJECT_REF)).toBe("deny");
+    expect(shell("supabase secrets set EXAMPLE=value --project-ref " + STAGING_PROJECT_REF)).toBe("ask");
+    expect(shell("supabase db reset --linked")).toBe("deny");
+    expect(shell("supabase db reset --local")).toBe("none");
+    expect(shell(deploy + " && supabase db push")).toBe("deny");
+    expect(shell(deploy + "-clone")).toBe("deny");
+    expect(shell(deploy + " --project-ref other")).toBe("deny");
+    expect(shell("curl https://api.supabase.com/v1/projects/" + STAGING_PROJECT_REF + "/database/query")).toBe("ask");
+    expect(shell("curl https://api.supabase.com/v2/projects/" + PRODUCTION_PROJECT_REF + "/functions")).toBe("deny");
+  });
+
+  it("runs the tracked Codex hook from a nested directory and fails closed without a launcher", () => {
+    const config = JSON.parse(readFileSync(join(root, ".codex/hooks.json"), "utf8"));
+    const [entry] = config.hooks.PreToolUse;
+    expect(entry.matcher).toBe("^(Bash|mcp__.*)$");
+    expect(execFileSync("git", ["ls-files", ".codex/hooks.json"], { cwd: root, encoding: "utf8" }).trim())
+      .toBe(".codex/hooks.json");
+    const [hook] = entry.hooks;
+    expect(hook).toMatchObject({ type: "command", timeout: 10 });
+    const input = JSON.stringify({
+      tool_name: "mcp__codex_apps__supabase_execute_sql",
+      tool_input: { project_id: PRODUCTION_PROJECT_REF },
+    });
+    const run = (cwd: string) => spawnSync("sh", ["-c", hook.command], { cwd, input, encoding: "utf8" });
+    const nested = run(join(root, "src/security"));
+    expect(nested.status).toBe(0);
+    expect(JSON.parse(nested.stdout).hookSpecificOutput.permissionDecision).toBe("deny");
+    const missing = mkdtempSync(join(tmpdir(), "missing launcher "));
+    tempDirs.push(missing);
+    execFileSync("git", ["init", "-q", missing]);
+    expect(run(missing).status).toBe(2);
   });
 });

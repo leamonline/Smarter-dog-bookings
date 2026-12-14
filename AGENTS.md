@@ -40,6 +40,21 @@ Implementation does not silently overrule signed product policy. Record a materi
 - Record implementation discoveries that invalidate a plan in the plan and issue before continuing.
 - Link the issue, plan, requirements and ADRs in the pull request where they govern the change.
 
+## Supabase access for every agent
+
+- Verify the project and operation before using any connector, shell, saved
+  credential or workflow. Use the matching scoped diagnostics credential for
+  routine structure and sanitised advisor checks where its grants permit.
+  Staging fixtures must be synthetic. Stop if their origin is uncertain.
+- Obtain explicit owner approval for the exact environment, purpose and scope
+  before production customer reads, unrestricted SQL, migrations, deployments,
+  secret management, restores or other hosted changes on either project.
+  Explain impact, validation and recovery first. Approval ends with the
+  specified operation. Do not infer it from tool availability or past work.
+- Keep release gates intact. If approval cannot be enforced, stop and hand
+  the operation to the owner. Never retry through a broader credential.
+  Record only sanitised evidence. Follow the [access procedure](docs/hosted-supabase-target-guard.md#agent-approvals).
+
 ## Repository invariants
 
 - PostgreSQL is the final capacity and booking-conflict authority. Browser and Deno checks are preflight only; keep all governed implementations and tests in parity.

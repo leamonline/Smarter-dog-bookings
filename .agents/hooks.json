@@ -2,7 +2,7 @@
   "supabase-migration-guard": {
     "PreToolUse": [
       {
-        "matcher": "call_mcp_tool|.*apply_migration.*",
+        "matcher": "call_mcp_tool|.*apply_migration.*|.*supabase.*__.*",
         "hooks": [
           {
             "type": "command",
