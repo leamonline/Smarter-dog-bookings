@@ -63,7 +63,7 @@ export function SafetyNote({ facts, dogName }) {
   const headingId = useId();
   if (!facts.length) return null;
   return (
-    <div className="relative mt-3 rounded-xl border border-brand-coral bg-brand-coral-light p-3 text-body text-brand-coral-text [overflow-wrap:anywhere]">
+    <div className="relative mt-3 rounded-tile border border-brand-coral bg-brand-coral-light p-3 text-body text-brand-coral-text [overflow-wrap:anywhere]">
       <span aria-hidden="true" className="absolute -top-px left-4 size-3 -translate-y-1/2 rotate-45 border-l border-t border-brand-coral bg-brand-coral-light" />
       <h3 id={headingId} className="flex items-center gap-2 font-bold">
         <Flag size={14} fill="currentColor" aria-hidden="true" className="shrink-0" />
