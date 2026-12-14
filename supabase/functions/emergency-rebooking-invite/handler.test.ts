@@ -70,7 +70,7 @@ Deno.test("enforces 429 rate limit", async () => {
 
 Deno.test("hashes token before calling resolve RPC and never passes plaintext token", async () => {
   const expectedHash = await hashInvitationToken(VALID_TOKEN);
-  const captured: { args: Record<string, unknown> | null } = { args: null };
+  let capturedArgs: Record<string, unknown> = {};
   const handler = createEmergencyRebookingInviteHandler({
     isEnabled: () => true,
     allowedOrigins: new Set(["https://smarterdog.co.uk"]),
@@ -78,15 +78,15 @@ Deno.test("hashes token before calling resolve RPC and never passes plaintext to
       if (fn === "emergency_rebooking_rate_limit") {
         return { data: true, error: null };
       }
-      captured.args = args;
+      capturedArgs = args;
       return { data: { status: "active", closureDate: "2099-07-06" }, error: null };
     },
   });
 
   const res = await handler(post({ token: VALID_TOKEN, action: "resolve" }));
   assertEquals(res.status, 200);
-  assertEquals(captured.args?.p_token_hash, expectedHash);
-  assertEquals(JSON.stringify(captured.args).includes(VALID_TOKEN), false);
+  assertEquals(capturedArgs.p_token_hash, expectedHash);
+  assertEquals(JSON.stringify(capturedArgs).includes(VALID_TOKEN), false);
 });
 
 Deno.test("maps capacity conflict on rebook to 409 and unknown invitation to 404 unavailable", async () => {

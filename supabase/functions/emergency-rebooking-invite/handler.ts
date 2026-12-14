@@ -117,8 +117,6 @@ export function createEmergencyRebookingInviteHandler(customDeps?: EmergencyInvi
 
     const verifiedToken = verifyEmergencyInvitationToken(body.token);
     if (!verifiedToken) {
-      // Not a token at all: refused before any lookup. The body is the same
-      // uniform "unavailable" the page shows for an unknown or spent link.
       return json({ status: "unavailable" }, 401);
     }
 

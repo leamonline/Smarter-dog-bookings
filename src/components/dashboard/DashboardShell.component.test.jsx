@@ -1,6 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DashboardShell } from "./DashboardShell.jsx";
+import { SidebarCard } from "./SidebarCard.jsx";
+import { StrictMode } from "react";
+import { CalendarDays } from "lucide-react";
 
 // The shell used to measure the left column with a ResizeObserver and cap the
 // other two to whatever it found. These tests replace that contract: height
@@ -110,4 +113,26 @@ describe("DashboardShell", () => {
     expect(screen.getByText("Booking grid")).toBeInTheDocument();
     expect(screen.queryByText("Week overview")).not.toBeInTheDocument();
   });
+});
+
+it("keeps the two most recently opened sidebar cards across both slots", () => {
+  const card = title => <SidebarCard title={title} icon={CalendarDays}>{title} body</SidebarCard>;
+  render(
+    <StrictMode>
+      <DashboardShell
+        left={<>{card("Calendar")}{card("Revenue")}</>}
+        workflow={<>{card("Reminders")}{card("Waitlist")}</>}
+      />
+    </StrictMode>,
+  );
+  const open = () => screen.getAllByRole("button", { expanded: true }).map(button => button.textContent);
+  const toggle = name => fireEvent.click(screen.getByRole("button", { name }));
+  expect(open()).toEqual(["Calendar", "Revenue"]);
+  toggle("Reminders");
+  expect(open()).toEqual(["Revenue", "Reminders"]);
+  toggle("Calendar");
+  expect(open()).toEqual(["Calendar", "Reminders"]);
+  toggle("Reminders");
+  toggle("Waitlist");
+  expect(open()).toEqual(["Calendar", "Waitlist"]);
 });

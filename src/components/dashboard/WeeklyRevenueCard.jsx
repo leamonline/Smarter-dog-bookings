@@ -72,11 +72,8 @@ export function WeeklyRevenueCard({
   return (
     <section
       aria-label="Revenue summary"
-      className="bg-white rounded-card border border-slate-200/70 p-4"
+      className="px-3 pb-3"
     >
-      <h2 className="text-label text-ink-muted mb-3">
-        Revenue
-      </h2>
 
       <div className="flex flex-col gap-3">
         <RevenueBar

@@ -275,9 +275,6 @@ create table if not exists smarter_dog_private.emergency_rebooking_invitations (
   closure_id uuid not null references public.emergency_closures(id) on delete restrict,
   affected_visit_id uuid not null references public.emergency_closure_visits(id) on delete restrict,
   human_id uuid not null references public.humans(id) on delete restrict,
-  -- Who the link was sent to. A visit can notify more than one person, and
-  -- each holds their own link, so issuing one never revokes another's.
-  recipient_id uuid not null references public.humans(id) on delete restrict,
   token_hash text not null unique,
   status text not null default 'active' check (status in ('active', 'consumed', 'revoked', 'expired')),
   issued_at timestamptz not null default now(),
@@ -289,10 +286,8 @@ create table if not exists smarter_dog_private.emergency_rebooking_invitations (
   view_count integer not null default 0 check (view_count >= 0)
 );
 
--- One live link per person per visit: everyone the booking notifies holds
--- their own, and a new one replaces only that person's previous link.
-create unique index if not exists emergency_rebooking_one_active_invite_per_recipient
-  on smarter_dog_private.emergency_rebooking_invitations (affected_visit_id, recipient_id)
+create unique index if not exists emergency_rebooking_one_active_invite_per_visit
+  on smarter_dog_private.emergency_rebooking_invitations (affected_visit_id)
   where status = 'active';
 
 create table if not exists smarter_dog_private.emergency_rebooking_claims (

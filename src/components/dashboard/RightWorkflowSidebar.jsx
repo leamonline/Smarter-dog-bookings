@@ -4,10 +4,7 @@
 // Right-rail container. Owns the four data hooks once (so the cards
 // don't double-subscribe), resolves a tone record per card, sorts
 // the cards by tone (attention > active > calm) with within-tone
-// urgency as the tiebreak, and collapses to a single one-line summary
-// when every card is calm. Activity feed stays below the rail.
-// ============================================================
-
+// urgency as the tiebreak. Keep quiet workflows accessible at zero.
 import { CompactWorkflow } from "./CompactWorkflow";
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
@@ -18,7 +15,7 @@ import { TodoListCard } from "./TodoListCard.jsx";
 import { BookingHistoryCard } from "./BookingHistoryCard.jsx";
 import { DeliveryFailuresCard } from "./DeliveryFailuresCard.jsx";
 import { AgentFailuresCard } from "./AgentFailuresCard.jsx";
-import { RightRailCalmRow } from "./RightRailCalmRow.jsx";
+
 import { useWhatsAppSummary } from "../../supabase/hooks/useWhatsAppSummary";
 import { useTomorrowReminders } from "../../supabase/hooks/useTomorrowReminders";
 import { useDeliveryFailures } from "../../supabase/hooks/useDeliveryFailures";
@@ -66,14 +63,7 @@ export function RightWorkflowSidebar({ onOpenWaitlist, onOpenTodos, onOpenRemind
     todos,
   ]);
 
-  const anyLoading =
-    inboxData.loading ||
-    remindersData.loading ||
-    waitlistLoading ||
-    todosLoading ||
-    failuresData.loading ||
-    agentFailuresData.loading;
-
+  const errors = { inbox: inboxData.error, reminders: remindersData.error, waitlist: waitlistError, todos: todosError };
   const hasError = inboxData.error || remindersData.error || waitlistError ||
     todosError || failuresData.error || agentFailuresData.error;
 
@@ -175,46 +165,17 @@ export function RightWorkflowSidebar({ onOpenWaitlist, onOpenTodos, onOpenRemind
     ],
   );
 
-  // While anything is still loading we don't yet know each card's true tone,
-  // so keep them all as full cards rather than collapsing prematurely.
-  const loud = anyLoading ? cards : cards.filter((c) => c.tone.tone !== "calm");
-  const calm = anyLoading ? [] : cards.filter((c) => c.tone.tone === "calm");
-
-  // Each calm card folds into a single tertiary-link chip in the summary row.
-  const calmChipFor = (key) => {
-    switch (key) {
-      case "inbox":
-        return { key, label: inboxData.error ? "Inbox" : "Inbox clear", onClick: () => navigate("/whatsapp") };
-      case "reminders":
-        return {
-          key,
-          label: remindersData.error ? "Reminders" : remindersData.totalCount > 0 ? "All reminders sent" : "No bookings tomorrow",
-          onClick: onOpenReminders,
-        };
-      case "waitlist":
-        return { key, label: waitlistError ? "Waitlist" : "Waitlist empty", onClick: onOpenWaitlist };
-      case "todos":
-        return { key, label: todosError ? "Tasks" : "All sorted", onClick: onOpenTodos };
-      default:
-        return null;
-    }
-  };
-  const calmChips = calm.map((c) => calmChipFor(c.key)).filter(Boolean);
-
   return (
     <aside
       className="flex flex-col gap-2"
       aria-label="Workflow inbox and quick actions"
     >
-      <CompactWorkflow.Provider value={true}>
-        {loud.map((c) => (
-          <div key={c.key}>{c.node}</div>
-        ))}
-      </CompactWorkflow.Provider>
+      {cards.map(({ key, node }) => (
+        <CompactWorkflow.Provider key={key} value={errors[key] ? "error" : true}>
+          {node}
+        </CompactWorkflow.Provider>
+      ))}
       {hasError && <p role="alert">Some workflow updates couldn’t be loaded.</p>}
-      {calmChips.length > 0 && (
-        <RightRailCalmRow chips={calmChips} allClear={!hasError && loud.length === 0} />
-      )}
       <BookingHistoryCard />
     </aside>
   );

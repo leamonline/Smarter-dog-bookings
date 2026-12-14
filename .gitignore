@@ -24,15 +24,21 @@ test-results/
 /.agents/skills/*
 !/.agents/skills/smarter-dog-booking-change/
 !/.agents/skills/smarter-dog-release-review/
+!/.agents/skills/smarter-dog-codebase-memory/
 /.agents/skills/smarter-dog-booking-change/*
 /.agents/skills/smarter-dog-release-review/*
+/.agents/skills/smarter-dog-codebase-memory/*
 !/.agents/skills/smarter-dog-booking-change/SKILL.md
 !/.agents/skills/smarter-dog-release-review/SKILL.md
+!/.agents/skills/smarter-dog-codebase-memory/SKILL.md
 # Claude Code: keep personal/local state out, but track the shared SessionStart
 # hook so every session provisions the database-test stack the same way.
 .claude/*
 !.claude/hooks/
 !.claude/settings.json
+!.claude/agents/
+.claude/agents/*
+!.claude/agents/codebase-memory.md
 .claude/settings.local.json
 .claude-scratch/
 .codex/*

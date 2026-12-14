@@ -2,8 +2,9 @@
 
 **Status:** Built, not live. Every switch below defaults off.
 **Authority:** How invitations are sent, retried and recovered. The database
-functions in migrations `20261215100000` and `20261215110000` are the source of
-truth; this page explains them.
+functions in migrations `20261215100000`, `20261215110000` and `20261215120000`
+(per-recipient links and the recovery job) are the source of truth; this page
+explains them.
 
 When staff close a day in an emergency, every displaced visit gets a
 notification row for each person the booking notifies. Staff approve those
