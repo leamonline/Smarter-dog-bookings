@@ -19,9 +19,9 @@
 --   * Zero-affected-visit closures release reservations immediately while
 --     preserving the closed status of closure_date and full audit history.
 --   * Auto-release never opens a date, so any date closed independently for
---     another reason remains closed. It only re-closes a normally closed day
---     this closure opened, and keeps that day staff-only instead while
---     replacement bookings remain on it (retained_staff_only).
+--     another reason remains closed. A normally closed day this closure
+--     opened is closed again if nobody is booked on it; if anyone is, its
+--     free times join ordinary online booking like any other open day.
 -- ============================================================
 
 begin;
@@ -82,7 +82,7 @@ create table if not exists public.emergency_closure_reservations (
   closure_id uuid not null references public.emergency_closures(id) on delete restrict,
   reserved_date date not null,
   position smallint not null check (position between 1 and 3),
-  status text not null default 'active' check (status in ('active', 'retained_staff_only', 'released')),
+  status text not null default 'active' check (status in ('active', 'released')),
   was_normally_closed boolean not null default false,
   staffing_authorised boolean not null default false,
   staffing_authorised_by uuid references auth.users(id),
@@ -93,7 +93,7 @@ create table if not exists public.emergency_closure_reservations (
   released_at timestamptz,
   release_reason text check (
     release_reason is null
-    or release_reason in ('all_visits_resolved', 'zero_affected_visits', 'closure_cancelled', 'superseded')
+    or release_reason in ('all_visits_resolved', 'zero_affected_visits', 'closure_cancelled')
   ),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -112,12 +112,9 @@ create table if not exists public.emergency_closure_reservations (
 comment on table public.emergency_closure_reservations is
   'Up to 3 replacement dates privately reserved for one emergency closure. Ordinary customers are blocked from booking active reserved dates at the database trigger and availability layers.';
 
--- One holding reservation per date. A retained_staff_only row still holds its
--- date: it is a normally closed day the salon opened for replacements, kept
--- private after the closure ended because replacement bookings remain on it.
 create unique index if not exists emergency_closure_reservations_one_active_date
   on public.emergency_closure_reservations (reserved_date)
-  where status in ('active', 'retained_staff_only');
+  where status = 'active';
 
 create index if not exists emergency_closure_reservations_closure_pos_idx
   on public.emergency_closure_reservations (closure_id, position);
@@ -595,7 +592,6 @@ declare
   v_closure public.emergency_closures%rowtype;
   v_has_unresolved boolean;
   v_released_dates date[] := '{}'::date[];
-  v_retained_dates date[] := '{}'::date[];
   v_reclosed_dates date[] := '{}'::date[];
   v_res public.emergency_closure_reservations%rowtype;
   v_release_reason text;
@@ -651,12 +647,11 @@ begin
   end;
 
   -- Release never OPENS a date, so a date closed independently (holiday,
-  -- manual closure) stays closed. It only undoes what activation did: a
-  -- normally closed day that this closure opened (opened_by_closure) goes
-  -- back to its prior setting, unless replacement bookings are on it. Then
-  -- it stays open for those bookings and staff, but private: the
-  -- retained_staff_only row keeps ordinary customers off it in the
-  -- reservation trigger, the change-request guard and the availability RPCs.
+  -- manual closure) stays closed. It only undoes what activation did when
+  -- nobody ended up booked there: a normally closed day this closure opened
+  -- (opened_by_closure) with no seat-occupying bookings goes back to its
+  -- prior setting. A day with any booking stays open, and releasing its
+  -- reservation is what hands its free times to ordinary online booking.
   for v_res in
     select r.*
       from public.emergency_closure_reservations r
@@ -665,37 +660,29 @@ begin
      order by r.position
      for update
   loop
-    if v_res.opened_by_closure and exists (
+    if v_res.opened_by_closure and not exists (
       select 1
         from public.bookings b
        where b.booking_date = v_res.reserved_date
          and public.booking_occupies_seat(b.status)
     ) then
-      update public.emergency_closure_reservations
-         set status = 'retained_staff_only',
-             release_reason = v_release_reason
-       where id = v_res.id;
-      v_retained_dates := array_append(v_retained_dates, v_res.reserved_date);
-    else
-      if v_res.opened_by_closure then
-        -- Only if the day is still open as activation left it: a later staff
-        -- decision about the day wins.
-        update public.day_settings ds
-           set is_open = v_res.prior_day_is_open
-         where ds.setting_date = v_res.reserved_date
-           and ds.is_open is true;
-        if found then
-          v_reclosed_dates := array_append(v_reclosed_dates, v_res.reserved_date);
-        end if;
+      -- Only if the day is still open as activation left it: a later staff
+      -- decision about the day wins.
+      update public.day_settings ds
+         set is_open = v_res.prior_day_is_open
+       where ds.setting_date = v_res.reserved_date
+         and ds.is_open is true;
+      if found then
+        v_reclosed_dates := array_append(v_reclosed_dates, v_res.reserved_date);
       end if;
-
-      update public.emergency_closure_reservations
-         set status = 'released',
-             released_at = now(),
-             release_reason = v_release_reason
-       where id = v_res.id;
-      v_released_dates := array_append(v_released_dates, v_res.reserved_date);
     end if;
+
+    update public.emergency_closure_reservations
+       set status = 'released',
+           released_at = now(),
+           release_reason = v_release_reason
+     where id = v_res.id;
+    v_released_dates := array_append(v_released_dates, v_res.reserved_date);
   end loop;
 
   update public.emergency_closures
@@ -727,8 +714,7 @@ begin
     jsonb_build_object(
       'trigger', p_trigger,
       'releasedDates', v_released_dates,
-      'reclosedDates', v_reclosed_dates,
-      'retainedStaffOnlyDates', v_retained_dates
+      'reclosedDates', v_reclosed_dates
     )
   );
 
@@ -1003,13 +989,7 @@ begin
        and r.status = 'active'
      limit 1;
 
-    v_was_closed := not smarter_dog_private.holiday_day_is_open(v_d, v_ds.is_open)
-      or exists (
-        select 1
-          from public.emergency_closure_reservations rr
-         where rr.reserved_date = v_d
-           and rr.status = 'retained_staff_only'
-      );
+    v_was_closed := not smarter_dog_private.holiday_day_is_open(v_d, v_ds.is_open);
 
     select count(*)::integer
       into v_existing_count
@@ -1145,8 +1125,6 @@ declare
   v_staffing_note text;
   v_ds public.day_settings%rowtype;
   v_was_closed boolean;
-  v_inherited boolean;
-  v_inherited_prior boolean;
   v_existing_count integer;
   v_visit jsonb;
   v_affected_visit_id uuid;
@@ -1361,32 +1339,11 @@ begin
     end if;
 
     select * into v_ds from public.day_settings ds where ds.setting_date = v_d;
-    v_was_closed := not smarter_dog_private.holiday_day_is_open(v_d, v_ds.is_open)
-      or exists (
-        select 1
-          from public.emergency_closure_reservations rr
-         where rr.reserved_date = v_d
-           and rr.status = 'retained_staff_only'
-      );
+    v_was_closed := not smarter_dog_private.holiday_day_is_open(v_d, v_ds.is_open);
 
     if v_was_closed and not v_staffing_auth then
       raise exception 'replacement_date_closed_requires_staffing_auth' using errcode = '22023';
     end if;
-
-    -- A retained_staff_only day from an earlier closure passes to this one:
-    -- it keeps the original "was closed" record, so this closure's release
-    -- can still put the day back to closed.
-    v_inherited_prior := null;
-    v_inherited := false;
-    update public.emergency_closure_reservations rr
-       set status = 'released',
-           released_at = now(),
-           release_reason = 'superseded'
-     where rr.reserved_date = v_d
-       and rr.status = 'retained_staff_only'
-    returning true, rr.prior_day_is_open
-      into v_inherited, v_inherited_prior;
-    v_inherited := coalesce(v_inherited, false);
 
     if v_was_closed and v_staffing_auth and jsonb_array_length(v_preview->'affectedVisits') > 0 then
       insert into public.day_settings (setting_date, is_open)
@@ -1428,9 +1385,8 @@ begin
       case when v_was_closed or v_staffing_auth then v_actor else null end,
       case when v_was_closed or v_staffing_auth then now() else null end,
       v_staffing_note,
-      case when v_inherited then v_inherited_prior else v_ds.is_open end,
-      v_inherited
-        or (v_was_closed and v_staffing_auth and jsonb_array_length(v_preview->'affectedVisits') > 0)
+      v_ds.is_open,
+      (v_was_closed and v_staffing_auth and jsonb_array_length(v_preview->'affectedVisits') > 0)
     );
   end loop;
 

@@ -92,8 +92,8 @@ describe('emergency rebooking migrations security and invariants', () => {
     expect(updates).toHaveLength(1);
     expect(updates[0]).toMatch(/set\s+is_open\s*=\s*v_res\.prior_day_is_open/i);
     expect(updates[0]).toMatch(/and\s+ds\.is_open\s+is\s+true/i);
-    // ...and only for a reservation this closure opened.
-    const guardIdx = releaseBody.search(/if\s+v_res\.opened_by_closure\s+then/i);
+    // ...and only for a reservation this closure opened that nobody is booked on.
+    const guardIdx = releaseBody.search(/if\s+v_res\.opened_by_closure\s+and\s+not\s+exists/i);
     expect(guardIdx).toBeGreaterThan(-1);
     expect(guardIdx).toBeLessThan(releaseBody.search(/update\s+public\.day_settings/i));
   });

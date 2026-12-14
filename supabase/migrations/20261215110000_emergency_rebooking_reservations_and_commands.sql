@@ -66,7 +66,7 @@ begin
     into v_reserved_closure_id
     from public.emergency_closure_reservations r
    where r.reserved_date = new.booking_date
-     and r.status in ('active', 'retained_staff_only')
+     and r.status = 'active'
    limit 1;
 
   if v_reserved_closure_id is not null then
@@ -114,7 +114,7 @@ begin
        select 1
          from public.emergency_closure_reservations r
         where r.reserved_date = new.requested_booking_date
-          and r.status in ('active', 'retained_staff_only')
+          and r.status = 'active'
      ) then
     raise exception 'That date is currently closed for online booking'
       using errcode = 'P0001',
@@ -164,7 +164,7 @@ begin
   with reserved as (
     select r.reserved_date
       from public.emergency_closure_reservations r
-     where r.status in ('active', 'retained_staff_only')
+     where r.status = 'active'
        and r.reserved_date between p_start and p_end
   ),
   ds_rows as (
@@ -207,13 +207,13 @@ begin
    where ds.setting_date = v_today
      and a.slot = any (coalesce(ds.immediate_slots, '{}'::text[]))
      and coalesce(ds.is_open, extract(isodow from v_today) in (1, 2, 3))
-     -- Emergency Rebooking: a reserved replacement date, or a normally closed
-     -- day kept open only for its replacement bookings, is never offered here.
+     -- Emergency Rebooking: a date reserved for displaced customers is never
+     -- offered here until the closure releases it.
      and not exists (
        select 1
          from public.emergency_closure_reservations r
         where r.reserved_date = v_today
-          and r.status in ('active', 'retained_staff_only')
+          and r.status = 'active'
      )
      and not (coalesce(ds.overrides -> a.slot ->> '0', '') = 'blocked'
           and coalesce(ds.overrides -> a.slot ->> '1', '') = 'blocked')
@@ -254,13 +254,13 @@ as $$
              is_open,
              extract(isodow from day_date) in (1, 2, 3)  -- Mon=1, Tue=2, Wed=3
            ) = true
-       -- Emergency Rebooking: a reserved replacement date, or a normally closed
-       -- day kept open only for its replacement bookings, is never offered here.
+       -- Emergency Rebooking: a date reserved for displaced customers is never
+       -- offered here until the closure releases it.
        and not exists (
          select 1
            from public.emergency_closure_reservations r
           where r.reserved_date = day_date
-            and r.status in ('active', 'retained_staff_only')
+            and r.status = 'active'
        )
   ),
   daily_cap as (
@@ -381,13 +381,13 @@ begin
              ds.is_open,
              extract(isodow from d.d) in (1, 2, 3)  -- Mon=1, Tue=2, Wed=3
            ) = true
-       -- Emergency Rebooking: a reserved replacement date, or a normally closed
-       -- day kept open only for its replacement bookings, is never offered here.
+       -- Emergency Rebooking: a date reserved for displaced customers is never
+       -- offered here until the closure releases it.
        and not exists (
          select 1
            from public.emergency_closure_reservations r
           where r.reserved_date = d.d
-            and r.status in ('active', 'retained_staff_only')
+            and r.status = 'active'
        )
        -- Same-day rule (mirrors validate_booking_calendar): today counts
        -- only when at least one staff-flagged slot is still 30+ minutes
