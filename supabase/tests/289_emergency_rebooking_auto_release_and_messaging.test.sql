@@ -5,7 +5,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(31);
+select plan(32);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -314,9 +314,19 @@ select is(
 );
 
 select is(
-  (select count(*) from public.salon_todos where kind = 'emergency_rebooking_followup' and human_id = '28800000-0000-4000-8000-000000000011' and not done)::int,
+  (select count(*) from public.salon_todos where human_id = '28800000-0000-4000-8000-000000000011' and not done)::int,
   1,
-  'decline_dates creates one open staff follow-up task'
+  'decline_dates leaves exactly one open to-do for the visit (no duplicate)'
+);
+
+select ok(
+  (select t.kind = 'closure_rearrangement'
+          and t.text like '%none of the offered dates work%'
+          and t.id = (select followup_todo_id from public.emergency_closure_visits
+                       where human_id = '28800000-0000-4000-8000-000000000011')
+     from public.salon_todos t
+    where t.human_id = '28800000-0000-4000-8000-000000000011' and not t.done),
+  'decline_dates rewrites the existing closure to-do and links it as the follow-up'
 );
 
 -- Before resolving the last visit, independently mark 2099-04-14 as closed in day_settings

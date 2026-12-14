@@ -10,7 +10,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(21);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -233,6 +233,24 @@ select ok(
      join public.emergency_closures c on c.id = r.closure_id
     where c.idempotency_key = 'closure-289-c'),
   '18: closure C inherits the original closed state of the Thursday'
+);
+
+-- Flagging manual assistance reuses the visit's closure to-do (no duplicate).
+set local request.jwt.claims = '{"sub":"28900000-0000-4000-8000-000000000001","role":"authenticated"}';
+set local role authenticated;
+select public.staff_mark_emergency_visit_manual_assistance(
+  (select id from public.emergency_closure_visits where human_id = '28900000-0000-4000-8000-000000000012'),
+  'Needs a call about the new time'
+);
+
+reset role;
+select ok(
+  (select count(*) = 1
+          and bool_and(t.kind = 'closure_rearrangement')
+          and bool_and(t.text like '%needs manual assistance%')
+     from public.salon_todos t
+    where t.human_id = '28900000-0000-4000-8000-000000000012' and not t.done),
+  '18a: manual assistance leaves one open to-do: the rewritten closure to-do'
 );
 
 -- Clear the Thursday, then resolve closure C: the day must close again.

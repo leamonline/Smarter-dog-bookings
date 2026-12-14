@@ -18,8 +18,10 @@
 --     separately confirm sending.
 --   * Zero-affected-visit closures release reservations immediately while
 --     preserving the closed status of closure_date and full audit history.
---   * Auto-release never mutates day_settings.is_open, so any date closed
---     independently for another reason remains closed.
+--   * Auto-release never opens a date, so any date closed independently for
+--     another reason remains closed. It only re-closes a normally closed day
+--     this closure opened, and keeps that day staff-only instead while
+--     replacement bookings remain on it (retained_staff_only).
 -- ============================================================
 
 begin;

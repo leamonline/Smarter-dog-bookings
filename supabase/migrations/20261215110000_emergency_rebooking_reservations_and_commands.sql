@@ -196,6 +196,10 @@ declare
   v_today date      := ((now() at time zone 'Europe/London'))::date;
   v_now   timestamp := (now() at time zone 'Europe/London');
 begin
+  -- Iterates the per-date grid (canonical + today's sanitised extra_slots),
+  -- so a flagged extra slot reaches the portal and Flow. Malformed
+  -- extra_slots values never appear (active_slots_for filters them), and
+  -- flags on slots outside the grid are ignored.
   return query
   select ds.setting_date, a.slot
     from day_settings ds
@@ -203,6 +207,8 @@ begin
    where ds.setting_date = v_today
      and a.slot = any (coalesce(ds.immediate_slots, '{}'::text[]))
      and coalesce(ds.is_open, extract(isodow from v_today) in (1, 2, 3))
+     -- Emergency Rebooking: a reserved replacement date, or a normally closed
+     -- day kept open only for its replacement bookings, is never offered here.
      and not exists (
        select 1
          from public.emergency_closure_reservations r
@@ -246,8 +252,10 @@ as $$
       from day_info
      where coalesce(
              is_open,
-             extract(isodow from day_date) in (1, 2, 3)
+             extract(isodow from day_date) in (1, 2, 3)  -- Mon=1, Tue=2, Wed=3
            ) = true
+       -- Emergency Rebooking: a reserved replacement date, or a normally closed
+       -- day kept open only for its replacement bookings, is never offered here.
        and not exists (
          select 1
            from public.emergency_closure_reservations r
@@ -256,9 +264,12 @@ as $$
        )
   ),
   daily_cap as (
+    -- Same read as the trigger: first salon_config row, 14 when unset.
     select coalesce((select sc.daily_dog_cap from salon_config sc limit 1), 14) as cap
   ),
   slot_grid as (
+    -- The whole per-date grid, for every day: the 2-2-1 ceiling of a slot
+    -- depends on its neighbours, extra slots included (as in the trigger).
     select od.day_date, od.overrides, od.immediate_slots,
            s.slot, s.idx::integer as idx
       from open_days od
@@ -287,6 +298,9 @@ as $$
            u.immediate_slots,
            u.seats_used,
            ds.dogs_booked,
+           -- Ceiling for this slot, built in the trigger's order: 2-2-1, then
+           -- early close, then staff-blocked seats (malformed legacy rows are
+           -- skipped by the key/value shape guards, as in get_blocked_seats).
            greatest(
              case
                when u.slot = '13:00' and ds.early_close then 0
@@ -300,6 +314,7 @@ as $$
              )::integer,
              0
            ) as slot_cap,
+           -- A small/medium dog cannot share a slot a large dog fills.
            (
              public.is_large_dog_slot(u.slot)
              and not public.large_dog_can_share(u.slot)
@@ -314,10 +329,17 @@ as $$
    where ss.seats_used + get_seats_needed('small', ss.slot) <= ss.slot_cap
      and not ss.large_fills_slot
      and ss.dogs_booked < dc.cap
+     -- Offered grid: today uses the per-date grid so flagged extra slots can
+     -- surface (the same-day predicate below still requires the flag); future
+     -- days offer the canonical grid only, by design.
      and (
        ss.day_date = ((now() at time zone 'Europe/London'))::date
        or ss.slot = any (active_slots())
      )
+     -- Same-day rule (mirrors validate_booking_calendar): today only on a
+     -- staff-flagged slot with 30+ minutes to go; past days never. Slots come
+     -- from active_slots()/active_slots_for(), both strict HH:MM, so the
+     -- ::time cast cannot throw.
      and (
        ss.day_date > ((now() at time zone 'Europe/London'))::date
        or (
@@ -357,14 +379,20 @@ begin
       left join day_settings ds on ds.setting_date = d.d
      where coalesce(
              ds.is_open,
-             extract(isodow from d.d) in (1, 2, 3)
+             extract(isodow from d.d) in (1, 2, 3)  -- Mon=1, Tue=2, Wed=3
            ) = true
+       -- Emergency Rebooking: a reserved replacement date, or a normally closed
+       -- day kept open only for its replacement bookings, is never offered here.
        and not exists (
          select 1
            from public.emergency_closure_reservations r
           where r.reserved_date = d.d
             and r.status in ('active', 'retained_staff_only')
        )
+       -- Same-day rule (mirrors validate_booking_calendar): today counts
+       -- only when at least one staff-flagged slot is still 30+ minutes
+       -- away. Iterate the canonical grid and membership-test the flag
+       -- array, so a junk immediate_slots value can never break a cast.
        and (
          d.d > v_today
          or (
@@ -735,6 +763,61 @@ revoke all on function public.emergency_rebooking_resolve_invitation(text, boole
 grant execute on function public.emergency_rebooking_resolve_invitation(text, boolean)
   to service_role;
 
+-- One to-do per displaced visit. Closure activation already gave each visit
+-- an open "Rearrange ..." closure task; a follow-up (customer declined every
+-- date, or staff flagged manual assistance) rewrites that task's text rather
+-- than adding a second to-do for the same dog. Only when no open closure task
+-- exists is a separate emergency_rebooking_followup to-do created. Text is
+-- the one closure-task field the guard lets change; identity and done stay
+-- with the guarded commands.
+create or replace function smarter_dog_private.emergency_rebooking_followup_todo(
+  p_visit public.emergency_closure_visits,
+  p_closure_date date,
+  p_text text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_todo_id uuid;
+begin
+  if p_visit.followup_todo_id is not null then
+    return p_visit.followup_todo_id;
+  end if;
+
+  update public.salon_todos t
+     set text = p_text,
+         updated_at = statement_timestamp()
+   where t.kind = 'closure_rearrangement'
+     and t.booking_visit_id = p_visit.original_visit_id
+     and t.closure_date = p_closure_date
+     and not t.done
+  returning t.id into v_todo_id;
+
+  if v_todo_id is not null then
+    return v_todo_id;
+  end if;
+
+  insert into public.salon_todos (
+    text, done, sort_order, human_id, kind
+  ) values (
+    p_text,
+    false,
+    coalesce((select max(t.sort_order) from public.salon_todos t), -1) + 1,
+    p_visit.human_id,
+    'emergency_rebooking_followup'
+  )
+  returning id into v_todo_id;
+
+  return v_todo_id;
+end;
+$$;
+
+revoke all on function smarter_dog_private.emergency_rebooking_followup_todo(public.emergency_closure_visits, date, text)
+  from public, anon, authenticated, service_role;
+
 create or replace function public.emergency_rebooking_submit_choice(
   p_token_hash text,
   p_action text,
@@ -829,28 +912,15 @@ begin
       from public.humans h
      where h.id = v_visit.human_id;
 
-    if v_visit.followup_todo_id is null then
-      insert into public.salon_todos (
-        text,
-        done,
-        sort_order,
-        human_id,
-        kind
-      ) values (
-        'Emergency closure (' || to_char(v_closure.closure_date, 'Dy DD Mon') || '): '
-          || coalesce(v_dog_names, 'Dog')
-          || coalesce(' (' || v_human_name || ')', '')
-          || ' — none of the offered dates work'
-          || coalesce(': ' || v_note, ''),
-        false,
-        coalesce((select max(t.sort_order) from public.salon_todos t), -1) + 1,
-        v_visit.human_id,
-        'emergency_rebooking_followup'
-      )
-      returning id into v_todo_id;
-    else
-      v_todo_id := v_visit.followup_todo_id;
-    end if;
+    v_todo_id := smarter_dog_private.emergency_rebooking_followup_todo(
+      v_visit,
+      v_closure.closure_date,
+      'Emergency closure (' || to_char(v_closure.closure_date, 'Dy DD Mon') || '): '
+        || coalesce(v_dog_names, 'Dog')
+        || coalesce(' (' || v_human_name || ')', '')
+        || ' — none of the offered dates work'
+        || coalesce(': ' || v_note, '')
+    );
 
     update public.emergency_closure_visits
        set displacement_state = 'declined_dates',
@@ -1685,29 +1755,20 @@ begin
     raise exception 'affected_visit_already_resolved' using errcode = '40001';
   end if;
 
-  if v_visit.followup_todo_id is null then
-    select string_agg(d.name, ', ' order by d.name) into v_dog_names
-      from public.dogs d where d.id = any (v_visit.dog_ids);
-    select nullif(btrim(concat_ws(' ', h.name, h.surname)), '') into v_human_name
-      from public.humans h where h.id = v_visit.human_id;
+  select string_agg(d.name, ', ' order by d.name) into v_dog_names
+    from public.dogs d where d.id = any (v_visit.dog_ids);
+  select nullif(btrim(concat_ws(' ', h.name, h.surname)), '') into v_human_name
+    from public.humans h where h.id = v_visit.human_id;
 
-    insert into public.salon_todos (
-      text, done, sort_order, human_id, kind
-    ) values (
-      'Emergency closure (' || to_char(v_closure.closure_date, 'Dy DD Mon') || '): '
-        || coalesce(v_dog_names, 'Dog')
-        || coalesce(' (' || v_human_name || ')', '')
-        || ' — needs manual assistance'
-        || coalesce(': ' || left(v_note, 200), ''),
-      false,
-      coalesce((select max(t.sort_order) from public.salon_todos t), -1) + 1,
-      v_visit.human_id,
-      'emergency_rebooking_followup'
-    )
-    returning id into v_todo_id;
-  else
-    v_todo_id := v_visit.followup_todo_id;
-  end if;
+  v_todo_id := smarter_dog_private.emergency_rebooking_followup_todo(
+    v_visit,
+    v_closure.closure_date,
+    'Emergency closure (' || to_char(v_closure.closure_date, 'Dy DD Mon') || '): '
+      || coalesce(v_dog_names, 'Dog')
+      || coalesce(' (' || v_human_name || ')', '')
+      || ' — needs manual assistance'
+      || coalesce(': ' || left(v_note, 200), '')
+  );
 
   update public.emergency_closure_visits
      set resolution_status = 'needs_manual_assistance',
