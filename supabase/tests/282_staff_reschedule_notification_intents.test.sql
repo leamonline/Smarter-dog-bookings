@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(63);
+select plan(74);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -306,6 +306,51 @@ select ok((select claim->>'attemptId' from reviewed_retry) <> (select attempt_id
   'the authorised retry gets a fresh attempt ID');
 select is((select staff_revision from public.bookings where id = '28200000-0000-4000-8000-000000000031'),
   14, 'authorising another delivery does not repeat the booking move');
+
+create temp table failed_sms as select jsonb_build_object(
+  'operationId','28200000-0000-4000-8000-000000000050','attemptId',claim->>'attemptId',
+  'channel','sms','state','unsent','failureCode','provider_rejected','evidence','synthetic-ticket','reason','Provider configuration fixed'
+) as payload from reviewed_retry;
+select public.staff_reschedule_delivery((payload->>'operationId')::uuid, 'start', payload) from failed_sms;
+savepoint unclassified;
+select public.staff_reschedule_delivery((payload->>'operationId')::uuid, 'settle',
+  payload || '{"failureCode":"unexpected"}') from failed_sms;
+select throws_ok($$select public.staff_reschedule_reconciliation('confirmed_unsent', payload) from failed_sms$$,
+  '40001', 'staff_reschedule_review_changed', 'unclassified failures cannot authorise an SMS retry');
+rollback to unclassified;
+select public.staff_reschedule_delivery((payload->>'operationId')::uuid, 'settle', payload) from failed_sms;
+select ok(exists (select 1 from jsonb_array_elements(public.staff_reschedule_reconciliation('list','{}')) r, failed_sms
+  where r->>'attemptId' = payload->>'attemptId' and r->>'state' = 'unsent'
+    and r->>'channel' = 'sms' and r->>'failureCode' = 'provider_rejected'),
+  'a failed SMS is reviewable as unsent');
+select throws_ok($$select public.staff_reschedule_reconciliation('delivered', payload) from failed_sms$$,
+  '40001', 'staff_reschedule_review_changed', 'a failed SMS cannot be marked delivered');
+select throws_ok($$select public.staff_reschedule_reconciliation('confirmed_unsent', payload - 'reason') from failed_sms$$,
+  '22023', 'staff_reschedule_review_requires_evidence_and_reason', 'a failed SMS needs a reason');
+update public.humans set sms_opted_out = true where id in
+  ('28200000-0000-4000-8000-000000000010','28200000-0000-4000-8000-000000000011');
+select throws_ok($$select public.staff_reschedule_reconciliation('confirmed_unsent', payload) from failed_sms$$,
+  '40001', 'staff_reschedule_review_changed', 'an opt-out blocks a previously listed retry');
+select ok(not exists (select 1 from jsonb_array_elements(public.staff_reschedule_reconciliation('list','{}')) r, failed_sms
+  where r->>'attemptId' = payload->>'attemptId'), 'an opted-out recipient leaves the SMS retry queue');
+update public.humans set sms_opted_out = false where id in
+  ('28200000-0000-4000-8000-000000000010','28200000-0000-4000-8000-000000000011');
+create temp table before_retry as select to_jsonb(b) as snapshot from public.bookings b
+  where id = '28200000-0000-4000-8000-000000000031';
+select is((select public.staff_reschedule_reconciliation('confirmed_unsent', payload)->>'state' from failed_sms),
+  'pending', 'staff can requeue a failed SMS');
+select throws_ok($$select public.staff_reschedule_reconciliation('confirmed_unsent', payload) from failed_sms$$,
+  '40001', 'staff_reschedule_review_changed', 'the same review cannot queue two sends');
+create temp table sms_retry as select public.staff_reschedule_delivery(
+  (payload->>'operationId')::uuid,'claim','{}') as claim from failed_sms;
+select ok((select claim->>'attemptId' <> payload->>'attemptId' and claim->>'channel' = 'sms' from sms_retry, failed_sms),
+  'the same operation gets a new SMS attempt');
+select is((select to_jsonb(b) from public.bookings b where id = '28200000-0000-4000-8000-000000000031'),
+  (select snapshot from before_retry), 'retry leaves the entire booking unchanged');
+select public.staff_reschedule_delivery((payload->>'operationId')::uuid, 'settle',
+  payload || jsonb_build_object('attemptId',claim->>'attemptId')) from sms_retry, failed_sms;
+select ok(not exists (select 1 from jsonb_array_elements(public.staff_reschedule_reconciliation('list','{}')) r, sms_retry
+  where r->>'attemptId' = claim->>'attemptId'), 'a skipped SMS has no retry action');
 
 select * from finish();
 rollback;

@@ -3,7 +3,7 @@
 Status: Draft
 Issue: [#604](https://github.com/leamonline/Smarter-dog-bookings/issues/604)
 Base: `main@bcd475b26a0e7051546505842af0290ea1d8af68`
-Last verified: 2026-12-11
+Last verified: 2026-12-13
 Owners: Staff booking command, notification delivery and staff UI responsibilities
 Dependencies: Exact template approval and production release verification
 Related requirements: [REQ-NOT-001, REQ-NOT-002, REQ-NOT-003](../../product/requirements.md)
@@ -213,3 +213,23 @@ labelled fields restored all 20 focused checks, including the disabled queue
 and the requirement for evidence and a reason before a retry. The limits and
 the release decision in [#620](https://github.com/leamonline/Smarter-dog-bookings/issues/620)
 are unchanged.
+
+## 13 December 2026 release check and retry work
+
+[Database verification](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/49041921050/job/150850116701)
+and [Edge deployment](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/49041921062)
+cover the merged implementation. The production UI flag is absent. Neither
+staging nor production lists booking_changed_v1 in its template mirror.
+Keep activation separate until current Meta evidence and staging checks are available.
+
+Test a failed SMS after provider dispatch starts. Require a staff reference and
+reason to requeue that attempt once. Exclude skipped sends, opted-out recipients
+and accepted messages. Keep the existing revision, Undo and receipt guards.
+Run the queue, fallback, database and concurrency tests with synthetic data.
+
+Local verification passed for 82 database and concurrency checks, 30 sender
+checks and 17 frontend checks. An isolated Chromium fixture at 390 and 1440
+pixels used mocked RPC and sender responses to verify one move, one dispatch
+and one review after an SMS refusal. Only classified provider rejections and
+configuration failures with a recorded SMS start qualify. The staging move,
+provider and retry scenarios still require verification before activation.
