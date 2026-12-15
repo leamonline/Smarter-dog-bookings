@@ -1,3 +1,5 @@
+import { Button } from "../../ui/Button";
+import { Select } from "../../ui/Select";
 import { formatSlot } from "./formatSlot";
 import { useEffect, useState } from "react";
 import { SALON_SLOTS } from "../../../constants/index";
@@ -166,7 +168,7 @@ export function SlotSelection({
   const renderSlotTile = (allocation: SlotAllocation, starred = false) => {
     const selected = selectedDropOff === allocation.dropOffTime;
     return (
-      <button
+      <Button variant="unstyled"
         key={allocation.dropOffTime}
         type="button"
         aria-pressed={selected}
@@ -186,7 +188,7 @@ export function SlotSelection({
           </span>
         </span>
         <WizardTick selected={selected} />
-      </button>
+      </Button>
     );
   };
 
@@ -198,7 +200,7 @@ export function SlotSelection({
           : "Choose a drop-off time."}
       </p>
 
-      <div className="journey-date">{formatDateLabel(selectedDate)} <button type="button" onClick={onBack}>{offerOnly ? "Dashboard" : "Change date"}</button></div>
+      <div className="journey-date">{formatDateLabel(selectedDate)} <Button variant="unstyled" type="button" onClick={onBack}>{offerOnly ? "Dashboard" : "Change date"}</Button></div>
       {selectedDogs.length > 1 && totalSlots > 0 && <p>Bring all {selectedDogs.length} dogs together at your chosen time.</p>}
       <div className="wizard-card">
         {loading && (
@@ -239,17 +241,17 @@ export function SlotSelection({
               </p>
               {!offerOnly && !isToday && onJoinWaitlist && <>
                 <label>Drop-off preference
-                  <select className="block bg-white rounded-xl p-3 my-2 mx-auto" value={preference} onChange={e=>choosePreference(e.target.value)}>
+                  <Select size="portal" className="block bg-white rounded-xl p-3 my-2 mx-auto" value={preference} onChange={e=>choosePreference(e.target.value)}>
                     <option>Any time</option><option>Morning</option><option>Afternoon</option>
-                  </select>
+                  </Select>
                 </label>
-                <button
+                <Button variant="unstyled"
                   type="button"
                   onClick={()=>onJoinWaitlist(preference)}
                   className="portal-btn portal-btn--cta portal-btn--cta-inline"
                 >
                   Join the waitlist
-                </button>
+                </Button>
               </>}
             </div>
           </div>
@@ -292,10 +294,10 @@ export function SlotSelection({
               {formatDateLabel(selectedDate, "short")} · Drop-off at {formatSlot(selectedDropOff)}
             </div>
           )}
-          <button type="button" className="wizard-btn wizard-btn--back" onClick={onBack}>
+          <Button variant="unstyled" type="button" className="wizard-btn wizard-btn--back" onClick={onBack}>
             Back
-          </button>
-          <button
+          </Button>
+          <Button variant="unstyled"
             type="button"
             className="wizard-btn wizard-btn--primary"
             onClick={onNext}
@@ -303,7 +305,7 @@ export function SlotSelection({
           >
             Review booking
             <ArrowRight size={16} aria-hidden="true" />
-          </button>
+          </Button>
         </div>
       </div>
     </>

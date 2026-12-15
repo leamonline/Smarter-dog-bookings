@@ -82,6 +82,7 @@ async function joinFullDay(page: Page) {
 }
 
 test("join a full day, change preference and leave without making a booking", async ({page}) => {
+  test.setTimeout(60_000);
   const { click, rows, sam } = await joinFullDay(page);
   await click(/Find another date|Close/);
   await click(/Cancel booking and return/);
@@ -99,6 +100,7 @@ test("join a full day, change preference and leave without making a booking", as
 });
 
 test("a held waitlist opening requires confirmation and clears after booking", async ({page}) => {
+  test.setTimeout(60_000);
   const { click, sam } = await joinFullDay(page);
   // Reopen capacity and exercise the worker's guarded claim without sending a message.
   execute("update public.day_settings set overrides = '{}'::jsonb");

@@ -1,3 +1,4 @@
+import { ToggleChip } from "../../ui/ToggleChip";
 import { useState } from "react";
 import { getServicePriceLabel } from "../../../engine/bookingRules";
 import { getAllowedServicesForSize } from "../../../engine/bookingRules";
@@ -77,9 +78,9 @@ export function ServiceSelection({
       {selectedDogs.length > 1 && (
         <div className="journey-dogs">
           {selectedDogs.map((d) => (
-            <button
+            <ToggleChip
               key={d.dogId}
-              aria-pressed={active === d.dogId}
+              pressed={active === d.dogId}
               onClick={() => setActive(d.dogId)}
             >
               <strong>{d.name}</strong>
@@ -87,7 +88,7 @@ export function ServiceSelection({
                 {allowedFor(d).find((s) => s.id === services[d.dogId])?.name ??
                   "Choose a service"}
               </span>
-            </button>
+            </ToggleChip>
           ))}
         </div>
       )}

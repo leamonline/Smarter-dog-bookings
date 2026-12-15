@@ -1,3 +1,4 @@
+import { Button } from "../../ui/Button";
 import { WaitlistDialog } from "./CustomerWaitlist";
 import { useCustomerWaitlist } from "../../../supabase/hooks/useCustomerWaitlist";
 import { captureBooking, completeBookingIds, knownBookingRefusal, pendingBooking, type PendingBooking } from "../../../engine/bookingRecovery";
@@ -37,7 +38,7 @@ import {
   restoredBooking,
   type SavedBooking,
 } from "../../../engine/bookingReceipt";
-import { estimatedTotalPounds } from "../../../engine/estimatedTotal";
+import { MobileBookingEstimate } from "./MobileBookingEstimate";
 import { toggleDogSelection } from "../../../engine/wizardSelection";
 import { bookingDraftKey, draftHasDogs, type BookingDraft, type WizardStep } from "../../../engine/wizardDraft";
 import {
@@ -63,7 +64,7 @@ import { BookingTerminalScreen } from "./BookingTerminalScreen";
 import { InvalidRescheduleScreen } from "./NoticeScreens";
 import { ScribbleUnderline } from "../../ui/ScribbleUnderline.jsx";
 
-import { SERVICES } from "../../../constants/salon";
+import { RepeatBookingNotice } from "./RepeatBookingNotice";
 import {
   repeatLandingStep,
   type RepeatSeed,
@@ -593,13 +594,13 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
         <div className="booking-wizard-main">
         {/* Header */}
         <div className="booking-wizard-header">
-          <button
+          <Button variant="unstyled"
             onClick={() => { clearDraft(); onCancel(); }}
             className="booking-wizard-back"
             aria-label="Cancel booking and return to dashboard"
           >
             <ChevronLeft size={16} aria-hidden="true" /> Cancel
-          </button>
+          </Button>
           <div className="booking-wizard-title">
             <span className="booking-wizard-kicker">Step {step} of 5</span>
             <h1 ref={stepHeadingRef} tabIndex={-1}>
@@ -644,20 +645,8 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
           </div>
         )}
 
-        {/* Running price estimate (U3: shows from step 2 once services selected) */}
-        {step >= 2 && step < 5 && Object.keys(services).length > 0 && (() => {
-          const total = estimatedTotalPounds(selectedDogs, services);
-          if (total === null) return null;
-          return (
-            <div className="booking-wizard-inline-total text-body font-semibold text-[var(--color-ink-muted)]">
-              <details><summary>{selectedDogs.length} {selectedDogs.length===1?"dog":"dogs"} · Estimated total: from {"£"}{total}</summary>
-                {selectedDogs.map(d=><p key={d.dogId}>{d.name} · {SERVICES.find(s=>s.id===services[d.dogId])?.name ?? "Choose a service"}</p>)}
-                <p>Final price confirmed at your appointment.</p>
-              </details>
-            </div>
-          );
-        })()}
-
+        {step >= 2 && step < 5 && Object.keys(services).length > 0 &&
+          <MobileBookingEstimate selectedDogs={selectedDogs} services={services} />}
         {/* Error banner (A4: role=alert for screen reader announcement) */}
         {error && (
           <div role="alert" className="portal-alert portal-alert--error">
@@ -669,66 +658,18 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
         {dogsError && step === 1 && (
           <div role="alert" className="portal-alert portal-alert--error" style={{ justifyContent: "space-between" }}>
             <span>{dogsError}</span>
-            <button
+            <Button variant="unstyled"
               onClick={fetchDogs}
               className="portal-btn portal-btn--danger portal-btn--small"
             >
               Retry
-            </button>
+            </Button>
           </div>
         )}
 
-        {repeatMode === "ask" && (
-          <div role="group" aria-labelledby="repeat-choice-title" className="wizard-card">
-            <h2 id="repeat-choice-title" className="font-bold mb-2">
-              You have a booking half-finished
-            </h2>
-            <p className="wizard-helper">
-              Carry on with it, or start again from the dogs and services of your last visit?
-              Starting again replaces what you picked.
-            </p>
-            <div className="wizard-actions" style={{ flexDirection: "column" }}>
-              <button
-                type="button"
-                className="wizard-btn wizard-btn--primary"
-                onClick={carryOn}
-              >
-                Carry on with my booking
-              </button>
-              <button
-                type="button"
-                className="wizard-btn wizard-btn--back"
-                onClick={startFromLastVisit}
-              >
-                Start from my last visit
-              </button>
-            </div>
-          </div>
-        )}
-
-        {repeatSkipped !== null && (step === 2 || step === 3) && (
-          <div role="status" className="portal-alert portal-alert--info" style={{ justifyContent: "space-between" }}>
-            <span>
-              <strong>Booking the same again:</strong>{" "}
-              {selectedDogs
-                .map((d) => {
-                  const service = SERVICES.find((s) => s.id === services[d.dogId]);
-                  return service ? `${d.name} (${service.name})` : `${d.name} (pick a service)`;
-                })
-                .join(", ")}
-              .
-              {repeatSkipped > 0 &&
-                " Some dogs from last time couldn't be added, so check the list."}
-            </span>
-            <button
-              type="button"
-              className="portal-btn portal-btn--small"
-              onClick={() => setStep(1)}
-            >
-              Change dogs or services
-            </button>
-          </div>
-        )}
+        <RepeatBookingNotice ask={repeatMode === "ask"} carryOn={carryOn} startFromLastVisit={startFromLastVisit}
+          repeatSkipped={step === 2 || step === 3 ? repeatSkipped : null}
+          selectedDogs={selectedDogs} services={services} change={() => setStep(1)} />
 
         {waitingDate && <WaitlistDialog date={waitingDate} entry={waitingEntry}
           dogs={dogs} services={requested} phone={humanRecord.phone}

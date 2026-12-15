@@ -68,7 +68,7 @@ const LINK_SIZES = {
 
 /**
  * @typedef {Omit<import("react").ButtonHTMLAttributes<HTMLButtonElement>, "type"> & {
- *   variant?: "primary" | "strong" | "danger" | "ghost" | "quiet" | "link";
+ *   variant?: "primary" | "strong" | "danger" | "ghost" | "quiet" | "link" | "unstyled";
  *   size?: "sm" | "md";
  *   as?: "button" | "a";
  *   type?: "button" | "submit" | "reset";
@@ -98,7 +98,8 @@ export const Button = /** @type {import("react").ForwardRefExoticComponent<Butto
 ) {
   const isLink = variant === "link";
   const sizing = (isLink ? LINK_SIZES : SIZES)[size] || (isLink ? LINK_SIZES : SIZES).md;
-  const cls = [
+  // Portal controls provide their own complete styling and focus states.
+  const cls = variant === "unstyled" ? className : [
     BASE,
     VARIANTS[variant] || VARIANTS.primary,
     sizing,

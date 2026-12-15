@@ -1,3 +1,5 @@
+import { Button } from "../../ui/Button";
+import { ToggleChip } from "../../ui/ToggleChip";
 import { useNavigate } from "react-router-dom";
 import "./waitlist.css";
 import { useEffect, useRef, useState } from "react";
@@ -104,13 +106,13 @@ export function WaitlistDialog({
             <fieldset disabled={pending}>
               <legend>When can you drop off?</legend>
               {preferences.map((value) => (
-                <button
+                <ToggleChip
                   key={value}
-                  aria-pressed={value === preference}
+                  pressed={value === preference}
                   onClick={() => choose(value)}
                 >
                   {value}
-                </button>
+                </ToggleChip>
               ))}
             </fieldset>
           )}
@@ -120,7 +122,7 @@ export function WaitlistDialog({
             </p>
           )}
           {!entry?.until && (
-            <button
+            <Button variant="unstyled"
               disabled={pending}
               className="wizard-btn wizard-btn--primary"
               onClick={() => submit()}
@@ -130,12 +132,12 @@ export function WaitlistDialog({
                 : entry
                   ? "Save preference"
                   : "Join the waitlist"}
-            </button>
+            </Button>
           )}
           {entry && (
-            <button disabled={pending} onClick={() => submit(true)}>
+            <Button variant="unstyled" disabled={pending} onClick={() => submit(true)}>
               Leave waitlist
-            </button>
+            </Button>
           )}
         </>
       )}
@@ -145,9 +147,9 @@ export function WaitlistDialog({
           book another date.
         </p>
       )}
-      <button disabled={pending} onClick={close}>
+      <Button variant="unstyled" disabled={pending} onClick={close}>
         {managing ? "Close" : "Find another date"}
-      </button>
+      </Button>
     </dialog>
   );
 }
@@ -177,7 +179,7 @@ export function CustomerWaitlist({
     <section className="portal-section--full rounded-2xl bg-white p-5">
       <h2 className="font-display text-xl font-bold">Your waitlist</h2>
       {failed && (
-        <button onClick={reload}>Couldn’t load waitlist. Retry</button>
+        <Button variant="unstyled" onClick={reload}>Couldn’t load waitlist. Retry</Button>
       )}
       {entries.map((e) => {
         const active = e.time && e.until && Date.parse(e.until) > Date.now();
@@ -218,7 +220,7 @@ export function CustomerWaitlist({
                     UK time
                   </p>
                   {later && (
-                    <button
+                    <Button variant="unstyled"
                       className="portal-btn portal-btn--cta"
                       onClick={() =>
                         navigate(
@@ -227,14 +229,14 @@ export function CustomerWaitlist({
                       }
                     >
                       Move my {dateLabel(later.bookingDate)} booking
-                    </button>
+                    </Button>
                   )}
-                  <button
+                  <Button variant="unstyled"
                     className="portal-btn portal-btn--secondary"
                     onClick={() => navigate("/new?offer=" + e.id)}
                   >
                     Review as a new booking
-                  </button>
+                  </Button>
                 </>
               ) : e.until ? (
                 "Offer ended"
@@ -242,12 +244,12 @@ export function CustomerWaitlist({
                 "Waiting for availability"
               )}
             </div>
-            <button
+            <Button variant="unstyled"
               className="portal-btn portal-btn--secondary"
               onClick={() => edit(e)}
             >
               Manage waitlist
-            </button>
+            </Button>
           </div>
         );
       })}
