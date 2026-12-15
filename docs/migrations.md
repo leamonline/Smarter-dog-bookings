@@ -1,5 +1,31 @@
 # Migration history
 
+## Emergency rebooking invitation recipients (Milestone 5) — applied 15 December 2026
+
+`20261215120000_emergency_rebooking_invitation_recipients.sql` makes
+emergency-rebooking invitations per recipient: `recipient_id` (not null) on
+`smarter_dog_private.emergency_rebooking_invitations`, one active invitation
+per recipient (`emergency_rebooking_one_active_invite_per_recipient`), a
+six-argument `public.emergency_rebooking_issue_invitation` replacing the
+five-argument one, and the two-minute `emergency-rebooking-notification-recovery`
+cron. The cron calls `notify-booking-confirmed` only when a pending or stale
+emergency notification exists, so it is idle until the feature is used. The
+feature flag stays off, so nothing is sent. File SHA-256
+`c093351f188b3a046bcf2c04e1fd8fb2f941a76a7e44e6625fb25715c0bfc43c`. pgTAP
+`291` covers it.
+
+**Production** (`nlzhllhkigmsvrzduefz`): the owner-approved
+production-apply-migrations run
+[49451353282](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/49451353282)
+at PR #1504 head `5b7011f7cf8cae12a671cf05e04d56ebc41dd475` reported
+`outcome: applied`, `before.rows: 0`, `ledgerVerified: true` and
+`postcondition: true` (the six-argument function exists, the five-argument one
+is gone, `recipient_id` is `NOT NULL`, and the one-active-invitation index
+exists). An earlier dispatch,
+[49387878031](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/49387878031),
+was cancelled unapproved after `main` was merged into the branch and moved the
+head.
+
 ## Telemetry RPC ownership and input bounds (#1365, #1366, #1487) — applied 14 December 2026
 
 `20261214120000_harden_telemetry_rpcs.sql` (AE-01.F2a/F2b, parent #1346)
