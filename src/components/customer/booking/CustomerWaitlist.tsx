@@ -172,7 +172,7 @@ export function CustomerWaitlist({
   const navigate = useNavigate();
   const { entries, change, failed, reload } = useCustomerWaitlist(humanId);
   const [editing, edit] = useState<Waiting>();
-  if (!entries.length && !failed) return null;
+  if (!entries.length && !failed && !editing) return null;
   return (
     <section className="portal-section--full rounded-2xl bg-white p-5">
       <h2 className="font-display text-xl font-bold">Your waitlist</h2>

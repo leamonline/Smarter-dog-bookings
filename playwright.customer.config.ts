@@ -30,6 +30,7 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
+    { name: "customer-desktop", use: { ...devices["Desktop Chrome"], ...(chromiumExecutable ? { launchOptions: { executablePath: chromiumExecutable } } : {}) } },
     {
       name: "customer-phone",
       use: {

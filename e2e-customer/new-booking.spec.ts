@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { customer, execute, query, resetDatabase, signIn } from "./support/portal";
 
 test.beforeEach(resetDatabase);
@@ -59,7 +59,7 @@ test("a customer books a new appointment and the database holds exactly that boo
   expect([1, 2, 3]).toContain(Number(isoDow));
 });
 
-test("join a full day, change preference and leave without making a booking", async ({page}) => {
+async function joinFullDay(page: Page) {
   const sam = customer("sam");
   execute(`insert into public.day_settings(setting_date,is_open,overrides)
     select (now() at time zone 'Europe/London')::date+1,true,
@@ -78,6 +78,11 @@ test("join a full day, change preference and leave without making a booking", as
   await expect(page.getByRole("heading",{name:"You’re on the waitlist!"})).toBeVisible();
   const rows = () => query(`select human_id, preference, requested_services->>'${sam.dogs[0].id}' from public.waitlist_entries`);
   expect(rows()).toEqual([[sam.humanId,"Morning","full-groom"]]);
+  return { click, rows, sam };
+}
+
+test("join a full day, change preference and leave without making a booking", async ({page}) => {
+  const { click, rows, sam } = await joinFullDay(page);
   await click(/Find another date|Close/);
   await click(/Cancel booking and return/);
   await click("Manage waitlist");
@@ -91,4 +96,24 @@ test("join a full day, change preference and leave without making a booking", as
   await expect(page.getByText("You’ve left the waitlist")).toBeVisible();
   expect(rows()).toEqual([]);
   expect(query("select id from public.bookings")).toEqual([]);
+});
+
+test("a held waitlist opening requires confirmation and clears after booking", async ({page}) => {
+  const { click, sam } = await joinFullDay(page);
+  // Reopen capacity and exercise the worker's guarded claim without sending a message.
+  execute("update public.day_settings set overrides = '{}'::jsonb");
+  const claim = query(`select public.offer_waitlist_entry(id,
+    '[{"dogId":"${sam.dogs[0].id}","slot":"09:00"}]'::jsonb, '[]'::jsonb, 'Morning')
+    is not null from public.waitlist_entries`);
+  expect(claim).toEqual([["t"]]);
+  await click(/Find another date|Close/);
+  await click(/Cancel booking and return/);
+  await click("Review as a new booking");
+  await click("Review booking");
+  expect(query("select id from public.bookings")).toEqual([]);
+  await click("Confirm booking");
+  await expect(page.getByRole("heading", {name:"All booked in!"})).toBeVisible({timeout:30000});
+  expect(query("select dog_id,slot,service,status from public.bookings"))
+    .toEqual([[sam.dogs[0].id,"09:00","full-groom","Booked"]]);
+  expect(query("select id from public.waitlist_entries")).toEqual([]);
 });
