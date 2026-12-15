@@ -15,7 +15,8 @@ import Foundation
 // and `src/engine/capacityParityFixtures.ios.test.ts` fails if the file is out of
 // date. Change a rule: change all four, and add the scenario to the one governed list.
 //
-// Ported: seat counting, the 2-2-1 rule, early close, staff-blocked seats,
+// Ported: seat counting, the 2-2-1 rule, early close, staff-blocked seats, the seat
+// layout staff see in the Diary (`seatStates`, the website's `getSeatStatesForSlot`),
 // `canBookSlot`, the day's daily cap, and the grouped allocation for several dogs
 // (`groupedAllocations`, the website's `findGroupedSlots`). Not ported: staff overrides
 // (staff use the website) and the extra-slot grid builder (extra slots reach customers
@@ -134,9 +135,89 @@ enum CapacityEngine {
         return result
     }
 
-    // MARK: seats the customer could actually take
+    // MARK: seats, laid out
 
-    private enum Seat { case booking, reserved, available, blocked }
+    /// One seat of one slot, as the website's `getSeatStatesForSlot` lays it out.
+    /// `booking` and `reserved` carry the index of the booking in the array passed in.
+    enum SeatState: Equatable, Sendable {
+        case booking(Int)
+        /// A further seat a large dog takes up (`reserved` on the website).
+        case reserved(Int)
+        /// Free. `staffOpened` when staff opened it with an `open` override.
+        case available(staffOpened: Bool)
+        /// Not bookable: blocked by staff, or past the slot's limit (2-2-1, a large dog,
+        /// or the 13:00 early close, which `earlyClosed` marks).
+        case blocked(staffBlocked: Bool, earlyClosed: Bool)
+    }
+
+    /// Every seat of `slot`: the two physical seats, more when a slot is overbooked so
+    /// that every real booking still shows. Mirrors `getSeatStatesForSlot` (no selected
+    /// seat). `bookings` must hold only bookings that occupy a seat. Display only: the
+    /// database decides what may be booked.
+    static func seatStates(
+        _ bookings: [EngineBooking],
+        slot: String,
+        activeSlots: [String],
+        overrides: [Int: SeatOverride]
+    ) -> [SeatState] {
+        guard let cap = capacities(bookings, activeSlots: activeSlots)[slot] else { return [] }
+        let slotBookings = bookings.enumerated().filter { $0.element.slot == slot }
+
+        // Only the two physical seats can be blocked; other indexes are ignored here.
+        var blockedIndexes = Set<Int>()
+        for key in [0, 1] where overrides[key] == .blocked { blockedIndexes.insert(key) }
+
+        let totalSeats = Swift.max(2, slotBookings.count + blockedIndexes.count)
+        var states = [SeatState?](repeating: nil, count: totalSeats)
+
+        func isTaken(_ index: Int) -> Bool {
+            switch states[index] {
+            case .booking, .reserved: true
+            default: false
+            }
+        }
+
+        var anchors: [(size: DogSize, bookingIndex: Int, seatIndex: Int)] = []
+        var cursor = 0
+        for (bookingIndex, booking) in slotBookings {
+            while cursor < totalSeats && (isTaken(cursor) || blockedIndexes.contains(cursor)) {
+                cursor += 1
+            }
+            if cursor >= totalSeats { break }
+            states[cursor] = .booking(bookingIndex)
+            anchors.append((booking.size, bookingIndex, cursor))
+            cursor += 1
+        }
+
+        for anchor in anchors {
+            let needed = seatsNeeded(anchor.size, slot: slot)
+            var used = 1
+            var j = anchor.seatIndex + 1
+            while used < needed && j < totalSeats {
+                if blockedIndexes.contains(j) || isTaken(j) {
+                    j += 1
+                    continue
+                }
+                states[j] = .reserved(anchor.bookingIndex)
+                used += 1
+                j += 1
+            }
+        }
+
+        return (0..<totalSeats).map { i in
+            if let placed = states[i], isTaken(i) { return placed }
+            switch overrides[i] {
+            case .blocked: return .blocked(staffBlocked: true, earlyClosed: false)
+            case .open: return .available(staffOpened: true)
+            case nil:
+                return i < cap.max
+                    ? .available(staffOpened: false)
+                    : .blocked(staffBlocked: false, earlyClosed: cap.isEarlyClosed)
+            }
+        }
+    }
+
+    // MARK: seats the customer could actually take
 
     /// How many seats of this slot are free once bookings, large dogs and staff blocks
     /// are laid out. Mirrors `getBookableSeatCount` / `getSeatStatesForSlot`.
@@ -146,57 +227,10 @@ enum CapacityEngine {
         activeSlots: [String],
         overrides: [Int: SeatOverride]
     ) -> Int {
-        guard let cap = capacities(bookings, activeSlots: activeSlots)[slot] else { return 0 }
-        let slotBookings = bookings.filter { $0.slot == slot }
-
-        // Only the two physical seats can be blocked; other indexes are ignored here.
-        var blockedIndexes = Set<Int>()
-        for key in [0, 1] where overrides[key] == .blocked { blockedIndexes.insert(key) }
-
-        let totalSeats = Swift.max(2, slotBookings.count + blockedIndexes.count)
-        var states = [Seat](repeating: .blocked, count: totalSeats)
-
-        var anchors: [(size: DogSize, seatIndex: Int)] = []
-        var cursor = 0
-        for booking in slotBookings {
-            while cursor < totalSeats && (states[cursor] == .booking || blockedIndexes.contains(cursor)) {
-                cursor += 1
-            }
-            if cursor >= totalSeats { break }
-            states[cursor] = .booking
-            anchors.append((booking.size, cursor))
-            cursor += 1
-        }
-
-        for anchor in anchors {
-            let needed = seatsNeeded(anchor.size, slot: slot)
-            var used = 1
-            var j = anchor.seatIndex + 1
-            while used < needed && j < totalSeats {
-                if blockedIndexes.contains(j) || states[j] == .booking || states[j] == .reserved {
-                    j += 1
-                    continue
-                }
-                states[j] = .reserved
-                used += 1
-                j += 1
-            }
-        }
-
-        for i in 0..<totalSeats {
-            if states[i] == .booking || states[i] == .reserved { continue }
-            let override = overrides[i]
-            if override == .blocked {
-                states[i] = .blocked
-                continue
-            }
-            if override == .open {
-                states[i] = .available
-                continue
-            }
-            states[i] = i < cap.max ? .available : .blocked
-        }
-        return states.filter { $0 == .available }.count
+        seatStates(bookings, slot: slot, activeSlots: activeSlots, overrides: overrides).filter {
+            if case .available = $0 { return true }
+            return false
+        }.count
     }
 
     // MARK: can this dog take this slot?

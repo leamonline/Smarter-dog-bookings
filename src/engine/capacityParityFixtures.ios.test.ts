@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { DAILY_DOG_CAP, LARGE_DOG_SLOTS, SALON_SLOTS } from "../constants/salon";
-import { canBookSlot, findGroupedSlots } from "./capacity";
+import { canBookSlot, findGroupedSlots, getSeatStatesForSlot } from "./capacity";
 import { CAPACITY_PARITY_FIXTURES, capFor, type CapacityParityFixture } from "./capacityParityFixtures";
 import { buildSlotGrid } from "./slotGrid";
 
@@ -33,6 +33,25 @@ function existingBookings(fixture: CapacityParityFixture) {
     slot: b.slot,
     size: b.size,
   })) as never[];
+}
+
+// The staff Diary draws every seat of every slot. Each seat is written as a short word so
+// the Swift side can compare it: "booking:N" and "reserved:N" name the Nth existing
+// booking, then "available", "available:open" (staff opened it), "blocked",
+// "blocked:staff" (staff blocked it) and "blocked:early" (the 13:00 early close).
+function seatWord(seat: ReturnType<typeof getSeatStatesForSlot>[number]): string {
+  const index = seat.booking ? Number(String((seat.booking as { id: string }).id).replace("existing-", "")) : -1;
+  if (seat.type === "booking") return `booking:${index}`;
+  if (seat.type === "reserved") return `reserved:${index}`;
+  if (seat.type === "available") return seat.staffOpened ? "available:open" : "available";
+  if (seat.staffBlocked) return "blocked:staff";
+  return seat.isEarlyClosed ? "blocked:early" : "blocked";
+}
+
+function seatStatesFor(existing: never[], activeSlots: string[], overrides: Record<string, Record<number, "blocked" | "open">>) {
+  return Object.fromEntries(
+    activeSlots.map((slot) => [slot, getSeatStatesForSlot(existing, slot, activeSlots, overrides[slot] ?? {}).map(seatWord)]),
+  );
 }
 
 function scenarioFor(fixture: CapacityParityFixture) {
@@ -54,6 +73,7 @@ function scenarioFor(fixture: CapacityParityFixture) {
     existing: fixture.existing,
     overrides,
     offers,
+    seatStates: seatStatesFor(existing, activeSlots, overrides),
   };
   if (fixture.kind === "single") {
     const verdict = canBookSlot(existing, fixture.candidate.slot, fixture.candidate.size, activeSlots, {
@@ -137,10 +157,52 @@ const IOS_221_WINDOW_AFTER: CapacityParityFixture[] = [
   },
 ];
 
+// The governed list never opens a seat, never overbooks a slot and never puts a large
+// dog beside a staff block in the same slot, so the Diary's seat layout would not be
+// tested on those. These add them; answers are measured from the real website engine.
+const IOS_DIARY_SEATS: CapacityParityFixture[] = [
+  {
+    kind: "single" as const,
+    id: "ios-diary-staff-opened-seat",
+    rule: "blocked-seats" as const,
+    description: "a seat staff opened past the 2-2-1 limit shows as opened",
+    existing: [
+      { slot: "09:00", size: "small" as const },
+      { slot: "09:00", size: "small" as const },
+      { slot: "09:30", size: "small" as const },
+      { slot: "09:30", size: "small" as const },
+      { slot: "10:00", size: "small" as const },
+    ],
+    overrides: { "10:00": { 1: "open" } },
+    candidate: { slot: "10:30", size: "small" as const },
+  },
+  {
+    kind: "single" as const,
+    id: "ios-diary-overbooked-slot",
+    rule: "per-slot-seats" as const,
+    description: "three dogs in one slot all keep a seat on the layout",
+    existing: [
+      { slot: "11:00", size: "small" as const },
+      { slot: "11:00", size: "medium" as const },
+      { slot: "11:00", size: "small" as const },
+    ],
+    candidate: { slot: "11:30", size: "small" as const },
+  },
+  {
+    kind: "single" as const,
+    id: "ios-diary-large-beside-block",
+    rule: "blocked-seats" as const,
+    description: "a large dog at 12:30 with seat 1 blocked keeps its own seat and the block",
+    existing: [{ slot: "12:30", size: "large" as const }],
+    overrides: { "12:30": { 1: "blocked" } },
+    candidate: { slot: "12:00", size: "small" as const },
+  },
+];
+
 function build() {
   return {
     note: "Generated from src/engine/capacityParityFixtures.ts by src/engine/capacityParityFixtures.ios.test.ts. Do not edit by hand.",
-    scenarios: [...CAPACITY_PARITY_FIXTURES, ...IOS_ONE_DOG_CAP_EDGES, ...IOS_221_WINDOW_AFTER].map(scenarioFor),
+    scenarios: [...CAPACITY_PARITY_FIXTURES, ...IOS_ONE_DOG_CAP_EDGES, ...IOS_221_WINDOW_AFTER, ...IOS_DIARY_SEATS].map(scenarioFor),
   };
 }
 

@@ -446,7 +446,7 @@ private struct StaffDateTile: View {
 
 /// A month view for jumping to any date. The big Today button is first, so the way
 /// home is one tap from anywhere. Choosing a day jumps there and closes the sheet.
-private struct StaffCalendarSheet: View {
+struct StaffCalendarSheet: View {
     let selectedISO: String
     let onToday: () -> Void
     let onPick: (String) -> Void
@@ -508,7 +508,7 @@ private struct StaffCalendarSheet: View {
 
 // MARK: - Outcome / Undo banner
 
-private struct StaffBannerView: View {
+struct StaffBannerView: View {
     let banner: StaffBanner
     let onUndo: (StaffUndoAction) -> Void
     let onRetry: (StaffRetryAction) -> Void
@@ -1128,7 +1128,7 @@ private struct StaffCollectedDetail: View {
 
 /// The sheet height staff asked for: top edge just under the calendar button, with
 /// full height one drag away. Half height until the header has been measured.
-private func staffSheetDetents(_ height: CGFloat?) -> Set<PresentationDetent> {
+func staffSheetDetents(_ height: CGFloat?) -> Set<PresentationDetent> {
     if let height { return [.height(height), .large] }
     return [.medium, .large]
 }
@@ -1147,7 +1147,7 @@ private struct StaffWebsiteLink: View {
 }
 
 /// Done, in the sheet's own top row (no navigation bar), 44pt tall.
-private struct StaffSheetDoneButton: View {
+struct StaffSheetDoneButton: View {
     let action: () -> Void
 
     var body: some View {
@@ -1158,7 +1158,7 @@ private struct StaffSheetDoneButton: View {
     }
 }
 
-private extension Color {
+extension Color {
     /// A status colour from `StaffStatusPalette`. Falls back to the app's primary text colour.
     init(hex: String) {
         if let rgb = StaffStatusPalette.rgb(hex) {

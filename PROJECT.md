@@ -69,8 +69,9 @@ or a deployment can be healthy in isolation but incompatible as a system.
 
 - Activating `previous_day_1500_v1` or changing customer deadlines in this
   programme.
-- A frontend, database or service rewrite; microservices; native applications;
-  multi-tenancy; or general CRM expansion.
+- A frontend, database or service rewrite; microservices; native applications
+  other than the SwiftUI iPhone app in `ios/`; multi-tenancy; or general CRM
+  expansion.
 - Moving every notification type to a new outbox in one change.
 - Retiring all booking-row authority in the first live slice.
 - Fully autonomous AI booking or removing human review defaults.

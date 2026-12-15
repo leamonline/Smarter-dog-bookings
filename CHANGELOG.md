@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — staff Diary on the iPhone (phase D1)
+
+- A new **Diary** tab in the iPhone app shows one day by slot and seat, laid out by the website's own seat rule, with a strip of the week's days, swipe and jump to any date, a now line on today, closed days, staff blocks, closures and extra slots. Tapping a dog opens the same sheet as Today, with the same moves, check-out and Undo. It reads one week at a time and writes nothing of its own ([plan](docs/plans/active/2026-12-15-iphone-staff-diary.md), [#1511](https://github.com/leamonline/Smarter-dog-bookings/issues/1511)).
+
 ## Unreleased — customer deposit instructions
 
 - The booking receipt and dashboard now show one transfer per reference for the [outstanding dogs in each appointment](docs/product/user-flows.md#flow-02--customer-changes-an-appointment). Two £10 holds under one reference request £20 once. If the payment details cannot be verified, the customer can check again without rebooking.

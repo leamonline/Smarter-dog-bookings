@@ -53,6 +53,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "candidate": {
     "slot": "09:00",
     "size": "small"
@@ -118,6 +160,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "booking:0",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "candidate": {
@@ -188,6 +272,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "booking:0",
+     "booking:1"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "candidate": {
     "slot": "09:00",
     "size": "small"
@@ -253,6 +379,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "booking:0",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "candidate": {
@@ -327,6 +495,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "blocked"
+    ],
+    "09:00": [
+     "booking:0",
+     "booking:1"
+    ],
+    "09:30": [
+     "booking:2",
+     "booking:3"
+    ],
+    "10:00": [
+     "available",
+     "blocked"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "candidate": {
@@ -405,6 +615,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "blocked"
+    ],
+    "09:00": [
+     "booking:0",
+     "booking:1"
+    ],
+    "09:30": [
+     "booking:2",
+     "booking:3"
+    ],
+    "10:00": [
+     "booking:4",
+     "blocked"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "candidate": {
     "slot": "10:00",
     "size": "small"
@@ -475,6 +727,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "booking:0",
+     "booking:1"
+    ],
+    "09:30": [
+     "booking:2",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "candidate": {
@@ -553,6 +847,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "blocked"
+    ],
+    "09:00": [
+     "booking:0",
+     "booking:1"
+    ],
+    "09:30": [
+     "booking:2",
+     "booking:3"
+    ],
+    "10:00": [
+     "booking:4",
+     "blocked"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "candidate": {
     "slot": "10:30",
     "size": "small"
@@ -613,6 +949,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "candidate": {
@@ -680,6 +1058,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "booking:0",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "candidate": {
     "slot": "08:30",
     "size": "small"
@@ -740,6 +1160,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "candidate": {
@@ -804,6 +1266,48 @@
      "09:00",
      "12:00",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "booking:0",
+     "reserved:0"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "candidate": {
@@ -872,6 +1376,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "booking:0",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "candidate": {
     "slot": "12:30",
     "size": "large"
@@ -933,6 +1479,48 @@
      "08:30",
      "09:00",
      "12:30"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "booking:0",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "blocked:early",
+     "blocked:early"
     ]
    },
    "candidate": {
@@ -1000,6 +1588,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "booking:0",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "candidate": {
     "slot": "09:00",
     "size": "large"
@@ -1062,6 +1692,48 @@
      "09:00",
      "12:00",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "booking:0",
+     "reserved:0"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "candidate": {
@@ -1130,6 +1802,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "booking:0",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "candidate": {
     "slot": "09:00",
     "size": "large"
@@ -1191,6 +1905,48 @@
      "08:30",
      "09:00",
      "12:30"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "booking:0",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "blocked:early",
+     "blocked:early"
     ]
    },
    "candidate": {
@@ -1258,6 +2014,48 @@
      "12:30"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "booking:0",
+     "available"
+    ]
+   },
    "candidate": {
     "slot": "12:00",
     "size": "large"
@@ -1322,6 +2120,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "blocked:staff",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "candidate": {
@@ -1391,6 +2231,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "blocked:staff",
+     "booking:0"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "candidate": {
     "slot": "08:30",
     "size": "small"
@@ -1455,6 +2337,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "blocked:staff",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "candidate": {
@@ -1522,6 +2446,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "blocked:staff",
+     "blocked:staff"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "candidate": {
     "slot": "10:00",
     "size": "small"
@@ -1587,6 +2553,52 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ],
+    "13:30": [
+     "available",
+     "available"
+    ]
+   },
    "candidate": {
     "slot": "13:30",
     "size": "small"
@@ -1647,6 +2659,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "candidate": {
@@ -1724,6 +2778,52 @@
      "09:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "blocked"
+    ],
+    "12:30": [
+     "booking:0",
+     "booking:1"
+    ],
+    "13:00": [
+     "booking:2",
+     "booking:3"
+    ],
+    "13:30": [
+     "available",
+     "blocked"
+    ]
+   },
    "candidate": {
     "slot": "13:30",
     "size": "small"
@@ -1784,6 +2884,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "dogs": [
@@ -1973,6 +3115,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "dogs": [
@@ -2186,6 +3370,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "dogs": [
@@ -2438,6 +3664,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "dogs": [
     "large",
     "large",
@@ -2496,6 +3764,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "dogs": [
@@ -2687,6 +3997,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "dogs": [
     "large",
     "small"
@@ -2811,6 +4163,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "dogs": [
     "large",
     "large"
@@ -2907,6 +4301,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "booking:0",
+     "available"
+    ],
+    "09:30": [
+     "booking:1",
+     "available"
+    ],
+    "10:00": [
+     "booking:2",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "dogs": [
@@ -3110,6 +4546,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "blocked"
+    ],
+    "09:00": [
+     "booking:0",
+     "booking:1"
+    ],
+    "09:30": [
+     "booking:2",
+     "booking:3"
+    ],
+    "10:00": [
+     "available",
+     "blocked"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "dogs": [
     "small",
     "small"
@@ -3265,6 +4743,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "blocked:staff",
+     "available"
+    ],
+    "09:30": [
+     "blocked:staff",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "dogs": [
@@ -3476,6 +4996,56 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "blocked"
+    ],
+    "09:00": [
+     "booking:0",
+     "booking:1"
+    ],
+    "09:30": [
+     "booking:2",
+     "booking:3"
+    ],
+    "10:00": [
+     "booking:4",
+     "blocked"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ],
+    "13:30": [
+     "available",
+     "available"
+    ],
+    "14:00": [
+     "available",
+     "available"
+    ]
+   },
    "dogs": [
     "small",
     "small"
@@ -3647,6 +5217,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "booking:0",
+     "booking:1"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "booking:2",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "dogs": [
@@ -3835,6 +5447,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "booking:0",
+     "booking:1"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "booking:2",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "dogs": [
     "small",
     "small"
@@ -3891,6 +5545,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "dogs": [
@@ -4055,6 +5751,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "booking:0",
+     "booking:1"
+    ],
+    "09:00": [
+     "booking:2",
+     "blocked"
+    ],
+    "09:30": [
+     "booking:3",
+     "booking:4"
+    ],
+    "10:00": [
+     "booking:5",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "dogs": [
     "small",
     "small"
@@ -4208,6 +5946,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "blocked:staff",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "candidate": {
     "slot": "12:30",
     "size": "large"
@@ -4270,6 +6050,48 @@
      "09:00",
      "12:00",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "blocked:staff",
+     "blocked:staff"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "candidate": {
@@ -4335,6 +6157,48 @@
      "09:00",
      "12:00",
      "12:30"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "blocked:staff",
+     "available"
     ]
    },
    "candidate": {
@@ -4403,6 +6267,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "blocked:staff",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "candidate": {
     "slot": "08:30",
     "size": "large"
@@ -4465,6 +6371,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "blocked:staff",
+     "blocked:staff"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "candidate": {
@@ -4533,6 +6481,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "blocked:staff",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "candidate": {
     "slot": "12:00",
     "size": "large"
@@ -4598,6 +6588,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "blocked:staff",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "candidate": {
     "slot": "12:30",
     "size": "small"
@@ -4661,6 +6693,48 @@
      "09:00",
      "12:00",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "blocked:staff",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "dogs": [
@@ -4791,6 +6865,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "blocked:staff",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "dogs": [
     "large",
     "small"
@@ -4918,6 +7034,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "blocked:staff",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "dogs": [
     "large",
     "large"
@@ -4980,6 +7138,56 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ],
+    "13:30": [
+     "available",
+     "available"
+    ],
+    "14:00": [
+     "available",
+     "available"
     ]
    },
    "dogs": [
@@ -5125,6 +7333,56 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ],
+    "13:30": [
+     "available",
+     "available"
+    ],
+    "14:00": [
+     "available",
+     "available"
+    ]
+   },
    "dogs": [
     "small",
     "small",
@@ -5268,6 +7526,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "dogs": [
@@ -5425,6 +7725,48 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "booking:0",
+     "booking:1"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "booking:2",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "dogs": [
     "small"
    ],
@@ -5549,6 +7891,48 @@
     "medium": [],
     "large": []
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "booking:0",
+     "booking:1"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "booking:2",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "dogs": [
     "small"
    ],
@@ -5590,6 +7974,48 @@
     "small": [],
     "medium": [],
     "large": []
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "booking:0",
+     "booking:1"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "booking:2",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
    },
    "dogs": [
     "small"
@@ -5660,6 +8086,48 @@
      "12:00",
      "12:30",
      "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "booking:0",
+     "blocked"
+    ],
+    "09:30": [
+     "booking:1",
+     "booking:2"
+    ],
+    "10:00": [
+     "booking:3",
+     "booking:4"
+    ],
+    "10:30": [
+     "available",
+     "blocked"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
     ]
    },
    "candidate": {
@@ -5735,8 +8203,400 @@
      "13:00"
     ]
    },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "booking:0",
+     "available"
+    ],
+    "09:30": [
+     "booking:1",
+     "booking:2"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
    "candidate": {
     "slot": "09:00",
+    "size": "small"
+   },
+   "verdict": {
+    "allowed": true,
+    "reason": null,
+    "needsApproval": false
+   }
+  },
+  {
+   "id": "ios-diary-staff-opened-seat",
+   "kind": "single",
+   "rule": "blocked-seats",
+   "activeSlots": [
+    "08:30",
+    "09:00",
+    "09:30",
+    "10:00",
+    "10:30",
+    "11:00",
+    "11:30",
+    "12:00",
+    "12:30",
+    "13:00"
+   ],
+   "dailyCap": 14,
+   "existing": [
+    {
+     "slot": "09:00",
+     "size": "small"
+    },
+    {
+     "slot": "09:00",
+     "size": "small"
+    },
+    {
+     "slot": "09:30",
+     "size": "small"
+    },
+    {
+     "slot": "09:30",
+     "size": "small"
+    },
+    {
+     "slot": "10:00",
+     "size": "small"
+    }
+   ],
+   "overrides": {
+    "10:00": {
+     "1": "open"
+    }
+   },
+   "offers": {
+    "small": [
+     "08:30",
+     "10:00",
+     "10:30",
+     "11:00",
+     "11:30",
+     "12:00",
+     "12:30",
+     "13:00"
+    ],
+    "medium": [
+     "08:30",
+     "10:00",
+     "10:30",
+     "11:00",
+     "11:30",
+     "12:00",
+     "12:30",
+     "13:00"
+    ],
+    "large": [
+     "08:30",
+     "12:00",
+     "12:30",
+     "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "blocked"
+    ],
+    "09:00": [
+     "booking:0",
+     "booking:1"
+    ],
+    "09:30": [
+     "booking:2",
+     "booking:3"
+    ],
+    "10:00": [
+     "booking:4",
+     "available:open"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
+   "candidate": {
+    "slot": "10:30",
+    "size": "small"
+   },
+   "verdict": {
+    "allowed": true,
+    "reason": null,
+    "needsApproval": false
+   }
+  },
+  {
+   "id": "ios-diary-overbooked-slot",
+   "kind": "single",
+   "rule": "per-slot-seats",
+   "activeSlots": [
+    "08:30",
+    "09:00",
+    "09:30",
+    "10:00",
+    "10:30",
+    "11:00",
+    "11:30",
+    "12:00",
+    "12:30",
+    "13:00"
+   ],
+   "dailyCap": 14,
+   "existing": [
+    {
+     "slot": "11:00",
+     "size": "small"
+    },
+    {
+     "slot": "11:00",
+     "size": "medium"
+    },
+    {
+     "slot": "11:00",
+     "size": "small"
+    }
+   ],
+   "overrides": {},
+   "offers": {
+    "small": [
+     "08:30",
+     "09:00",
+     "09:30",
+     "10:00",
+     "10:30",
+     "11:30",
+     "12:00",
+     "12:30",
+     "13:00"
+    ],
+    "medium": [
+     "08:30",
+     "09:00",
+     "09:30",
+     "10:00",
+     "10:30",
+     "11:30",
+     "12:00",
+     "12:30",
+     "13:00"
+    ],
+    "large": [
+     "08:30",
+     "09:00",
+     "12:00",
+     "12:30",
+     "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "booking:0",
+     "booking:1",
+     "booking:2"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "available",
+     "available"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
+   "candidate": {
+    "slot": "11:30",
+    "size": "small"
+   },
+   "verdict": {
+    "allowed": true,
+    "reason": null,
+    "needsApproval": false
+   }
+  },
+  {
+   "id": "ios-diary-large-beside-block",
+   "kind": "single",
+   "rule": "blocked-seats",
+   "activeSlots": [
+    "08:30",
+    "09:00",
+    "09:30",
+    "10:00",
+    "10:30",
+    "11:00",
+    "11:30",
+    "12:00",
+    "12:30",
+    "13:00"
+   ],
+   "dailyCap": 14,
+   "existing": [
+    {
+     "slot": "12:30",
+     "size": "large"
+    }
+   ],
+   "overrides": {
+    "12:30": {
+     "1": "blocked"
+    }
+   },
+   "offers": {
+    "small": [
+     "08:30",
+     "09:00",
+     "09:30",
+     "10:00",
+     "10:30",
+     "11:00",
+     "11:30",
+     "12:00",
+     "13:00"
+    ],
+    "medium": [
+     "08:30",
+     "09:00",
+     "09:30",
+     "10:00",
+     "10:30",
+     "11:00",
+     "11:30",
+     "12:00",
+     "13:00"
+    ],
+    "large": [
+     "08:30",
+     "09:00",
+     "12:00",
+     "13:00"
+    ]
+   },
+   "seatStates": {
+    "08:30": [
+     "available",
+     "available"
+    ],
+    "09:00": [
+     "available",
+     "available"
+    ],
+    "09:30": [
+     "available",
+     "available"
+    ],
+    "10:00": [
+     "available",
+     "available"
+    ],
+    "10:30": [
+     "available",
+     "available"
+    ],
+    "11:00": [
+     "available",
+     "available"
+    ],
+    "11:30": [
+     "available",
+     "available"
+    ],
+    "12:00": [
+     "available",
+     "available"
+    ],
+    "12:30": [
+     "booking:0",
+     "blocked:staff"
+    ],
+    "13:00": [
+     "available",
+     "available"
+    ]
+   },
+   "candidate": {
+    "slot": "12:00",
     "size": "small"
    },
    "verdict": {

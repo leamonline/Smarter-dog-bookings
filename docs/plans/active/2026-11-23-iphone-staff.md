@@ -144,7 +144,10 @@ Requirements for the whole app. Each phase below names the ones it delivers.
 
 - The calendar, new bookings (`create_staff_booking_group`), seat blocks,
   closures and extra slots. They carry the capacity rules and stay on the
-  website.
+  website. *Amended 15 December 2026:* the owner asked for a native staff
+  Diary, so the calendar and new bookings now have their own plan,
+  [the iPhone staff Diary](2026-12-15-iphone-staff-diary.md). Seat blocks,
+  closures and extra slots are still authored on the website.
 - Customers and dogs editing, merging, reports, settings, inviting colleagues,
   the signup queue. Linked, not rebuilt.
 - The full inbox in this plan's first four phases (see S5).
