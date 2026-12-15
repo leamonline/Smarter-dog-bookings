@@ -1,10 +1,10 @@
 import Foundation
+import CryptoKit
 import Supabase
 
 /// Reads for the booking screens, and the two writes (making and cancelling a booking). Booking is
 /// reached from the customer screens only when the server-side switch is on for this customer
-/// (`AppBookingSwitch`), and from the Debug-only staging mode. Cancelling is reached only from the
-/// Debug-only staging mode. Row Level Security returns only this customer's rows.
+/// (`AppBookingSwitch`), and from the Debug-only staging mode. The named internal beta also offers cancellation. Row Level Security returns only this customer's rows.
 final class SupabaseBookingClient: SalonBookingDataClient, SalonCancelClient, AppBookingSwitchClient, Sendable {
     private let supabase: SupabaseClient
 
@@ -36,6 +36,12 @@ final class SupabaseBookingClient: SalonBookingDataClient, SalonCancelClient, Ap
     }
 
     /// The server-side switch for booking in the app. Nil when the read fails.
+    var sessionFingerprint: String? {
+        guard let id = supabase.auth.currentSession?.user.id else { return nil }
+        return SHA256.hash(data: Data(id.uuidString.lowercased().utf8))
+            .map { String(format: "%02x", $0) }.joined()
+    }
+
     func appBookingEnabled() async -> Bool? {
         do {
             return try await supabase.rpc("customer_app_booking_enabled").execute().value

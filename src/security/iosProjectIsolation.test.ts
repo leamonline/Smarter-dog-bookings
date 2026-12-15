@@ -97,7 +97,7 @@ describe("the Xcode project is the committed skeleton", () => {
     expect(project).toContain("PRODUCT_BUNDLE_IDENTIFIER = uk.co.smarterdog.app;");
     expect(project).toContain('INFOPLIST_KEY_CFBundleDisplayName = "Smarter Dog";');
     expect(project).toContain("GENERATE_INFOPLIST_FILE = YES;");
-    // A fonts-only plist is merged into the generated one. It must not replace
+    // A supplemental plist is merged into the generated one. It must not replace
     // generation, and it must not be copied as a second resource.
     expect(project.match(/INFOPLIST_FILE = ios\/SmarterDog\/Info\.plist;/g)).toHaveLength(2);
     expect(project).not.toContain("INFOPLIST_KEY_UIAppFonts");
@@ -115,8 +115,17 @@ describe("the Xcode project is the committed skeleton", () => {
     ]);
     // Xcode ignores custom INFOPLIST_KEY_ entries, so the three connection keys
     // live in this plist as references to Config.xcconfig. Never literal values.
-    // The sixth key is the calendar write-only purpose string for Add to Calendar.
-    expect(fontsPlist.match(/<key>/g)).toHaveLength(6);
+    // The internal archive can supply a fingerprint only through a build setting.
+    expect([...fontsPlist.matchAll(/<key>([^<]+)<\/key>/g)].map((match) => match[1]).sort()).toEqual([
+      "InternalBookingTester",
+      "NSCalendarsWriteOnlyAccessUsageDescription",
+      "SupabasePublishableKey",
+      "SupabaseURL",
+      "TurnstileSiteKey",
+      "UIAppFonts",
+      "UIUserInterfaceStyle",
+    ]);
+    expect(fontsPlist).toMatch(/<key>InternalBookingTester<\/key>\s*<string>\$\(INTERNAL_BOOKING_TESTER\)<\/string>/);
     // No dark mode (owner decision, 23 November 2026). The sanctioned way is this key.
     // Screens must not force a scheme in Swift (iosColourType.test.ts forbids that).
     expect(fontsPlist).toMatch(/<key>UIUserInterfaceStyle<\/key>\s*<string>Light<\/string>/);

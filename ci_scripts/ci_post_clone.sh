@@ -27,6 +27,17 @@ if [ -z "${CI_PRIMARY_REPOSITORY_PATH:-}" ]; then
   exit 0
 fi
 
+# Only the dedicated internal archive may opt in.
+beta_config="$CI_PRIMARY_REPOSITORY_PATH/ios/Config/InternalBeta.generated.xcconfig"
+: > "$beta_config"
+if [ "${CI_WORKFLOW:-}" = "Internal TestFlight Build" ] && [ -n "${IOS_TESTER_SHA256:-}" ]; then
+  case "$IOS_TESTER_SHA256" in
+    *[!0-9a-f]*) echo "Invalid tester fingerprint"; exit 1 ;;
+  esac
+  [ "${#IOS_TESTER_SHA256}" -eq 64 ] || { echo "Invalid fingerprint length"; exit 1; }
+  printf 'INTERNAL_BOOKING_TESTER = %s\n' "$IOS_TESTER_SHA256" > "$beta_config"
+fi
+
 if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_PUBLISHABLE_KEY:-}" ]; then
   echo "ci_post_clone: SUPABASE_URL or SUPABASE_PUBLISHABLE_KEY is not set. Using the public values already in Config.xcconfig."
   exit 0

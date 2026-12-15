@@ -10,6 +10,7 @@ struct BookGroomView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     var pickupOffsetMinutes: Int?
     var reschedule: RescheduleTarget?
+    private var allowsSeveralDogs = CustomerFeature.booksSeveralDogs
     var reminders: CustomerPushCoordinator?
     #if DEBUG
     /// Debug only: choices made for the sample screenshots, and where to scroll to.
@@ -20,11 +21,13 @@ struct BookGroomView: View {
     init(
         client: SalonBookingDataClient? = SupabaseBookingClient.shared,
         canBook: Bool = false,
+        internalTools: Bool = false,
         pickupOffsetMinutes: Int? = nil,
         reschedule: RescheduleTarget? = nil,
         reminders: CustomerPushCoordinator? = nil
     ) {
         _model = State(initialValue: BookingFlowModel(client: client, canBook: canBook))
+        allowsSeveralDogs = CustomerFeature.booksSeveralDogs || (canBook && internalTools)
         self.pickupOffsetMinutes = pickupOffsetMinutes
         self.reschedule = reschedule
         self.reminders = reminders
@@ -148,7 +151,7 @@ struct BookGroomView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(model.dogs) { dog in
-                        let several = CustomerFeature.booksSeveralDogs
+                        let several = allowsSeveralDogs
                         let selected = model.selectedDogIds.contains(dog.id)
                         // As on the website: a fifth dog cannot be added, and a blocked dog never.
                         let enabled = dog.isBookable && (selected || !several || model.canAddDog)
@@ -165,7 +168,7 @@ struct BookGroomView: View {
                     }
                 }
             }
-            if CustomerFeature.booksSeveralDogs, model.dogs.filter(\.isBookable).count > 1 {
+            if allowsSeveralDogs, model.dogs.filter(\.isBookable).count > 1 {
                 Text("Select up to 4 pups to book for this visit.")
                     .font(V2Font.meta)
                     .foregroundStyle(V2Color.inkSoft)

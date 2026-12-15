@@ -11,7 +11,11 @@ struct CustomerShell: View {
     var reminders: CustomerPushCoordinator? = nil
 
     @State private var tab = Tab.home
-    @State private var bookingSwitch = AppBookingSwitch(client: SupabaseBookingClient.shared)
+    @State private var bookingSwitch = AppBookingSwitch(
+        client: SupabaseBookingClient.shared,
+        tester: Bundle.main.object(forInfoDictionaryKey: "InternalBookingTester") as? String
+    )
+    @State private var revision = 0
     @Environment(\.scenePhase) private var scenePhase
 
     /// Off until the server says this customer may book in the app.
@@ -75,10 +79,13 @@ struct CustomerShell: View {
             guard phase == .active else { return }
             Task { await bookingSwitch.refresh() }
         }
-        .fullScreenCover(item: $cover) { item in
+        .onChange(of: bookingSwitch.internalTools) { _, enabled in
+            if !enabled { cover = nil }
+        }
+        .fullScreenCover(item: $cover, onDismiss: { revision += 1 }) { item in
             switch item {
             case .book:
-                BookGroomView(canBook: booksInApp, reminders: reminders)
+                BookGroomView(canBook: booksInApp, internalTools: bookingSwitch.internalTools, reminders: reminders)
             case .move(let target):
                 BookGroomView(canBook: booksInApp, reschedule: target, reminders: reminders)
             }
@@ -90,6 +97,8 @@ struct CustomerShell: View {
             account: account,
             client: homeClient,
             canBook: booksInApp,
+            internalTools: bookingSwitch.internalTools,
+            revision: $revision,
             onBook: { cover = .book },
             onReschedule: { groom in
                 if let target = groom.rescheduleTarget() { cover = .move(target) }
@@ -103,6 +112,8 @@ struct CustomerShell: View {
             account: account,
             client: homeClient,
             canBook: booksInApp,
+            internalTools: bookingSwitch.internalTools,
+            revision: $revision,
             onBook: { cover = .book },
             onReschedule: { groom in
                 if let target = groom.rescheduleTarget() { cover = .move(target) }
@@ -118,6 +129,9 @@ private struct CustomerHomeLoader: View {
     let account: AccountCard
     var client: SalonHomeClient?
     var canBook: Bool
+    var internalTools: Bool
+    @Binding var revision: Int
+    @State private var cancelling: CancelTarget?
     var onBook: () -> Void
     var onReschedule: (UpcomingGroom) -> Void
     var onAddDog: () -> Void
@@ -128,6 +142,8 @@ private struct CustomerHomeLoader: View {
         account: AccountCard,
         client: SalonHomeClient?,
         canBook: Bool,
+        internalTools: Bool,
+        revision: Binding<Int>,
         onBook: @escaping () -> Void,
         onReschedule: @escaping (UpcomingGroom) -> Void,
         onAddDog: @escaping () -> Void,
@@ -136,6 +152,8 @@ private struct CustomerHomeLoader: View {
         self.account = account
         self.client = client
         self.canBook = canBook
+        self.internalTools = internalTools
+        self._revision = revision
         self.onBook = onBook
         self.onReschedule = onReschedule
         self.onAddDog = onAddDog
@@ -156,12 +174,20 @@ private struct CustomerHomeLoader: View {
                     onBook: onBook,
                     onAddDog: onAddDog,
                     canBook: canBook,
+                    internalTools: internalTools,
+                    onCancel: { cancelling = $0 },
                     onReschedule: onReschedule
                 )
             }
         }
         .refreshable { await model.load() }
-        .task { await model.load() }
+        .task(id: revision) { await model.load() }
+        .onChange(of: internalTools) { _, enabled in
+            if !enabled { cancelling = nil }
+        }
+        .sheet(item: $cancelling, onDismiss: { revision += 1 }) { target in
+            CancelSheet(target: target, client: SupabaseBookingClient.shared)
+        }
     }
 
     @ViewBuilder private var bookings: some View {
@@ -189,6 +215,14 @@ private struct CustomerHomeLoader: View {
                                     .foregroundStyle(V2Color.inkSoft)
                             }
                             .v2Card()
+                            if internalTools {
+                                if groom.rescheduleTarget() != nil {
+                                    Button("Reschedule") { onReschedule(groom) }
+                                }
+                                if let target = groom.cancelTarget {
+                                    Button("Cancel groom", role: .destructive) { cancelling = target }
+                                }
+                            }
                         }
                     }
                     V2PrimaryButton(title: "Book a groom", action: onBook)
