@@ -22,11 +22,14 @@ globalThis.fetch = async (input, init) => {
   }
   return new Response("Unexpected transport or message", {status: 400});
 };
-for (const [key, value] of Object.entries({
+const fixture: Record<string, string> = {
   WEBHOOK_SECRET: "local-waitlist-fixture",
   WAITLIST_OFFERS_ENABLED: "true",
   TWILIO_ACCOUNT_SID: "ACfixture",
   TWILIO_AUTH_TOKEN: "fixture",
   TWILIO_SMS_FROM: "+447700900100",
   CUSTOMER_PORTAL_URL: "https://portal.invalid",
-})) Deno.env.set(key, value);
+};
+export function setting(key: string) {
+  return fixture[key] ?? Deno.env.get(key);
+}
