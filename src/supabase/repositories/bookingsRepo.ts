@@ -656,11 +656,13 @@ export async function hasCustomerBookingsBefore(
 // Customer asks to be told if a slot frees up on a given date.
 export async function joinWaitlist(
   client: SupabaseClient,
-  { humanId, targetDate }: { humanId: string; targetDate: string },
+  { humanId, targetDate, preference, services }: { humanId: string; targetDate: string; preference?: string; services?: Record<string, string> },
 ): Promise<{ error: Error | null }> {
   const { error } = await client.from("waitlist_entries").insert({
     human_id: humanId,
     target_date: targetDate,
+    preference,
+    requested_services: services,
   });
   return { error: error ? new Error(error.message) : null };
 }

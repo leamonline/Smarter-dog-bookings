@@ -1,3 +1,5 @@
+import { useDogPhotoUrl } from "../../../supabase/hooks/useCustomerDogPhoto";
+import { Dog as DogIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { WizardDog } from "../../../types/index";
 import type { CustomerDog } from "../../../supabase/repositories/dogsRepo";
@@ -78,6 +80,7 @@ export function DogSelection({
 
   const handleDogAdded = (dog: CustomerDog) => {
     onDogAdded(dog);
+    if (hasConfirmedSize(dog) && !isSelected(dog.id)) toggleDog(dog);
     setShowAddDog(false);
   };
 
@@ -123,7 +126,8 @@ export function DogSelection({
                 onClick={() => toggleDog(dog)}
                 className="wizard-option"
               >
-                <div className="flex flex-col items-start gap-0.5 min-w-0">
+                <DogPortrait path={dog.photoPath} />
+                <div className="flex flex-col items-start gap-0.5 min-w-0" style={{ flex: 1 }}>
                   <span className="font-display text-[15px] font-bold">{titleCase(dog.name)}</span>
                   <span className="text-xs font-medium text-[var(--color-ink-muted)]">
                     {dog.breed ? titleCase(dog.breed) : "Breed not set"}
@@ -221,6 +225,7 @@ export function DogSelection({
         />
       )}
 
+      <span role="status" className="text-sm font-semibold">{selectedDogs.length} of 4 dogs selected</span>
       <div className="wizard-actions">
         <button
           type="button"
@@ -228,10 +233,16 @@ export function DogSelection({
           onClick={onNext}
           disabled={selectedDogs.length === 0}
         >
-          Continue
+          Choose services
           <ArrowRight size={16} aria-hidden="true" />
         </button>
       </div>
     </>
   );
+}
+
+function DogPortrait({path}: {path?: string | null}) {
+  const {url, onLoadError} = useDogPhotoUrl(path);
+  return url ? <img className="dog-portrait" src={url} onError={onLoadError} alt="" /> :
+    <DogIcon aria-hidden="true" className="dog-portrait p-2" />;
 }

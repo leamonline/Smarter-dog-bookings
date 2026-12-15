@@ -3953,18 +3953,36 @@ export type Database = {
           created_at: string | null
           human_id: string
           id: string
+          joined_capacity: string | null
+          offer_delivery: string | null
+          offered_slots: Json | null
+          offered_until: string | null
+          preference: string
+          requested_services: Json
           target_date: string
         }
         Insert: {
           created_at?: string | null
           human_id: string
           id?: string
+          joined_capacity?: string | null
+          offer_delivery?: string | null
+          offered_slots?: Json | null
+          offered_until?: string | null
+          preference?: string
+          requested_services?: Json
           target_date: string
         }
         Update: {
           created_at?: string | null
           human_id?: string
           id?: string
+          joined_capacity?: string | null
+          offer_delivery?: string | null
+          offered_slots?: Json | null
+          offered_until?: string | null
+          preference?: string
+          requested_services?: Json
           target_date?: string
         }
         Relationships: [
@@ -4752,6 +4770,10 @@ export type Database = {
       }
     }
     Functions: {
+      offer_waitlist_entry: {
+        Args: {p_id: string; p_slots: Json; p_snapshot: Json; p_preference: string}
+        Returns: string
+      }
       activate_emergency_closure: { Args: { p_input: Json }; Returns: Json }
       active_slots: { Args: never; Returns: string[] }
       active_slots_for: { Args: { p_date: string }; Returns: string[] }

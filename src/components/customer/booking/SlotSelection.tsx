@@ -19,7 +19,7 @@ interface SlotSelectionProps {
   onSelect: (allocation: SlotAllocation) => void;
   onNext: () => void;
   onBack: () => void;
-  onJoinWaitlist?: () => void;
+  onJoinWaitlist?: (preference?:string) => void;
   /** Fired once when a genuinely open date returns no bookable slots for the
    *  selected dogs (not on a fetch error) — drives best-effort denial logging. */
   onNoAvailability?: (info: { date: string; isToday: boolean }) => void;
@@ -27,6 +27,7 @@ interface SlotSelectionProps {
    *  filtered out (defence in depth — the DB trigger is the authority) and
    *  preferred slots are surfaced first as "Your usual time". */
   humanId?: string;
+  offerOnly?:boolean;
   suggestedTime?: string | null;
 }
 
@@ -46,8 +47,10 @@ export function SlotSelection({
   onJoinWaitlist,
   onNoAvailability,
   humanId,
+  offerOnly,
   suggestedTime,
 }: SlotSelectionProps) {
+  const [preference,choosePreference] = useState("Any time");
   const [availableSlots, setAvailableSlots] = useState<SlotAllocation[]>([]);
   const [preferredSlots, setPreferredSlots] = useState<SlotAllocation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -111,6 +114,7 @@ export function SlotSelection({
           results = results.filter((a) => allocationIsImmediate(a, flagged));
         }
         // Per-human rules: blocked slots vanish, preferred float to the top.
+        if (offerOnly) results = results.filter(a=>a.dropOffTime===suggestedTime);
         const { preferred, rest } = partitionSlotsForHuman(results, rules ?? {});
         if (!cancelled) {
           setPreferredSlots(preferred);
@@ -129,7 +133,7 @@ export function SlotSelection({
     })();
 
     return () => { cancelled = true; };
-  }, [selectedDate, selectedDogs, onNoAvailability, humanId, availability]);
+  }, [selectedDate, selectedDogs, onNoAvailability, humanId, availability, offerOnly, suggestedTime]);
 
   useEffect(() => {
     if (loading || loadError || slotAllocation || !suggestedTime) return;
@@ -180,9 +184,6 @@ export function SlotSelection({
               {formatSlot(allocation.dropOffTime)}
             </span>
           </span>
-          {selectedDogs.length > 1 && (
-            <span className="text-xs text-[var(--color-ink-muted)]">Drop all pups together</span>
-          )}
         </span>
         <WizardTick selected={selected} />
       </button>
@@ -197,6 +198,8 @@ export function SlotSelection({
           : "Choose a drop-off time."}
       </p>
 
+      <div className="journey-date">{formatDateLabel(selectedDate)} <button type="button" onClick={onBack}>{offerOnly ? "Dashboard" : "Change date"}</button></div>
+      {selectedDogs.length > 1 && totalSlots > 0 && <p>Bring all {selectedDogs.length} dogs together at your chosen time.</p>}
       <div className="wizard-card">
         {loading && (
           <div className="flex flex-col gap-2" aria-busy="true" aria-live="polite">
@@ -225,24 +228,29 @@ export function SlotSelection({
                 </div>
               </div>
               <h3 className="portal-empty-title" style={{ fontSize: 16, marginTop: 4 }}>
-                {isToday
+                {offerOnly ? "This offer is no longer available" : isToday
                   ? "Today's last-minute times have gone"
                   : `Fully booked on ${formatDateLabel(selectedDate)}`}
               </h3>
               <p className="portal-empty-body">
-                {isToday
+                {offerOnly ? "Return to your dashboard to find another date." : isToday
                   ? "They do get snapped up fast — pick another day and we'll see you then."
                   : "Try a different day, or pop on the waitlist and we'll be in touch if a slot opens up."}
               </p>
-              {!isToday && onJoinWaitlist && (
+              {!offerOnly && !isToday && onJoinWaitlist && <>
+                <label>Drop-off preference
+                  <select className="block bg-white rounded-xl p-3 my-2 mx-auto" value={preference} onChange={e=>choosePreference(e.target.value)}>
+                    <option>Any time</option><option>Morning</option><option>Afternoon</option>
+                  </select>
+                </label>
                 <button
                   type="button"
-                  onClick={onJoinWaitlist}
+                  onClick={()=>onJoinWaitlist(preference)}
                   className="portal-btn portal-btn--cta portal-btn--cta-inline"
                 >
                   Join the waitlist
                 </button>
-              )}
+              </>}
             </div>
           </div>
         )}
@@ -252,7 +260,7 @@ export function SlotSelection({
             {preferredSlots.length > 0 && (
               <>
                 <h3 className="wizard-slot-group">Your usual time</h3>
-                <div className="flex flex-col gap-2">
+                <div className="journey-times">
                   {preferredInOrder.map((a) => renderSlotTile(a, true))}
                 </div>
               </>
@@ -260,7 +268,7 @@ export function SlotSelection({
             {morning.length > 0 && (
               <>
                 <h3 className="wizard-slot-group">Morning drop-offs</h3>
-                <div className="flex flex-col gap-2">
+                <div className="journey-times">
                   {morning.map((a) => renderSlotTile(a))}
                 </div>
               </>
@@ -268,7 +276,7 @@ export function SlotSelection({
             {afternoon.length > 0 && (
               <>
                 <h3 className="wizard-slot-group">Afternoon drop-offs</h3>
-                <div className="flex flex-col gap-2">
+                <div className="journey-times">
                   {afternoon.map((a) => renderSlotTile(a))}
                 </div>
               </>
@@ -293,7 +301,7 @@ export function SlotSelection({
             onClick={onNext}
             disabled={!selectionAvailable}
           >
-            Continue
+            Review booking
             <ArrowRight size={16} aria-hidden="true" />
           </button>
         </div>

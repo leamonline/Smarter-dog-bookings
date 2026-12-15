@@ -90,7 +90,7 @@ describe("BookingWizard book the same groom again", () => {
     expect(await screen.findByText(/Alfie \(pick a service\)/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: /choose services/i })).toBeInTheDocument();
     expect(screen.queryByText(/Puppy Groom\)/)).not.toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: /continue/i })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: /choose for Alfie/i })).toBeDisabled();
   });
 
   it("judges dogs on fresh data and says when one could not be added", async () => {

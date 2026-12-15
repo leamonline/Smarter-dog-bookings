@@ -11,6 +11,7 @@ interface BookingConfirmationProps {
   services: Record<string, ServiceId>;
   selectedDate: string | null;
   slotAllocation: SlotAllocation | null;
+  onEdit?: (step: 1 | 2 | 3, dogId?:string) => void;
   onConfirm: () => void;
   onBack: () => void;
   submitting: boolean;
@@ -70,6 +71,7 @@ export function BookingConfirmation({
   services,
   selectedDate,
   slotAllocation,
+  onEdit,
   onConfirm,
   onBack,
   submitting,
@@ -96,9 +98,12 @@ export function BookingConfirmation({
           : "One last check before we book it in."}
       </p>
 
+      {selectedDogs.length > 1 && <p>Bring all your dogs together at the drop-off time below.</p>}
       <div className="wizard-card wizard-confirm-polaroid">
         <div className="portal-detail-row">
-          <span className="portal-detail-label">When</span>
+          <span className="portal-detail-label">Drop-off
+            {onEdit && <button disabled={submitting} className="journey-edit" onClick={() => onEdit(3)}>Edit date</button>}
+          </span>
           <span className="portal-detail-value">
             {selectedDate ? formatDate(selectedDate) : "—"}
             {slotAllocation && (
@@ -113,29 +118,24 @@ export function BookingConfirmation({
           const serviceId = services[dog.dogId];
           const rawDog = dogMap[dog.dogId];
           const size = rawDog?.size || dog.size;
-          const slotForDog = slotAllocation?.assignments.find((a) => a.dogId === dog.dogId)?.slot;
           const sizeLabel = size ? `${size.charAt(0).toUpperCase()}${size.slice(1)}` : "—";
           return (
             <div key={dog.dogId} className="portal-detail-row" style={{ alignItems: "flex-start" }}>
-              <span className="portal-detail-label">{dog.name}</span>
+              <span className="portal-detail-label">{dog.name}
+                {onEdit && <button disabled={submitting} className="journey-edit" onClick={() => onEdit(2,dog.dogId)}>Edit service</button>}
+              </span>
               <span className="portal-detail-value">
                 {serviceId ? getServiceLabel(serviceId) : "—"}
                 {serviceId && size && (
                   <>
                     {" · "}
-                    {getPriceLabel(serviceId, size)}
+                    From {getPriceLabel(serviceId, size).replace(/\+$/, "")}
                   </>
                 )}
                 <div className="text-xs font-medium text-[var(--color-ink-muted)] mt-0.5">
                   {rawDog?.breed || "—"}
                   {" · "}
                   {sizeLabel}
-                  {slotForDog && slotAllocation && slotForDog !== slotAllocation.dropOffTime && (
-                    <>
-                      {" · slot "}
-                      {formatSlot(slotForDog)}
-                    </>
-                  )}
                 </div>
               </span>
             </div>
@@ -218,7 +218,7 @@ export function BookingConfirmation({
               : "Booking…"
             : approvalRequired
               ? "Send request"
-              : `Confirm booking${selectedDogs.length > 1 ? "s" : ""}`}
+              : "Confirm booking"}
         </button>
       </div>
     </>

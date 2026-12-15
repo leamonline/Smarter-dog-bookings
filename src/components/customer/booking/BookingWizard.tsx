@@ -1,3 +1,5 @@
+import { WaitlistDialog } from "./CustomerWaitlist";
+import { useCustomerWaitlist } from "../../../supabase/hooks/useCustomerWaitlist";
 import { captureBooking, completeBookingIds, knownBookingRefusal, pendingBooking, type PendingBooking } from "../../../engine/bookingRecovery";
 import { BookingRecovery } from "./BookingRecovery";
 import { formatSlot } from "./formatSlot";
@@ -60,7 +62,7 @@ import { SavedBookingReceipt } from "./SavedBookingReceipt";
 import { BookingTerminalScreen } from "./BookingTerminalScreen";
 import { InvalidRescheduleScreen } from "./NoticeScreens";
 import { ScribbleUnderline } from "../../ui/ScribbleUnderline.jsx";
-import { BrandStripe } from "../../ui/BrandStripe.jsx";
+
 import { SERVICES } from "../../../constants/salon";
 import {
   repeatLandingStep,
@@ -74,6 +76,7 @@ interface HumanRecord {
   id: string;
   name: string;
   surname: string;
+  phone?: string | null;
 }
 
 interface BookingWizardProps {
@@ -116,6 +119,7 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
   const location = useLocation();
   // The original booking ID lives in the URL so a refresh or auth redirect
   // cannot silently turn a reschedule into an ordinary second booking.
+  const offerId = new URLSearchParams(location.search).get("offer");
   const [rescheduleFrom] = useState<RescheduleFromState | null>(() =>
     parseRescheduleSource(location.search, location.state, humanRecord.id),
   );
@@ -130,7 +134,7 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
     save: saveDraft,
     clear: clearDraft,
   } = useDraftPersistence<BookingDraft>(bookingDraftKey(humanRecord.id), {
-    enabled: !rescheduleFrom,
+    enabled: !rescheduleFrom && !offerId,
   });
   const wizard = useCustomerBookingWizard();
   const { requestDogSizeCheck } = useCustomerDogActions();
@@ -147,6 +151,8 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
   );
   const suggestion = !rescheduleFrom && !draft ? readSuggestedSlot(location.search) : null;
   const validSuggestedDate = suggestion?.date ?? null;
+  const [editDog,setEditDog] = useState<string>();
+  const [offerTime,setOfferTime] = useState<string>();
   const suggestedTime = suggestion?.time;
   const [requestSent, setRequestSent] = useState(false);
   const [selectedDogs, setSelectedDogs] = useState<WizardDog[]>(() => draft?.selectedDogs ?? []);
@@ -165,6 +171,10 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
       void navigate(location.pathname, { replace: true, state: { savedBooking: saved } });
     }
   }, [saved, navigate, location.pathname]);
+  const waiting = useCustomerWaitlist(humanRecord.id, !!offerId || step === 3 || step === 4);
+  const [waitingDate, showWaiting] = useState<string>();
+  const waitingEntry = waiting.entries.find(entry => entry.date === waitingDate);
+  const requested = Object.fromEntries(selectedDogs.map(d => [d.dogId,services[d.dogId]]));
   const [datePage, setDatePage] = useState(0);
   const datePageCache = useRef(new Map<string, DatePageAvailability>());
   const [waitlistJoined, setWaitlistJoined] = useState(false);
@@ -212,6 +222,25 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
     addDog: handleDogAdded,
   } = useCustomerDogs(wizard, humanRecord.id);
 
+  const offer = waiting.entries.find(e=>e.id===offerId);
+  const loadedOffer = useRef(false);
+  useEffect(()=>{
+    if(loadedOffer.current || !offer?.time || !offer.until || Date.parse(offer.until)<=Date.now() || !dogs.length)return;
+    const selection: WizardDog[]=[];
+    for(const id of Object.keys(offer.services)){
+      const dog=dogs.find(d=>d.id===id);
+      if(!dog?.size || dog.isPregnant)return;
+      selection.push({dogId:id,name:dog.name,size:dog.size});
+    }
+    loadedOffer.current=true;
+    setSelectedDogs(selection);
+    setServices(offer.services as Record<string,ServiceId>);
+    setSelectedDate(offer.date);
+    setOfferTime(offer.time);
+    setSlotAllocation(null);
+    setStep(4);
+  },[dogs,offer]);
+
   const applyRepeatSeed = useCallback(
     (seed: RepeatSeed) => {
       setSelectedDogs(seed.selectedDogs);
@@ -237,6 +266,7 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
   };
 
   const selectService = (dogId: string, serviceId: ServiceId) => {
+    setSlotAllocation(null);
     setServices((prev) => ({ ...prev, [dogId]: serviceId }));
   };
 
@@ -261,6 +291,12 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
   const handleConfirm = async () => {
     if (creating.current || pending) return;
     if (!slotAllocation || !selectedDate) return;
+    if(offerId && (!offer?.until || Date.parse(offer.until)<=Date.now() || offer.date!==selectedDate ||
+      offer.time!==slotAllocation.dropOffTime || selectedDogs.length!==Object.keys(offer.services).length ||
+      selectedDogs.some(d=>offer.services[d.dogId]!==services[d.dogId]))) {
+      setError("This selection doesn’t match an active offer. Return to your dashboard to check availability.");
+      return;
+    }
     // Logged from the confirm click itself, synchronously before any await,
     // so the captured occurred_at orders it correctly against "booked".
     creating.current = true;
@@ -492,7 +528,7 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
     }
   };
 
-  const handleJoinWaitlist = async () => {
+  const handleJoinWaitlist = async (preference?:string) => {
     if (!selectedDate) return;
     setSubmitting(true);
     setError(null);
@@ -501,6 +537,8 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
       const { error: waitErr } = await wizard.joinWaitlist({
         humanId: humanRecord.id,
         targetDate: selectedDate,
+        preference: typeof preference==="string" ? preference : undefined,
+        services: requested,
       });
       if (waitErr) throw waitErr;
       setWaitlistJoined(true);
@@ -550,8 +588,8 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
 
   return (
     <div className="booking-wizard">
-      <BrandStripe />
-      <div className="booking-wizard-inner">
+
+      <div className="booking-wizard-inner" data-step={step}>
         <div className="booking-wizard-main">
         {/* Header */}
         <div className="booking-wizard-header">
@@ -581,6 +619,7 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
               <span className="booking-wizard-step-dot" aria-hidden="true">
                 {s < step ? <Check size={12} /> : <PawPrint size={12} />}
               </span>
+              <span className="journey-label">{["Dogs","Services","Date","Time","Review"][s-1]}</span>
             </li>
           ))}
         </ol>
@@ -606,12 +645,15 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
         )}
 
         {/* Running price estimate (U3: shows from step 2 once services selected) */}
-        {step >= 2 && Object.keys(services).length > 0 && (() => {
+        {step >= 2 && step < 5 && Object.keys(services).length > 0 && (() => {
           const total = estimatedTotalPounds(selectedDogs, services);
           if (total === null) return null;
           return (
             <div className="booking-wizard-inline-total text-body font-semibold text-[var(--color-ink-muted)]">
-              Estimated total: from {"£"}{total} (final price confirmed at your appointment)
+              <details><summary>{selectedDogs.length} {selectedDogs.length===1?"dog":"dogs"} · Estimated total: from {"£"}{total}</summary>
+                {selectedDogs.map(d=><p key={d.dogId}>{d.name} · {SERVICES.find(s=>s.id===services[d.dogId])?.name ?? "Choose a service"}</p>)}
+                <p>Final price confirmed at your appointment.</p>
+              </details>
             </div>
           );
         })()}
@@ -688,6 +730,18 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
           </div>
         )}
 
+        {waitingDate && <WaitlistDialog date={waitingDate} entry={waitingEntry}
+          dogs={dogs} services={requested} phone={humanRecord.phone}
+          close={() => showWaiting(undefined)}
+          save={async preference => {
+            if (waitingEntry) return waiting.change(waitingEntry.id, preference);
+            const {error} = await wizard.joinWaitlist({
+              humanId: humanRecord.id, targetDate: waitingDate, preference, services:requested
+            });
+            waiting.reload();
+            if (error) throw error;
+          }}/>}
+        {offerId && !offer && <p role="status">Checking your offer. If it’s no longer available, return to your dashboard.</p>}
         {/* Step content */}
         {repeatMode !== "ask" && step === 1 && (
           <DogSelection
@@ -707,8 +761,10 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
 
         {repeatMode !== "ask" && step === 2 && (
           <ServiceSelection
+            initialDog={editDog}
             selectedDogs={selectedDogs}
             services={services}
+            dogs={dogs}
             onSelect={selectService}
             onNext={() => {
               fireFunnel("select_service");
@@ -720,6 +776,9 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
 
         {repeatMode !== "ask" && step === 3 && (
           <DateSelection
+            monthly
+            onWaitlist={showWaiting}
+            waitingDates={waiting.entries.map(e => e.date)}
             bookingHorizonDays={bookingHorizonDays}
             policyPending={policyPending}
             policyError={policyError}
@@ -741,16 +800,17 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
 
         {repeatMode !== "ask" && step === 4 && (
           <SlotSelection
+            offerOnly={!!offerId}
             selectedDogs={selectedDogs}
             selectedDate={selectedDate}
             slotAllocation={slotAllocation}
-            suggestedTime={selectedDate === validSuggestedDate ? suggestedTime : null}
+            suggestedTime={selectedDate === offer?.date ? offerTime : selectedDate === validSuggestedDate ? suggestedTime : null}
             onSelect={setSlotAllocation}
             onNext={() => {
               fireFunnel("select_slot");
               setStep(5);
             }}
-            onBack={() => setStep(3)}
+            onBack={() => offerId ? onCancel() : setStep(3)}
             onJoinWaitlist={handleJoinWaitlist}
             onNoAvailability={handleNoAvailability}
             humanId={humanRecord.id}
@@ -763,6 +823,7 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
             services={services}
             selectedDate={selectedDate}
             slotAllocation={slotAllocation}
+            onEdit={offerId ? undefined : (to,dogId)=>{setEditDog(dogId);setStep(to);}}
             onConfirm={handleConfirm}
             onBack={() => setStep(4)}
             submitting={submitting}
@@ -798,13 +859,13 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
         )}
         </div>
 
-        <BookingSummarySidebar
+        {step > 1 && step < 5 && <BookingSummarySidebar
           selectedDogs={selectedDogs}
           services={services}
           selectedDate={selectedDate}
           slotAllocation={slotAllocation}
           dogs={dogs}
-        />
+        />}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 
 // Mock the customer Supabase client so the date step loads:
@@ -54,6 +54,17 @@ import { DateSelection } from "./DateSelection";
 describe("DateSelection dims fully-booked days", () => {
   const noop = () => {};
   const oneSmallDog = [{ dogId: "d1", name: "Alfie", size: "small" as const }];
+
+  it("opens the waitlist without changing an appointment date", async () => {
+    const onWaitlist = vi.fn();
+    const onSelect = vi.fn();
+    render(<DateSelection monthly selectedDogs={oneSmallDog} selectedDate={null}
+      onSelect={onSelect} onWaitlist={onWaitlist} onNext={noop} onBack={noop}/>);
+    const day = await screen.findByRole("button", {name:/fully booked, join waitlist/i});
+    fireEvent.click(day);
+    expect(onWaitlist).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
 
   it("makes a day at the daily cap unselectable, leaving others open", async () => {
     render(

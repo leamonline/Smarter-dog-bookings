@@ -11,7 +11,7 @@ import { DAY_CAPACITY } from "../../../engine/utilisation";
 import { SALON_SLOTS } from "../../../constants/index";
 import { logger } from "../../../lib/logger";
 import type { Booking, WizardDog, SlotOverrides } from "../../../types/index";
-import { ArrowRight, ChevronLeft, ChevronRight, Zap } from "lucide-react";
+import { ArrowRight, Bell, BellRing, ChevronLeft, ChevronRight, Zap } from "lucide-react";
 import { Button } from "../../ui/Button.jsx";
 import { WizardTick } from "./WizardTick";
 
@@ -25,6 +25,9 @@ interface DateSelectionProps {
   onSelect: (date: string) => void;
   onNext: () => void;
   onBack: () => void;
+  monthly?: boolean;
+  onWaitlist?: (date:string) => void;
+  waitingDates?: string[];
   page?: number;
   onPageChange?: (page: number) => void;
   pageCache?: Map<string, DatePageAvailability>;
@@ -111,9 +114,7 @@ function incompletePage(rangeKey: string): DatePageAvailability {
 }
 
 function startOfToday(): Date {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return today;
+  return new Date(londonDate() + "T00:00:00");
 }
 
 // Compare calendar days, so the page boundary survives UK clock changes.
@@ -144,6 +145,7 @@ export function DateSelection({
   onSelect,
   onNext,
   onBack,
+  monthly, onWaitlist, waitingDates,
   page: controlledPage,
   onPageChange,
   pageCache: controlledPageCache,
@@ -152,7 +154,14 @@ export function DateSelection({
   const holidays = useHolidayNotices();
   const [refresh, setRefresh] = useState(0);
   const [today] = useState(startOfToday);
-  const pageCount = Math.max(1, Math.ceil(bookingHorizonDays / PAGE_SIZE));
+  const starts = [1];
+  for (let i = 2; i <= bookingHorizonDays; i++) {
+    const day = new Date(today);
+    day.setDate(today.getDate()+i);
+    if (monthly ? day.getDate() === 1 : (i-1)%PAGE_SIZE === 0) starts.push(i);
+  }
+  const pageCount = starts.length;
+  const pageFor = (distance:number) => starts.filter(start => start <= distance).length - 1;
   const [internalPage, setInternalPage] = useState(0);
   const requestedPage = controlledPage ?? internalPage;
   const currentPage = Math.min(requestedPage, pageCount - 1);
@@ -184,8 +193,8 @@ export function DateSelection({
     else setInternalPage(clampedPage);
   }, [onPageChange, pageCount, requestedPage]);
 
-  const firstOffset = currentPage * PAGE_SIZE + 1;
-  const lastOffset = Math.min(bookingHorizonDays, firstOffset + PAGE_SIZE - 1);
+  const firstOffset = starts[currentPage];
+  const lastOffset = (starts[currentPage+1] ?? bookingHorizonDays+1)-1;
   const days: Date[] = [];
   for (let offset = firstOffset; offset <= lastOffset; offset += 1) {
     const day = new Date(today);
@@ -346,6 +355,7 @@ export function DateSelection({
     return true;
   })();
 
+  const firstAvailable = days.find(d => dayStates.get(toDateStr(d)) === "open");
   const firstDay = days[0];
   const jsDay = firstDay.getDay();
   const offset = jsDay === 0 ? 6 : jsDay - 1;
@@ -359,7 +369,7 @@ export function DateSelection({
   const monthHeading = useRef<HTMLHeadingElement>(null);
   const distance = selectedDate && selectedDate !== immediate.date ? daysFromToday(selectedDate, today) : 0;
   const selectedPage = selectedDate && distance >= 0 && distance <= bookingHorizonDays
-    ? Math.max(0, Math.floor((distance - 1) / PAGE_SIZE))
+    ? Math.max(0, pageFor(distance))
     : null;
   const continueDisabled = isContinueDisabled({
     selectedDate, displayLoading, dayStates, holidays, todayAvailable,
@@ -369,7 +379,7 @@ export function DateSelection({
   return (
     <>
       <p className="wizard-helper">
-        Pick a date for your visit.
+        {onWaitlist ? "Choose a date or tap a bell to join the waitlist." : "Pick a date for your visit."}
       </p>
 
       {holidays.map(holiday => {
@@ -377,7 +387,7 @@ export function DateSelection({
         const distance = daysFromToday(holiday.reopens_on, today);
         return <section key={holiday.id} className="rounded-xl bg-sky-50 border border-sky-200 p-4 mb-4" aria-label="Holiday notice">
           <h2 className="font-bold">{copy.title}</h2><p>{copy.text}</p>
-          {distance > 0 && distance <= bookingHorizonDays ? <button type="button" className="wizard-btn mt-3" onClick={() => { pageCache.clear(); setRefresh(v => v + 1); changePage(Math.floor((distance - 1) / PAGE_SIZE)); }}>Find dates after our holiday</button> : !policyError && !policyPending && <p>Dates after our holiday will appear when they enter the booking window.</p>}
+          {distance > 0 && distance <= bookingHorizonDays ? <button type="button" className="wizard-btn mt-3" onClick={() => { pageCache.clear(); setRefresh(v => v + 1); changePage(pageFor(distance)); }}>Find dates after our holiday</button> : !policyError && !policyPending && <p>Dates after our holiday will appear when they enter the booking window.</p>}
         </section>;
       })}
 
@@ -399,6 +409,17 @@ export function DateSelection({
         </button>
       )}
 
+      {monthly && summaryComplete && !firstAvailable && currentPage < pageCount-1 && (
+        <button className="journey-date" onClick={()=>changePage(currentPage+1)}>
+          No openings this month · Check next month →
+        </button>
+      )}
+      {monthly && !displayLoading && visibleAvailability?.complete && firstAvailable && (
+        <button className="journey-date" onClick={() => {onSelect(toDateStr(firstAvailable)); onNext();}}>
+          <span>{currentPage ? "First available this month" : "Next available"} · {firstAvailable.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})}</span>
+          <strong>View times →</strong>
+        </button>
+      )}
       <div className="wizard-calendar">
         {/* Prev/next live in a fixed-height header row (not below the grid)
             so their position never shifts as the grid grows from 4 to 6
@@ -431,7 +452,7 @@ export function DateSelection({
               <Button variant="link" className="min-h-11" onClick={retryPolicy}>Retry booking rules</Button>
             </>
           ) : bookingHorizonDays === 180
-            ? `Days ${firstOffset}–${lastOffset}. Bookings are available up to six months ahead.`
+            ? monthly ? "Book up to six months ahead." : `Days ${firstOffset}–${lastOffset}. Bookings are available up to six months ahead.`
             : `Days ${firstOffset}–${lastOffset} of ${bookingHorizonDays}.`}
         </p>
         {!displayLoading && visibleAvailability.complete ? (
@@ -442,7 +463,7 @@ export function DateSelection({
             </span>
             <span className="wizard-calendar-legend-item">
               <span className="wizard-calendar-legend-swatch wizard-calendar-legend-swatch--full" aria-hidden="true" />
-              Fully booked
+              {onWaitlist ? "Waitlist" : "Fully booked"}
             </span>
             <span className="wizard-calendar-legend-item">
               <span className="wizard-calendar-legend-swatch wizard-calendar-legend-swatch--closed" aria-hidden="true" />
@@ -471,7 +492,9 @@ export function DateSelection({
               const dateStr = toDateStr(date);
               const state = dayStates.get(dateStr) ?? dayStateFor(date);
               const selectable = state === "open";
-              const selected = selectedDate === dateStr;
+              const selected = selectable && selectedDate === dateStr;
+              const waiting = waitingDates?.includes(dateStr);
+              const canWait = !!onWaitlist && state === "full" && visibleAvailability?.complete;
               const longLabel = date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
               const ariaLabel = state === "closed" ? `${longLabel}, ${isHolidayDate(holidays, dateStr) ? "closed for holiday" : "closed"}` : state === "full" ? `${longLabel}, fully booked` : longLabel;
               return (
@@ -481,11 +504,12 @@ export function DateSelection({
                   className="wizard-day"
                   data-state={state}
                   aria-pressed={selected}
-                  aria-label={ariaLabel}
-                  disabled={!selectable}
-                  onClick={() => selectable && onSelect(dateStr)}
+                  aria-label={canWait ? ariaLabel + (waiting ? ", manage waitlist" : ", join waitlist") : ariaLabel}
+                  disabled={!selectable && !canWait}
+                  onClick={() => selectable ? onSelect(dateStr) : onWaitlist?.(dateStr)}
                 >
                   {date.getDate()}
+                  {canWait && (waiting ? <BellRing size={14} aria-hidden="true"/> : <Bell size={14} aria-hidden="true"/>)}
                   {date.getDate() === 1 && date !== firstDay && (
                     <span aria-hidden="true" className="block text-micro font-bold leading-none">
                       {date.toLocaleDateString("en-GB", { month: "short" })}
@@ -528,7 +552,7 @@ export function DateSelection({
           onClick={onNext}
           disabled={continueDisabled}
         >
-          Continue <ArrowRight size={16} aria-hidden="true" />
+          {monthly ? "Choose a time" : "Continue"} <ArrowRight size={16} aria-hidden="true" />
         </button>
       </div>
     </>

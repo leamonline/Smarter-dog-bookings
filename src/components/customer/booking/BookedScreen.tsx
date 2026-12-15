@@ -100,6 +100,7 @@ export function BookedScreen({
             Booking ref · <code>{bookingRef}</code>
           </div>
         )}
+        <a className="underline font-semibold" href="https://www.google.com/maps/search/?api=1&query=183+Kings+Road+Ashton-under-Lyne+OL6+8HD" target="_blank" rel="noreferrer">Directions to 183 Kings Road, Ashton-under-Lyne, OL6 8HD</a>
         <div className="booking-success-actions">
           {bookedIds.map((id) => (
             <AddToCalendarButton key={id} bookingId={id} />
