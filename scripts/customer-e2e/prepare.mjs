@@ -62,3 +62,10 @@ ${testCodes}
 writeFileSync(configPath, config.replace(anchor, phoneSignIn + anchor));
 
 console.log(`Customer journey project ready in ${resolve(target)} (phone sign-in on, fixed codes, no SMS).`);
+
+// Load the transport fixture before any worker modules read their settings.
+// Only the disposable copy has this import. No provider credentials are used.
+const worker = join(dirname(configPath), "functions", "waitlist-offers");
+writeFileSync(join(worker, "transport.ts"), readFileSync(join(here, "transport.fixture.txt")));
+const entry = join(worker, "index.ts");
+writeFileSync(entry, 'import "./transport.ts";\n' + readFileSync(entry, "utf8"));

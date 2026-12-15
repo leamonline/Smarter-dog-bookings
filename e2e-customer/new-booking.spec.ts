@@ -1,3 +1,4 @@
+import { readLocalStack } from "../scripts/customer-e2e/localStack.mjs";
 import { expect, test, type Page } from "@playwright/test";
 import { customer, execute, query, resetDatabase, signIn } from "./support/portal";
 
@@ -105,12 +106,22 @@ test("join a full day, change preference and leave without making a booking", as
 test("a held waitlist opening requires confirmation and clears after booking", async ({page}) => {
   test.setTimeout(60_000);
   const { click, sam } = await joinFullDay(page);
-  // Reopen capacity and exercise the worker's guarded claim without sending a message.
+  const { apiUrl, anonKey } = readLocalStack();
+  const check = async () => {
+    const response = await page.request.post(apiUrl + "/functions/v1/waitlist-offers", {
+      headers: { apikey: anonKey, Authorization: "Bearer local-waitlist-fixture" },
+    });
+    expect(await response.text()).toBe("Checked");
+  };
+  await check();
+  expect(query("select offered_until is null from public.waitlist_entries")).toEqual([["t"]]);
   execute("update public.day_settings set overrides = '{}'::jsonb");
-  const claim = query(`select public.offer_waitlist_entry(id,
-    '[{"dogId":"${sam.dogs[0].id}","slot":"09:00"}]'::jsonb, '[]'::jsonb, 'Morning')
-    is not null from public.waitlist_entries`);
-  expect(claim).toEqual([["t"]]);
+  await check();
+  const delivery = () => query("select offer_delivery, offered_until from public.waitlist_entries");
+  const offer = delivery();
+  expect(offer).toEqual([["accepted", expect.any(String)]]);
+  await check();
+  expect(delivery()).toEqual(offer);
   await click(/Find another date|Close/);
   await click(/Cancel booking and return/);
   await click("Review as a new booking");
@@ -119,6 +130,6 @@ test("a held waitlist opening requires confirmation and clears after booking", a
   await click("Confirm booking");
   await expect(page.getByRole("heading", {name:"All booked in!"})).toBeVisible({timeout:30000});
   expect(query("select dog_id,slot,service,status from public.bookings"))
-    .toEqual([[sam.dogs[0].id,"09:00","full-groom","Booked"]]);
+    .toEqual([[sam.dogs[0].id,"08:30","full-groom","Booked"]]);
   expect(query("select id from public.waitlist_entries")).toEqual([]);
 });

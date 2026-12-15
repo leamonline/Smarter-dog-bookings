@@ -1,0 +1,32 @@
+// Local Edge Runtime only. Permit PostgREST and capture synthetic SMS in memory.
+const api = new URL(Deno.env.get("SUPABASE_URL")!);
+if (!["kong", "127.0.0.1", "localhost"].includes(api.hostname)) {
+  throw new Error("Local waitlist test requires a disposable stack");
+}
+const localFetch = globalThis.fetch.bind(globalThis);
+globalThis.fetch = async (input, init) => {
+  const request = new Request(input, init);
+  const url = new URL(request.url);
+  if (url.origin === api.origin && url.pathname.startsWith("/rest/v1/")) {
+    return localFetch(request, { redirect: "error" });
+  }
+  if (url.href === "https://api.twilio.com/2010-04-01/Accounts/ACfixture/Messages.json" &&
+      request.method === "POST") {
+    const params = new URLSearchParams(await request.text());
+    const body = params.get("Body") ?? "";
+    if (params.get("To") === "+447700900101" &&
+        body.includes("at 08:30. Held until") &&
+        body.includes("review and confirm: https://portal.invalid")) {
+      return Response.json({sid: "SMfixture"}, {status: 201});
+    }
+  }
+  return new Response("Unexpected transport or message", {status: 400});
+};
+for (const [key, value] of Object.entries({
+  WEBHOOK_SECRET: "local-waitlist-fixture",
+  WAITLIST_OFFERS_ENABLED: "true",
+  TWILIO_ACCOUNT_SID: "ACfixture",
+  TWILIO_AUTH_TOKEN: "fixture",
+  TWILIO_SMS_FROM: "+447700900100",
+  CUSTOMER_PORTAL_URL: "https://portal.invalid",
+})) Deno.env.set(key, value);
