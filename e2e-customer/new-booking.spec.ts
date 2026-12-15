@@ -68,7 +68,10 @@ async function joinFullDay(page: Page) {
   await signIn(page);
   const click = (name: string | RegExp) => page.getByRole("button", {name}).first().click();
   await click("Book a groom");
-  await click(new RegExp(sam.dogs[0].name));
+  await expect(page.getByRole("heading", { name: "Select dogs" })).toBeVisible();
+  const dog = page.getByRole("button", { name: new RegExp(sam.dogs[0].name) });
+  await dog.click();
+  await expect(dog).toHaveAttribute("aria-pressed", "true");
   await click("Choose services");
   await click(/Full Groom/);
   await click("Find a date");
