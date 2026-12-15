@@ -62,6 +62,8 @@ create trigger check_waitlist_join before insert on public.waitlist_entries
 for each row execute function smarter_dog_private.check_waitlist_join();
 
 revoke update on public.waitlist_entries from authenticated, anon, public;
+grant select, insert, delete on public.waitlist_entries to authenticated;
+grant select, update on public.waitlist_entries to service_role;
 grant update(preference) on public.waitlist_entries to authenticated;
 create policy waitlist_edit_preference on public.waitlist_entries for update to authenticated
 using (offered_until is null and exists (select from public.humans h where h.id = waitlist_entries.human_id and h.customer_user_id = (select auth.uid())));
