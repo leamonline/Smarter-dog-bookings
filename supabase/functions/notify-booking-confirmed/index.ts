@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { createInternalInvoker } from "../_shared/internalInvoker.ts";
 import { recoverStaffReschedules } from "../whatsapp-send/staffReschedule.ts";
+import { recoverEmergencyInvitations } from "../emergency-rebooking-notify/dispatch.ts";
 import { createLogger, resolveRequestId } from "../_shared/log.ts";
 import { isAuthorizedWebhook } from "../_shared/webhook-auth.ts";
 import { sendEmail } from "../_shared/email.ts";
@@ -56,6 +57,18 @@ serve(async (req) => {
         invokeInternal,
         templateId: Deno.env.get("STAFF_RESCHEDULE_META_TEMPLATE_ID") ?? "",
         route: SEND_INTERNAL_SECRET ? (Deno.env.get("STAFF_RESCHEDULE_NOTIFICATION_ROUTE") ?? "") : "",
+      });
+      return Response.json(result);
+    }
+    if (payload?.emergency_rebooking_recovery === true) {
+      // Emergency Rebooking invitations left pending (see migration
+      // 20261215110000's recovery job). Sends nothing while the feature is off.
+      if (Deno.env.get("EMERGENCY_REBOOKING_ENABLED") !== "1") return Response.json({ recovered: 0 });
+      const result = await recoverEmergencyInvitations({
+        admin: createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY),
+        invokeInternal,
+        templateId: Deno.env.get("EMERGENCY_REBOOKING_META_TEMPLATE_ID") ?? "",
+        route: SEND_INTERNAL_SECRET ? (Deno.env.get("EMERGENCY_REBOOKING_NOTIFICATION_ROUTE") ?? "") : "",
       });
       return Response.json(result);
     }

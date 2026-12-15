@@ -343,6 +343,20 @@
       "emptySecretBehaviour": "closed — verifyEmergencyInvitationToken rejects invalid tokens before DB access and EMERGENCY_REBOOKING_ENABLED defaults off",
       "notes": "Hashes the unguessable invitation token with SHA-256 and delegates strictly to service_role RPCs scoped to that closure and visit. index.ts is a serve() shim; the gate lives in handler.ts."
     },
+    "emergency-rebooking-notify": {
+      "authFamily": "staff-jwt",
+      "authSource": "handler.ts",
+      "caller": "staff dashboard browser (Emergency Rebooking: send approved invitations)",
+      "role": "staff",
+      "gatewayVerifyJwt": false,
+      "configToml": "declared-false",
+      "serviceRole": true,
+      "originPolicy": "EMERGENCY_REBOOKING_ALLOWED_ORIGINS",
+      "replayDefence": "emergency_rebooking_delivery claim/start/settle: each notification is sent at most once automatically; an uncertain result becomes delivery_unknown and is never resent",
+      "unauthorizedResponse": "401 Unauthorized, 403 when authenticated but not staff",
+      "emptySecretBehaviour": "closed — EMERGENCY_REBOOKING_ENABLED defaults off (409), and without SEND_INTERNAL_SECRET or EMERGENCY_REBOOKING_NOTIFICATION_ROUTE nothing is claimed or sent",
+      "notes": "Holds SEND_INTERNAL_SECRET only for the onward whatsapp-send/sms-send call. index.ts is a serve() shim; the gate lives in handler.ts."
+    },
     "notify-booking-cancelled": {
       "authFamily": "webhook-bearer",
       "authSource": "handler.ts",

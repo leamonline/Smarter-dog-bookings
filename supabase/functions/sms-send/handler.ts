@@ -55,6 +55,18 @@ import { isRecipientUnsubscribed, isSmsOptedOutOnNumber, recordSmsStop } from ".
 import { ProviderNotConfiguredError, UNKNOWN_OUTCOME_TEXT } from "../_shared/sendOutcome.ts";
 import { type IdentityDb, observeSendIdentity } from "../_shared/sendIdentity.ts";
 import { createLogger, type Logger, resolveRequestId } from "../_shared/log.ts";
+import {
+  EMERGENCY_ATTEMPT_INACTIVE,
+  type EmergencyAttempt,
+  emergencyAttemptHooks,
+  isValidEmergencySmsAttempt,
+  redactInvitationLinks,
+} from "../_shared/emergencyRebookingDelivery.ts";
+
+function isDeliveryAttempt(body: SendBody): boolean {
+  return ("reschedule_attempt" in body && !!body.reschedule_attempt) ||
+    ("emergency_attempt" in body && !!body.emergency_attempt);
+}
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -95,6 +107,9 @@ interface TemplateMode {
   mode: "template" | "collection";
   booking_id?: string;
   reschedule_attempt?: { operationId: string; attemptId: string };
+  // Emergency Rebooking invitation (internal callers only). Its text carries
+  // the customer's private link, which is redacted from what is stored/returned.
+  emergency_attempt?: EmergencyAttempt;
   to: string;
   text: string; // already rendered upstream — Twilio doesn't care about template names
   conversation_id?: string;
@@ -269,7 +284,7 @@ async function handleSend(
         req,
         {
           error: "recipient opted out",
-          ...("reschedule_attempt" in body && body.reschedule_attempt ? { outcome: "not_sent" } : {}),
+          ...(isDeliveryAttempt(body) ? { outcome: "not_sent" } : {}),
           detail: "This customer has opted out of texts, so nothing was sent.",
         },
         409,
@@ -293,7 +308,10 @@ async function handleSend(
   });
 
   if (beforeProvider && !await beforeProvider()) {
-    return json(req, { ok: false, code: "reschedule_reservation_inactive" }, 409);
+    return json(req, {
+      ok: false,
+      code: "emergency_attempt" in body && body.emergency_attempt ? EMERGENCY_ATTEMPT_INACTIVE : "reschedule_reservation_inactive",
+    }, 409);
   }
 
   let twilioResult;
@@ -326,7 +344,7 @@ async function handleSend(
       req,
       {
         error: "recipient opted out",
-        ...("reschedule_attempt" in body && body.reschedule_attempt ? { outcome: "not_sent" } : {}),
+        ...(isDeliveryAttempt(body) ? { outcome: "not_sent" } : {}),
         detail: "This number has asked us to stop texting. Texts to them are now switched off and the team has been flagged to check which channels they're happy with.",
       },
       409,
@@ -353,10 +371,15 @@ async function handleSend(
     );
   }
 
+  // An emergency invitation's link is a credential: only the provider and the
+  // customer see it. Everything stored or returned has it redacted.
+  const shareableText = "emergency_attempt" in body && body.emergency_attempt
+    ? redactInvitationLinks(body.text.trim())
+    : body.text.trim();
   const contentForRecord =
     body.mode !== "manual" && body.template_name
-      ? `[template:${body.template_name}] ${body.text.trim()}`
-      : body.text.trim();
+      ? `[template:${body.template_name}] ${shareableText}`
+      : shareableText;
 
   const rec = await recordOutbound(
     supabase,
@@ -377,7 +400,7 @@ async function handleSend(
   return json(req, {
     ok: true,
     twilio_sid: twilioResult.sid,
-    sent_text: body.text.trim(),
+    sent_text: shareableText,
     conversation_id: conversationId,
     recorded: rec.recorded,
     warnings,
@@ -424,6 +447,13 @@ export async function handleSendRequest(req: Request): Promise<Response> {
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
   try {
+    if (!isValidEmergencySmsAttempt(parsed, auth.internal === true)) {
+      return json(req, { ok: false, outcome: "not_sent", error: "Invalid emergency rebooking attempt." }, 400);
+    }
+    if (parsed.mode === "template" && parsed.emergency_attempt) {
+      const hooks = emergencyAttemptHooks(supabase, parsed.emergency_attempt, "sms");
+      return await handleSend(req, supabase, parsed, hooks.markAccepted, hooks.beforeProvider);
+    }
     const attempt = "reschedule_attempt" in parsed ? parsed.reschedule_attempt : undefined;
     if (attempt || (parsed.mode === "template" && parsed.template_name === "booking_changed_sms")) {
       if (!auth.internal || parsed.mode !== "template" || parsed.template_name !== "booking_changed_sms" ||

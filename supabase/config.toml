@@ -127,6 +127,8 @@ verify_jwt = false
 verify_jwt = false
 [functions.emergency-rebooking-invite]
 verify_jwt = false
+[functions.emergency-rebooking-notify]
+verify_jwt = false
 [edge_runtime]
 policy = "per_worker"
 [analytics]

@@ -150,3 +150,32 @@ describe('emergency rebooking migrations security and invariants', () => {
     expect(commandsSql).not.toContain('V1_ONLY_COMMANDS');
   });
 });
+
+const recipientsSql = readFileSync(
+  resolve('supabase/migrations/20261215120000_emergency_rebooking_invitation_recipients.sql'),
+  'utf8',
+);
+
+describe('emergency rebooking invitation recipients (Milestone 5)', () => {
+  it('replaces the visit-wide invitation function and keeps it service_role only', () => {
+    expect(recipientsSql).toContain(
+      'drop function if exists public.emergency_rebooking_issue_invitation(uuid, text, integer, text, uuid);',
+    );
+    const rpc = 'public.emergency_rebooking_issue_invitation(uuid, text, integer, text, uuid, uuid)';
+    expect(recipientsSql).toContain(`revoke all on function ${rpc}\n  from public, anon, authenticated;`);
+    expect(recipientsSql).toContain(`grant execute on function ${rpc}\n  to service_role;`);
+  });
+
+  it('revokes only the same recipient\'s earlier link, and only notified people get one', () => {
+    expect(recipientsSql).toMatch(
+      /where affected_visit_id = p_affected_visit_id\s+and recipient_id = v_recipient_id\s+and status = 'active'/,
+    );
+    expect(recipientsSql).toContain("raise exception 'invitation_recipient_not_notified'");
+    expect(recipientsSql).toContain('on smarter_dog_private.emergency_rebooking_invitations (affected_visit_id, recipient_id)');
+  });
+
+  it('only posts the recovery sweep while invitation work exists', () => {
+    expect(recipientsSql).toContain("'emergency-rebooking-notification-recovery'");
+    expect(recipientsSql).toMatch(/where exists \(\s*select 1 from smarter_dog_private\.emergency_rebooking_notifications/);
+  });
+});
