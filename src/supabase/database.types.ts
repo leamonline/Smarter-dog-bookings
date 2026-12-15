@@ -4770,10 +4770,6 @@ export type Database = {
       }
     }
     Functions: {
-      offer_waitlist_entry: {
-        Args: {p_id: string; p_slots: Json; p_snapshot: Json; p_preference: string}
-        Returns: string
-      }
       activate_emergency_closure: { Args: { p_input: Json }; Returns: Json }
       active_slots: { Args: never; Returns: string[] }
       active_slots_for: { Args: { p_date: string }; Returns: string[] }
@@ -5553,6 +5549,15 @@ export type Database = {
       }
       normalise_trusted_contact_phone: {
         Args: { p_raw: string }
+        Returns: string
+      }
+      offer_waitlist_entry: {
+        Args: {
+          p_id: string
+          p_preference: string
+          p_slots: Json
+          p_snapshot: Json
+        }
         Returns: string
       }
       pipeline_health_counts: {
