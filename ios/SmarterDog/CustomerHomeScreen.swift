@@ -8,6 +8,8 @@ struct CustomerHomeScreen: View {
     var onBook: () -> Void
     var onAddDog: () -> Void
     var canBook = false
+    var internalTools = false
+    var onCancel: (CancelTarget) -> Void = { _ in }
     var onReschedule: (UpcomingGroom) -> Void = { _ in }
 
     var body: some View {
@@ -50,6 +52,9 @@ struct CustomerHomeScreen: View {
         case .loaded(let snapshot):
             if let next = snapshot.upcoming.first {
                 nextCard(next)
+                if internalTools, let target = next.cancelTarget {
+                    Button("Cancel groom", role: .destructive) { onCancel(target) }
+                }
                 V2PrimaryButton(title: "Book a groom", action: onBook)
                 if !snapshot.past.isEmpty { pastCard(snapshot.past) }
             } else if snapshot.dogs.isEmpty && snapshot.past.isEmpty {
@@ -101,7 +106,7 @@ struct CustomerHomeScreen: View {
                 .background(V2Color.paperDeep, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             HStack(spacing: 16) {
-                if canBook, CustomerFeature.reschedulesInApp, groom.rescheduleTarget() != nil {
+                if canBook, internalTools || CustomerFeature.reschedulesInApp, groom.rescheduleTarget() != nil {
                     Button("Reschedule") { onReschedule(groom) }
                         .font(V2Font.link)
                         .foregroundStyle(V2Color.brandBlue)

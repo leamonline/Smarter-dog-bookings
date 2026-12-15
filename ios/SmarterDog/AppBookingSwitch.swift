@@ -10,6 +10,11 @@ import Observation
 protocol AppBookingSwitchClient: Sendable {
     /// True or false from the server. Nil when the question could not be asked or answered.
     func appBookingEnabled() async -> Bool?
+    var sessionFingerprint: String? { get }
+}
+
+extension AppBookingSwitchClient {
+    var sessionFingerprint: String? { nil }
 }
 
 /// The switch as the customer screens read it. Starts off, and stays off until the server says on.
@@ -19,9 +24,13 @@ final class AppBookingSwitch {
     /// Whether the confirm step is on for this customer.
     private(set) var isOn = false
 
+    private(set) var internalTools = false
+    private let tester: String?
+    @ObservationIgnored private var generation = 0
     @ObservationIgnored private let client: AppBookingSwitchClient?
 
-    init(client: AppBookingSwitchClient?) {
+    init(client: AppBookingSwitchClient?, tester: String? = nil) {
+        self.tester = tester
         self.client = client
     }
 
@@ -29,7 +38,20 @@ final class AppBookingSwitch {
     /// last answer: booking needs the network anyway, and a passing blip should not hide the button
     /// mid-booking. The first answer is always off until the server has said otherwise.
     func refresh() async {
-        guard let client, let answer = await client.appBookingEnabled() else { return }
+        guard let client else { return }
+        generation += 1
+        let request = generation
+        let session = client.sessionFingerprint
+        let result = await client.appBookingEnabled()
+        guard request == generation else { return }
+        guard session == client.sessionFingerprint else {
+            internalTools = false
+            isOn = false
+            return
+        }
+        // Ordinary booking keeps its last result on failure. Beta tools require a fresh yes.
+        internalTools = result == true && tester?.utf8.count == 64 && tester == session
+        guard let answer = result else { return }
         isOn = answer
     }
 }

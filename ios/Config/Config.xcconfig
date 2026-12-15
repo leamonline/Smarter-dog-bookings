@@ -22,3 +22,5 @@ TURNSTILE_SITE_KEY = 0x4AAAAAADMvAmN7LsBYiIqZ
 
 // Info.plist reads $(SUPABASE_URL), $(SUPABASE_PUBLISHABLE_KEY) and
 // $(TURNSTILE_SITE_KEY) directly, so a local or Xcode Cloud override wins.
+
+#include? "InternalBeta.generated.xcconfig"
