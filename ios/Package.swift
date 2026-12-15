@@ -53,6 +53,8 @@ let package = Package(
                 "AppPushDelegate.swift",
                 "StaffRootView.swift",
                 "StaffTodayView.swift",
+                "StaffDiaryView.swift",
+                "SupabaseStaffDiaryClient.swift",
                 "StaffCollectionNoticeSheet.swift",
                 "SupabaseDepositClient.swift",
                 "DepositCardForm.swift",
@@ -89,6 +91,8 @@ let package = Package(
                 "StaffPush.swift",
                 "StaffCollectionNotice.swift",
                 "StaffTodayModel.swift",
+                "StaffDiary.swift",
+                "StaffDiaryModel.swift",
                 "DepositPayment.swift",
             ]
         ),

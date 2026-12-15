@@ -5,7 +5,7 @@ import Supabase
 /// for the staff Today screen. Uses the exact same tables, RLS (`is_staff()`) and
 /// Edge Functions (`whatsapp-send`, `sms-send`) as the staff website.
 final class SupabaseStaffDayClient: StaffDayClient, Sendable {
-    private let supabase: SupabaseClient
+    let supabase: SupabaseClient
 
     let supportsWrites = true
     let supportsMessaging: Bool

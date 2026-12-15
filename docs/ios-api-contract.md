@@ -103,12 +103,13 @@ tables and RPCs the website uses, not a private shortcut.
 
 **Built in the app so far** ([iPhone staff plan](plans/active/2026-11-23-iphone-staff.md)):
 Today, Phase S2 status moves (issue #1327), Phase S3 check-out with payment (PR #1336), and Phase S4 native staff push opt-in/routing. It reads `bookings` for one London date with an
-embedded `notification_log(trigger_type,status,sent_at,created_at,human_id)` (the last two decide a live failed reminder, as on the website), the `dogs` (`custom_price`), `humans` (`id,name,surname,phone`) and `salon_config` (`pricing`), and that date's `day_settings`. Status moves (`Reconfirmed`, `Check in`, `Mark ready`, `Confirm booking`, `Unconfirm booking`, `Didn't show`, `They turned up`, plus one-tap Undo) and S3 check-out (`Cash`/`Card` + `Completed`, guarded by `staff_revision`) update only the changed columns on `bookings` under staff RLS (`is_staff()`), and subscribe to `bookings` Realtime updates. After `Mark ready`, staff can opt in to send `ready_for_collection_v2` via `whatsapp-send` or `ready_for_collection_sms` via `sms-send` after loading owner and `human_trusted_contacts` cards. **More** offers notification opt-in (`register-device-token` with `role = 'staff'`, set to `notifications_enabled: false` on Sign out) and links out to the staff website for every other row below.
+embedded `notification_log(trigger_type,status,sent_at,created_at,human_id)` (the last two decide a live failed reminder, as on the website), the `dogs` (`custom_price`), `humans` (`id,name,surname,phone`) and `salon_config` (`pricing`), and that date's `day_settings`. Status moves (`Reconfirmed`, `Check in`, `Mark ready`, `Confirm booking`, `Unconfirm booking`, `Didn't show`, `They turned up`, plus one-tap Undo) and S3 check-out (`Cash`/`Card` + `Completed`, guarded by `staff_revision`) update only the changed columns on `bookings` under staff RLS (`is_staff()`), and subscribe to `bookings` Realtime updates. After `Mark ready`, staff can opt in to send `ready_for_collection_v2` via `whatsapp-send` or `ready_for_collection_sms` via `sms-send` after loading owner and `human_trusted_contacts` cards. **Diary** ([diary plan](plans/active/2026-12-15-iphone-staff-diary.md), phase D1) reads the same columns for a whole Monday-to-Sunday week (`booking_date` and `setting_date` between the Monday and the Sunday), plus `day_settings.overrides`, `extra_slots` and `closures` to lay out each slot's seats the way the website does; its appointment sheet runs exactly the Today moves above. It writes nothing of its own. **More** offers notification opt-in (`register-device-token` with `role = 'staff'`, set to `notifications_enabled: false` on Sign out) and links out to the staff website for every other row below.
 
 | Screen | Call | Notes |
 |---|---|---|
 | Sign in | Auth email + password, then `staff_profiles` | `is_staff()` on anything sensitive |
 | Today | read `bookings`, `dogs`, `humans`, `day_settings` for the London date | Status changes are updates to `bookings`. Legal moves are the same set the website uses |
+| Diary | read `bookings`, `dogs`, `humans`, `day_settings`, `salon_config` for one Monday-to-Sunday week | Read only, apart from the Today moves in its appointment sheet. Seat layout is the website's `getSeatStatesForSlot`; the database stays the authority |
 | Bookings calendar | `bookings`, `day_settings`, `get_open_days`, `get_slot_occupancy`, `get_blocked_seats` | Extra slots live on `day_settings.extra_slots`. Closures are written with the seat blocks in one update |
 | New booking | `create_staff_booking_group` where the website uses it; some staff saves still insert `bookings` directly | Do not add a third write path |
 | Customers and dogs | `humans`, `dogs`; directory search `search_humans_directory`, `search_dogs_directory` | Merge is `merge_humans` |
@@ -314,18 +315,23 @@ filters or writes. An embedded `notification_log(...)` select is written
 | `bookings` | `ios/SmarterDog/SupabaseBookingClient.swift` | `booking_date`, `created_at`, `deposit_amount`, `deposit_required`, `dog_id`, `group_id`, `id`, `service`, `slot`, `status` |
 | `bookings` | `ios/SmarterDog/SupabaseHomeClient.swift` | `booking_date`, `dog_id`, `group_id`, `id`, `service`, `slot`, `status` |
 | `bookings` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `addons`, `booking_date`, `breed_snapshot`, `cancel_reason`, `checked_in_at`, `completed_at`, `confirmation_channel`, `deposit_amount`, `dog_id`, `dog_name_snapshot`, `group_id`, `id`, `notes`, `notification_log.created_at`, `notification_log.human_id`, `notification_log.sent_at`, `notification_log.status`, `notification_log.trigger_type`, `owner_name_snapshot`, `paid_amount`, `payment`, `payment_method`, `price_override`, `ready_at`, `reminder_confirmed_at`, `reminder_confirmed_source`, `service`, `size`, `slot`, `staff_revision`, `status` |
+| `bookings` | `ios/SmarterDog/SupabaseStaffDiaryClient.swift` | `addons`, `booking_date`, `breed_snapshot`, `cancel_reason`, `checked_in_at`, `completed_at`, `confirmation_channel`, `deposit_amount`, `dog_id`, `dog_name_snapshot`, `group_id`, `id`, `notes`, `notification_log.created_at`, `notification_log.human_id`, `notification_log.sent_at`, `notification_log.status`, `notification_log.trigger_type`, `owner_name_snapshot`, `paid_amount`, `payment`, `payment_method`, `price_override`, `ready_at`, `reminder_confirmed_at`, `reminder_confirmed_source`, `service`, `size`, `slot`, `staff_revision`, `status` |
 | `day_settings` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `is_open`, `setting_date` |
+| `day_settings` | `ios/SmarterDog/SupabaseStaffDiaryClient.swift` | `closures`, `extra_slots`, `is_open`, `overrides`, `setting_date` |
 | `dogs` | `ios/SmarterDog/SupabaseBookingClient.swift` | `breed`, `id`, `is_pregnant`, `name`, `photo_path`, `size` |
 | `dogs` | `ios/SmarterDog/SupabaseDogsClient.swift` | `breed`, `customer_groom_preferences`, `dob`, `human_id`, `id`, `last_groomed_date`, `name`, `photo_path`, `reported_size`, `sex`, `size` |
 | `dogs` | `ios/SmarterDog/SupabaseHomeClient.swift` | `breed`, `id`, `name`, `photo_path`, `size` |
 | `dogs` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `alerts`, `breed`, `custom_price`, `human_id`, `id`, `is_pregnant`, `name` |
+| `dogs` | `ios/SmarterDog/SupabaseStaffDiaryClient.swift` | `alerts`, `breed`, `custom_price`, `human_id`, `id`, `is_pregnant`, `name` |
 | `human_trusted_contacts` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `human_id`, `relationship`, `trusted_id` |
 | `humans` | `ios/SmarterDog/SupabaseDogsClient.swift` | `id` |
 | `humans` | `ios/SmarterDog/SupabaseSessionClient.swift` | `approved_at`, `claims_human_id`, `id`, `signup_submitted_at` |
 | `humans` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `id`, `name`, `phone`, `sms_opted_out`, `surname`, `whatsapp`, `whatsapp_opted_out` |
+| `humans` | `ios/SmarterDog/SupabaseStaffDiaryClient.swift` | `id`, `name`, `phone`, `surname` |
 | `notification_log` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `booking_id`, `channel`, `created_at`, `error_message`, `human_id`, `provider_message_id`, `status`, `trigger_type` |
 | `salon_config` | `ios/SmarterDog/SupabaseHomeClient.swift` | `default_pickup_offset` |
 | `salon_config` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `pricing` |
+| `salon_config` | `ios/SmarterDog/SupabaseStaffDiaryClient.swift` | `pricing` |
 | `staff_profiles` | `ios/SmarterDog/SupabaseSessionClient.swift` | `display_name`, `role`, `user_id` |
 
 ### Edge Functions

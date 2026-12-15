@@ -19,6 +19,10 @@
 		5DA100000000000000000015 /* SupabaseStaffDayClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000005 /* SupabaseStaffDayClient.swift */; };
 		5DA100000000000000000016 /* StaffRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000006 /* StaffRootView.swift */; };
 		5DA100000000000000000017 /* StaffTodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000007 /* StaffTodayView.swift */; };
+		D1A700000000000000000011 /* StaffDiary.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A700000000000000000001 /* StaffDiary.swift */; };
+		D1A700000000000000000012 /* StaffDiaryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A700000000000000000002 /* StaffDiaryModel.swift */; };
+		D1A700000000000000000013 /* StaffDiaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A700000000000000000003 /* StaffDiaryView.swift */; };
+		D1A700000000000000000014 /* SupabaseStaffDiaryClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A700000000000000000004 /* SupabaseStaffDiaryClient.swift */; };
 		5DA100000000000000000018 /* StaffDayActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000008 /* StaffDayActions.swift */; };
 		5DA10000000000000000001B /* StaffCheckout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA10000000000000000000B /* StaffCheckout.swift */; };
 		5DA10000000000000000001C /* StaffPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA10000000000000000000C /* StaffPush.swift */; };
@@ -103,6 +107,10 @@
 		5DA100000000000000000005 /* SupabaseStaffDayClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseStaffDayClient.swift; sourceTree = "<group>"; };
 		5DA100000000000000000006 /* StaffRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffRootView.swift; sourceTree = "<group>"; };
 		5DA100000000000000000007 /* StaffTodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffTodayView.swift; sourceTree = "<group>"; };
+		D1A700000000000000000001 /* StaffDiary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffDiary.swift; sourceTree = "<group>"; };
+		D1A700000000000000000002 /* StaffDiaryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffDiaryModel.swift; sourceTree = "<group>"; };
+		D1A700000000000000000003 /* StaffDiaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffDiaryView.swift; sourceTree = "<group>"; };
+		D1A700000000000000000004 /* SupabaseStaffDiaryClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseStaffDiaryClient.swift; sourceTree = "<group>"; };
 		5DA100000000000000000008 /* StaffDayActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffDayActions.swift; sourceTree = "<group>"; };
 		5DA10000000000000000000B /* StaffCheckout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffCheckout.swift; sourceTree = "<group>"; };
 		5DA10000000000000000000C /* StaffPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffPush.swift; sourceTree = "<group>"; };
@@ -274,6 +282,10 @@
 				5DA100000000000000000005 /* SupabaseStaffDayClient.swift */,
 				5DA100000000000000000006 /* StaffRootView.swift */,
 				5DA100000000000000000007 /* StaffTodayView.swift */,
+				D1A700000000000000000001 /* StaffDiary.swift */,
+				D1A700000000000000000002 /* StaffDiaryModel.swift */,
+				D1A700000000000000000003 /* StaffDiaryView.swift */,
+				D1A700000000000000000004 /* SupabaseStaffDiaryClient.swift */,
 				5DA100000000000000000008 /* StaffDayActions.swift */,
 				5DA10000000000000000000B /* StaffCheckout.swift */,
 				5DA10000000000000000000C /* StaffPush.swift */,
@@ -459,6 +471,10 @@
 				5DA100000000000000000015 /* SupabaseStaffDayClient.swift in Sources */,
 				5DA100000000000000000016 /* StaffRootView.swift in Sources */,
 				5DA100000000000000000017 /* StaffTodayView.swift in Sources */,
+				D1A700000000000000000011 /* StaffDiary.swift in Sources */,
+				D1A700000000000000000012 /* StaffDiaryModel.swift in Sources */,
+				D1A700000000000000000013 /* StaffDiaryView.swift in Sources */,
+				D1A700000000000000000014 /* SupabaseStaffDiaryClient.swift in Sources */,
 				5DA100000000000000000018 /* StaffDayActions.swift in Sources */,
 				5DA10000000000000000001B /* StaffCheckout.swift in Sources */,
 				5DA10000000000000000001C /* StaffPush.swift in Sources */,

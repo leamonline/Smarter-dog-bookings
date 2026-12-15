@@ -57,10 +57,24 @@ struct SmarterDogApp: App {
                 // Debug only: staff Today with made-up dogs at 10:05 this morning, no sign-in and
                 // no network. Every status the day stack shows appears at least once.
                 let account = AccountCard(name: "Alex Groomer", roleLabel: "Owner")
+                let sample = SampleStaffDayClient()
                 StaffRootView(
                     account: account,
                     auth: AuthService(previewPhase: .staff(account)),
-                    today: { StaffTodayView(client: SampleStaffDayClient(), clock: SampleStaffDayClient.clock) }
+                    today: { StaffTodayView(client: sample, clock: SampleStaffDayClient.clock) },
+                    diary: { StaffDiaryView(client: sample, clock: SampleStaffDayClient.clock) }
+                )
+            } else if CommandLine.arguments.contains("-sampleStaffDiary") {
+                // Debug only: the staff Diary on the same made-up morning, opened on the Diary
+                // tab. No sign-in, no network; status moves run in memory.
+                let account = AccountCard(name: "Alex Groomer", roleLabel: "Owner")
+                let sample = SampleStaffDayClient()
+                StaffRootView(
+                    account: account,
+                    auth: AuthService(previewPhase: .staff(account)),
+                    today: { StaffTodayView(client: sample, clock: SampleStaffDayClient.clock) },
+                    diary: { StaffDiaryView(client: sample, clock: SampleStaffDayClient.clock) },
+                    startOnDiary: true
                 )
             } else if CommandLine.arguments.contains("-liveStaffToday") {
                 LiveStaffTodayDebugView()
@@ -201,7 +215,7 @@ struct SampleGroupBookingClient: SalonBookingDataClient {
 /// and waiting times read the same whenever it is opened. Status moves and Undo
 /// run in memory with zero network calls; collection messaging stays disabled so
 /// sample mode never pretends to send a customer message. Compiled into Debug builds only.
-final class SampleStaffDayClient: StaffDayClient, @unchecked Sendable {
+final class SampleStaffDayClient: StaffDiaryClient, @unchecked Sendable {
     let supportsWrites = true
     let supportsMessaging = false
 
@@ -331,6 +345,26 @@ final class SampleStaffDayClient: StaffDayClient, @unchecked Sendable {
             }
             return .notMatched
         }
+    }
+
+    /// `-sampleStaffDiary`: the same made-up morning, in its week, with one blocked seat
+    /// and a closure so every kind of seat shows. Other days of the week are empty.
+    func loadWeek(_ monday: String) async throws -> StaffDiaryWeekRead {
+        let today = StaffDayStack.londonDate(Self.clock())
+        var bookings: [StaffBookingRow] = []
+        var settings: [StaffDiaryDaySettingRow] = []
+        if StaffDiarySelector.weekDates(monday).contains(today) {
+            bookings = try await loadDay(today).bookings
+            settings = [StaffDiaryDaySettingRow(
+                setting_date: today,
+                is_open: true,
+                overrides: ["11:30": ["1": "blocked"], "13:00": ["0": "blocked", "1": "blocked"]],
+                closures: [StaffDiaryClosure(id: "sample", from: "13:00", to: "13:30", reason: "Van service")]
+            )]
+        }
+        return StaffDiaryWeekRead(
+            monday: monday, bookings: bookings, dogs: Self.sampleDogs, humans: Self.sampleHumans, settings: settings
+        )
     }
 
     private static func seedBookings(date: String, now: Date) -> [StaffBookingRow] {
