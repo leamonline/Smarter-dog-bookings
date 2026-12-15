@@ -199,7 +199,7 @@ One archive is enough to prove the pipeline. Apple includes a number of Xcode Cl
 - The salon team uses Staff sign in, with the email and password they already use on the dashboard.
 - Closing the app does not sign you out. Sign out does.
 - An approved customer sees a Home screen: a greeting, their coming-up grooms (today and later, soonest first) and their dogs, with **Manage your dogs** to add or edit dogs. Booking and cancellation are not enabled in Release builds yet. If the lookup fails it says so and offers Try again, rather than saying nothing is booked.
-- Staff see two tabs, **Today** and **More** (below).
+- Staff see three tabs, **Today**, **Diary** and **More** (below).
 - A new customer who has finished Join the Pack but is not approved yet sees a waiting screen, with Check again and Sign out. They do not see the customer home.
 
 ## Staff: Today and More
@@ -225,6 +225,31 @@ Sign in as staff on a day with bookings, with the website's Today open beside it
 9. Each More link opens the right staff page in the browser.
 10. For S3 check-out: check out a Ready dog with `Cash` or `Card`, verify the Collected section and day takings update, tap **Undo**, and verify a bare handover of an already Paid-in-Full dog preserves its payment on both check-out and Undo.
 11. For S4 notifications: on **More → Notifications**, tap **Turn on notifications**, verify a `role = 'staff'` row appears in `device_tokens` on staging, and when `STAFF_APNS_ENABLED=true` and APNs secrets (`APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY`, `APNS_BUNDLE_ID`) are set on staging (with Push Notifications enabled on App ID `uk.co.smarterdog.app`), confirm lock-screen alerts stay generic and tapping opens Today or the matching staff page; confirm **Sign out** sets `notifications_enabled = false`. Then repeat with notifications turned off in Settings before signing out (the token remembered from an earlier launch must still switch off), and with Airplane Mode on during Sign out, after which signing in as a customer on the same phone must set the row's `notifications_enabled = false`.
+
+## Staff: Diary
+
+The **Diary** tab (between Today and More) shows one day by slot and seat, the way the website's calendar does, with a strip of the week's days above it. Each half hour shows its time, how full it is in words ("2 free", "1 free", "Full", "No seats", "Closed"), and then its seats: a card for each dog (status edge and word, size, breed and service, owner, the timing line on today, and money owed when ready or unpaid once gone home), a dashed **Free** seat, a large dog's second seat, or a hatched seat that is **Blocked**, **Closed** (a staff closure, with its reason above the slots), **No seat (2-2-1)** or **No seat (early close)**. The seat layout is the website's own rule (`getSeatStatesForSlot`), checked against the website on every shared scenario; the database still decides what may be booked. Staff-added extra slots show with an **Extra** mark, a booking at a time that is not on the grid is listed under **Other times**, and cancellations and no-shows are one tap away under **Show N cancelled or no-show**.
+
+Swipe the day left or right, or use the arrows beside the date, to move a day; swipe the week strip or use its arrows to move a week; tap a day on the strip; tap the calendar button to jump to any date; **Today** comes back. On today a red **Now** line marks the current half hour and the list opens there. Tapping a dog opens the same sheet as Today, with the same moves, check-out and Undo. Pull down to refresh; changes from another till arrive by themselves. If a refresh fails, what was read stays on screen with the time it was read and **Try again**; a day that has never loaded says it could not load, never that nothing is booked. D1 writes nothing of its own: booking, moving and cancelling stay on the website until phases D3 and D4 ([plan](../docs/plans/active/2026-12-15-iphone-staff-diary.md)).
+
+Debug sample mode: launch with `-sampleStaffDiary` (Product → Scheme → Edit Scheme → Run → Arguments) to open on the Diary with made-up dogs at 10:05 this morning, one blocked seat and a closure. No sign-in, no network; moves run in memory.
+
+### TestFlight checklist for the Diary (phase D1)
+
+Sign in as staff, with the website's calendar open beside it on the same date.
+
+1. The Diary tab sits between Today and More, and opens on today with the **Now** line on the current half hour (check one morning in GMT; the clocks change on 29 March 2027).
+2. For three different days, every slot's dogs and free, blocked and "no seat" cells match the website's seat grid, including two dogs at one time, a large dog at 12:30 (two seats) and a large dog at 12:00 (13:00 has no seats).
+3. A staff block, an extra slot and a part-day closure made on the website show here after a pull to refresh: a hatched **Blocked** or **Closed** seat, an **Extra** slot, and the closure's times and reason.
+4. Each dog's status word and colour match Today for the same dog; a dog gone home stays in its seat as Collected, and a cancellation or no-show frees its seat and is listed under **Show N cancelled or no-show**.
+5. Two dogs from one visit say "Dog 1 of 2" and "Dog 2 of 2".
+6. The week strip counts the same dogs as the website for each day, says **Shut** on closed days with nobody booked, and marks today with a yellow bar.
+7. Swipe the day both ways, use the arrows, tap days on the strip, swipe the strip to the next week and back, and jump to a date a month ahead with the calendar button; **Today** brings you back. Moving within a week is instant.
+8. Switch to Today and back: the Diary is still on the same date and scroll position.
+9. Open a dog, **Check in**, and see the card change in the Diary and on Today; tap **Undo**. Mark a dog ready and confirm the collection prompt appears only after the sheet closes. Check out a Ready dog with `Cash` and **Undo**.
+10. Check a dog in on the website: the Diary changes by itself within a few seconds.
+11. Turn on Airplane Mode and pull down: the day stays, with "Couldn't refresh" and the time it was read. Move to a week not yet opened: it says it could not load, never that nothing is booked.
+12. With the largest text size, cards grow rather than cut off, every target is at least a finger wide, and VoiceOver reads each slot's time and how full it is, then each dog's time, name, status, warnings, size, breed and service, owner, timing and visit. With Reduce Motion on, nothing slides.
 
 ## What merging does not do
 

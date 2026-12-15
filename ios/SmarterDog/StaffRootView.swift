@@ -1,12 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// The staff side of the app: Today, built natively, and More, which opens the
-/// staff website for everything done at the desk. See
-/// `docs/plans/active/2026-11-23-iphone-staff.md`.
+/// The staff side of the app: Today and the Diary, built natively, and More, which
+/// opens the staff website for everything still done at the desk. See
+/// `docs/plans/active/2026-11-23-iphone-staff.md` and
+/// `docs/plans/active/2026-12-15-iphone-staff-diary.md`.
 struct StaffRootView: View {
     private enum Tab: Hashable {
         case today
+        case diary
         case more
     }
 
@@ -16,6 +18,10 @@ struct StaffRootView: View {
     /// Builds the Today tab. The app uses the salon connection; Debug sample mode
     /// passes made-up data instead.
     var today: () -> StaffTodayView = { StaffTodayView() }
+    /// Builds the Diary tab, the same way.
+    var diary: () -> StaffDiaryView = { StaffDiaryView() }
+    /// Debug sample mode opens on the Diary.
+    var startOnDiary = false
 
     @State private var selectedTab: Tab = .today
     @State private var dateJump: StaffDateJump?
@@ -30,6 +36,11 @@ struct StaffRootView: View {
                 .tabItem {
                     Label("Today", systemImage: "list.bullet.rectangle.portrait")
                 }
+            diary()
+                .tag(Tab.diary)
+                .tabItem {
+                    Label("Diary", systemImage: "calendar")
+                }
             StaffMoreView(account: account, auth: auth, pushDelegate: pushDelegate)
                 .tag(Tab.more)
                 .tabItem {
@@ -37,6 +48,7 @@ struct StaffRootView: View {
                 }
         }
         .task {
+            if startOnDiary { selectedTab = .diary }
             await activatePushAndRoute()
         }
         .onChange(of: scenePhase) { _, phase in

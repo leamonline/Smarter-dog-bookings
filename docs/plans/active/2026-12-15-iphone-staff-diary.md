@@ -1,6 +1,6 @@
 # iPhone staff diary
 
-Status: Draft (discovery complete; waiting for the owner's agreement on design before D1 code)
+Status: Active (design agreed by the owner on 15 December 2026; D1 built in draft PR #1512, awaiting Xcode Cloud and TestFlight)
 Issue: [#1511](https://github.com/leamonline/Smarter-dog-bookings/issues/1511)
 Base: `main` at `98a72eb`
 Last verified: 2026-12-15
@@ -163,9 +163,11 @@ Writes appear in `booking_events` and on the website calendar. No new telemetry.
 
 SD-1 to SD-10 shown by their scenarios, each phase merged with CI and Xcode Cloud green and its TestFlight checklist ticked, no new write path, docs updated, plan moved to `completed/`.
 
-## Open questions
+## Decisions
 
-1. **Design (blocks D1):** does the owner agree the day view by slot, the week list and the sheet in the proposal canvas?
-2. **D3:** should a native move always offer the customer notice the website offers behind its flag?
-3. **D4:** should staff be able to override capacity from the phone, as on the website, with a confirm step?
-4. **D3/D4:** may we seed synthetic bookings on staging for write checks (shared with the iPhone staff plan)?
+Recorded from the owner's answers on 15 December 2026 (project thread):
+
+1. **Design:** agreed as drawn in the proposal canvas (day by slot, week list, appointment sheet). D1 starts.
+2. **D3 customer notice:** a native move offers the customer notice through the same `staff_reschedule_notification` path the website uses.
+3. **D4 capacity override:** staff may override capacity from the phone, behind an explicit confirm step, exactly as the website does (`staffOverride` with approval and capacity flags; PostgreSQL stays final).
+4. **Staging:** synthetic bookings may be seeded on the **staging** project for D3 and D4 write checks. Never production.

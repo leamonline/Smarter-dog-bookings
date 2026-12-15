@@ -28,6 +28,8 @@ final class CapacityParityTests: XCTestCase {
         var verdict: Verdict?
         var dogs: [DogSize]?
         var allocations: [SlotAllocation]?
+        /// The website's seat layout for every slot (`getSeatStatesForSlot`), as words.
+        var seatStates: [String: [String]]
 
         var bookings: [EngineBooking] { existing.map { EngineBooking(slot: $0.slot, size: $0.size) } }
 
@@ -59,6 +61,36 @@ final class CapacityParityTests: XCTestCase {
         // The one-dog daily-cap edge (the three iPhone-only scenarios) is in the file.
         XCTAssertEqual(scenarios.filter { $0.id.hasPrefix("ios-one-dog") }.count, 3)
         XCTAssertEqual(scenarios.filter { $0.id.hasPrefix("ios-221") }.count, 2)
+        XCTAssertEqual(scenarios.filter { $0.id.hasPrefix("ios-diary") }.count, 3)
+    }
+
+    /// The staff Diary's seat layout: every seat of every slot on every scenario's day is
+    /// laid out exactly as the website lays it out, opened and blocked seats included.
+    func testEverySeatOfEverySlotIsLaidOutLikeTheWebsite() throws {
+        var kinds = Set<String>()
+        for scenario in try load() {
+            for slot in scenario.activeSlots {
+                let expected = try XCTUnwrap(scenario.seatStates[slot], "\(scenario.id) \(slot)")
+                let actual = CapacityEngine.seatStates(
+                    scenario.bookings,
+                    slot: slot,
+                    activeSlots: scenario.activeSlots,
+                    overrides: scenario.seatOverrides[slot] ?? [:]
+                ).map(Self.word)
+                XCTAssertEqual(actual, expected, "\(scenario.id) \(slot)")
+                expected.forEach { kinds.insert($0.split(separator: ":").first.map(String.init) ?? $0) }
+            }
+        }
+        XCTAssertEqual(kinds, ["booking", "reserved", "available", "blocked"], "the file exercises every kind of seat")
+    }
+
+    private static func word(_ seat: CapacityEngine.SeatState) -> String {
+        switch seat {
+        case .booking(let index): "booking:\(index)"
+        case .reserved(let index): "reserved:\(index)"
+        case .available(let opened): opened ? "available:open" : "available"
+        case .blocked(let staff, let early): staff ? "blocked:staff" : (early ? "blocked:early" : "blocked")
+        }
     }
 
     /// The verdict for one candidate dog, word for word including the reason.

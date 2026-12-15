@@ -139,6 +139,11 @@ final class StaffTodayModel {
     @ObservationIgnored private var lastRead: (date: String, read: StaffDayRead)?
     /// Bumped on every load, so a slow reply for a day staff have left is dropped.
     @ObservationIgnored private var generation = 0
+    /// Told about every row the server saved, so another screen showing the same booking
+    /// (the Diary) can patch its own copy without a second read.
+    @ObservationIgnored var onPersisted: ((StaffBookingRow) -> Void)?
+    /// Told about every fresh read of a day, for the same reason.
+    @ObservationIgnored var onDayRead: ((String, StaffDayRead) -> Void)?
 
     init(client: StaffDayClient?, clock: @escaping @Sendable () -> Date = { Date() }) {
         self.client = client
@@ -193,12 +198,27 @@ final class StaffTodayModel {
             guard mine == generation, wanted == date else { return }
             lastRead = (wanted, read)
             state = .loaded(StaffDaySelector.snapshot(read: read, date: wanted, now: clock()))
+            onDayRead?(wanted, read)
         } catch {
             guard mine == generation, wanted == date else { return }
             if !quiet || !alreadyShowingWanted {
                 state = .failed
             }
         }
+    }
+
+    /// Show `date` from a read another screen already holds, with no network call, so the
+    /// actions here run on it. Leaving for another date clears the banner and prompt, as
+    /// moving between days does.
+    func adopt(_ read: StaffDayRead, for newDate: String) {
+        generation += 1
+        if newDate != date {
+            date = newDate
+            collectionPrompt = nil
+            banner = nil
+        }
+        lastRead = (newDate, read)
+        state = .loaded(StaffDaySelector.snapshot(read: read, date: newDate, now: clock()))
     }
 
     /// Re-word the timing lines against the current minute, from the last read.
@@ -404,6 +424,7 @@ final class StaffTodayModel {
     }
 
     private func applyPersistedRow(_ persisted: StaffBookingRow) {
+        onPersisted?(persisted)
         guard var current = lastRead else { return }
         var updated = persisted
         if let index = current.read.bookings.firstIndex(where: { $0.id == persisted.id }) {
