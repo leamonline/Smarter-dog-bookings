@@ -13,7 +13,7 @@ dog=60101010-0000-4000-8000-000000000002
 # Fail on a fixture collision, without ever clearing pre-existing rows.
 sql "begin;
 insert into public.humans(id,name,surname) values('$human','Synthetic','Waitlist');
-insert into public.dogs(id,name,human_id,size) values('$dog','Synthetic','$human','small');
+insert into public.dogs(id,name,human_id,size,breed) values('$dog','Synthetic','$human','small','Poodle');
 set local session_replication_role=replica;
 insert into public.waitlist_entries(human_id,target_date,requested_services)
  values('$human',date_trunc('week',current_date)::date+35,'{\"$dog\":\"full-groom\"}');

@@ -113,7 +113,7 @@ begin
  if tg_op='UPDATE' and public.booking_occupies_seat(old.status)
     and (new.booking_date,new.slot,new.dog_id,new.size,new.service) is not distinct from
         (old.booking_date,old.slot,old.dog_id,old.size,old.service) then return new; end if;
- perform pg_advisory_xact_lock(hashtextextended('waitlist|' || new.booking_date::text,0));
+ perform pg_advisory_xact_lock_shared(hashtextextended('waitlist|' || new.booking_date::text,0));
  select * into w from public.waitlist_entries where target_date=new.booking_date and offered_until>now() limit 1;
  if not found then return new; end if;
  if w.requested_services->>new.dog_id::text = new.service and exists(
@@ -130,7 +130,9 @@ begin
  return new;
 end $$;
 revoke all on function smarter_dog_private.protect_waitlist_offer() from public,anon,authenticated;
-create trigger a_waitlist_offer before insert or update on public.bookings
+-- Run after trg_validate_booking_capacity so its slot and daily locks come first.
+-- Booking writers share the waitlist lock. Only issuing a hold requires exclusivity.
+create trigger z_waitlist_offer before insert or update on public.bookings
  for each row execute function smarter_dog_private.protect_waitlist_offer();
 
 create or replace function smarter_dog_private.finish_waitlist_offer()
