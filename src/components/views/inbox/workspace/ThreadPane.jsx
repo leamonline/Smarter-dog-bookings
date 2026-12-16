@@ -29,6 +29,15 @@ import { useWhatsAppFlowSessions } from "../../../../supabase/hooks/useWhatsAppF
 
 const BOTTOM_ANCHOR_PX = 80;
 
+function ReviewWarning({ draft }) {
+  return (
+    <>
+      {draft?.risk_level === "high" && <span className="text-red-800">High risk · </span>}
+      {draft?.handoff_required && <span className="text-red-800">Human review · </span>}
+    </>
+  );
+}
+
 export function ThreadPane({
   selectedId,
   hasConversations,
@@ -309,10 +318,23 @@ export function ThreadPane({
           <IconButton
             label="Back to inbox"
             onClick={onBack}
-            className="md:hidden"
+            className="thread-back md:hidden"
           >
             <ChevronLeft size={20} aria-hidden="true" />
           </IconButton>
+          {reviewCount > 0 && (
+            <button type="button" aria-controls={reviewPanelId} aria-expanded={reviewIsOpen}
+              // Preserve focus until click so the keyboard cannot remove the target mid-tap.
+              onPointerDown={(event) => event.preventDefault()}
+              className="typing-review hidden order-1 min-h-11 rounded-tile px-2 text-xs font-bold bg-brand-paper"
+              onClick={() => {
+                setExpandedReviewId(selectedId);
+                textareaRef?.current?.blur();
+              }}>
+              <ReviewWarning draft={draft} />
+              {draft ? "Review AI draft" : "Review actions"}
+            </button>
+          )}
           <InitialsAvatar
             name={displayName(conversation)}
             seed={conversation?.human_id || conversation?.phone_e164 || selectedId}
@@ -474,13 +496,14 @@ export function ThreadPane({
 
       {reviewCount > 0 && (
         <Button variant="quiet" size="sm" type="button" aria-expanded={reviewIsOpen} aria-controls={reviewPanelId}
-          className="thread-optional-compact min-h-11 shrink-0 justify-start rounded-none border-t border-brand-paper-line bg-white px-2 text-left text-caption font-bold text-brand-ink md:hidden"
+          className="review-toggle thread-optional-compact min-h-11 shrink-0 justify-start rounded-none border-t border-brand-paper-line bg-white px-2 text-left text-caption font-bold text-brand-ink md:hidden"
           onClick={() => setExpandedReviewId(reviewIsOpen ? null : selectedId)}
         >
+          <ReviewWarning draft={draft} />
           {reviewIsOpen ? "Hide" : "Review"} {reviewCount === 1 && draft ? "AI draft" : `${reviewCount} pending items`}
         </Button>
       )}
-      <div id={reviewPanelId} className={`thread-optional-compact ${reviewIsOpen ? "flex" : "hidden md:flex"} max-h-[45%] min-h-0 shrink flex-col overflow-y-auto`}>
+      <div data-review-open={reviewIsOpen} id={reviewPanelId} className={`thread-optional-compact ${reviewIsOpen ? "flex" : "hidden md:flex"} max-h-[45%] min-h-0 shrink flex-col overflow-y-auto`}>
         {draft && (
           <DraftPanel
             draft={draft}

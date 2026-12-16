@@ -289,7 +289,7 @@ export function BookingCardNew({ booking, requestNewBooking, onClick, searchDimm
         {/* Top accent bar */}
         <div className="h-[3px] shrink-0" style={{ background: sizeTheme.gradient }} />
 
-        <div className="p-2 sm:p-3 flex flex-col gap-1.5 justify-between flex-1 min-w-0">
+        <div className="diary-booking p-2 sm:p-3 flex flex-col gap-1.5 justify-between flex-1 min-w-0">
           {/* Row 1: Dog name, breed and alerts | Price or amount due aligned right */}
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-1.5 min-w-0 flex-1">

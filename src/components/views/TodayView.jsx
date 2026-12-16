@@ -523,7 +523,7 @@ export function TodayView({
         />
       </div>
 
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 pb-10">
+      <div className="today-queue mx-auto flex w-full max-w-5xl flex-col gap-5 pb-10">
         <p className="sr-only" aria-live="polite" aria-atomic="true">{boardAnnouncement}</p>
 
         {isRefreshing ? (
@@ -603,6 +603,7 @@ export function TodayView({
             </div>
             <div className={isRefreshing ? "opacity-70 motion-safe:transition-opacity" : "motion-safe:transition-opacity"}>
               <DayStack
+                nextArrivalId={reasons.next[0] ?? reasons.expected[0]}
                 key={dateStr}
                 dateLabel={dateLabelShort}
                 dayClosed={!isDayOpen}

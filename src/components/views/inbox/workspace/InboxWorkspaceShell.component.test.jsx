@@ -1,3 +1,4 @@
+import { SINGLE_THREAD } from "../../../layout/unfolded";
 import { createRef } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -150,7 +151,7 @@ describe("InboxWorkspaceShell", () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       value: (query) => ({
-        matches: query === "(max-width: 767px)",
+        matches: query === SINGLE_THREAD,
         media: query,
         addEventListener: () => {},
         removeEventListener: () => {},

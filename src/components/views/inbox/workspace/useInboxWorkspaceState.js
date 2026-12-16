@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { appendSlotOffer } from "./inboxWorkspaceModel.js";
 
-// Below this width the three panes stack, so opening a conversation or the
-// context sheet is a "screen" the hardware Back button should step out of.
-const MOBILE_QUERY = "(width < 48rem)";
+import { SINGLE_THREAD } from "../../../layout/unfolded";
+
 // Marks the one extra history entry this hook pushes so a Back press can be
 // answered with a pane step instead of leaving /inbox. It carries the current
 // URL and the router's own state, so consuming it is a no-op for the router.
@@ -125,7 +124,7 @@ function mobileDepth(state) {
 }
 
 function isMobileViewport() {
-  return typeof window !== "undefined" && window.matchMedia?.(MOBILE_QUERY).matches === true;
+  return typeof window !== "undefined" && window.matchMedia?.(SINGLE_THREAD).matches === true;
 }
 
 export function useInboxWorkspaceState({
@@ -185,7 +184,7 @@ export function useInboxWorkspaceState({
 
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return undefined;
-    const mediaQuery = window.matchMedia(MOBILE_QUERY);
+    const mediaQuery = window.matchMedia(SINGLE_THREAD);
     const handleChange = (event) => setIsMobile(event.matches);
     mediaQuery.addEventListener("change", handleChange);
     setIsMobile(mediaQuery.matches);

@@ -243,11 +243,9 @@ test.describe("Adaptive layout", () => {
     });
   });
 
-  test("the schedule shows two seats side by side from md up", async ({ page }) => {
-    // Measured, not guessed: a seat card is 291px at lg on a 1024 window,
-    // the width that has always shipped. 768 gives 300px two-up, so the pair
-    // is no tighter than desktop; 700 would give 274px, which is why the
-    // fold's cover and open screens stay single-column.
+  test("the schedule shows two seats on unfolded touch screens and from md up", async ({ page }) => {
+    // Compact touch cards wrap owner and service text, allowing two seats
+    // even on the open fold. Its narrow cover still stacks them.
     //
     // Pinned to an open day. This ran on today, and a closed day renders no
     // slot rows, so it skipped itself on any run between Thursday and Sunday
@@ -255,7 +253,8 @@ test.describe("Adaptive layout", () => {
     // nothing proving it. A missing schedule is now a failure, not a shrug:
     // it means the fixture stopped rendering, which is worth being told.
     await openCalendar(page, OPEN_DAY);
-    const twoUp = await page.evaluate(() => window.innerWidth >= 768);
+    const twoUp = await page.evaluate(() => window.innerWidth >= 768 ||
+      (window.innerWidth >= 600 && window.innerHeight >= 520 && matchMedia("(any-pointer: coarse)").matches));
 
     const rows = page.locator('[aria-label="Booking schedule"] [class*="md:grid-cols-2"]');
     await expect(rows.first(), "the pinned open day rendered no slot rows").toBeVisible();

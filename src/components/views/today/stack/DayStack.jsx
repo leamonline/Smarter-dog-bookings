@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useMediaQuery } from "../../../../hooks/useMediaQuery";
+import { UNFOLDED_LANDSCAPE } from "../../../layout/unfolded";
 import { usePullToRefresh } from "../../../shared/PullToRefresh.jsx";
 import { StackPile } from "../../../ui";
 import { stackLayout, STACK_OVERLAP, STACK_STRIP_HEIGHT, PILE_TAP_MIN } from "./stackLayout";
@@ -67,6 +69,7 @@ export function DayStack({
    * attention segment ("1 late"). A lifted card is put back first.
    */
   focusRequest = null,
+  nextArrivalId = null,
 }) {
   const [liftedId, setLiftedId] = useState(null);
   const [frame, setFrame] = useState(null);
@@ -93,11 +96,17 @@ export function DayStack({
   const refresh = usePullToRefresh();
 
   const liftedIndex = liftedId ? groups.findIndex((group) => group.rows.some((row) => row.id === liftedId)) : -1;
-  const lifted = liftedIndex >= 0 ? groups[liftedIndex].id : null;
+  const split = useMediaQuery(UNFOLDED_LANDSCAPE);
+  // An automatic preview never pushes a history entry. A deliberate choice
+  // uses the existing lifted card, so it remains open across rotation.
+  const chosen = groups[liftedIndex]?.id;
+  const preview = groups.find(group => group.rows.some(row => row.id === nextArrivalId));
+  const selected = chosen ?? preview?.id ?? groups[0]?.id;
+  const lifted = split ? null : chosen;
   const heights = useStripHeights(listRef, groups);
   const layout = stackLayout({
     heights: groups.map((group) => heights[group.id]?.resting || STACK_STRIP_HEIGHT),
-    liftedIndex,
+    liftedIndex: split ? -1 : liftedIndex,
     frame,
     pullProgress: lifted ? 0 : refresh.progress,
   });
@@ -107,6 +116,7 @@ export function DayStack({
     const list = listRef.current;
     const main = scrollportOf(list);
     const measure = () => setFrame(measureLiftFrame(list));
+    measure();
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
     if (main) observer?.observe(main);
     window.addEventListener("resize", measure);
@@ -132,7 +142,9 @@ export function DayStack({
     if (typeof window === "undefined") return;
     if (fromHistory) {
       sentinelRef.current = true;
-    } else if (!sentinelRef.current) {
+    } else if (sentinelRef.current) {
+      window.history.replaceState({ ...window.history.state, [HISTORY_KEY]: id }, "", window.location.href);
+    } else {
       // history.back() is asynchronous. If a close has just stepped back and
       // the browser has not landed yet, pushing now would stack this card's
       // entry on the one being left, and the late Back would then land on the
@@ -263,7 +275,8 @@ export function DayStack({
   useLayoutEffect(() => {
     const id = focusRequest?.id;
     if (!id || !rows.some((row) => row.id === id)) return;
-    if (liftedId) close({ restoreFocus: false });
+    if (split) lift(id);
+    else if (liftedId) close({ restoreFocus: false });
     revealIdRef.current = id;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reacts to a new request only, not to every row refresh
   }, [focusRequest]);
@@ -278,6 +291,10 @@ export function DayStack({
       revealIdRef.current = null;
       const index = groups.findIndex((group) => group.rows.some((row) => row.id === id));
       if (index < 0) return;
+      if (split) {
+        headRefs.current.get(groups[index].id)?.scrollIntoView({ block: "nearest" });
+        return;
+      }
       const offset = list.getBoundingClientRect().top - main.getBoundingClientRect().top
         + layout.positions[index];
       if (offset >= 0 && offset + (heights[groups[index].id]?.resting || STACK_STRIP_HEIGHT) <= main.clientHeight) return;
@@ -289,9 +306,13 @@ export function DayStack({
   const toggle = useCallback((id) => {
     // Pile cards are inert, so another card's strip cannot be pressed while
     // one is lifted; if it is reached some other way it puts the day back.
+    if (split) {
+      lift(id);
+      return;
+    }
     if (liftedId) close({ restoreFocus: liftedId === id });
     else lift(id);
-  }, [liftedId, close, lift]);
+  }, [liftedId, close, lift, split]);
 
   if (rows.length === 0) {
     return (
@@ -312,22 +333,24 @@ export function DayStack({
       <ul
         ref={listRef}
         data-day-stack
+        data-split={split}
         data-motion={motion}
         data-dragging={refresh.dragging ? "true" : "false"}
         className="day-wallet-stack m-0 list-none p-0"
-        style={{ height: layout.height, "--wallet-overlap": `${STACK_OVERLAP}px` }}
+        style={{ height: split ? undefined : layout.height, "--queue-rows": groups.length, "--wallet-overlap": `${STACK_OVERLAP}px` }}
       >
         {groups.map((group, index) => {
-          const isLifted = group.id === lifted;
+          const isLifted = group.id === (split ? selected : lifted);
           const inPile = !!lifted && !isLifted;
           const matched = highlightIds && group.rows.some((row) => highlightIds.has(row.id));
           const cardProps = {
             stackStyle: {
               outline: matched && !lifted ? "2px solid var(--card-ink)" : undefined,
               outlineOffset: matched && !lifted ? "-3px" : undefined,
+              gridRow: split ? index + 1 : undefined,
               "--wallet-y": `${layout.positions[index]}px`,
               "--wallet-details-limit": isLifted && liftedHeight > 0 ? `${detailsLimit}px` : undefined,
-              zIndex: isLifted ? groups.length + 2 : index + 1,
+              zIndex: split ? undefined : isLifted ? groups.length + 2 : index + 1,
               transition,
             },
             clip: inPile ? PILE_TAP_MIN : null,
@@ -345,7 +368,7 @@ export function DayStack({
             dayClosed,
             dimmed: !!highlightIds && !matched,
             onToggle: () => toggle(group.id),
-            onClose: () => close(),
+            onClose: split ? undefined : () => close(),
           };
           const dogs = group.rows.map((row) => ({
             row,

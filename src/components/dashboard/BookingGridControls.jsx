@@ -47,7 +47,7 @@ export function BookingGridControls({
   ].filter((n) => n.count > 0 && n.onOpen);
 
   return (
-    <div role="region" aria-label="Capacity summary" className="flex flex-wrap items-center gap-1.5 max-[360px]:gap-0 sm:gap-2 bg-white rounded-card border border-gray-100 shadow-card-resting p-2 sm:p-2.5">
+    <div role="region" aria-label="Capacity summary" className="diary-controls flex flex-wrap items-center gap-1.5 max-[360px]:gap-0 sm:gap-2 bg-white rounded-card border border-gray-100 shadow-card-resting p-2 sm:p-2.5">
       <span
         className={`inline-flex items-center justify-center min-w-14 max-[360px]:min-w-12 max-[360px]:px-1 sm:min-w-16 md:min-w-20 h-8 px-2 sm:px-3 rounded-full text-body font-bold ${STATUS[dayStatus].cls}`}
       >
@@ -114,7 +114,7 @@ export function BookingGridControls({
             onClick={onOpen}
             aria-label={`${count} ${count === 1 ? one : many}`}
             title={`${count} ${count === 1 ? one : many}`}
-            className={`xl:hidden inline-flex items-center justify-center gap-1 min-h-[40px] px-2.5 rounded-full text-xs font-bold border-none cursor-pointer font-[inherit] transition-colors ${cls}`}
+            className={`diary-alert xl:hidden inline-flex items-center justify-center gap-1 min-h-[40px] px-2.5 rounded-full text-xs font-bold border-none cursor-pointer font-[inherit] transition-colors ${cls}`}
           >
             <Icon size={14} strokeWidth={2.4} aria-hidden="true" />
             {count > 99 ? "99+" : count}

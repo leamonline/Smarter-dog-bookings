@@ -37,7 +37,7 @@ export function TodayHeader({
   const overCap = dogsBooked > capacityTotal;
 
   return (
-    <PageHeader title="Today" className="!mb-2 !min-h-0 !gap-1.5 !py-2 sm:!mb-4 sm:!py-3">
+    <PageHeader title="Today" className="today-heading !mb-2 !min-h-0 !gap-1.5 !py-2 sm:!mb-4 sm:!py-3">
       <div className="grid w-full gap-1.5">
         {/* On phones the date and Availability share one line (audit N-06), so the
             dog stack starts higher. The calendar icon steps aside there (the

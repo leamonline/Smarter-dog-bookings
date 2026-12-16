@@ -129,7 +129,7 @@ export function MobileMenu({
   );
 }
 
-function MobileTab({ item, currentDateStr, unread }) {
+export function MobileTab({ item, currentDateStr, unread }) {
   return (
     <NavLink
       to={navTargetFor(item, currentDateStr)}

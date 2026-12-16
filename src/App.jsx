@@ -15,6 +15,8 @@ import { useProfileRouting } from "./hooks/useProfileRouting";
 import { useBookingDeepLink } from "./hooks/useBookingDeepLink";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useMainScrollReset } from "./hooks/useMainScrollReset";
+import { useMediaQuery } from "./hooks/useMediaQuery";
+import { UNFOLDED } from "./components/layout/unfolded";
 import { useKeyboardOpen } from "./hooks/useKeyboardOpen";
 import { SalonProvider } from "./contexts/SalonContext";
 import { ToastProvider } from "./contexts/ToastContext.jsx";
@@ -375,6 +377,7 @@ function AuthedApp({
   // Flags <html data-keyboard-open> while a phone keyboard is up so the
   // toolbar and nav strip can step aside for the field being typed into.
   useKeyboardOpen();
+  const unfolded = useMediaQuery(UNFOLDED);
 
   const openNewBooking = useCallback(
     () => requestNewBooking({ dateStr: currentDateStr, slot: "" }),
@@ -479,7 +482,7 @@ function AuthedApp({
           configPricing={salonConfig?.pricing}
         >
         <AppFrame
-          className="staff-responsive-frame text-slate-800"
+          className={`staff-responsive-frame text-slate-800 ${unfolded ? "staff-unfolded" : ""}`}
           mainRef={mainRef}
           mainProps={{ id: "main-content", className: sectionSurfaceClass(location.pathname) }}
           scroll={sectionScrollsInShell(location.pathname)}
@@ -504,6 +507,7 @@ function AuthedApp({
                 />
               )}
               <AppToolbar
+                unfolded={unfolded}
                 showSamplePreviewLabel={showSamplePreviewLabel}
                 onSignOut={signOut}
                 isOnline={isOnline}
@@ -529,13 +533,9 @@ function AuthedApp({
           <ErrorBoundary>
             <Suspense fallback={<LoadingSpinner />}>
               <AppContextRow
+                overview={unfolded ? { dates, bookingsByDate, dogs: data.dogs, loading: data.bookingsLoading } : null}
                 onOpenCalendar={() => setShowDatePicker(true)}
-                dateLabel={currentDateObj.toLocaleDateString("en-GB", {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                  year: "numeric",
-                })}
+                currentDateObj={currentDateObj}
                 onNavigateDay={(delta) => {
                   const target = new Date(currentDateObj);
                   target.setDate(target.getDate() + delta);

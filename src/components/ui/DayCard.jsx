@@ -94,7 +94,7 @@ export function DayCard({
   const ignoreClick = useRef(false);
   const startSwipe = (event) => {
     ignoreClick.current = false;
-    if (!lifted || event.pointerType !== "touch" || !event.isPrimary) return;
+    if (!onClose || !lifted || event.pointerType !== "touch" || !event.isPrimary) return;
     gesture.current = { x: event.clientX, y: event.clientY, pointer: event.pointerId };
     if (event.isTrusted) event.currentTarget.setPointerCapture?.(event.pointerId);
   };
@@ -163,11 +163,13 @@ export function DayCard({
       style={{
         ...stackStyle,
         "--wallet-peek": clip == null ? undefined : `${clip}px`,
-        backgroundColor: tone.tint,
+        backgroundColor: "var(--queue-card-bg, var(--card-tint))",
         borderLeftStyle: "solid",
         borderLeftColor: tone.edge,
         borderLeftWidth: `${ruleWidth}px`,
         // Consumed by the rows below so the ink stays with the tint.
+        "--card-tint": tone.tint,
+        "--card-edge": tone.edge,
         "--card-ink": tone.ink,
         "--card-meta": tone.meta,
         color: tone.ink,
@@ -282,6 +284,9 @@ export function DayCard({
           >
             <div className="flex shrink-0 items-center justify-between gap-2 px-3.5">
               <span className="text-caption font-medium" style={{ color: "var(--card-meta)" }}>{dateLabel}</span>
+              {!onClose ? (
+                <strong className="min-w-0 break-words py-3">{time} {dogName}</strong>
+              ) : (
               <button
                 type="button"
                 data-stack-close
@@ -293,6 +298,7 @@ export function DayCard({
                 <X size={16} aria-hidden="true" />
                 Close
               </button>
+              )}
             </div>
             <div className="wallet-details-scroll px-3.5 pb-3.5">{children}</div>
           </section>
