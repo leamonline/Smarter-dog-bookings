@@ -73,8 +73,9 @@ for (const { width, height, topInset } of [
   { width: 390, height: 844, topInset: 59 },
   { width: 626, height: 790, topInset: 48 },
   { width: 1280, height: 900, topInset: 0 },
+  { width: 1440, height: 900, topInset: 0 },
 ]) {
-  test(`the deck lifts, tucks and restores without overflow at ${width}px`, async ({ page, context, browserName }) => {
+  test(`the deck opens appointments without overflow at ${width}px`, async ({ page, context, browserName, hasTouch }) => {
     await page.setViewportSize({ width, height });
     await open(page, MONDAY);
     await page.addStyleTag({ content: `:root { --staff-safe-top: ${topInset}px; }` });
@@ -83,13 +84,44 @@ for (const { width, height, topInset } of [
     const head = last.locator("[data-stack-head]");
     await head.scrollIntoViewIfNeeded();
     const before = await main.evaluate((node) => node.scrollTop);
-    const controls = [page.getByRole("button", { name: /^New booking/ }).first(), width < 1024 ? page.getByRole("button", { name: "More", exact: true }) : page.getByRole("link", { name: "Reports" })];
+    // At 1280px a touch screen keeps the queue beside the details. The
+    // same width with a mouse and a 1440px tablet both use the full drawer.
+    const split = hasTouch && width === 1280;
+    const more = page.getByRole("button", { name: "More", exact: true });
+    const reports = page.getByRole("link", { name: "Reports" });
+    const controls = [
+      page.getByRole("button", { name: /^New booking/ }).first(),
+      width < 1024 || split ? more : reports,
+    ];
     for (const control of controls) {
       const box = await control.boundingBox();
       expect(box?.y).toBeGreaterThanOrEqual(topInset);
       expect(box!.x + box!.width).toBeLessThanOrEqual(width);
     }
 
+    if (split) {
+      await more.click();
+      await expect(reports).toBeInViewport();
+      await page.keyboard.press("Escape");
+      await expect(more).toBeFocused();
+      await head.click();
+      const details = last.locator("[data-stack-details]");
+      await expect(details).toBeInViewport();
+      const panel = (await details.boundingBox())!;
+      const strip = (await head.boundingBox())!;
+      expect(strip.height).toBeGreaterThanOrEqual(72);
+      expect(panel.x).toBeGreaterThanOrEqual(strip.x + strip.width);
+      expect(panel.x + panel.width).toBeLessThanOrEqual(width);
+      expect(await main.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(width);
+      expect(await main.evaluate((node) => node.scrollTop)).toBeCloseTo(before, 0);
+      await page.getByRole("button", { name: /08:30.*Max/ }).click();
+      await expect(head).toHaveAttribute("aria-expanded", "false");
+      await expect(last.locator(".wallet-drawer")).toBeHidden();
+      await expect(page.getByRole("region", { name: "Max — details" })).toBeInViewport();
+      const contact = page.locator('[data-lifted="true"] [data-stack-contact]');
+      await expect(contact.getByText("07700 900112")).not.toHaveAttribute("href");
+      return;
+    }
     await head.click();
     await settled(page);
     const scrollport = (await main.boundingBox())!;
@@ -129,7 +161,7 @@ for (const { width, height, topInset } of [
     await max.locator(".wallet-details-scroll").evaluate((node) => { node.scrollTop = node.scrollHeight; });
     expect((await pile.boundingBox())!.y).toBeCloseTo(beforeDrawerScroll!.y, 0);
     expect(await main.evaluate((node) => node.scrollTop)).toBeCloseTo(maxBefore, 0);
-    if (width === 1280) {
+    if (width >= 1280) {
       await max.getByRole("button", { name: "Close Max" }).click();
       await expect(maxHead).toBeFocused();
       return;
