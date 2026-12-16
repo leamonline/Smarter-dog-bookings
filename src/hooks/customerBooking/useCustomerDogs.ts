@@ -40,6 +40,7 @@ export function useCustomerDogs(wizard: WizardClient, humanId: string) {
             id: d.id,
             name: d.name,
             breed,
+            dob:d.dob,
             size: d.size,
             reportedSize: d.reportedSize,
             isPregnant: d.isPregnant,

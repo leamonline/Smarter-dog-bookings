@@ -12,3 +12,5 @@ bash "$SCRIPT_DIR/verify-holiday-concurrency.sh"
 bash "$SCRIPT_DIR/verify-trusted-contacts-concurrency.sh"
 
 bash "$SCRIPT_DIR/verify-emergency-rebooking-concurrency.sh"
+
+bash "$SCRIPT_DIR/verify-waitlist-concurrency.sh"

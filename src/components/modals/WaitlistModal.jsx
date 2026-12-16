@@ -1,3 +1,4 @@
+import { SERVICES } from "../../constants";
 import { useState, useEffect, useMemo } from "react";
 import { X } from "lucide-react";
 import { useToast } from "../../contexts/ToastContext.jsx";
@@ -141,7 +142,8 @@ export function WaitlistModal({
               const theirDogs =
                 dogsByHumanId?.[h.id] ||
                 Object.values(dogs || {}).filter((d) => d._humanId === h.id);
-              const dogNames = theirDogs.map((d) => d.name).join(", ") || "No dogs";
+              const requested = entry.requested_services || {};
+              const dogNames = theirDogs.filter(d => !Object.keys(requested).length || requested[d.id]).map(d => [d.name, SERVICES.find(s => s.id === requested[d.id])?.name].filter(Boolean).join(" · ")).join(", ") || "No dogs";
               return (
                 <li
                   key={entry.id}
@@ -155,8 +157,11 @@ export function WaitlistModal({
                     <div className="text-body font-bold text-slate-800 truncate">
                       {h.name} {h.surname}
                     </div>
-                    <div className="text-caption text-slate-500 truncate">
-                      {h.phone} · {dogNames}
+                    <div className="text-caption text-slate-500">
+                      {h.phone} · {dogNames} · {entry.preference}
+                      {entry.offered_until && <div>{Date.parse(entry.offered_until)>Date.now()
+                        ? "Held until "+new Date(entry.offered_until).toLocaleTimeString("en-GB",{timeZone:"Europe/London",hour:"2-digit",minute:"2-digit"})
+                        : "Offer ended"} · Notification {entry.offer_delivery}</div>}
                     </div>
                   </button>
                   <button

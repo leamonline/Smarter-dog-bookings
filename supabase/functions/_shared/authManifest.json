@@ -441,6 +441,20 @@
       "emptySecretBehaviour": "closed — returns 500 before evaluating the header when WEBHOOK_SECRET is unset",
       "notes": ""
     },
+    "waitlist-offers": {
+      "authFamily": "webhook-bearer",
+      "authSource": "index.ts",
+      "caller": "Postgres cron via pg_net",
+      "role": "service",
+      "gatewayVerifyJwt": false,
+      "configToml": "declared-false",
+      "serviceRole": true,
+      "originPolicy": null,
+      "replayDefence": "Single database claim before any notification attempt",
+      "unauthorizedResponse": "401 Unauthorized",
+      "emptySecretBehaviour": "closed — returns 401 before evaluating the header when WEBHOOK_SECRET is unset",
+      "notes": "Requires POST and explicit activation of WAITLIST_OFFERS_ENABLED."
+    },
     "postcode-lookup": {
       "authFamily": "public-rate-limited",
       "authSource": "index.ts",

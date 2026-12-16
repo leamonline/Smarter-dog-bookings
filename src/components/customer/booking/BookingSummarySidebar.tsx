@@ -68,7 +68,7 @@ export function BookingSummarySidebar({
                   <span className="wizard-summary-dog-name">{titleCase(dog.name)}</span>
                   <span className="wizard-summary-dog-meta">
                     {serviceId ? getServiceLabel(serviceId) : "Choose a service"}
-                    {serviceId && size && ` · ${getServicePriceLabel(serviceId, size)}`}
+                    {serviceId && size && ` · From ${getServicePriceLabel(serviceId, size).replace(/\+$/, "")}`}
                   </span>
                 </li>
               );
@@ -76,7 +76,7 @@ export function BookingSummarySidebar({
           </ul>
         )}
 
-        {selectedDogs.length > 0 && (
+        {selectedDate && (
           <>
             <div className="wizard-summary-divider" />
             <dl className="wizard-summary-meta">
@@ -84,10 +84,10 @@ export function BookingSummarySidebar({
                 <dt>Date</dt>
                 <dd>{selectedDate ? formatDate(selectedDate) : "Not chosen yet"}</dd>
               </div>
-              <div>
+              {slotAllocation && <div>
                 <dt>Drop-off</dt>
                 <dd>{slotAllocation ? formatSlot(slotAllocation.dropOffTime) : "Not chosen yet"}</dd>
-              </div>
+              </div>}
             </dl>
           </>
         )}

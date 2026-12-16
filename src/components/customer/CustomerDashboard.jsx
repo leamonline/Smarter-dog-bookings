@@ -1,3 +1,4 @@
+import { CustomerWaitlist } from "./booking/CustomerWaitlist";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCustomerDashboardData } from "../../supabase/hooks/useCustomerDashboardData";
@@ -372,6 +373,7 @@ export function CustomerDashboard({ humanRecord, onSignOut }) {
             nextSlotDogName={nextSlotDog?.name}
           />
 
+          <CustomerWaitlist upcoming={upcomingBookings} key={humanRecord.id} humanId={humanRecord.id} dogs={dogs} />
           {upcomingBookings.length > 0 && (
             <Button
               variant="link"

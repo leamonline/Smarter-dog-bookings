@@ -133,3 +133,6 @@ verify_jwt = false
 policy = "per_worker"
 [analytics]
 enabled = false
+
+[functions.waitlist-offers]
+verify_jwt = false

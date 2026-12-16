@@ -146,7 +146,7 @@ describe("BookingWizard terminal screens", () => {
     const heading = await screen.findByRole("heading", { name: "You're on the waitlist!" });
     expect(mocks.joinWaitlist).toHaveBeenCalledWith(
       expect.anything(),
-      { humanId: "human-1", targetDate: "2099-06-15" },
+      { humanId: "human-1", targetDate: "2099-06-15", services: { "dog-1": "full-groom", "dog-2": "full-groom" } },
     );
     expect(screen.getByText(/added Alfie & Bea to the waitlist for/)).toBeInTheDocument();
     expect(screen.getByText("Monday, 15 June 2099")).toBeInTheDocument();

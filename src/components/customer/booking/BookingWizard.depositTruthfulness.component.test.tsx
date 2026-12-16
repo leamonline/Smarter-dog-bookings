@@ -306,7 +306,7 @@ describe("BookingWizard deposit truthfulness", () => {
     expect(
       await screen.findByRole("heading", { name: "Appointment saved" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/check your dashboard for any deposit step/i)).toBeInTheDocument();
+    expect(await screen.findByText(/check your dashboard for any deposit step/i)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "All booked in!" })).toBeNull();
     expect(screen.queryByText(/can.t wait to see/i)).toBeNull();
     await user.click(await screen.findByRole("button", { name: /check deposit again/i }));

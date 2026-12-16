@@ -55,7 +55,7 @@ function ariaDate(date: Date): string {
 }
 
 function arrangeRpc() {
-  const laterDate = customerDate(29);
+  const laterDate = customerDate(1); laterDate.setMonth(laterDate.getMonth()+1,1);
   mocks.rpc.mockImplementation((name: string) => Promise.resolve({
     data:
       name === "current_customer_booking_rules"
@@ -87,7 +87,7 @@ describe("BookingWizard customer booking horizon", () => {
       </MemoryRouter>,
     );
 
-    const range = await screen.findByText(/days 1–28.*six months ahead/i);
+    const range = await screen.findByText(/six months ahead/i);
     expect(range).not.toHaveTextContent(/of 180|180 days/i);
     expect(mocks.rpc.mock.calls.filter(([name]) => name === "current_customer_booking_rules")).toHaveLength(1);
   });
@@ -120,7 +120,7 @@ describe("BookingWizard customer booking horizon", () => {
   it("restores a later page and selected date after Continue and Back without refetching the page", async () => {
     arrangeRpc();
     const user = userEvent.setup();
-    const laterDate = customerDate(29);
+    const laterDate = customerDate(1); laterDate.setMonth(laterDate.getMonth()+1,1);
 
     render(
       <MemoryRouter initialEntries={["/customer/book"]}>
@@ -132,15 +132,15 @@ describe("BookingWizard customer booking horizon", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText(/days 1–28.*six months ahead/i);
+    await screen.findByText(/six months ahead/i);
     await user.click(screen.getByRole("button", { name: "Next dates" }));
     const laterDateButton = await screen.findByRole("button", { name: ariaDate(laterDate) });
     await user.click(laterDateButton);
-    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.click(screen.getByRole("button", { name: /choose a time/i }));
     await screen.findByText("Choose a drop-off time.");
     await user.click(screen.getByRole("button", { name: "Back" }));
 
-    expect(await screen.findByText(/days 29–56.*six months ahead/i)).toBeInTheDocument();
+    expect(await screen.findByText(/six months ahead/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: ariaDate(laterDate) })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => {
       expect(mocks.rpc.mock.calls.filter(([name]) => name === "get_open_days")).toHaveLength(2);

@@ -96,7 +96,7 @@ it.each([["12:30", true], ["19:00", false]] as const)("summarises %s only if sti
   render(<SlotSelection selectedDogs={twoSmallDogs} selectedDate={futureDateStr()}
     slotAllocation={allocation(time)} onSelect={noop} onNext={noop} onBack={noop} humanId="h1" />);
   await screen.findByText("12:00pm");
-  const next = screen.getByRole("button", { name: /Continue/ });
+  const next = screen.getByRole("button", { name: /Review booking/ });
   if (offered) {
     expect(screen.getByText(/Drop-off at 12:30pm/)).toBeInTheDocument();
     expect(next).toBeEnabled();

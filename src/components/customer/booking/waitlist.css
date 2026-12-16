@@ -1,0 +1,73 @@
+.waiting-dialog {
+  margin: auto;
+  border: 0;
+  border-radius: 24px;
+  width: min(460px, 96vw);
+  max-height: 90dvh;
+  background: white;
+  color: var(--color-ink);
+  padding: 26px;
+  box-shadow: 0 18px 60px #10284933;
+  font-family: Montserrat, sans-serif;
+}
+.waiting-dialog[open] {
+  display: grid;
+  gap: 14px;
+}
+.waiting-dialog::backdrop {
+  background: #10203480;
+}
+.waiting-dialog > svg {
+  color: #855400;
+  background: #fff3d2;
+  padding: 10px;
+  border-radius: 50%;
+  width: 48px;
+  height: 48px;
+}
+.waiting-dialog h2 {
+  font: 800 24px/1.2 var(--font-display);
+}
+.waiting-dialog p {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.waiting-dialog button {
+  font-weight: 700;
+  min-height: 44px;
+  cursor: pointer;
+}
+.waiting-dialog .wizard-btn {
+  background: var(--color-brand-yellow);
+  border-radius: 999px;
+  padding: 14px;
+}
+.waiting-dialog fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.waiting-dialog legend {
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.waiting-dialog fieldset button {
+  flex: auto;
+  border: 1px solid #ccd3dd;
+  border-radius: 12px;
+  font-size: 13px;
+  padding: 6px;
+}
+.waiting-dialog [aria-pressed="true"] {
+  background: #275fa4;
+  color: white;
+}
+@media (max-width: 600px) {
+  .waiting-dialog {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: none;
+    border-radius: 24px 24px 0 0;
+    padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+}

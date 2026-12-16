@@ -91,7 +91,7 @@ describe("dashboard time suggestions", () => {
     await screen.findByText("8:30am");
     if (blocked) {
       expect(select).not.toHaveBeenCalled();
-      expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Review booking" })).toBeDisabled();
     } else {
       await waitFor(() => expect(select).toHaveBeenCalledWith(expect.objectContaining({ dropOffTime: "09:00" })));
     }

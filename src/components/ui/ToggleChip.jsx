@@ -32,16 +32,16 @@ const PRESSED = {
 const IDLE = "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:border-slate-400";
 
 /**
- * @param {{
+ * @typedef {{
  *   pressed: boolean;
  *   tone?: "ink" | "cyan";
  *   size?: "sm" | "md";
  *   count?: number;
  *   children: import("react").ReactNode;
- * } & Omit<import("react").ComponentPropsWithoutRef<"button">, "aria-pressed">} props
+ * } & Omit<import("react").ComponentPropsWithoutRef<"button">, "aria-pressed">} ToggleChipProps
  *   `pressed` is the state; pass `onClick` to change it.
  */
-export const ToggleChip = forwardRef(function ToggleChip(
+export const ToggleChip = /** @type {import("react").ForwardRefExoticComponent<ToggleChipProps & import("react").RefAttributes<HTMLButtonElement>>} */ (forwardRef(function ToggleChip(
   { pressed, tone = "cyan", size = "md", count, className = "", children, type = "button", ...rest },
   ref,
 ) {
@@ -58,4 +58,4 @@ export const ToggleChip = forwardRef(function ToggleChip(
       {typeof count === "number" ? <span className="tabular-nums opacity-80">{count}</span> : null}
     </button>
   );
-});
+}));

@@ -62,3 +62,15 @@ ${testCodes}
 writeFileSync(configPath, config.replace(anchor, phoneSignIn + anchor));
 
 console.log(`Customer journey project ready in ${resolve(target)} (phone sign-in on, fixed codes, no SMS).`);
+
+// Load the transport fixture before any worker modules read their settings.
+// Only the disposable copy has this import. No provider credentials are used.
+const worker = join(dirname(configPath), "functions", "waitlist-offers");
+writeFileSync(join(worker, "transport.ts"), readFileSync(join(here, "transport.fixture.txt")));
+// The Edge Runtime has read-only environment variables. Inject the fixture
+// lookup in the disposable worker and its SMS client, leaving Deno.serve intact.
+for (const file of [join(worker, "index.ts"), join(worker, "../_shared/twilio.ts")]) {
+  const source = readFileSync(file, "utf8");
+  writeFileSync(file, 'import { setting } from "../waitlist-offers/transport.ts";\n' +
+    source.replaceAll("Deno.env.get(", "setting("));
+}
