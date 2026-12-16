@@ -145,8 +145,8 @@ describe("Shared staff navigation", () => {
     signupState.count = 102;
     unreadState.unread = 4;
     renderStrip({ route: "/humans" });
-    expect(screen.getAllByRole("link").map(link => link.textContent)).toEqual([
-      "Today", "Bookings", "Dogs", "Customers99+", "Inbox4",
+    expect(screen.getAllByRole("link").map(link => link.textContent.trim())).toEqual([
+      "Today", "Bookings", "Dogs", "Customers 99+", "Inbox 4",
     ]);
     expect(screen.getByRole("link", { name: /Customers — 102 sign-ups/ })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: /Inbox — 4 unread conversations/ })).toBeVisible();

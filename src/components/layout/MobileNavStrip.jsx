@@ -17,7 +17,7 @@ export function PrimaryNavigation({ currentDateStr, mobile = false }) {
               ? "bg-sd-sky-tint text-brand-cyan font-bold"
               : "text-slate-600 hover:bg-slate-100 font-semibold"}>
             <span className="staff-nav-icon" aria-hidden="true">{item.icon}</span>
-            {item.label}
+            {item.label}{" "}
             {count > 0 && (
               <span aria-hidden="true" className={`staff-count ${item.key === "humans" ? "bg-brand-yellow text-brand-ink" : "bg-brand-coral-deep text-white"}`}>
                 {count > 99 ? "99+" : count}
