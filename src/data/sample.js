@@ -301,6 +301,8 @@ export const SAMPLE_WHATSAPP_MESSAGES = {
       "If you ever need to check, change or add anything, you can manage it all through your account at https://smarterdog.vercel.app/customer/manage/3f9c2e7a-4b1d-4c8e-9a6f-0d2b7e5c1a3f/bookings — or just message us and we'll sort it.",
       60,
     ),
+    sampleMessage("s3-care", "inbound", "Luna has developed an allergy to oatmeal shampoo.", 34),
+    sampleMessage("s3-trim", "inbound", "Could you leave the hair on Luna’s ears a little longer this time?", 29),
     sampleMessage("s4", "inbound", "Would Wednesday morning work?", 18),
   ],
   "sample-request-david": [

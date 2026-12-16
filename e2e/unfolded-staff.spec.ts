@@ -106,3 +106,28 @@ test("Today keeps the selected visit beside a usable queue and through rotation"
   await expect(details).toHaveAccessibleName(/Max/);
   await expect(details.getByText("Bites / Nips")).toBeVisible();
 });
+
+test("a private alert stays with Luna and leaves the unsent reply alone", async ({ page }) => {
+  await page.setViewportSize(landscape);
+  await page.goto("/inbox");
+  await page.getByRole("button", { name: /Sarah Jones/ }).click();
+  const reply = page.getByRole("textbox", { name: "Write a reply" });
+  await reply.fill("Checking the diary now");
+  await page.getByRole("button", { name: "Review welfare alert" }).click();
+  const editor = page.getByLabel("Edit private note");
+  await editor.fill("Avoid oatmeal shampoo");
+  await page.setViewportSize(portrait);
+  await expect(editor).toHaveValue("Avoid oatmeal shampoo");
+  await page.getByRole("button", { name: "Approve & save" }).click();
+  await expect(page.getByText(/Welfare alert saved for Luna/)).toBeVisible();
+  await page.setViewportSize(landscape);
+  await page.getByRole("button", { name: "Customer details", exact: true }).click();
+  const alert = page.locator("#inbox-context-customer").getByText("Avoid oatmeal shampoo");
+  await expect(alert).toBeVisible();
+  await expect(reply).toBeVisible();
+  await expect(reply).toHaveValue("Checking the diary now");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(editor).toHaveValue("Avoid oatmeal shampoo");
+  await expect(reply).toHaveValue("Checking the diary now");
+});

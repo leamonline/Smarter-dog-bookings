@@ -1,3 +1,6 @@
+import { useStaffDogCare } from "../../../../supabase/hooks/useStaffDogCare";
+import { CareReview } from "../thread/CareReview.jsx";
+import { suggestCare } from "../thread/careSuggestion";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowDown, ChevronLeft, Ellipsis } from "lucide-react";
 import { groupThreadReactions } from "../thread/groupThreadReactions";
@@ -62,6 +65,7 @@ export function ThreadPane({
   onBack,
   onResolve,
   onReopen,
+  careDogs = [],
   upcomingBookings = [],
   onOpenUpcomingBooking,
   onRescheduleBooking,
@@ -115,6 +119,7 @@ export function ThreadPane({
   const reviewCount = pendingBookingActions.length + Number(Boolean(draft));
   const reviewIsOpen = expandedReviewId === selectedId;
   const { visibleMessages, reactionsByTarget } = useMemo(() => groupThreadReactions(messages), [messages]);
+  const care = useStaffDogCare(careDogs.map(dog => dog.id));
   const nextVisit = useMemo(() => nextAppointment(upcomingBookings), [upcomingBookings]);
   const channelLabel = replyInApp ? "App" : ({ whatsapp: "WhatsApp", sms: "SMS", app: "App", email: "Email" }[conversation?.channel] ?? "WhatsApp");
   const isNearBottomRef = useRef(true);
@@ -271,6 +276,7 @@ export function ThreadPane({
     })),
   ].sort((left, right) => String(left.at || "").localeCompare(String(right.at || "")));
 
+  const latestInbound = visibleMessages.findLast(message => message.direction === "inbound");
   const chronology = [];
   let lastDayKey = null;
   for (const item of items) {
@@ -309,6 +315,20 @@ export function ThreadPane({
         />
       ),
     );
+    const message = item.data;
+    if (item.kind === "message" && message.direction === "inbound" && message.id
+      && careDogs.length && typeof message.content === "string" && message.content.trim()
+      && (!message.conversation_id || message.conversation_id === selectedId)) {
+      const suggestions = suggestCare(message.content);
+      for (const suggestion of suggestions.length ? suggestions : [null]) {
+        chronology.push(
+          <CareReview key={selectedId + item.key + (suggestion?.kind ?? "manual")}
+            message={message} latest={message === latestInbound} suggestion={suggestion} dogs={careDogs}
+            onReview={() => { isNearBottomRef.current = false; }} mixed={suggestions.length > 1}
+            bookings={upcomingBookings} care={care} todayStr={todayStr} />,
+        );
+      }
+    }
   }
 
   return (

@@ -11,6 +11,8 @@
 // either mode without spawning duplicate queries.
 // ============================================================
 
+import { CareList } from "../../../StaffCare.jsx";
+import { useStaffDogCare } from "../../../../supabase/hooks/useStaffDogCare";
 import { Mail, Pencil, Phone } from "lucide-react";
 import { useState } from "react";
 import { LoadingSpinner } from "../../../ui/LoadingSpinner.jsx";
@@ -40,6 +42,7 @@ export function CustomerContextPanel({
   // receives every dog, because it needs to know which ones are archived.
   const allDogs = dogs ?? [];
   const activeDogs = allDogs.filter((dog) => !dog.archivedAt);
+  const care = useStaffDogCare(activeDogs.map(dog => dog.id));
   const displayHuman = loading ? null : human;
   const [updatingNotes, setUpdatingNotes] = useState(false);
 
@@ -106,6 +109,7 @@ export function CustomerContextPanel({
                       <Button variant="quiet" size="sm" aria-label={`Profile for ${dog.name}`} onClick={() => onOpenDog(dog.id)}>Profile</Button>
                     )}
                   </div>
+                  <CareList care={care} dogId={dog.id} manage />
                   <NoteCard title="Grooming notes" owner={titleCase(dog.name || "Unnamed dog")}
                     value={dog.groomNotes} dogId={dog.id} save={context.saveNotes} />
                 </div>

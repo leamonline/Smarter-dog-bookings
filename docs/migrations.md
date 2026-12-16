@@ -1,5 +1,22 @@
 # Migration history
 
+## Inbox read marker permissions — pending release
+
+`20261216220100_restrict_inbox_read_marker.sql` removes the direct anonymous
+execute grant on `mark_whatsapp_conversation_read(uuid)` that some database
+defaults supply. Authenticated staff retain access and the function still
+checks staff membership. This matches the existing pgTAP 273 contract.
+
+## Private inbox care notes and alerts — pending release
+
+`20261216220000_staff_dog_care.sql` adds an independent staff-only record for
+each approved suggestion. A null booking means standing care. An appointment
+note disappears with its booking. Alerts always belong to the dog. Deleting
+old messages does not remove alerts. Approval checks the inbound message,
+active dog, ownership and optional live booking. The customer and messaging
+fields are unchanged. Apply before the frontend. Preserve the table if rolling
+back the client. See pgTAP test 293.
+
 ## Emergency rebooking invitation recipients (Milestone 5) — applied 15 December 2026
 
 `20261215120000_emergency_rebooking_invitation_recipients.sql` makes

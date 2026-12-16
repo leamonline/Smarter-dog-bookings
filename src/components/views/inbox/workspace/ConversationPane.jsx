@@ -116,7 +116,7 @@ export function ConversationPane({
               type="search"
               value={searchQuery}
               onChange={(event) => onSearchQueryChange(event.target.value)}
-              placeholder="Search names or messages"
+              placeholder="Search inbox"
               aria-label="Search all messages"
               autoComplete="off"
               enterKeyHint="search"

@@ -22,7 +22,9 @@ export function InboxWorkspaceShell({
   // come back the moment the window narrows again. Tracked reactively because
   // the window can cross the breakpoint while the context is open.
   const railDocked = useRailDocked();
-  const contextIsOverlay = contextOpen && !railDocked;
+  const landscape = useMediaQuery("(min-width: 48rem) and (orientation: landscape)");
+  const replaceList = contextOpen && !railDocked && landscape;
+  const contextIsOverlay = contextOpen && !railDocked && !replaceList;
 
   const dismissContext = useCallback(() => {
     onDismissContext?.();
@@ -30,7 +32,7 @@ export function InboxWorkspaceShell({
   }, [onDismissContext, returnFocusRef]);
 
   useEffect(() => {
-    if (!contextIsOverlay) return undefined;
+    if (!contextIsOverlay && !replaceList) return undefined;
     const handleKeyDown = (event) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
@@ -38,7 +40,7 @@ export function InboxWorkspaceShell({
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [contextIsOverlay, dismissContext]);
+  }, [contextIsOverlay, replaceList, dismissContext]);
 
   const singleThread = useMediaQuery(SINGLE_THREAD);
   const closeContext = singleThread ? onPaneBack : dismissContext;
@@ -69,6 +71,7 @@ export function InboxWorkspaceShell({
     <div
       ref={rootRef}
       data-inbox-pane={mobilePane}
+      data-context-left={replaceList || undefined}
       style={fillHeight != null ? { "--fill-visible-height": `${fillHeight}px` } : undefined}
       className={`h-[var(--fill-visible-height,calc(100dvh-var(--fill-top)-var(--fill-bottom-gap)))] ${minimumHeightClass} overflow-hidden bg-white`}
     >
@@ -96,7 +99,7 @@ export function InboxWorkspaceShell({
           {threadPane}
         </section>
 
-        {contextOpen && (
+        {contextOpen && !replaceList && (
           <button
             type="button"
             aria-label="Dismiss booking and customer context"
@@ -110,7 +113,7 @@ export function InboxWorkspaceShell({
         <section
           role="region"
           aria-label="Booking and customer context"
-          className={`${contextMobileVisibility} ${contextTabletVisibility} absolute inset-y-0 right-0 z-30 flex w-full min-h-0 flex-col overflow-hidden overscroll-contain bg-white shadow-xl transition-transform duration-200 md:w-[min(520px,100%)] md:border-l md:border-slate-200 lg:w-[380px] wide:static wide:z-auto wide:visible wide:w-auto wide:translate-x-0 wide:pointer-events-auto wide:shadow-none motion-reduce:transition-none motion-reduce:duration-0`}
+          className={`inbox-context ${contextMobileVisibility} ${contextTabletVisibility} absolute inset-y-0 right-0 z-30 flex w-full min-h-0 flex-col overflow-hidden overscroll-contain bg-white shadow-xl transition-transform duration-200 md:w-[min(520px,100%)] md:border-l md:border-slate-200 lg:w-[380px] wide:static wide:z-auto wide:visible wide:w-auto wide:translate-x-0 wide:pointer-events-auto wide:shadow-none motion-reduce:transition-none motion-reduce:duration-0`}
         >
           <FocusScope contain={contextIsOverlay}>
             {contextContent}

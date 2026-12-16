@@ -507,6 +507,9 @@ export function InboxView({
       onBack={workspaceActions.paneBack}
       onResolve={handleResolveConversation}
       onReopen={actions.reopenConversation}
+      careDogs={selectedConversation?.id === selectedId && customerContext.human?.id === selectedConversation?.human_id
+        && customerContext.human?.id && !customerContext.error
+        ? customerContext.dogs?.filter(dog => !dog.archivedAt) : undefined}
       upcomingBookings={upcomingBookings}
       onOpenUpcomingBooking={openRecordedBooking}
       onRescheduleBooking={(booking) => openRecordedBooking(booking, true)}
@@ -593,7 +596,6 @@ export function InboxView({
           onOpenHuman={onOpenHuman}
           onOpenDog={onOpenDog}
           onOpenBooking={(booking) => openRecordedBooking(booking, false)}
-          onUpdateNotes={actions.updateNotes}
         />
       }
     />

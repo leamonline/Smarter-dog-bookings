@@ -114,6 +114,17 @@ Group each active dog’s breed, size, safety alerts and grooming notes together
 Staff can tap the full note to add or edit it, then save or cancel in place.
 Customer notes use the same controls. Retain the draft if saving fails.
 
+In landscape, keep the thread visible beside the open customer or appointment
+panel. The panel replaces the list where a third column would crowd the reply.
+Keep the primary links vertical beside the inbox in this two-column layout.
+
+Offer a private review below an incoming grooming request or safety concern.
+Keep the original message and reply separate. Ask staff to check the dog,
+edit the wording and choose a named appointment or all future visits.
+Use a flag, coral surface and explicit label for standing welfare alerts.
+Only **Approve & save** creates a record. Dismiss leaves the record unchanged.
+Undo removes the individual entry. Existing notes stay intact.
+
 ## Touch keyboards
 
 While staff search the Inbox or write a reply, give the visible viewport to
