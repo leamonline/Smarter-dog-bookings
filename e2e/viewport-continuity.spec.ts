@@ -395,6 +395,32 @@ test("the branded conversation fits the responsive matrix and respects side inse
   await expect(more).toBeFocused();
 });
 
+test("Customer details opens the selected customer from the phone conversation menu", async ({ page }, testInfo) => {
+  await page.setViewportSize(PHONE);
+  const composer = await openSarahsThread(page);
+  const more = page.getByRole("button", { name: /^More actions/ });
+  const details = page.getByRole("menuitem", { name: "Customer details" });
+  // Playwright's WebKit focuses tapped buttons. On iOS the trigger can
+  // instead lose focus with no relatedTarget before the row gets its click.
+  await page.evaluate(() => {
+    document.addEventListener("mousedown", (event) => {
+      if (event.defaultPrevented || !(event.target instanceof Element)) return;
+      if (!event.target.closest('[role="menuitem"]')) return;
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
+  });
+  const activate = testInfo.project.use.hasTouch ? "tap" : "click";
+  await more[activate]();
+  await details[activate]();
+
+  const panel = page.getByRole("region", { name: "Booking and customer context" });
+  await expect(panel.getByRole("heading", { name: "Sarah Jones" })).toBeInViewport();
+  await expect(panel.getByRole("region", { name: "Customer", exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Close panel" }).click();
+  await expect(composer).toBeVisible();
+  await expect(details).toBeHidden();
+});
+
 // Safari and iPad do not focus a button on click or tap, so a key handler on
 // the menu's wrapper never hears Escape (#1453). Emulate that here so every
 // browser checks the path, not only WebKit on a Mac.
