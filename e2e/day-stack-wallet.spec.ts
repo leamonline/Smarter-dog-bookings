@@ -115,7 +115,9 @@ for (const { width, height, topInset } of [
       expect(await main.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(width);
       expect(await main.evaluate((node) => node.scrollTop)).toBeCloseTo(before, 0);
       await page.getByRole("button", { name: /08:30.*Max/ }).click();
-      await expect(details).toBeHidden();
+      await expect(head).toHaveAttribute("aria-expanded", "false");
+      await expect(last.locator(".wallet-drawer")).toBeHidden();
+      await expect(page.getByRole("region", { name: "Max — details" })).toBeInViewport();
       const contact = page.locator('[data-lifted="true"] [data-stack-contact]');
       await expect(contact.getByText("07700 900112")).not.toHaveAttribute("href");
       return;
