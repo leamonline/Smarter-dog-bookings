@@ -60,7 +60,7 @@ on:
   push:
     branches: [main]
 
-# Same reasoning as ci.yml: one in-flight run per branch, superseded pull-request
+# Same reasoning as ci.yml. One in-flight run per PR, superseded pull-request
 # runs cancelled, main runs always allowed to finish. This check runs on every
 # pull-request push too, so it was multiplying alongside CI.
 permissions:
@@ -68,8 +68,10 @@ permissions:
   actions: read
   checks: write # publish the trusted result on the exact PR head, not base
 
+# A shared main group can evict pending runs even with cancellation off.
+# Only PRs share a group. Keep every push and manual run independent.
 concurrency:
-  group: migrations-applied-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: migrations-applied-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request_target' }}
 
 jobs:

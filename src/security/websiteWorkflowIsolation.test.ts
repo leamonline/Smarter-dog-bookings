@@ -358,3 +358,41 @@ describe("CI change selection preserves required checks and release isolation", 
     expect(globToRegExp("**/*.md").test("docs/README.md")).toBe(true);
   });
 });
+
+describe("CI duplication and supersession guards", () => {
+  it("runs website Vitest once with coverage and archives the report", () => {
+    const test = executable(job(website, "test"));
+    const scripts = JSON.parse(read("website/package.json")).scripts;
+    expect(scripts["test:coverage"]).toBe(scripts["test:run"] + " --coverage");
+    expect(test.match(/npm run test:[\w-]+/g)).toEqual(["npm run test:coverage"]);
+    expect(test).toContain("path: website/coverage/");
+    expect(job(website, "build")).toContain("npm run build");
+    expect(job(website, "e2e")).toContain("npm run test:e2e");
+  });
+
+  it("builds both apps fresh on the default tree and checks all published files", () => {
+    const build = executable(job(ci, "build"));
+    expect(build).not.toMatch(/\bref:|SKIP_BUILDS=1|run: npm run build\b/);
+    expect(build).toContain("npm ci --prefix website");
+    expect(build).toContain("node scripts/build-combined.mjs");
+    for (const file of ["index.html", "app/index.html", "robots.txt", "sitemap.xml"]) {
+      expect(build).toContain("test -f dist-combined/" + file);
+    }
+    expect(job(ci, "combined-build")).toBe("");
+  });
+
+  for (const [prefix, workflow, event] of [
+    ["ci", ci, "pull_request"],
+    ["db-tests", dbTests, "pull_request"],
+    ["ios-auth", read(".github/workflows/ios-auth.yml"), "pull_request"],
+    ["migrations-applied", migrations, "pull_request_target"],
+  ]) {
+    it(prefix + " groups only PRs and preserves every push", () => {
+      const group = topLevelBlock(workflow, "concurrency").map((line) => line.trim()).filter(Boolean);
+      expect(group).toEqual([
+        "group: " + prefix + "-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}",
+        "cancel-in-progress: ${{ github.event_name == '" + event + "' }}",
+      ]);
+    });
+  }
+});
