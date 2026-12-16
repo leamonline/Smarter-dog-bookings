@@ -14,7 +14,7 @@
 import { Mail, Pencil, Phone } from "lucide-react";
 import { useState } from "react";
 import { LoadingSpinner } from "../../../ui/LoadingSpinner.jsx";
-import { Button, SectionLabel } from "../../../ui/index.js";
+import { Button, SectionLabel, Textarea } from "../../../ui/index.js";
 import { titleCase } from "../../../../utils/text";
 import { formatPhoneForDisplay } from "../../../../utils/phone.js";
 import { telLink } from "../hooks/customerContextSummary.js";
@@ -215,7 +215,7 @@ function NoteCard({ title, owner, value, dogId, save }) {
       <SectionLabel as="h4">{title}</SectionLabel>
       {draft !== null ? (
         <>
-          <textarea autoFocus rows={3} className="mt-1 w-full rounded-tile border border-slate-400 p-2 text-base"
+          <Textarea autoFocus className="mt-1"
             aria-label={`${title} for ${owner}`} value={draft} disabled={saving} onChange={event => setDraft(event.target.value)} />
           {failed && <p role="alert" className="text-sm text-rose-800">Couldn’t save notes. Check the latest profile before retrying.</p>}
           <div className="flex justify-end gap-2">
