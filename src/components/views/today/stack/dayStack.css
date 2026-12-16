@@ -38,7 +38,6 @@ main:has(.day-wallet-frame[data-lifted="true"]) [data-wallet-background] { visib
 /* The selected drawer stays in the same card across rotation. Grid places
    the strip in the queue and the drawer beside the whole list. */
 .staff-unfolded .today-queue { max-width: none; gap: 0.75rem; }
-.staff-unfolded .wallet-strip { min-height: 3.75rem; padding-block: 0.5rem; }
 .staff-unfolded .wallet-appointment[data-lifted="false"] { --queue-card-bg: white; }
 .day-wallet-stack[data-split="true"] {
   display: grid;
