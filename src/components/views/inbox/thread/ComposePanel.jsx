@@ -275,6 +275,12 @@ export function ComposePanel({
           variant="primary"
           size="sm"
           type="button"
+          // Keep the touch composer in position until Send receives its click.
+          onPointerDown={event => {
+            if (event.pointerType === "touch" && internalTextareaRef.current === document.activeElement) {
+              event.preventDefault();
+            }
+          }}
           onClick={handleSend}
           disabled={inFlight || !value.trim()}
           className="min-h-11 shrink-0 px-5 shadow-none"

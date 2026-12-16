@@ -282,7 +282,7 @@ export function WeekCalendarView({
           diary to the "now" row, and staff must still see and switch days
           without scrolling back up. The paper background hides rows that
           scroll underneath it. */}
-      <div className="lg:hidden mb-3 shrink-0 sticky top-0 z-20 bg-brand-paper pb-1">
+      <div className="diary-week lg:hidden mb-3 shrink-0 sticky top-0 z-20 bg-brand-paper pb-1">
         <div className="bg-white rounded-card border border-gray-100 shadow-card-resting">
           <div className="grid grid-cols-2 items-center border-b border-slate-100 text-caption font-semibold text-brand-ink">
             <Button
@@ -326,7 +326,7 @@ export function WeekCalendarView({
           workflow (reminders / waitlist / tasks) now lives as badges on the
           day's controls bar. Desktop (xl+) keeps the full RightWorkflowSidebar. */}
       {failures?.count > 0 && (
-        <div className="xl:hidden mb-3">
+        <div className="diary-failures xl:hidden mb-3">
           <DeliveryFailuresCard data={failures} onSelectFailure={handleSelectFailure} />
         </div>
       )}

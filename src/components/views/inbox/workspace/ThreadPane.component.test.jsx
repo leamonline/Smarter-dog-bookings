@@ -56,6 +56,22 @@ function defaultProps(overrides = {}) {
 }
 
 describe("ThreadPane", () => {
+  it("keeps the risk and handoff visible when opening review without sending", () => {
+    const props = defaultProps({
+      draft: { id: "draft", risk_level: "high", handoff_required: true, proposed_text: "Please call us." },
+      draftValue: "Separate manual reply",
+    });
+    render(<ThreadPane {...props} />);
+    const trigger = screen.getAllByRole("button", { name: /High risk.*Human review.*Review AI draft/ })
+      .find(button => !button.closest("header"));
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Please call us.")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Write a reply" })).toHaveValue("Separate manual reply");
+    expect(props.onApproveDraft).not.toHaveBeenCalled();
+    expect(props.onSend).not.toHaveBeenCalled();
+  });
+
   it("flags a booking suggestion on More actions without opening anything", () => {
     const props = defaultProps({ bookingSuggested: true });
     render(<ThreadPane {...props} />);

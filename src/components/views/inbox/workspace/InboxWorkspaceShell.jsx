@@ -3,9 +3,7 @@ import { FocusScope } from "react-aria";
 import { useMediaQuery } from "../../../../hooks/useMediaQuery";
 import { useRailDocked } from "./dockedRail";
 
-// Below `md` the context is a full-screen pane of its own, so closing it is a
-// step back (kept in step with browser history), not a dismissal.
-const PHONE_QUERY = "(max-width: 767px)";
+import { SINGLE_THREAD } from "../../../layout/unfolded";
 
 export function InboxWorkspaceShell({
   rootRef,
@@ -42,8 +40,8 @@ export function InboxWorkspaceShell({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [contextIsOverlay, dismissContext]);
 
-  const phone = useMediaQuery(PHONE_QUERY);
-  const closeContext = phone ? onPaneBack : dismissContext;
+  const singleThread = useMediaQuery(SINGLE_THREAD);
+  const closeContext = singleThread ? onPaneBack : dismissContext;
   const contextContent = typeof contextPane === "function"
     ? contextPane({ onClose: closeContext })
     : contextPane;
@@ -74,7 +72,7 @@ export function InboxWorkspaceShell({
       style={fillHeight != null ? { "--fill-visible-height": `${fillHeight}px` } : undefined}
       className={`h-[var(--fill-visible-height,calc(100dvh-var(--fill-top)-var(--fill-bottom-gap)))] ${minimumHeightClass} overflow-hidden bg-white`}
     >
-      <div className="relative grid h-full min-h-0 grid-cols-1 md:grid-cols-[280px_minmax(0,1fr)] lg:grid-cols-[300px_minmax(0,1fr)] wide:grid-cols-[300px_minmax(560px,1fr)_360px]">
+      <div className="inbox-columns relative grid h-full min-h-0 grid-cols-1 md:grid-cols-[280px_minmax(0,1fr)] lg:grid-cols-[300px_minmax(0,1fr)] wide:grid-cols-[300px_minmax(560px,1fr)_360px]">
         <section
           role="region"
           aria-label="Conversations"
@@ -85,7 +83,7 @@ export function InboxWorkspaceShell({
               listScroll.current = scroller.scrollTop;
             }
           }}
-          className={`${conversationVisibility} min-h-0 min-w-0 flex-col overflow-hidden overscroll-contain bg-white md:flex md:border-r md:border-slate-200`}
+          className={`inbox-list ${conversationVisibility} min-h-0 min-w-0 flex-col overflow-hidden overscroll-contain bg-white md:flex md:border-r md:border-slate-200`}
         >
           {conversationPane}
         </section>
@@ -93,7 +91,7 @@ export function InboxWorkspaceShell({
         <section
           role="region"
           aria-label="Message thread"
-          className={`${threadVisibility} min-h-0 min-w-0 flex-col overflow-hidden overscroll-contain bg-white md:flex`}
+          className={`inbox-thread ${threadVisibility} min-h-0 min-w-0 flex-col overflow-hidden overscroll-contain bg-white md:flex`}
         >
           {threadPane}
         </section>

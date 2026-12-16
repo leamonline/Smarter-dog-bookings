@@ -276,7 +276,7 @@ export function SlotGrid({
       </div>
     );
 
-    const rowGrid = "grid grid-cols-[64px_1fr] md:grid-cols-[80px_1fr] gap-2 md:gap-3 items-stretch";
+    const rowGrid = "diary-seats grid grid-cols-[64px_1fr] md:grid-cols-[80px_1fr] gap-2 md:gap-3 items-stretch";
 
     const seatCell = (seat) => {
       if (seat.type === "reserved") {
@@ -328,7 +328,7 @@ export function SlotGrid({
         key={slot}
         ref={isNow ? nowRowRef : undefined}
         className={[
-          `relative flex flex-col gap-1.5 md:gap-2 p-2 md:p-[10px_14px]`,
+          `diary-row relative flex flex-col gap-1.5 md:gap-2 p-2 md:p-[10px_14px]`,
           hasBooking ? "min-h-0" : "min-h-[48px] md:min-h-[56px]",
           isLast ? "" : "border-b border-[#F1F3F5]",
           rowBg,

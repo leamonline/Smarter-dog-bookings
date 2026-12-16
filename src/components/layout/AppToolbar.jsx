@@ -3,10 +3,10 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { Menu, Search, UserPlus, Settings as SettingsIcon, LogOut, ExternalLink, ClipboardList } from "lucide-react";
 import { useWhatsAppUnread } from "../../supabase/hooks/useWhatsAppUnread";
 import { usePendingSignupsCount } from "../../supabase/hooks/usePendingSignupsCount";
-import { navLabelFor, navTargetFor, PRIMARY_NAV } from "./navConfig.jsx";
+import { MOBILE_NAV, navLabelFor, navTargetFor, PRIMARY_NAV } from "./navConfig.jsx";
 import { Button, BrandStripe } from "../ui";
 
-import { MobileMenu } from "./MobileNavStrip.jsx";
+import { MobileMenu, MobileTab } from "./MobileNavStrip.jsx";
 import "./staffNavigation.css";
 
 function StaffSearchButton({ onOpenSearch }) {
@@ -83,7 +83,17 @@ function SamplePreviewLabel() {
   );
 }
 
-export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClient, onOpenSearch, currentDateStr, showSamplePreviewLabel = false }) {
+export function AppToolbar({
+  unfolded = false,
+  onSignOut,
+  isOnline,
+  user,
+  onNewBooking,
+  onNewClient,
+  onOpenSearch,
+  currentDateStr,
+  showSamplePreviewLabel = false,
+}) {
   // openMenu is null | "tools" | "account" — only one dropdown
   // is open at a time, and outside-click clears whichever one is showing.
   const [openMenu, setOpenMenu] = useState(null);
@@ -118,6 +128,25 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
       document.removeEventListener("keydown", handleEscape);
     };
   }, [openMenu]);
+
+  if (unfolded) {
+    return (
+      <nav aria-label="Primary" className="unfolded-nav relative flex items-center gap-1 bg-white">
+        <NavLink to="/" aria-label="Smarter Dog home" className="unfolded-logo flex h-11 shrink-0 items-center">
+          <BrandWordmark className="h-6 w-[88px] lg:w-[113px]" />
+        </NavLink>
+        {showSamplePreviewLabel && <SamplePreviewLabel />}
+        {MOBILE_NAV.map(item => (
+          <MobileTab key={item.key} item={item} currentDateStr={currentDateStr} unread={waUnread} />
+        ))}
+        <MobileMenu currentDateStr={currentDateStr} unread={waUnread} pendingSignups={pendingSignups}
+          onNewBooking={onNewBooking} onNewClient={onNewClient} isOnline={isOnline} user={user} onSignOut={onSignOut} />
+        {onOpenSearch && <StaffSearchButton onOpenSearch={onOpenSearch} />}
+        <Button variant="primary" className="unfolded-new" aria-label="New booking" onClick={() => onNewBooking()}><PlusGlyph /> New</Button>
+        <BrandStripe className="staff-stripe-phone" />
+      </nav>
+    );
+  }
 
   return (
     <>
@@ -327,7 +356,7 @@ export function AppToolbar({ onSignOut, isOnline, user, onNewBooking, onNewClien
             Check out, #1001) depend on every pixel up here. */}
         <BrandStripe className="staff-stripe-phone" />
         <NavLink to="/" className="staff-mobile-logo shrink-0 no-underline" aria-label="Smarter Dog home">
-          <BrandWordmark className="h-6 w-[113px]" />
+          <BrandWordmark className="h-6 w-[88px] lg:w-[113px]" />
         </NavLink>
         {showSamplePreviewLabel && <SamplePreviewLabel />}
         <div className="flex-1" />
