@@ -19,7 +19,7 @@ export function PrimaryNavigation({ currentDateStr, mobile = false }) {
             <span className="staff-nav-icon" aria-hidden="true">{item.icon}</span>
             {item.label}
             {count > 0 && (
-              <span aria-hidden="true" className={`staff-count ${item.key === "humans" ? "bg-amber-200 text-amber-950" : "bg-rose-700 text-white"}`}>
+              <span aria-hidden="true" className={`staff-count ${item.key === "humans" ? "bg-brand-yellow text-brand-ink" : "bg-brand-coral-deep text-white"}`}>
                 {count > 99 ? "99+" : count}
               </span>
             )}
