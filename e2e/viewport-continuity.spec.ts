@@ -57,7 +57,7 @@ test.describe("Viewport continuity", () => {
     // conversation open that made every other nav item unreachable.
     await page.setViewportSize(PHONE);
     await openSarahsThread(page);
-    await page.getByRole("button", { name: "Menu", exact: true }).click();
+
 
     await page
       .getByRole("navigation", { name: "Primary" })
@@ -175,7 +175,7 @@ test.describe("Viewport continuity", () => {
     // most of its height. The thread's own Back control stays.
     await page.setViewportSize(PHONE);
     const composer = await openSarahsThread(page);
-    const toolbar = page.getByRole("button", { name: "Menu", exact: true });
+    const toolbar = page.getByRole("button", { name: "New", exact: true });
     const shell = page.locator('[style*="--fill-visible-height"]').first();
     const shellHeight = () =>
       shell.evaluate((el) => Number.parseFloat(el.style.getPropertyValue("--fill-visible-height")));
@@ -376,7 +376,7 @@ test("the branded conversation fits the responsive matrix and respects side inse
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   }
   await page.setViewportSize({ width: 466, height: 678 });
-  await expect(page.getByRole("navigation", { name: "Primary" })).toBeHidden();
+  await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
   // On a phone, Customer details lives in More actions rather than the header.
   await expect(page.getByRole("button", { name: "Customer details", exact: true })).toBeHidden();
   await page.locator(".staff-responsive-frame").evaluate((el) => {
@@ -433,7 +433,7 @@ test("compact Inbox keeps five fixture rows in reach and all list actions availa
     (element as HTMLElement).style.setProperty("--staff-safe-right", "84px");
   });
   for (const row of await rows.all()) await expect(row).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole("navigation", { name: "Primary" })).toBeHidden();
+  await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Smarter Dog home" })).toBeVisible();
 
   const create = page.getByRole("button", { name: "New message", exact: true });
@@ -453,7 +453,7 @@ test("compact Inbox keeps five fixture rows in reach and all list actions availa
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toBeHidden();
 
-  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("button", { name: "New", exact: true }).click();
   const nav = page.getByRole("navigation", { name: "Primary" });
   await expect(nav.getByRole("link", { name: "Today" })).toBeVisible();
   await expect(page.getByRole("button", { name: "New booking", exact: true })).toBeVisible();

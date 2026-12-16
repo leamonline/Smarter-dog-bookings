@@ -40,14 +40,14 @@ function renderStrip({ route = "/today", ...props } = {}) {
 }
 
 describe("AppToolbar", () => {
-  it("only labels the intended sample preview, keeping both wordmarks", () => {
+  it("only labels the intended sample preview, beside the shared wordmark", () => {
     const standard = renderToolbar();
     expect(screen.queryByText("Demo")).not.toBeInTheDocument();
     standard.unmount();
 
     renderToolbar({ showSamplePreviewLabel: true });
-    expect(screen.getAllByText("Demo")).toHaveLength(2);
-    expect(screen.getAllByRole("link", { name: "Smarter Dog home" })).toHaveLength(2);
+    expect(screen.getAllByText("Demo")).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Smarter Dog home" })).toHaveLength(1);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -86,17 +86,17 @@ describe("AppToolbar", () => {
     const onOpenSearch = vi.fn();
     renderToolbar({ onOpenSearch });
     const actions = screen.getAllByRole("button", { name: "Search" });
-    expect(actions).toHaveLength(2);
+    expect(actions).toHaveLength(1);
     for (const action of actions) fireEvent.click(action);
-    expect(onOpenSearch).toHaveBeenCalledTimes(2);
+    expect(onOpenSearch).toHaveBeenCalledTimes(1);
   });
 
   it("keeps every destination and New booking available in the compact Inbox", () => {
     const onNewBooking = vi.fn();
     renderToolbar({ onNewBooking }, { route: "/inbox" });
-    const menu = screen.getByRole("button", { name: "Menu" });
+    const menu = screen.getByRole("button", { name: "New" });
     fireEvent.click(menu);
-    const compactNav = screen.getAllByRole("navigation", { name: "Primary" })[1];
+    const compactNav = screen.getByRole("navigation", { name: "Primary" });
     for (const item of PRIMARY_NAV) {
       expect(within(compactNav).getByRole("link", { name: item.label })).toBeInTheDocument();
     }
@@ -111,16 +111,17 @@ describe("AppToolbar", () => {
     renderToolbar({ onNewBooking, onNewClient });
     fireEvent.click(screen.getByRole("button", { name: "New booking (press N)" }));
     expect(onNewBooking).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
     fireEvent.click(screen.getByRole("button", { name: "New customer" }));
     expect(onNewClient).toHaveBeenCalledTimes(1);
   });
 
   it("opens the tools menu with Needs Attention and Settings", () => {
     renderToolbar();
-    fireEvent.click(screen.getByRole("button", { name: "Tools and settings" }));
-    const menu = screen.getByRole("menu", { name: "Tools and settings" });
-    expect(within(menu).getByRole("button", { name: "Needs Attention" })).toBeInTheDocument();
-    expect(within(menu).getByRole("button", { name: "Settings" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+    const menu = screen.getByRole("group", { name: "Account menu" });
+    expect(within(menu).getByRole("link", { name: "Needs Attention" })).toBeInTheDocument();
+    expect(within(menu).getByRole("link", { name: "Settings" })).toBeInTheDocument();
   });
 
   it("keeps the badge counts in the Inbox and Customers accessible names", () => {
@@ -139,66 +140,43 @@ describe("AppToolbar", () => {
   });
 });
 
-describe("MobileNavStrip", () => {
-  it("puts New booking between Bookings and Inbox and retains the active tint", () => {
-    const onNewBooking = vi.fn();
-    renderStrip({ onNewBooking });
-    const nav = screen.getByRole("navigation", { name: "Primary" });
-    expect([...nav.querySelectorAll("a, button")].map((control) => control.textContent.trim())).toEqual([
-      "Today", "Bookings", "New", "Inbox", "More",
+describe("Shared staff navigation", () => {
+  it("shows all five phone tabs and keeps full counts accessible", () => {
+    signupState.count = 102;
+    unreadState.unread = 4;
+    renderStrip({ route: "/humans" });
+    expect(screen.getAllByRole("link").map(link => link.textContent)).toEqual([
+      "Today", "Bookings", "Dogs", "Customers99+", "Inbox4",
     ]);
-    const today = within(nav).getByRole("link", { name: "Today" });
-    expect(today).toHaveAttribute("aria-current", "page");
-    expect(today.className).toContain("bg-sd-sky-tint");
-    fireEvent.click(within(nav).getByRole("button", { name: "New booking" }));
-    expect(onNewBooking).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("link", { name: /Customers — 102 sign-ups/ })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /Inbox — 4 unread conversations/ })).toBeVisible();
   });
 
-  it("shows the current secondary destination and sign-ups in More, returning focus on Escape", () => {
-    signupState.count = 3;
-    renderStrip({ route: "/humans/1" });
-    const more = screen.getByRole("button", { name: "More" });
-    expect(more).toHaveAttribute("aria-current", "true");
-    expect(within(more).getByText("3")).toBeVisible();
-    fireEvent.click(more);
-    const customers = screen.getByRole("link", { name: "Customers — 3 sign-ups waiting for approval" });
-    expect(customers).toHaveAttribute("aria-current", "page");
-    expect(customers.className).toContain("bg-sd-sky-tint");
-    for (const name of ["Dogs", "Reports", "Needs Attention", "Settings", "Customer Portal"]) {
-      expect(screen.getByRole("link", { name })).toBeInTheDocument();
-    }
-    expect(screen.queryByText("Week overview")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Log out" })).toBeNull();
-    customers.focus();
-    fireEvent.keyDown(customers, { key: "Escape" });
-    expect(more).toHaveFocus();
-    expect(more).toHaveAttribute("aria-expanded", "false");
-    expect(customers).not.toBeInTheDocument();
-  });
-
-  it("closes More after navigating and exposes account actions only when online", () => {
-    const onNewClient = vi.fn();
+  it("groups reports, tools and online account actions and restores focus", () => {
     const onSignOut = vi.fn();
-    renderStrip({ onNewClient, onSignOut, isOnline: true, user: {} });
-    const more = screen.getByRole("button", { name: "More" });
-    fireEvent.click(more);
-    fireEvent.click(screen.getByRole("link", { name: "Dogs" }));
-    expect(more).toHaveAttribute("aria-expanded", "false");
-    expect(more).toHaveAttribute("aria-current", "true");
-    fireEvent.click(more);
-    fireEvent.click(screen.getByRole("button", { name: "New customer" }));
-    expect(onNewClient).toHaveBeenCalledTimes(1);
-    fireEvent.click(more);
+    renderToolbar({ isOnline: true, user: { name: "Staff" }, onSignOut });
+    const trigger = screen.getByRole("button", { name: "Account menu" });
+    fireEvent.click(trigger);
+    const group = screen.getByRole("group", { name: "Account menu" });
+    expect(within(group).getAllByRole("link")[0]).toHaveAttribute("href", "/reports");
+    expect(within(group).getByRole("link", { name: "Customer Portal" })).toHaveAttribute("href", "/book");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(trigger).toHaveFocus();
+    expect(group).not.toBeInTheDocument();
+    fireEvent.click(trigger);
     fireEvent.click(screen.getByRole("button", { name: "Log out" }));
     expect(onSignOut).toHaveBeenCalledTimes(1);
   });
 
-  it("carries the unread badge into the Inbox tab's accessible name", () => {
-    unreadState.unread = 3;
-    renderStrip();
-    const nav = screen.getByRole("navigation", { name: "Primary" });
-    expect(
-      within(nav).getByRole("link", { name: "Inbox — 3 unread conversations" }),
-    ).toBeInTheDocument();
+  it("switches menus and starts dog creation without showing offline logout", () => {
+    const onNewDog = vi.fn();
+    renderToolbar({ onNewDog });
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+    expect(screen.queryByText("Log out")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
+    expect(screen.queryByText("Reports")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New dog" }));
+    expect(onNewDog).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("group")).toBeNull();
   });
 });

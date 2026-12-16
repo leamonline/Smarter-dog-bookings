@@ -396,6 +396,11 @@ export function ThreadPane({
               role="menu"
               aria-label="More actions"
               hidden={!actionsOpen}
+              // Keep focus inside the menu wrapper until click. Safari otherwise
+              // blurs the trigger with no relatedTarget and hides the pressed row.
+              onMouseDown={(event) => {
+                if (event.button === 0) event.preventDefault();
+              }}
               className="absolute right-0 top-full z-20 mt-1 grid min-w-52 rounded-tile border border-slate-200 bg-white py-1 shadow-elevated"
             >
               <MarkCompleteButton
