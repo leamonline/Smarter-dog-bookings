@@ -43,7 +43,7 @@ are historical.
 
 Flyer motifs are allowed by role, and each has a place it never goes:
 
-- The segmented stripe frames the top of a screen. Never inside content.
+- The segmented stripe frames public screens. Staff navigation uses a single thin blue line.
 - The yellow swash underlines a page or step title, or sits behind one or two
   words on a hero moment. Never behind a figure staff act on, never shaped like
   a button.
@@ -105,6 +105,14 @@ row from 1120px when space permits.
 The initials button opens Reports, Needs Attention, Settings, shortcuts and
 account actions. New offers booking, customer, dog and message creation.
 On larger screens the split button also opens a booking directly.
+
+## Inbox customer panel
+
+Show the current chat channel beside contact details. Offer Call and Email
+only when the corresponding detail exists. Keep WhatsApp inside the Inbox.
+Group each active dog’s breed, size, safety alerts and grooming notes together.
+Staff can tap the full note to add or edit it, then save or cancel in place.
+Customer notes use the same controls. Retain the draft if saving fails.
 
 ## Touch keyboards
 

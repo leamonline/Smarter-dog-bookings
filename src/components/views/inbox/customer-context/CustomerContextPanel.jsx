@@ -2,7 +2,7 @@
 // src/components/views/inbox/customer-context/CustomerContextPanel.jsx
 //
 // The panel's Customer tab, top to bottom: contact (phone, then Call /
-// WhatsApp / Email), the dog(s), grooming notes, customer notes, history,
+// Email), the dog(s), grooming notes, customer notes, history,
 // trusted contacts, address and Open full profile. The customer's name is
 // the panel's title (BookingCustomerPane), so it is not repeated here.
 //
@@ -11,12 +11,13 @@
 // either mode without spawning duplicate queries.
 // ============================================================
 
+import { Mail, Pencil, Phone } from "lucide-react";
 import { useState } from "react";
 import { LoadingSpinner } from "../../../ui/LoadingSpinner.jsx";
 import { Button, SectionLabel } from "../../../ui/index.js";
 import { titleCase } from "../../../../utils/text";
 import { formatPhoneForDisplay } from "../../../../utils/phone.js";
-import { waMeLink, telLink } from "../hooks/customerContextSummary.js";
+import { telLink } from "../hooks/customerContextSummary.js";
 import { DogSummaryCard } from "./DogSummaryCard.jsx";
 import { GroomTimeline } from "./GroomTimeline.jsx";
 import { TrustedHumansChips } from "./TrustedHumansChips.jsx";
@@ -56,15 +57,16 @@ export function CustomerContextPanel({
   const rawPhone = displayHuman?.phone || phoneE164;
   const displayPhone = formatPhoneForDisplay(rawPhone) || rawPhone;
   const tel = telLink(rawPhone);
-  const waMe = waMeLink(rawPhone);
 
+
+  const email = displayHuman?.email?.trim();
   const channelName = { sms: "SMS", app: "the app", email: "email" }[conversation?.channel] ?? "WhatsApp";
   const ready = !loading && !error && displayHuman;
   const address = ready ? formatAddress(displayHuman.address) : "";
 
   return (
     <aside className="flex flex-col bg-white" aria-label="Customer details">
-      <div className="flex flex-col gap-5 px-4 py-4">
+      <div className="flex flex-col gap-4 px-3 py-3 [&_button]:min-h-11 [&_button]:min-w-11">
         {loading ? (
           <div className="py-6"><LoadingSpinner label="Loading customer…" /></div>
         ) : error ? (
@@ -81,35 +83,13 @@ export function CustomerContextPanel({
             {displayPhone && (
               <p className="mt-1 text-base font-bold text-brand-ink">{displayPhone}</p>
             )}
-            {(tel || waMe || displayHuman.email) && (
-              <div className="mt-2 grid grid-cols-3 gap-2">
-                {tel ? (
-                  <Button as="a" variant="ghost" size="sm" href={tel} aria-label={`Call ${displayPhone}`}>
-                    Call
-                  </Button>
-                ) : <span />}
-                {waMe ? (
-                  <Button
-                    as="a"
-                    variant="ghost"
-                    size="sm"
-                    href={waMe}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Open WhatsApp for ${displayPhone}`}
-                  >
-                    WhatsApp
-                  </Button>
-                ) : <span />}
-                {displayHuman.email ? (
-                  <Button as="a" variant="ghost" size="sm" href={`mailto:${displayHuman.email}`} aria-label={`Email ${displayHuman.email}`}>
-                    Email
-                  </Button>
-                ) : <span />}
+            {email && <p className="text-sm text-slate-700 [overflow-wrap:anywhere]">{email}</p>}
+            {conversation && <p className="mt-1 text-xs text-ink-muted">Current chat · {channelName}</p>}
+            {(tel || email) && (
+              <div className="mt-2 flex gap-1.5">
+                {tel && <ContactTile href={tel} icon={Phone} label="Call" detail={displayPhone} />}
+                {email && <ContactTile href={`mailto:${email}`} icon={Mail} label="Email" detail={email} />}
               </div>
-            )}
-            {conversation && (
-              <p className="mt-2 text-xs text-ink-muted">This chat is on {channelName}.</p>
             )}
           </section>
         )}
@@ -117,39 +97,26 @@ export function CustomerContextPanel({
         {ready && activeDogs.length > 0 && (
           <section aria-labelledby="inbox-dog-heading">
             <SectionLabel as="h3" id="inbox-dog-heading">{activeDogs.length === 1 ? "Dog" : "Dogs"}</SectionLabel>
-            <div className="mt-1 flex flex-col gap-3">
-              {activeDogs.map((dog) => (
-                <DogSummaryCard key={dog.id} dog={dog} />
+            <div className="mt-1 grid gap-3">
+              {activeDogs.map(dog => (
+                <div key={dog.id} className="min-w-0">
+                  <div className="flex items-center justify-between gap-1">
+                    <DogSummaryCard dog={dog} />
+                    {onOpenDog && (
+                      <Button variant="quiet" size="sm" aria-label={`Profile for ${dog.name}`} onClick={() => onOpenDog(dog.id)}>Profile</Button>
+                    )}
+                  </div>
+                  <NoteCard title="Grooming notes" owner={titleCase(dog.name || "Unnamed dog")}
+                    value={dog.groomNotes} dogId={dog.id} save={context.saveNotes} />
+                </div>
               ))}
             </div>
           </section>
         )}
 
-        {ready && activeDogs.length > 0 && (
-          <section aria-labelledby="inbox-grooming-heading">
-            <SectionLabel as="h3" id="inbox-grooming-heading">Grooming notes</SectionLabel>
-            <div className="mt-1 flex flex-col gap-2">
-              {activeDogs.map((dog) => (
-                <GroomingNotes
-                  key={dog.id}
-                  dog={dog}
-                  showName={activeDogs.length > 1}
-                  onEdit={onOpenDog ? () => onOpenDog(dog.id) : undefined}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Durable profile notes (humans.notes), read-only here. Staff edit
-            them on the full profile. */}
-        {ready && displayHuman.notes && (
-          <section aria-labelledby="inbox-customer-notes-heading">
-            <SectionLabel as="h3" id="inbox-customer-notes-heading">Customer notes</SectionLabel>
-            <p className="mt-1 whitespace-pre-wrap rounded-tile bg-slate-100 px-3 py-2 text-sm text-brand-ink">
-              {displayHuman.notes}
-            </p>
-          </section>
+        {ready && (
+          <NoteCard key={`customer-${displayHuman.id}`} title="Customer notes" owner={displayHuman.fullName}
+            value={displayHuman.notes} dogId={null} save={context.saveNotes} />
         )}
 
         {ready && (
@@ -212,23 +179,61 @@ export function CustomerContextPanel({
   );
 }
 
-function GroomingNotes({ dog, showName, onEdit }) {
-  const notes = dog.groomNotes?.trim();
-  const name = titleCase(dog.name || "Unnamed dog");
+function ContactTile({ href, icon: Icon, label, detail }) {
   return (
-    <div>
-      <div className="flex items-center justify-between gap-2">
-        {showName ? <p className="text-sm font-bold text-brand-ink">{name}</p> : <span />}
-        {onEdit && (
-          <Button variant="link" size="sm" onClick={onEdit} aria-label={`Edit notes for ${name}`} className="pointer-coarse:min-h-11 pointer-coarse:px-2">
-            Edit notes
-          </Button>
-        )}
-      </div>
-      <p className={`mt-1 whitespace-pre-wrap rounded-tile bg-slate-100 px-3 py-2 text-sm ${notes ? "text-brand-ink" : "text-ink-muted"}`}>
-        {notes || "No grooming notes yet."}
-      </p>
-    </div>
+    <a href={href}
+      aria-label={`${label} ${detail}`}
+      className="flex min-h-14 min-w-11 flex-1 flex-col items-center justify-center gap-1 rounded-tile border border-slate-200 text-xs font-semibold text-slate-700 no-underline hover:bg-slate-50">
+      <Icon size={18} aria-hidden="true" />
+      {label}
+    </a>
+  );
+}
+
+function NoteCard({ title, owner, value, dogId, save }) {
+  const [draft, setDraft] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const action = value?.trim() ? "Edit notes" : "Add notes";
+  const content = value?.trim() || `No ${title.toLowerCase()} yet.`;
+
+  async function submit() {
+    setSaving(true);
+    setFailed(false);
+    try {
+      await save(dogId, draft.trim());
+      setDraft(null);
+    } catch {
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="mt-1 min-w-0 border-l-2 border-slate-200 pl-2">
+      <SectionLabel as="h4">{title}</SectionLabel>
+      {draft !== null ? (
+        <>
+          <textarea autoFocus rows={3} className="mt-1 w-full rounded-tile border border-slate-400 p-2 text-base"
+            aria-label={`${title} for ${owner}`} value={draft} disabled={saving} onChange={event => setDraft(event.target.value)} />
+          {failed && <p role="alert" className="text-sm text-rose-800">Couldn’t save notes. Check the latest profile before retrying.</p>}
+          <div className="flex justify-end gap-2">
+            <Button variant="quiet" disabled={saving} onClick={() => setDraft(null)}>Cancel</Button>
+            <Button disabled={saving} onClick={submit}>{saving ? "Saving…" : "Save"}</Button>
+          </div>
+        </>
+      ) : save ? (
+        <button type="button" aria-label={`${action} for ${owner}`} aria-describedby={`note-${dogId ?? "customer"}`}
+          onClick={() => { setFailed(false); setDraft(value || ""); }}
+          className="flex w-full cursor-pointer items-start justify-between gap-2 rounded-lg py-1.5 text-left text-sm hover:bg-slate-50">
+          <span id={`note-${dogId ?? "customer"}`} className="whitespace-pre-wrap [overflow-wrap:anywhere]">{content}</span>
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-brand-cyan">
+            <Pencil size={14} aria-hidden="true" />{action}
+          </span>
+        </button>
+      ) : <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{content}</p>}
+    </section>
   );
 }
 
