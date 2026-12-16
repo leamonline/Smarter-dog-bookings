@@ -11,11 +11,8 @@ test.describe("Smoke", () => {
     // redirects to the more useful Today route, so both are valid app-shell
     // landing routes for this responsive smoke journey.
     await expect(page).toHaveURL(/\/(?:\?|$)|\/today(?:\?|$)/);
-    // The "New booking" toolbar action is the most stable landmark for the
-    // app shell — since the Today mobile redesign it's the one persistent
-    // header CTA on every viewport (mobile moved "New client" into the menu).
     await expect(
-      page.getByRole("button", { name: /new booking/i }).first(),
+      page.getByRole("button", { name: "New", exact: true }).first(),
     ).toBeVisible();
   });
 
@@ -65,7 +62,7 @@ test.describe("Smoke", () => {
     await page.goto("/stafflogin");
     await expect(page).toHaveURL(/\/staff(?:\/|$)/);
     await expect(
-      page.getByRole("button", { name: /new booking/i }).first(),
+      page.getByRole("button", { name: "New", exact: true }).first(),
     ).toBeVisible();
   });
 

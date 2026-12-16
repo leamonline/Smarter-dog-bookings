@@ -94,6 +94,18 @@ polaroid settling, one mascot bounce) and is removed under
   shell. Existing shell geometry is an encapsulated exception to the general
   radius/shadow scale, pending a separate pixel-preserving token migration.
 
+## Staff navigation
+
+Keep Today, Bookings, Dogs, Customers and Inbox in that order. Show pending
+approvals on Customers and unread conversations on Inbox. Display counts above
+99 as 99+ and announce the full count. Use the pinned bottom bar below 600px,
+a second header row on unfolded screens and narrower tablets, and a single
+row from 1120px when space permits.
+
+The initials button opens Reports, Needs Attention, Settings, shortcuts and
+account actions. New offers booking, customer, dog and message creation.
+On larger screens the split button also opens a booking directly.
+
 ## Touch keyboards
 
 While staff search the Inbox or write a reply, give the visible viewport to

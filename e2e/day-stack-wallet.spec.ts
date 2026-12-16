@@ -87,11 +87,11 @@ for (const { width, height, topInset } of [
     // At 1280px a touch screen keeps the queue beside the details. The
     // same width with a mouse and a 1440px tablet both use the full drawer.
     const split = hasTouch && width === 1280;
-    const more = page.getByRole("button", { name: "More", exact: true });
+    const more = page.getByRole("button", { name: "Account menu", exact: true });
     const reports = page.getByRole("link", { name: "Reports" });
     const controls = [
-      page.getByRole("button", { name: /^New booking/ }).first(),
-      width < 1024 || split ? more : reports,
+      page.getByRole("button", { name: "New", exact: true }).first(),
+      more,
     ];
     for (const control of controls) {
       const box = await control.boundingBox();

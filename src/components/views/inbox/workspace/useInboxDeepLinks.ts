@@ -26,7 +26,7 @@ export interface UseInboxDeepLinksOptions<T extends DeepLinkConversation> {
   onFocusComposer: () => void;
   /** ?human= with no thread yet: open the new-message composer pre-targeted
    *  at that customer so first contact works too. */
-  onComposeForHuman: (humanId: string) => void;
+  onComposeForHuman: (humanId: string | null) => void;
 }
 
 export function useInboxDeepLinks<T extends DeepLinkConversation>({
@@ -38,6 +38,15 @@ export function useInboxDeepLinks<T extends DeepLinkConversation>({
   onComposeForHuman,
 }: UseInboxDeepLinksOptions<T>) {
   const [searchParams, setSearchParams] = useSearchParams();
+
+  // The global New menu opens the same untargeted composer as the list.
+  useEffect(() => {
+    if (searchParams.get("compose") !== "new") return;
+    onComposeForHuman(null);
+    const next = new URLSearchParams(searchParams);
+    next.delete("compose");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, onComposeForHuman]);
 
   // Deep-link: open ?conversation=<id> on first load (and whenever the URL
   // changes externally, e.g. dashboard rows that navigate to a specific chat).

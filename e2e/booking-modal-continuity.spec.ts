@@ -59,7 +59,9 @@ test.describe("Booking and modal resize continuity", () => {
   test("the staff booking draft survives every layout boundary", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/");
-    await page.getByRole("button", { name: /new booking/i }).first().click();
+    await page.getByRole("button", { name: "New", exact: true }).click();
+    await page.getByRole("group", { name: "New", exact: true })
+      .getByRole("button", { name: "New booking", exact: true }).click();
 
     const dialog = page.getByRole("dialog", { name: "New booking" });
     const search = dialog.getByPlaceholder(/start typing a dog's name/i);
