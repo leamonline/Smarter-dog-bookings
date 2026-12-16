@@ -533,14 +533,9 @@ function AuthedApp({
           <ErrorBoundary>
             <Suspense fallback={<LoadingSpinner />}>
               <AppContextRow
-                overview={unfolded ? { dates, currentDateObj, bookingsByDate, dogs: data.dogs, loading: data.bookingsLoading } : null}
+                overview={unfolded ? { dates, bookingsByDate, dogs: data.dogs, loading: data.bookingsLoading } : null}
                 onOpenCalendar={() => setShowDatePicker(true)}
-                dateLabel={currentDateObj.toLocaleDateString("en-GB", {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                  year: "numeric",
-                })}
+                currentDateObj={currentDateObj}
                 onNavigateDay={(delta) => {
                   const target = new Date(currentDateObj);
                   target.setDate(target.getDate() + delta);

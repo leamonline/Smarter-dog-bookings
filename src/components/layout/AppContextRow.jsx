@@ -10,13 +10,19 @@ import { Button, ScribbleUnderline } from "../ui";
 // Sits directly under the header and has one clear purpose: date navigation on Bookings.
 // Retains visual styling of a quiet, elegant banner without duplicate badges or extra text.
 
-export function AppContextRow({ overview, dateLabel, onNavigateDay, onGoToday, onOpenCalendar }) {
+export function AppContextRow({ overview, currentDateObj, onNavigateDay, onGoToday, onOpenCalendar }) {
   const [revenue, setRevenue] = useState(false);
   const location = useLocation();
   const sectionTitle = sectionTitleFor(location.pathname);
   const isBookings = sectionTitle === "Bookings";
 
   if (!isBookings) return null;
+  const dateLabel = currentDateObj.toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 
   return (
     <div
@@ -43,7 +49,7 @@ export function AppContextRow({ overview, dateLabel, onNavigateDay, onGoToday, o
             iconRight={<ChevronDown aria-hidden="true" size={16} className="shrink-0" />}
           >
             <span className="relative whitespace-normal text-center font-display text-sm sm:text-lg font-extrabold leading-tight text-brand-ink">
-              {overview ? overview.currentDateObj.toLocaleDateString("en-GB", {
+              {overview ? currentDateObj.toLocaleDateString("en-GB", {
                 weekday: "short", day: "numeric", month: "short",
               }) : dateLabel}
               <ScribbleUnderline />
@@ -71,7 +77,7 @@ export function AppContextRow({ overview, dateLabel, onNavigateDay, onGoToday, o
                   <h2 id="diary-revenue" className="font-bold">Revenue</h2>
                   <Button variant="quiet" onClick={() => setRevenue(false)}>Close</Button>
                 </div>}>
-                <WeeklyRevenueCard {...overview} />
+                <WeeklyRevenueCard {...overview} currentDateObj={currentDateObj} />
               </ModalShell>
             )}
           </>

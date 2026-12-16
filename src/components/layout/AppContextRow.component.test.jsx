@@ -12,7 +12,7 @@ describe("AppContextRow", () => {
     render(
       <MemoryRouter initialEntries={["/"]}>
         <AppContextRow
-          dateLabel="Sunday, 19 July 2026"
+          currentDateObj={new Date(2026, 6, 19)}
           onNavigateDay={onNavigateDay}
           onOpenCalendar={onOpenCalendar}
           onGoToday={onGoToday}
@@ -51,7 +51,7 @@ describe("AppContextRow", () => {
   it("does not render when not on Bookings page", () => {
     const { container } = render(
       <MemoryRouter initialEntries={["/dogs"]}>
-        <AppContextRow dateLabel="Sunday, 19 July 2026" />
+        <AppContextRow currentDateObj={new Date(2026, 6, 19)} />
       </MemoryRouter>,
     );
 

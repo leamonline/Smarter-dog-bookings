@@ -64,7 +64,7 @@ describe("UX Refinement: Today callback and URL synchronisation", () => {
     const onGoToday = vi.fn();
     render(
       <MemoryRouter>
-        <AppContextRow dateLabel="Sunday, 19 July 2026" onGoToday={onGoToday} />
+        <AppContextRow currentDateObj={new Date(2026, 6, 19)} onGoToday={onGoToday} />
       </MemoryRouter>
     );
 
