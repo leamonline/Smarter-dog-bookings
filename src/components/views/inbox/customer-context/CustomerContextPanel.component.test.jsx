@@ -112,32 +112,57 @@ describe("CustomerContextPanel", () => {
     const follows = (a, b) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     const call = screen.getByRole("link", { name: /^Call/ });
-    const whatsapp = screen.getByRole("link", { name: /WhatsApp/ });
+    expect(screen.queryByRole("link", { name: /WhatsApp/ })).toBeNull();
     const email = screen.getByRole("link", { name: /^Email/ });
     const dog = screen.getByText("Rex");
     const groomNotes = screen.getByText("Short on the legs.");
     const address = screen.getByText("1 High St");
     const profile = screen.getByRole("button", { name: "Open full profile" });
 
-    expect(screen.getByText("This chat is on WhatsApp.")).toBeInTheDocument();
-    expect(follows(call, whatsapp) && follows(whatsapp, email)).toBe(true);
+    expect(screen.getByText("Current chat · WhatsApp")).toBeInTheDocument();
+    expect(follows(call, email)).toBe(true);
+    expect(screen.getByText("sarah@example.com")).toBeVisible();
     expect(follows(email, dog)).toBe(true);
     expect(follows(dog, groomNotes)).toBe(true);
     expect(follows(groomNotes, address)).toBe(true);
     expect(follows(address, profile)).toBe(true);
     expect(email).toHaveAttribute("href", "mailto:sarah@example.com");
 
-    // Breed, then the size as a dot and a word.
-    expect(screen.getByRole("img", { name: "Small dog" })).toBeInTheDocument();
+    // Breed, then the size as a single word.
+    expect(screen.queryByRole("img", { name: "Small dog" })).toBeNull();
     expect(screen.getByText("Small")).toBeInTheDocument();
     // The orientation blurb is gone.
     expect(screen.queryByText(/Returning client/)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit notes for Rex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Profile for Rex" }));
     expect(onOpenDog).toHaveBeenCalledWith("dog-1");
   });
 
   // Booking from the Inbox lives in the Booking panel, not here.
+  it("groups grooming notes with each dog, hides missing email and keeps failed drafts", async () => {
+    const saveNotes = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined);
+    render(<CustomerContextPanel context={matchedContext({
+      saveNotes,
+      dogs: [{ id: "a", name: "Luna", groomNotes: "Trim ears" }, { id: "b", name: "Biscuit" }],
+    })} />);
+    expect(screen.queryByRole("link", { name: /Email/ })).toBeNull();
+    expect(screen.getAllByText("Luna")).toHaveLength(1);
+    expect(screen.getByText("Trim ears").compareDocumentPosition(screen.getByText("Biscuit")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByText("No grooming notes yet."));
+    const input = screen.getByLabelText("Grooming notes for Biscuit");
+    fireEvent.change(input, { target: { value: "Keep ears long" } });
+    fireEvent.click(screen.getByText("Save"));
+    await screen.findByRole("alert");
+    expect(input).toHaveValue("Keep ears long");
+    expect(saveNotes).toHaveBeenCalledWith("b", "Keep ears long");
+    fireEvent.click(screen.getByText("Cancel"));
+    fireEvent.click(screen.getByRole("button", { name: "Add notes for Sarah Jones" }));
+    fireEvent.change(screen.getByLabelText("Customer notes for Sarah Jones"), { target: { value: "Morning" } });
+    fireEvent.click(screen.getByText("Save"));
+    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+    expect(saveNotes).toHaveBeenCalledWith(null, "Morning");
+  });
+
   it("keeps booking out of the Customer panel", () => {
     render(
       <CustomerContextPanel
@@ -239,7 +264,7 @@ describe("CustomerContextPanel — groom list", () => {
       pastBookings: [groom({ id: "b-nov" })],
     });
 
-    const notes = screen.getByRole("heading", { name: "Grooming notes" });
+    const [notes] = screen.getAllByRole("heading", { name: "Grooming notes" });
     const history = screen.getByRole("region", { name: "History" });
     const address = screen.getByText("2 Mill Lane, Hyde, SK14 1AA");
     const follows = (a, b) =>

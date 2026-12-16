@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { ChartColumn, ChevronDown, Dog, MessageCircle, User, Search, UserPlus, Settings as SettingsIcon, LogOut, ExternalLink, ClipboardList } from "lucide-react";
 import { PrimaryNavigation } from "./MobileNavStrip.jsx";
-import { Button, BrandStripe } from "../ui";
+import { Button } from "../ui";
 import "./staffNavigation.css";
 
 function StaffSearchButton({ onOpenSearch }) {
@@ -129,7 +129,7 @@ export function AppToolbar({
 
   return (
     <div className={`staff-toolbar ${unfolded ? "unfolded-nav" : ""}`}>
-      <BrandStripe className="staff-banner-stripe" />
+      <div aria-hidden="true" className="staff-banner-stripe" />
       <NavLink to="/" aria-label="Smarter Dog home" className="staff-home">
         <BrandWordmark className="h-7 w-full" />
       </NavLink>

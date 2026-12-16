@@ -661,3 +661,31 @@ test("staff search follows the phone keyboard and revisits a customer from anoth
   await expect(dialog.getByText("Recently viewed")).toBeVisible();
   await expect(customer).toBeVisible();
 });
+
+test("Customer panel keeps contact and inline notes usable at phone and tablet widths", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await openSarahsThread(page);
+  await page.getByRole("button", { name: /^More actions/ }).click();
+  await page.getByRole("menuitem", { name: "Customer details" }).click();
+  const panel = page.locator("#inbox-context-customer");
+  await expect(panel.getByText("sarah.jones@example.com")).toBeVisible();
+  await expect(panel.locator('a[href*="wa.me"]')).toHaveCount(0);
+  const tabs = page.getByRole("group", { name: "Panel view" });
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 840 });
+    await expect(tabs).toBeVisible();
+    expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    const controls = page.locator("#inbox-context-customer :is(button,a):visible, [aria-label='Panel view'] button:visible, [aria-label='Dismiss appointment suggestion']:visible, [aria-label='Close panel']:visible");
+    await expect.poll(() => controls.evaluateAll(nodes => nodes.filter(node => {
+      const rect = node.getBoundingClientRect();
+      return rect.width < 44 || rect.height < 44;
+    }).map(node => node.outerHTML.slice(0, 120)))).toEqual([]);
+  }
+  for (const [name, text] of [["Add notes for Biscuit", "Keep tail long"], ["Edit notes for Sarah Jones", "Morning bookings"]]) {
+    await panel.getByRole("button", { name }).click();
+    await panel.getByRole("textbox").fill(text);
+    await panel.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(panel.getByText(text, { exact: true })).toBeVisible();
+  }
+  await expect(panel.getByText(/Not scared of the dryer/)).toBeVisible();
+});

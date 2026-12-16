@@ -21,6 +21,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { UPCOMING_FOR_OWNER_LIMIT, useStaffInboxReads } from "../../../../supabase/hooks/useStaffInboxReads";
+import { saveInboxNotes } from "../../../../supabase/hooks/staffInboxNotes";
 import { registerResume } from "../../../../supabase/refreshOnResume.js";
 import { SAMPLE_CUSTOMER_CONTEXT } from "../../../../data/sample.js";
 import { logger } from "../../../../lib/logger";
@@ -140,6 +141,7 @@ export function useCustomerContext(humanId) {
               email: humanRes.data.email || "",
               address: humanRes.data.address || "",
               notes: humanRes.data.notes || "",
+              updatedAt: humanRes.data.updated_at,
               sms: humanRes.data.sms === true,
               whatsapp: humanRes.data.whatsapp === true,
               historyFlag: humanRes.data.history_flag || "",
@@ -154,6 +156,7 @@ export function useCustomerContext(humanId) {
           size: d.size || null,
           alerts: Array.isArray(d.alerts) ? d.alerts : [],
           groomNotes: d.groom_notes || "",
+          updatedAt: d.updated_at,
           archivedAt: d.archived_at || null,
         }));
 
@@ -243,5 +246,19 @@ export function useCustomerContext(humanId) {
     };
   }, [humanId, refreshKey, inboxReads]);
 
-  return { ...data, loading, error, refetch };
+  async function saveNotes(dogId, value) {
+    const owner = data.human.id;
+    const record = dogId === null ? data.human : data.dogs.find(dog => dog.id === dogId);
+    const saved = inboxReads.connected
+      ? await saveInboxNotes(owner, dogId, record.updatedAt, value)
+      : { value, updatedAt: record.updatedAt };
+    setData(current => {
+      if (current.human?.id !== owner) return current;
+      if (dogId === null) return { ...current, human: { ...current.human, notes: saved.value, updatedAt: saved.updatedAt } };
+      return { ...current, dogs: current.dogs.map(dog =>
+        dog.id === dogId ? { ...dog, groomNotes: saved.value, updatedAt: saved.updatedAt } : dog) };
+    });
+  }
+
+  return { ...data, loading, error, refetch, saveNotes };
 }
