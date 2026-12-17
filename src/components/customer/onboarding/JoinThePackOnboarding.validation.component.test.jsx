@@ -25,7 +25,7 @@ function fillOwner() {
   change("Email address", "alex@example.test");
   fireEvent.click(screen.getByRole("button", { name: /Enter it manually/ }));
   change("Full address", "1 Example Road, Example Town");
-  change("Postcode", "SK14 6JE");
+  change("Postcode", "SW1A 1AA");
   fireEvent.click(screen.getByRole("checkbox"));
 }
 function attemptContinue() {
@@ -152,7 +152,7 @@ describe("signup validation and address recovery", () => {
     attemptContinue();
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByLabelText("Full address")).toHaveValue("1 Example Road, Example Town");
-    expect(screen.getByLabelText("Postcode")).toHaveValue("SK14 6JE");
+    expect(screen.getByLabelText("Postcode")).toHaveValue("SW1A 1AA");
     attemptContinue();
     expect(screen.getByRole("heading", { name: "About your dog" })).toBeInTheDocument();
   });
@@ -164,7 +164,7 @@ describe("signup validation and address recovery", () => {
     renderForm();
     await waitFor(() => {
       const draft = JSON.parse(localStorage.getItem(`sdb:draft:signup:${humanRecord.id}`));
-      expect(draft.data.addr.postcode).toBe("SK14 6JE");
+      expect(draft.data.addr.postcode).toBe("SW1A 1AA");
     });
     attemptContinue();
     expect(screen.getByRole("heading", { name: "About your dog" })).toBeInTheDocument();
@@ -184,9 +184,9 @@ describe("signup validation and address recovery", () => {
   });
 
   it("offers a real manual-entry button when no suggestions are found for the search", async () => {
-    actions.lookupAddress.mockResolvedValue({ data: { postcode: "SK14 6JE", addresses: [] }, error: null });
+    actions.lookupAddress.mockResolvedValue({ data: { postcode: "SW1A 1AA", addresses: [] }, error: null });
     renderForm();
-    change("Search for your address", "1 Example Road, SK14 6JE");
+    change("Search for your address", "1 Example Road, SW1A 1AA");
     fireEvent.click(screen.getByRole("button", { name: "Find address" }));
     expect(await screen.findByText(/No address suggestions found/)).toBeInTheDocument();
     const manual = screen.getByRole("button", { name: "Enter it manually instead" });
@@ -194,6 +194,6 @@ describe("signup validation and address recovery", () => {
     expect(screen.queryByRole("button", { name: /Can't find your address/ })).not.toBeInTheDocument();
     fireEvent.click(manual);
     expect(screen.getByLabelText("Full address")).toBeInTheDocument();
-    expect(screen.getByLabelText("Postcode")).toHaveValue("SK14 6JE");
+    expect(screen.getByLabelText("Postcode")).toHaveValue("SW1A 1AA");
   });
 });

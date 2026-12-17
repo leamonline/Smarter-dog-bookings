@@ -226,7 +226,7 @@ export function AddressPicker({
           aria-describedby={validationErrorId}
           value={manualAddress}
           onChange={(e) => setManualAddress(e.target.value)}
-          placeholder={"Your full address\ne.g. 6 Back Lane, Mottram, Hyde"}
+          placeholder={"Your full address\ne.g. 12 Example Road, Hyde"}
           rows={3}
           surface="paper" size="portal" className="w-full resize-y"
         />
@@ -275,7 +275,7 @@ export function AddressPicker({
               findAddresses();
             }
           }}
-          placeholder="e.g. 6 Back Lane, Mottram"
+          placeholder="e.g. 12 Example Road, Hyde"
           surface="paper" size="portal" className="min-w-0 flex-1"
         />
         <button

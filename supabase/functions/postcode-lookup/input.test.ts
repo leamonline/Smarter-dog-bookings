@@ -8,8 +8,8 @@ Deno.test("new search accepts trimmed address text", () => {
 Deno.test(
   "cached clients can still submit a canonical or compact postcode",
   () => {
-    assertEquals(parseLookupInput({ postcode: " sk146je " }), {
-      text: "SK14 6JE",
+    assertEquals(parseLookupInput({ postcode: " sw1a1aa " }), {
+      text: "SW1A 1AA",
     });
     assertEquals(parseLookupInput({ postcode: "SK14" }), {
       error: "invalid_postcode",
@@ -36,7 +36,7 @@ for (const value of [
   );
 }
 Deno.test("invalid new text cannot fall back to the legacy postcode", () => {
-  assertEquals(parseLookupInput({ text: null, postcode: "SK14 6JE" }), {
+  assertEquals(parseLookupInput({ text: null, postcode: "SW1A 1AA" }), {
     error: "invalid_search",
   });
 });
