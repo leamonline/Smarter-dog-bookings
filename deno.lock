@@ -70,50 +70,47 @@
   "workspace": {
     "packageJson": {
       "dependencies": [
-        "npm:@axe-core/playwright@4.14.1",
+        "npm:@axe-core/playwright@4.14.0",
         "npm:@eslint/js@^10.0.1",
-        "npm:@fontsource/caveat@^5.3.1",
-        "npm:@marsidev/react-turnstile@^1.7.0",
-        "npm:@playwright/test@^1.66.0",
+        "npm:@fontsource/caveat@^5.3.0",
+        "npm:@marsidev/react-turnstile@^1.6.3",
+        "npm:@playwright/test@^1.65.0",
         "npm:@sentry/react@^10.78.0",
-        "npm:@sentry/vite-plugin@^11.27.0",
-        "npm:@supabase/supabase-js@^2.120.0",
+        "npm:@sentry/vite-plugin@^11.11.0",
+        "npm:@supabase/supabase-js@^2.119.0",
         "npm:@tailwindcss/vite@^4.3.5",
         "npm:@testing-library/dom@^10.4.2",
         "npm:@testing-library/jest-dom@^7.0.1",
         "npm:@testing-library/react@^16.3.3",
-        "npm:@testing-library/user-event@^14.6.15",
-        "npm:@types/node@^25.9.13",
+        "npm:@testing-library/user-event@^14.6.8",
+        "npm:@types/node@^25.9.9",
         "npm:@types/react-dom@^19.3.0",
-        "npm:@types/react@^19.3.3",
+        "npm:@types/react@^19.3.0",
         "npm:@vercel/analytics@^2.0.1",
         "npm:@vitejs/plugin-react@^4.7.0",
         "npm:@vitest/coverage-v8@^4.1.12",
         "npm:eslint-plugin-react-hooks@^7.1.1",
         "npm:eslint-plugin-react@^7.37.5",
         "npm:eslint@^9.39.5",
-        "npm:globals@^17.15.0",
+        "npm:globals@^17.14.0",
         "npm:jsdom@^30.1.3",
-        "npm:lucide-react@^1.90.0",
-        "npm:posthog-js@^1.458.9",
-        "npm:react-aria@^3.54.0",
+        "npm:lucide-react@^1.70.0",
+        "npm:posthog-js@^1.447.3",
+        "npm:react-aria@^3.53.1",
         "npm:react-dom@^19.3.1",
-        "npm:react-router-dom@^7.18.7",
+        "npm:react-router-dom@^7.18.5",
         "npm:react@^19.3.1",
         "npm:supabase@^2.122.1",
         "npm:tailwindcss@^4.2.2",
         "npm:tsx@^4.23.15",
-        "npm:typescript-eslint@^8.75.0",
+        "npm:typescript-eslint@^8.72.1",
         "npm:typescript@^6.0.3",
         "npm:vite-plugin-pwa@^1.3.0",
-        "npm:vite@^7.3.8",
+        "npm:vite@^7.3.7",
         "npm:vitest@^4.1.12"
       ],
       "overrides": {
-        "esbuild": "^0.28.1",
-        "workbox-build": {
-          "glob": "^14.0.7"
-        }
+        "esbuild": "^0.28.1"
       }
     }
   }
