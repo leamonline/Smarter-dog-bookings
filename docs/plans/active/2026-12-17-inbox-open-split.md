@@ -72,3 +72,20 @@ Verify filters, failure recovery, selection, draft continuity and five rows loca
 
 ### Open questions
 Review open-only queues, conversation counts, compact exceptions, 240px list and row overflow with the owner.
+
+## Checkpoint
+
+- **Revision and ownership** — [#1440](https://github.com/leamonline/Smarter-dog-bookings/issues/1440),
+  Codex in an isolated cloud checkout on `codex/1440-open-split`. Base above,
+  frontend and test candidate `8812300533d14a6981197a6c7d98b96383b1b696`.
+- **Evidence** — On 17 December, offline captures gave a 240px list and 370px
+  thread at 626px. At 390px the single pane remained 374px. At 1280px the
+  list remained 300px. Targeted Vitest passed 1,222 tests, Chromium passed
+  all 84 continuity and unfolded cases plus nine applicable accessibility and
+  smoke cases. Six project-specific checks skipped as configured. Typecheck,
+  lint (127 warnings), design checks and both builds passed. The additional
+  fold test caught a filter lost on Back after a URL replace. The list now
+  restores the chosen primary filter when the pane history entry is consumed.
+  See the draft linked from the issue for the full matrix and commands.
+- **Next** — Review the choices above, required CI and physical iPhone, iPad
+  and foldable behaviour before considering release. No hosted work in scope.
