@@ -82,15 +82,18 @@ npm run check:advisors # diff the hosted Supabase advisors against supabase/advi
                        #   (needs SUPABASE_ACCESS_TOKEN; --update rewrites the baseline)
 ```
 
-**CI bar (`.github/workflows/ci.yml`, Node 24):** `lint → check:docs → typecheck → check-migrations →
-test → build`. Match that before pushing — "builds" alone is not the bar. CI splits it across two
-required jobs to avoid running the suite twice: `build` does lint/docs/types/migrations/build, and
-`coverage` runs the suite as `vitest run --coverage`, gating the tests and the ratchet together.
-Locally it is still one command each. (E2E: a pull request runs
-every spec once on desktop Chromium plus WebKit smoke, and any spec it changes on tablet and mobile
-Chromium too, via `pr-production-smoke`; the full desktop/tablet/mobile matrix runs on push to `main`
-or manual dispatch.) `npm run dev` always runs on offline sample data; only `npm run dev:live`
-connects to a real project ([scripts/dev.mjs](scripts/dev.mjs)).
+**Before pushing**, follow the [shared CI guidance](AGENTS.md#before-pushing-or-retrying-ci).
+Run the focused tests and local bar on Node 24, then batch related fixes into one authorised
+push. Diagnose failures from the logs. Retry only confirmed transient failures on the same
+head, keeping all required evidence intact.
+
+The local bar includes `npm run test` and `npm run build`. In CI, `build` checks lint, docs,
+types and migrations and verifies the combined website and booking output. `coverage` runs
+both Vitest projects and enforces the ratchets. On PRs, `pr-production-smoke` runs every
+desktop Chromium spec, WebKit smoke and continuity journeys, and changed specs on tablet
+and mobile Chromium. The full matrix and boot probe run on main and manual dispatch.
+`npm run dev` uses offline sample data. Only `npm run dev:live` connects to a real project
+([scripts/dev.mjs](scripts/dev.mjs)).
 
 ## Environment
 
