@@ -526,6 +526,12 @@ Decided by the owner on 23 November 2026:
    row (`deposit_required`), never from a pre-check**, so a flag that could not be read
    cannot hide a deposit. The summary screen therefore still says nothing about payment
    before the booking is made.
+   **Amount (decided 17 December): say £10 per dog, guarded.** Staging showed
+   `deposit_amount` is null even on a deposit booking, so the app cannot read the figure
+   from the row. It states the website's flat per-dog figure itself (`BookingDeposit.perDogPence`,
+   used when a row has no amount of its own, summed over the dogs of a visit). The line reads
+   "A £10 deposit is due to hold this booking. The salon will be in touch about paying."
+   `src/security/iosDeposit.test.ts` fails if the figure differs from `DEPOSIT_PER_DOG_PENCE`.
 
 4. **How the confirm button is switched on (decided 24 November): Debug builds only.**
    A launch argument (`-liveBooking`) that exists only in Debug builds and is compiled out

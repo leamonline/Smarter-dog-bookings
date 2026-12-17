@@ -88,36 +88,43 @@ struct BookedRow: Decodable, Equatable, Sendable {
     }
 }
 
+/// The flat deposit held per dog, in pence. A copy of `DEPOSIT_PER_DOG_PENCE` in
+/// `src/constants/salon.ts`, which is the figure the website tells customers. The database leaves
+/// `deposit_amount` empty on a deposit booking, so the website, and so the app, states this figure
+/// itself. `src/security/iosDeposit.test.ts` fails if the two ever differ.
+enum BookingDeposit {
+    static let perDogPence = 1000
+}
+
 /// Whether a deposit is due, as read back from the booking itself.
 enum DepositNote: Equatable, Sendable {
     /// Read back, and none is due.
     case none
-    /// Read back, and one is due. The amount in pence when the row carried one.
-    case due(amountPence: Int?)
+    /// Read back, and one is due. The total in pence: a row's own amount when it has one,
+    /// otherwise the flat per-dog figure, the same as the website.
+    case due(amountPence: Int)
     /// The booking could not be read back, so nothing can be said about a deposit.
     case unknown
 
     static func from(_ row: BookedRow?) -> DepositNote {
         guard let row, let required = row.deposit_required else { return .unknown }
         guard required else { return .none }
-        let pence = row.deposit_amount.map { Int(($0 * 100).rounded()) }.flatMap { $0 > 0 ? $0 : nil }
-        return .due(amountPence: pence)
+        let own = row.deposit_amount.map { Int(($0 * 100).rounded()) }.flatMap { $0 > 0 ? $0 : nil }
+        return .due(amountPence: own ?? BookingDeposit.perDogPence)
     }
 
     /// The deposit for a whole visit, from every dog's row. `expected` is how many bookings were
-    /// made. If any row is missing or unreadable nothing can be said. Otherwise the amounts add up;
-    /// if a due row carries no amount, the total is not stated.
+    /// made. If any row is missing or unreadable nothing can be said. Otherwise the amounts add up.
     static func from(rows: [BookedRow]?, expected: Int) -> DepositNote {
         guard let rows, !rows.isEmpty, rows.count == expected else { return .unknown }
         let notes = rows.map { from($0) }
         if notes.contains(.unknown) { return .unknown }
-        let due = notes.compactMap { note -> Int?? in
-            if case .due(let pence) = note { return .some(pence) }
+        let due = notes.compactMap { note -> Int? in
+            if case .due(let pence) = note { return pence }
             return nil
         }
         if due.isEmpty { return .none }
-        if due.contains(where: { $0 == nil }) { return .due(amountPence: nil) }
-        return .due(amountPence: due.compactMap { $0 }.reduce(0, +))
+        return .due(amountPence: due.reduce(0, +))
     }
 
     /// The line for the booked screen, or nil when there is nothing to say. The app takes no
@@ -127,8 +134,7 @@ enum DepositNote: Equatable, Sendable {
         case .none:
             return nil
         case .due(let pence):
-            let amount = pence.map { BookingService.formatPounds($0) + " " } ?? ""
-            return "A \(amount)deposit is due to hold this booking. The salon will be in touch about paying."
+            return "A \(BookingService.formatPounds(pence)) deposit is due to hold this booking. The salon will be in touch about paying."
         case .unknown:
             return "We couldn't check whether a deposit is due. The salon will tell you if one is."
         }
