@@ -3,7 +3,7 @@ import {
   assertRejects,
 } from "https://deno.land/std@0.168.0/testing/asserts.ts";
 import { lookupAddresses, providerErrorCode } from "./provider.ts";
-const postcode = "SK14 6JE";
+const postcode = "SW1A 1AA";
 const text = "1 Example Road, Example Town";
 const premises = {
   country_code: "gb",
@@ -11,7 +11,7 @@ const premises = {
   housenumber: "1",
   street: "Example Road",
   postcode,
-  formatted: "1 Example Road, Example Town, SK14 6JE, United Kingdom",
+  formatted: "1 Example Road, Example Town, SW1A 1AA, United Kingdom",
 };
 function fromResponse(response: Response): typeof fetch {
   return () => Promise.resolve(response);
@@ -83,7 +83,7 @@ Deno.test(
       ...premises,
       housenumber: undefined,
       name: "Willow House",
-      postcode: "sk146je",
+      postcode: "sw1a1aa",
     };
     assertEquals(
       (await lookupAddresses(text, "test-only", results([house]))).addresses,
@@ -117,7 +117,7 @@ Deno.test("duplicate provider records produce one suggestion", async () => {
 Deno.test(
   "a genuine empty result is no matches; legacy requests retain the postcode",
   async () => {
-    assertEquals(await lookupAddresses("sk146je", "test-only", results([])), {
+    assertEquals(await lookupAddresses("sw1a1aa", "test-only", results([])), {
       postcode,
       addresses: [],
     });
