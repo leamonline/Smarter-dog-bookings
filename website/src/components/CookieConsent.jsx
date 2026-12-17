@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import { colors } from '../constants/colors';
 import { initializeAnalytics } from '../utils/analytics';
 
@@ -11,30 +11,33 @@ function readCookieConsent() {
     }
 }
 
+// Only read the saved choice for this page; clicks dismiss via local state.
+const subscribe = () => () => {};
+const readPrerenderedConsent = () => null;
+
 const CookieConsent = () => {
-    // localStorage is missing during the build-time prerender. Treat that the
-    // same as "no choice yet" so the first render matches a new visitor.
-    const [isVisible, setIsVisible] = useState(() => !readCookieConsent());
+    // Match the prerendered banner before reading browser storage on hydration.
+    const consent = useSyncExternalStore(subscribe, readCookieConsent, readPrerenderedConsent);
+    const [dismissed, setDismissed] = useState(false);
 
     useEffect(() => {
-        const consent = readCookieConsent();
-        if (consent === 'true') {
+        if (readCookieConsent() === 'true') {
             initializeAnalytics();
         }
     }, []);
 
-    const handleAccept = () => {
-        localStorage.setItem('cookieConsent', 'true');
-        setIsVisible(false);
-        initializeAnalytics();
+    const handleChoice = (accepted) => {
+        setDismissed(true);
+        try {
+            localStorage.setItem('cookieConsent', String(accepted));
+        } catch {
+            // The choice could not be saved. Keep analytics off.
+            return;
+        }
+        if (accepted) initializeAnalytics();
     };
 
-    const handleDecline = () => {
-        localStorage.setItem('cookieConsent', 'false');
-        setIsVisible(false);
-    };
-
-    if (!isVisible) return null;
+    if (dismissed || consent) return null;
 
     return (
         <section aria-label="Cookie preferences" className="fixed bottom-[var(--booking-bar-height,0px)] md:bottom-0 left-0 right-0 z-50 max-h-[calc(100dvh-var(--booking-bar-height,0px))] overflow-y-auto p-3 md:p-4 animate-fade-in-up">
@@ -50,14 +53,14 @@ const CookieConsent = () => {
                 </div>
                 <div className="grid grid-cols-2 gap-2 shrink-0">
                     <button
-                        onClick={handleDecline}
+                        onClick={() => handleChoice(false)}
                         className="min-h-11 px-4 rounded-xl border text-sm font-bold transition-colors hover:bg-gray-100"
                         style={{ color: colors.plum, borderColor: colors.plum }}
                     >
                         Decline
                     </button>
                     <button
-                        onClick={handleAccept}
+                        onClick={() => handleChoice(true)}
                         className="min-h-11 px-4 rounded-xl text-sm font-bold text-white"
                         style={{ backgroundColor: colors.plum }}
                     >
