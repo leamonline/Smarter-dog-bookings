@@ -30,6 +30,7 @@ struct LiveBookingDebugView: View {
                     .foregroundStyle(AppColor.textSecondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .adaptiveScreen()
             .background(AppColor.surface.ignoresSafeArea())
             .task { await signIn() }
         case .ready(let client, let home):
@@ -64,6 +65,7 @@ struct LiveBookingDebugView: View {
             }
             .padding(AppSpace.s2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .adaptiveScreen()
             .background(AppColor.surface.ignoresSafeArea())
         }
     }
@@ -117,6 +119,7 @@ struct DebugBookingsList: View {
             }
             .padding(AppSpace.s2)
         }
+        .adaptiveScreen()
         .background(AppColor.surface.ignoresSafeArea())
         .navigationTitle("My bookings")
         .refreshable { await model.load() }

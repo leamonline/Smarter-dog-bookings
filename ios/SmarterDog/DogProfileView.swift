@@ -10,7 +10,6 @@ struct DogProfileView: View {
     var onEdit: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dismiss) private var dismiss
     @State private var settled = false
     @State private var picker: PhotosPickerItem?
     @State private var photoPath: String?
@@ -20,41 +19,35 @@ struct DogProfileView: View {
     @State private var savingPreference = false
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: V2Space.section) {
-                polaroid
-                PageTitle(text: item.name, centered: true)
-                facts
-                if showsPreferences {
-                    preferences
+        ReadingScroll {
+            AdaptivePair(spacing: V2Space.section) {
+                VStack(alignment: .center, spacing: V2Space.section) {
+                    polaroid
+                    PageTitle(text: item.name, centered: true)
                 }
-                if let photoError {
-                    Text(photoError)
-                        .font(V2Font.meta)
-                        .foregroundStyle(V2Color.cancelledInk)
+                .padding(.horizontal, V2Space.side)
+            } second: {
+                VStack(alignment: .center, spacing: V2Space.section) {
+                    facts
+                    if showsPreferences {
+                        preferences
+                    }
+                    if let photoError {
+                        Text(photoError)
+                            .font(V2Font.meta)
+                            .foregroundStyle(V2Color.cancelledInk)
+                    }
                 }
+                .padding(.horizontal, V2Space.side)
             }
-            .padding(.horizontal, V2Space.side)
+
             .padding(.bottom, 32)
         }
+        .adaptiveScreen(paired: true)
         .background(V2Color.paper.ignoresSafeArea())
-        .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button { dismiss() } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                        Text("Dogs")
-                    }
-                    .font(V2Font.nav)
-                    .foregroundStyle(V2Color.brandBlue)
-                }
-                .accessibilityLabel("Back")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Edit", action: onEdit)
-                    .font(V2Font.nav)
-                    .foregroundStyle(V2Color.brandBlue)
+            ToolbarItem(placement: .primaryAction) {
+                Button("Edit", systemImage: "pencil", action: onEdit)
             }
         }
         .onAppear {

@@ -26,42 +26,50 @@ struct BookedView: View {
                 V2IconButton(systemName: "xmark", label: "Close", action: onDone)
             }
             .padding(.horizontal, V2Space.side)
-            ScrollView {
-                VStack(spacing: V2Space.section) {
-                    hero
-                    facts
-                    if CustomerFeature.showsVisitReminder, reminders != nil { reminderCard }
-                    AddToCalendarLink(
-                        title: "Add to Calendar",
-                        eventTitle: booked.eventTitle,
-                        dateISO: booked.bookingDateISO ?? "",
-                        slot: booked.dropOffSlot ?? "",
-                        offsetMinutes: pickupOffsetMinutes,
-                        notes: SalonPlace.address
-                    )
-                    if let note = booked.deposit.text {
-                        Text(note)
-                            .font(V2Font.body)
-                            .foregroundStyle(V2Color.ink)
-                            .v2Card()
-                        if offersDeposit {
-                            ForEach(Array(booked.bookingIds.enumerated()), id: \.element) { index, id in
-                                V2PrimaryButton(
-                                    title: booked.bookingIds.count == 1
-                                        ? "Pay £10 deposit"
-                                        : "Pay £10 deposit (booking \(index + 1))"
-                                ) { depositBookingId = id }
+            ReadingScroll {
+                AdaptivePair(spacing: V2Space.section) {
+                    VStack(alignment: .center, spacing: V2Space.section) {
+                        hero
+                    }
+                    .padding(.horizontal, V2Space.side)
+                } second: {
+                    VStack(alignment: .center, spacing: V2Space.section) {
+                        facts
+                        if CustomerFeature.showsVisitReminder, reminders != nil { reminderCard }
+                        AddToCalendarLink(
+                            title: "Add to Calendar",
+                            eventTitle: booked.eventTitle,
+                            dateISO: booked.bookingDateISO ?? "",
+                            slot: booked.dropOffSlot ?? "",
+                            offsetMinutes: pickupOffsetMinutes,
+                            notes: SalonPlace.address
+                        )
+                        if let note = booked.deposit.text {
+                            Text(note)
+                                .font(V2Font.body)
+                                .foregroundStyle(V2Color.ink)
+                                .v2Card()
+                            if offersDeposit {
+                                ForEach(Array(booked.bookingIds.enumerated()), id: \.element) { index, id in
+                                    V2PrimaryButton(
+                                        title: booked.bookingIds.count == 1
+                                            ? "Pay £10 deposit"
+                                            : "Pay £10 deposit (booking \(index + 1))"
+                                    ) { depositBookingId = id }
+                                }
                             }
                         }
                     }
+                    .padding(.horizontal, V2Space.side)
                 }
-                .padding(.horizontal, V2Space.side)
+
                 .padding(.bottom, 24)
             }
-            V2PrimaryButton(title: "Done", action: onDone)
+            ActionPane { V2PrimaryButton(title: "Done", action: onDone) }
                 .padding(.horizontal, V2Space.side)
                 .padding(.bottom, 28)
         }
+        .adaptiveScreen(paired: true)
         .background(V2Color.paper.ignoresSafeArea())
         .task { await play() }
         .sheet(item: Binding(

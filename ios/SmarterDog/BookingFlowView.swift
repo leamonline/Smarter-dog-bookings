@@ -21,6 +21,7 @@ struct BookingFlowView: View {
                 flow
             }
         }
+        .adaptiveScreen()
         .background(AppColor.surface.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.loadDogs() }
@@ -45,7 +46,7 @@ struct BookingFlowView: View {
             BrandStripe()
                 .padding(.horizontal, AppSpace.s2)
                 .padding(.top, AppSpace.s1)
-            ScrollView {
+            ReadingScroll {
                 VStack(alignment: .leading, spacing: AppSpace.s3) {
                     header
                     stepContent

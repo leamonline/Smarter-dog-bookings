@@ -21,26 +21,33 @@ struct MessagesView: View {
 
     private var thread: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 14) {
-                    header
-                    if let nextVisit { context(nextVisit) }
-                    if failed && messages.isEmpty {
-                        Text("We couldn't load your messages. Pull to try again.")
-                            .font(V2Font.meta)
-                            .foregroundStyle(V2Color.inkSoft)
-                    } else if messages.isEmpty {
-                        empty
-                    } else {
-                        bubbles
+            ReadingScroll {
+                AdaptivePair(spacing: 14) {
+                    VStack(spacing: 14) {
+                        header
+                        if let nextVisit { context(nextVisit) }
                     }
+                    .padding(.horizontal, V2Space.side)
+                } second: {
+                    VStack(spacing: 14) {
+                        if failed && messages.isEmpty {
+                            Text("We couldn't load your messages. Pull to try again.")
+                                .font(V2Font.meta)
+                                .foregroundStyle(V2Color.inkSoft)
+                        } else if messages.isEmpty {
+                            empty
+                        } else {
+                            bubbles
+                        }
+                    }
+                    .padding(.horizontal, V2Space.side)
                 }
-                .padding(.horizontal, V2Space.side)
                 .padding(.vertical, 16)
             }
             .refreshable { await load() }
-            composer
+            ActionPane { composer }
         }
+        .adaptiveScreen(paired: true)
         .background(V2Color.paper.ignoresSafeArea())
         .task { await load() }
         .task {

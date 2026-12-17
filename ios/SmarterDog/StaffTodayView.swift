@@ -32,7 +32,7 @@ struct StaffTodayView: View {
     /// What the detail sheets need to open to just under the calendar button: where the
     /// scroll view starts on screen and how tall the calendar row is. Neither moves when
     /// the list scrolls, so the sheet opens the same way wherever staff have scrolled to.
-    @State private var scrollTop: CGFloat = 0
+    @State private var availableHeight: CGFloat = 0
     @State private var calendarRowHeight: CGFloat = 0
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -52,17 +52,19 @@ struct StaffTodayView: View {
             StaffBrandBar()
                 .padding(.horizontal, AppSpace.s2)
                 .padding(.top, AppSpace.s1)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: AppSpace.s1_5) {
+            ReadingScroll {
+                AdaptivePair(spacing: AppSpace.s1_5) {
                     header
-                    content
+                        .padding(.horizontal, AppSpace.s2)
+                } second: {
+                    LazyVStack(alignment: .leading, spacing: AppSpace.s1_5) {
+                        content
+                    }
+                    .padding(.horizontal, AppSpace.s2)
                 }
-                .padding(.horizontal, AppSpace.s2)
                 .padding(.vertical, AppSpace.s2)
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
             }
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { scrollTop = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { availableHeight = $0 }
             .refreshable { await model.load() }
             .sheet(
                 isPresented: Binding(
@@ -81,18 +83,19 @@ struct StaffTodayView: View {
         .background(AppColor.surface.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let banner = model.banner {
-                StaffBannerView(
+                ActionPane { StaffBannerView(
                     banner: banner,
                     onUndo: { undo in Task { await model.performUndo(undo) } },
                     onRetry: { retry in Task { await model.retry(retry) } },
                     onDismiss: { model.dismissBanner() }
-                )
+                ) }
                 .padding(.horizontal, AppSpace.s2)
                 .padding(.bottom, AppSpace.s1)
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.banner?.id)
+        .adaptiveScreen(paired: true)
         .sheet(item: $presentedPrompt, onDismiss: presentQueuedCollectionPromptIfReady) { prompt in
             StaffCollectionNoticeSheet(prompt: prompt, client: model.client, attempts: model.collectionAttempts)
         }
@@ -169,25 +172,11 @@ struct StaffTodayView: View {
         }
     }
 
-    /// The window's full height. A sheet grows up from the bottom of the window, not from
-    /// the bottom of this view, which a tab bar can cut short. 0 means "unknown".
-    private static func windowHeight() -> CGFloat {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .compactMap(\.keyWindow)
-            .first?.bounds.height ?? 0
-    }
-
-    /// The height that puts a detail sheet's top edge just under the calendar button.
-    /// Read when a sheet is presented, not at launch, because the window is not always
-    /// ready then. Nil until the header has been measured: the sheet falls back to half height.
-    /// A pull-to-refresh or a scrolled list changes nothing here, by design.
+    // Measure this scene's viewport, including Split View changes.
     private var sheetDetentHeight: CGFloat? {
-        let screen = Self.windowHeight()
-        guard screen > 0, scrollTop > 0, calendarRowHeight > 0 else { return nil }
-        // The calendar row is the first thing in the scroll view, under its top padding.
-        let calendarBottom = scrollTop + AppSpace.s2 + calendarRowHeight
-        return max(320, screen - calendarBottom - AppSpace.s1 - Self.floatingSheetInset)
+        let available = availableHeight - AppSpace.s2 - calendarRowHeight - AppSpace.s1 - Self.floatingSheetInset
+        guard calendarRowHeight > 0, available >= 320 else { return nil }
+        return available
     }
 
     /// Floating sheets stop about this far above the bottom of the window, so the detent
@@ -472,7 +461,7 @@ struct StaffCalendarSheet: View {
     }
 
     var body: some View {
-        ScrollView {
+        ReadingScroll {
             VStack(spacing: AppSpace.s2) {
                 PrimaryButton(title: "Today") {
                     onToday()
@@ -494,6 +483,7 @@ struct StaffCalendarSheet: View {
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
         }
+        .adaptiveScreen()
         .background(AppColor.surface.ignoresSafeArea())
         .onChange(of: selection) { _, picked in
             let iso = StaffDaySelector.iso(fromPickerDate: picked)
@@ -740,7 +730,7 @@ struct StaffRowDetail: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            ReadingScroll {
                 VStack(alignment: .leading, spacing: AppSpace.s2) {
                     HStack(spacing: AppSpace.s1) {
                         if let time = StaffDaySelector.timeText(row.time) {
@@ -835,6 +825,7 @@ struct StaffRowDetail: View {
                 .padding(AppSpace.s2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .adaptiveScreen()
             .background(AppColor.surface.ignoresSafeArea())
             // Done lives in the sheet's own top row, so there is no bar (and no second copy
             // of the dog's name) taking height from the visit's details.
@@ -1052,7 +1043,7 @@ private struct StaffCollectedDetail: View {
     }
 
     var body: some View {
-        ScrollView {
+        ReadingScroll {
             VStack(alignment: .leading, spacing: AppSpace.s2) {
                 HStack(spacing: AppSpace.s1) {
                     if let time = StaffDaySelector.timeText(item.booking.slot) {
@@ -1120,6 +1111,7 @@ private struct StaffCollectedDetail: View {
             .padding(AppSpace.s2)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .adaptiveScreen()
         .background(AppColor.surface.ignoresSafeArea())
         .presentationDetents(staffSheetDetents(detentHeight))
         .presentationDragIndicator(.visible)

@@ -58,7 +58,7 @@ struct CustomerHomeView: View {
             BrandStripe()
                 .padding(.horizontal, AppSpace.s2)
                 .padding(.top, AppSpace.s1)
-            ScrollView {
+            ReadingScroll {
                 VStack(alignment: .leading, spacing: AppSpace.s3) {
                     hero
                     content
@@ -74,6 +74,7 @@ struct CustomerHomeView: View {
             }
             .refreshable { await model.load() }
         }
+        .adaptiveScreen()
         .background(AppColor.surface.ignoresSafeArea())
         .task { await model.load() }
     }

@@ -125,6 +125,33 @@ export function CustomerLoginPage({
   }, [stage]);
 
   useEffect(() => {
+    const viewport = window.visualViewport;
+    let frame;
+    const keepFieldVisible = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const field = document.activeElement;
+        if (!field || ![phoneInputRef, passwordInputRef, codeInputRef].some(ref => ref.current === field)) return;
+
+        // Keyboard and fold transitions can resize only the visual viewport.
+        const top = viewport?.offsetTop ?? 0;
+        const height = viewport?.height ?? window.innerHeight;
+        const rect = field.getBoundingClientRect();
+        if (rect.top < top || rect.bottom > top + height) {
+          field.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+        }
+      });
+    };
+    window.addEventListener("resize", keepFieldVisible);
+    viewport?.addEventListener("resize", keepFieldVisible);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", keepFieldVisible);
+      viewport?.removeEventListener("resize", keepFieldVisible);
+    };
+  }, []);
+
+  useEffect(() => {
     captchaTokenRef.current = null;
   }, [stage]);
 

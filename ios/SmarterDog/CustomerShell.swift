@@ -73,7 +73,9 @@ struct CustomerShell: View {
                     .padding(.bottom, 8)
             }
         }
-        .onAppear { CustomerTabBar.install() }
+        .onAppear {
+            if #unavailable(iOS 26) { CustomerTabBar.install() }
+        }
         .task { await bookingSwitch.refresh() }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
@@ -191,7 +193,7 @@ private struct CustomerHomeLoader: View {
     }
 
     @ViewBuilder private var bookings: some View {
-        ScrollView {
+        ReadingScroll {
             VStack(alignment: .leading, spacing: V2Space.section) {
                 PageTitle(text: "Bookings")
                 switch model.state {
@@ -231,6 +233,7 @@ private struct CustomerHomeLoader: View {
             .padding(.horizontal, V2Space.side)
             .padding(.vertical, 16)
         }
+        .adaptiveScreen()
         .background(V2Color.paper.ignoresSafeArea())
     }
 }
@@ -240,7 +243,7 @@ struct AccountView: View {
     var auth: AuthService
 
     var body: some View {
-        ScrollView {
+        ReadingScroll {
             VStack(alignment: .leading, spacing: V2Space.section) {
                 PageTitle(text: "Account")
                 HStack(spacing: 12) {
@@ -271,6 +274,7 @@ struct AccountView: View {
             .padding(.horizontal, V2Space.side)
             .padding(.vertical, 16)
         }
+        .adaptiveScreen()
         .background(V2Color.paper.ignoresSafeArea())
     }
 }
