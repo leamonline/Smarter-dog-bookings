@@ -8,17 +8,17 @@ import { scheduleHolidayNotices } from '../utils/holidayNotice';
 const REFRESH_MS = 60_000;
 
 async function fetchHolidayNotices() {
-    if (!supabase) return [];
+    if (!supabase) return null;
     try {
         const { data, error } = await supabase.rpc('get_public_holiday_notices');
-        return error ? [] : (data || []);
+        return !error && Array.isArray(data) ? data : null;
     } catch {
-        return [];
+        return null;
     }
 }
 
-export function useHolidayNotices() {
-    const [notices, setNotices] = useState([]);
+export function useHolidayNoticeStatus() {
+    const [notices, setNotices] = useState(null);
 
     useEffect(() => {
         if (!supabase) return undefined;
@@ -42,7 +42,11 @@ export function useHolidayNotices() {
         };
     }, []);
 
-    return scheduleHolidayNotices(notices);
+    return { notices: scheduleHolidayNotices(notices), verified: notices !== null };
+}
+
+export function useHolidayNotices() {
+    return useHolidayNoticeStatus().notices;
 }
 
 export default useHolidayNotices;
