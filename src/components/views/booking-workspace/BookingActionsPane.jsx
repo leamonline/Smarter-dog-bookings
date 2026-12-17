@@ -21,6 +21,8 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { CalendarPlus, ChevronRight, Clock3, CornerUpLeft } from "lucide-react";
 
+import { CareList } from "../../StaffCare.jsx";
+import { useStaffDogCare } from "../../../supabase/hooks/useStaffDogCare";
 import { useMediaQuery } from "../../../hooks/useMediaQuery";
 import { BookingPane } from "./BookingPane.jsx";
 import { DogServicePicker } from "./DogServicePicker.jsx";
@@ -96,7 +98,7 @@ function EntryRow({ action, onChoose }) {
 // The Appointment tab before a flow starts: the next appointment, then the
 // ways to make another. Which actions show, and which one is primary, is
 // appointmentEntryLayout's call.
-function AppointmentHome({ visit, todayStr, dogSizeById, onViewBooking, onReschedule, onChoose, canBook }) {
+function AppointmentHome({ visit, care, todayStr, dogSizeById, onViewBooking, onReschedule, onChoose, canBook }) {
   const layout = appointmentEntryLayout({ hasUpcoming: visit.length > 0, canBook });
   return (
     <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4">
@@ -111,6 +113,9 @@ function AppointmentHome({ visit, todayStr, dogSizeById, onViewBooking, onResche
       ) : (
         <p className="text-sm font-semibold text-ink-muted">No upcoming appointment</p>
       )}
+      {visit.map(item => (
+        <CareList key={item.id} care={care} dogId={item.dogId} bookingId={item.id} name={item.dogName} />
+      ))}
       {layout.primaryOffer ? (
         <Button variant="primary" className="w-full" onClick={() => onChoose("offer")}>
           Available appointments
@@ -215,8 +220,10 @@ export function BookingActionsPane({
       : null;
 
   const visit = nextAppointment(upcomingBookings);
+  const care = useStaffDogCare(mode ? selectedDogs.map(dog => dog.id) : visit.map(item => item.dogId));
   const home = !mode ? (
     <AppointmentHome
+      care={care}
       visit={visit}
       todayStr={todayStr}
       dogSizeById={dogSizeById}
@@ -255,6 +262,9 @@ export function BookingActionsPane({
 
       {/* The only scrolling region. */}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {selectedDogs.map(dog => (
+          <CareList key={dog.id} care={care} dogId={dog.id} name={dog.name} />
+        ))}
         {showDogs ? (
           <DogServicePicker
             dogs={dogs}

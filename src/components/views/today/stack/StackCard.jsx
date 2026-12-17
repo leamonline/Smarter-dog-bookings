@@ -230,6 +230,13 @@ export function StackCard({
         </p>
       ) : null}
 
+      {welfare?.careNotes?.map(row => (
+        <p key={row.id} className="mt-2 whitespace-pre-wrap wrap-anywhere rounded bg-white/60 p-2 text-sm">
+          <strong>{row.bookingId ? "This appointment only" : "All future visits"} · Staff only</strong>
+          <br />{row.body}
+        </p>
+      ))}
+
       {welfare?.groomNotes ? (
         <p
           className="m-0 mt-2 whitespace-pre-wrap rounded bg-white/40 px-3 py-2.5 text-[13.5px] leading-[1.5]"

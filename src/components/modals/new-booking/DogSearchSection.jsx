@@ -1,3 +1,4 @@
+import { StaffCare } from "../../StaffCare.jsx";
 import { useMemo, useRef, useEffect } from "react";
 import { SERVICES, SIZE_THEME, SIZE_FALLBACK } from "../../../constants/index";
 import { getServicePriceLabel } from "../../../engine/bookingRules";
@@ -138,6 +139,7 @@ export function DogSearchSection({
                     )}
                     <span>{titleCase(entry.dog.breed)} · {titleCase(entry.humanKey)}</span>
                   </div>
+                  <StaffCare dogId={entry.dog.id} />
                   {entry.dog.alerts?.length > 0 && (
                     <div className="text-micro text-brand-coral font-semibold mt-px">
                       {entry.dog.alerts.join(", ")}

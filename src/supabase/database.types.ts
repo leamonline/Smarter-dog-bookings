@@ -3882,6 +3882,54 @@ export type Database = {
         }
         Relationships: []
       }
+      staff_dog_care: {
+        Row: {
+          body: string
+          booking_id: string | null
+          created_at: string
+          created_by: string
+          dog_id: string
+          id: string
+          kind: string
+          source_message_id: string
+        }
+        Insert: {
+          body: string
+          booking_id?: string | null
+          created_at?: string
+          created_by?: string
+          dog_id: string
+          id?: string
+          kind: string
+          source_message_id: string
+        }
+        Update: {
+          body?: string
+          booking_id?: string | null
+          created_at?: string
+          created_by?: string
+          dog_id?: string
+          id?: string
+          kind?: string
+          source_message_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "staff_dog_care_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "staff_dog_care_dog_id_fkey"
+            columns: ["dog_id"]
+            isOneToOne: false
+            referencedRelation: "dogs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       staff_profiles: {
         Row: {
           created_at: string | null

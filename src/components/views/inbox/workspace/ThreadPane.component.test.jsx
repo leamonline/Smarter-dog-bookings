@@ -56,6 +56,24 @@ function defaultProps(overrides = {}) {
 }
 
 describe("ThreadPane", () => {
+  it("offers private review for linked inbound requests only, independent of the reply", () => {
+    const inbound = message("m-welfare", "Luna is allergic to shampoo.", "2026-12-17T10:00:00Z");
+    const props = defaultProps({
+      messages: [inbound, { ...inbound, id: "other", conversation_id: "different" },
+        { ...inbound, id: "sent", direction: "outbound" }],
+      draftValue: "This reply is mine",
+    });
+    const { rerender } = render(<ThreadPane {...props} />);
+    expect(screen.queryByText("Review welfare alert")).toBeNull();
+    rerender(<ThreadPane {...props} careDogs={[{ id: "luna", name: "Luna" }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Review welfare alert" }));
+    fireEvent.change(screen.getByLabelText("Edit private note"), { target: { value: "Staff wording" } });
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.getByLabelText("Write a reply")).toHaveValue("This reply is mine");
+    expect(props.onDraftChange).not.toHaveBeenCalled();
+    expect(props.onSend).not.toHaveBeenCalled();
+  });
+
   it("keeps the risk and handoff visible when opening review without sending", () => {
     const props = defaultProps({
       draft: { id: "draft", risk_level: "high", handoff_required: true, proposed_text: "Please call us." },

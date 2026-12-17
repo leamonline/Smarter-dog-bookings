@@ -1,3 +1,4 @@
+import { careFor, useStaffDogCare } from "../../supabase/hooks/useStaffDogCare";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { resolveBookingDisplay, getDogByIdOrName } from "../../engine/bookingRules";
@@ -151,18 +152,19 @@ export function TodayView({
 
   // ---- Display + welfare + payment resolvers ----
   const resolve = useCallback((booking) => resolveBookingDisplay(booking, dogs, humans), [dogs, humans]);
+  const care = useStaffDogCare(selectedBookings.map(booking => booking._dogId));
   const getWelfare = useCallback((booking) => {
     const dog = getDogByIdOrName(dogs, booking._dogId || booking.dogName);
+    const privateNotes = careFor(care.rows, booking._dogId, booking.id);
     return {
-      alerts: dog?.alerts || [],
+      alerts: [...(dog?.alerts || []), ...privateNotes.filter(row => row.kind === "welfare").map(row => row.body),
+        ...(care.failed ? ["Couldn’t check private welfare alerts"] : [])],
       pregnant: !!dog?.isPregnant,
       notes: booking.notes || "",
-      // The dog's standing instructions ("short on the ears, hates the dryer").
-      // Edited on the dog card and by the Inbox "Update notes" action; until
-      // now they were one modal away at the moment the groomer needs them.
       groomNotes: dog?.groomNotes || "",
+      careNotes: privateNotes.filter(row => row.kind === "grooming"),
     };
-  }, [dogs]);
+  }, [dogs, care.rows, care.failed]);
   const paymentOf = useCallback((booking) => {
     const dog = getDogByIdOrName(dogs, booking._dogId || booking.dogName);
     return paymentState(booking, dog?.customPrice ?? null, configPricing);

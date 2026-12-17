@@ -271,3 +271,64 @@
     border-radius: 1.25rem 1.25rem 0 0;
   }
 }
+
+/* In landscape the details occupy the list column. Keep the reply mounted. */
+.staff-responsive-frame [data-context-left] {
+  & .inbox-columns { grid-template-columns: clamp(20rem, 40%, 26rem) minmax(0, 1fr); }
+  & .inbox-list { display: none; }
+  & .inbox-context {
+    position: static;
+    grid-area: 1 / 1;
+    min-width: 0;
+    width: auto;
+    box-shadow: none;
+    border-right: 1px solid var(--color-slate-200);
+  }
+  & .inbox-thread { grid-area: 1 / 2; }
+}
+
+/* Reuse the same primary links across orientations and preserve their focus. */
+@media (orientation: landscape) and (48rem <= width < 90rem) and (height >= 32rem) {
+  .staff-responsive-frame:has([data-inbox-pane]) {
+    --inbox-rail: 5.25rem;
+    & .staff-header-nav {
+      display: flex;
+      position: fixed;
+      top: 4.5rem;
+      left: var(--staff-safe-left);
+      width: var(--inbox-rail);
+      flex-direction: column;
+      gap: .4rem;
+      background: white;
+      border-radius: 0 1rem 1rem 0;
+      padding: .5rem .25rem;
+    }
+    & .staff-header-nav a {
+      width: 100%;
+      min-height: 3.75rem;
+      flex-direction: column;
+      padding: 0;
+      font-size: .75rem;
+    }
+    & .staff-count { right: .25rem; }
+    & .staff-nav-icon { display: block; }
+    & .staff-main-track { padding-left: calc(var(--inbox-rail) + .5rem); }
+  }
+}
+:root[data-keyboard-open] .staff-responsive-frame:has(.care-review textarea:focus) {
+  & .staff-toolbar, & .staff-mobile-nav, & .thread-appointment-strip,
+  & .thread-header, & .compose-reply, & .review-toggle, & [data-review-open] { display: none; }
+  & .staff-main-track { padding-block: 0; padding-left: var(--app-gutter); }
+}
+:root[data-keyboard-open] .staff-unfolded:has(.compose-reply textarea:focus) [data-context-left] {
+  & .inbox-context { display: none; }
+  & .inbox-thread { grid-column: 1; }
+}
+
+.thread-layout:has(.care-review) {
+  & .thread-jump { display: none; }
+  & .compose-actions > button:enabled { background: var(--color-brand-ink); color: white; box-shadow: none; }
+}
+@media (width < 23rem) {
+  .care-review > div:has(select) { grid-template-columns: minmax(0, 1fr); }
+}

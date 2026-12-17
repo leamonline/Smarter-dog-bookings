@@ -3,6 +3,7 @@
 // mutations live in the shared panel used by all profile cards.
 // the heavyweight flows (chain booking, photo gallery) are sibling
 // modals that only mount when staff open them.
+import { StaffCare } from "../StaffCare.jsx";
 import { useState, useMemo, useEffect } from "react";
 import { SIZE_THEME, SIZE_FALLBACK } from "../../constants/index";
 import { getHumanByIdOrName, looksLikeUuid } from "../../engine/bookingRules";
@@ -281,6 +282,7 @@ export function DogCardModal({
       }
     >
       <div>
+        <StaffCare dogId={resolvedDog.id} manage />
         {!isEditing && (
           <ConfirmReportedSize
             dog={resolvedDog}

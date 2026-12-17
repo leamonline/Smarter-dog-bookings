@@ -22,6 +22,21 @@ With the switch on:
 - A WhatsApp number that is not linked to a customer stays its own WhatsApp thread.
 - Closing a conversation is still the WhatsApp action. An app-only row is not closed from that button.
 
+## Reviewing care requests
+
+The staff inbox locally matches some common grooming and safety phrases in
+incoming messages. A suggestion quotes the customer's words. Staff can also
+start a private note from the latest incoming text. These prompts are aids,
+so read the full message and check the suggested dog before approving.
+
+The review editor is separate from the reply. Choose a named visit for a
+one-off instruction or all future visits for a standing instruction.
+A welfare alert stays on the dog. Staff can undo the saved entry in the
+thread or remove a standing entry on the dog profile. Only approved entries
+go into `staff_dog_care`. The customer never receives a message from these
+actions. Existing manual edits to profile fields still use their original
+storage and visibility rules.
+
 ## What a customer can do
 
 A signed-in customer can read only the conversation linked to their own customer record, and can send on that conversation. They cannot see anyone else’s messages, and they cannot type straight into the tables. Sending and marking read go through the functions below.

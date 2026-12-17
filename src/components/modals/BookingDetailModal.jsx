@@ -1,3 +1,4 @@
+import { StaffCare } from "../StaffCare.jsx";
 import { useReschedulePrompt } from "../shared/useReschedulePrompt.jsx";
 import { useStaffRescheduleNotice } from "../../hooks/useStaffRescheduleNotice";
 import { useMemo, useEffect, useCallback, useState } from "react";
@@ -340,6 +341,7 @@ export function BookingDetailModal({
             </button>
           )}
 
+          <StaffCare dogId={booking._dogId} bookingId={booking.id} />
           <BookingAlerts
             isEditing={isEditing}
             editData={editData}
