@@ -35,8 +35,8 @@ including restored/manual views. Do not remove it from the Free plan.
 ## Request and failure contract
 
 The historical `postcode-lookup` name is retained for cached clients. New
-requests are `{ text: "6 Back Lane, Mottram, Hyde" }`; cached clients can send
-`{ postcode: "SK14 6JE" }`. Search text is 3–200 characters, trimmed, without
+requests are `{ text: "12 Example Road, Hyde" }`; cached clients can send
+`{ postcode: "SW1A 1AA" }`. Search text is 3–200 characters, trimmed, without
 control characters. Invalid input is rejected before a provider call.
 
 Successful responses remain `{ postcode, addresses }`; each suggestion includes

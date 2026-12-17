@@ -52,6 +52,12 @@ on:
 permissions:
   contents: read
 
+# A shared main group can evict pending runs even with cancellation off.
+# Only PRs share a group. Keep every push and manual run independent.
+concurrency:
+  group: db-tests-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   db-tests:
     runs-on: ubuntu-24.04

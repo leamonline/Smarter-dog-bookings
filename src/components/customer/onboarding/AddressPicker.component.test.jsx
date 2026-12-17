@@ -12,8 +12,8 @@ vi.mock("../../../supabase/hooks/useCustomerOnboardingActions", () => ({
   useCustomerOnboardingActions: () => actions,
 }));
 const address = {
-  line: "1 Example Road, Example Town, SK14 6JE",
-  postcode: "SK14 6JE",
+  line: "1 Example Road, Example Town, SW1A 1AA",
+  postcode: "SW1A 1AA",
   udprn: null,
 };
 function search(text = "1 Example Road, Example Town") {
@@ -119,12 +119,12 @@ describe("Geoapify suggestions and manual recovery", () => {
     const onChange = vi.fn();
     actions.lookupAddress.mockReturnValue(pending.promise);
     render(<AddressPicker onChange={onChange} />);
-    search("1 Example Road, SK14 6JE");
+    search("1 Example Road, SW1A 1AA");
     fireEvent.click(screen.getByRole("button", { name: /Enter it manually/ }));
     fireEvent.change(screen.getByLabelText("Full address"), {
       target: { value: "Willow House, Example Road" },
     });
-    expect(screen.getByLabelText("Postcode")).toHaveValue("SK14 6JE");
+    expect(screen.getByLabelText("Postcode")).toHaveValue("SW1A 1AA");
     await act(async () =>
       pending.resolve({ data: { addresses: [address] }, error: null }),
     );
@@ -139,7 +139,7 @@ describe("Geoapify suggestions and manual recovery", () => {
         expect.objectContaining({
           ready: true,
           address: "Willow House, Example Road",
-          postcode: "SK14 6JE",
+          postcode: "SW1A 1AA",
         }),
       ),
     );
@@ -158,7 +158,7 @@ describe("Geoapify suggestions and manual recovery", () => {
       });
       const onChange = vi.fn();
       render(<AddressPicker onChange={onChange} />);
-      search("SK146JE");
+      search("SW1A1AA");
       await waitFor(() =>
         expect(
           screen.getByRole("button", { name: "Find address" }),
@@ -168,7 +168,7 @@ describe("Geoapify suggestions and manual recovery", () => {
         screen.getByRole("button", { name: /Enter it manually/ }),
       );
       expect(screen.getByLabelText("Full address")).toHaveValue("");
-      expect(screen.getByLabelText("Postcode")).toHaveValue("SK14 6JE");
+      expect(screen.getByLabelText("Postcode")).toHaveValue("SW1A 1AA");
       fireEvent.change(screen.getByLabelText("Full address"), {
         target: { value: "1 Example Road, Example Town" },
       });
@@ -177,7 +177,7 @@ describe("Geoapify suggestions and manual recovery", () => {
           expect.objectContaining({
             ready: true,
             address: "1 Example Road, Example Town",
-            postcode: "SK14 6JE",
+            postcode: "SW1A 1AA",
           }),
         ),
       );
