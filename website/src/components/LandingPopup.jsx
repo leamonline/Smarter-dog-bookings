@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { colors } from '../constants/colors';
+import { useHolidayNoticeStatus } from '../hooks/useHolidayNotices';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import usePrefersReducedMotion from '../hooks/usePrefersReducedMotion';
 import { trackEvent } from '../utils/analytics';
@@ -8,6 +9,14 @@ import { fetchBankHolidayEvents, isInBankHolidayWindow } from '../utils/bankHoli
 const SHOW_DELAY_MS = 1200;
 
 const LandingPopup = ({ onBookClick }) => {
+    const { notices, verified } = useHolidayNoticeStatus();
+    // A scheduled diary notice outranks the generic bank-holiday copy.
+    // Do not flash the popup while the diary response is still pending.
+    if (!verified || notices.length > 0) return null;
+    return <BankHolidayPopup onBookClick={onBookClick} />;
+};
+
+const BankHolidayPopup = ({ onBookClick }) => {
     const [isOpen, setIsOpen] = useState(false);
     const prefersReducedMotion = usePrefersReducedMotion();
 
