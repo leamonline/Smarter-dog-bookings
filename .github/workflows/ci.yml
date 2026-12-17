@@ -9,7 +9,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# One in-flight run per branch: pushing again to a pull request supersedes the
+# One in-flight run per PR. Pushing again to a pull request supersedes the
 # previous run instead of racing it. Without this, every push started a full
 # 18-billed-minute run and nothing stopped the one it replaced. On 12 September
 # a single pull request took five CI runs in forty minutes, two of them still
@@ -19,12 +19,16 @@ on:
 # Deliberately NOT cancelling on main. A push there is the commit that
 # auto-deploys production, and its run is the only evidence the deployed tree
 # was green; a fast second merge must not erase the first one's result.
+# A shared main group can evict pending runs even with cancellation off.
+# Only PRs share a group. Keep every push and manual run independent.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
+    permissions:
+      contents: read
     # Static analysis and the production build. The Vitest suite is NOT run
     # here: `coverage` below runs the very same `vitest run` with V8
     # instrumentation, so having both jobs run it executed all 3,568 tests
@@ -62,21 +66,62 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin main
           MIGRATIONS_BASE_REF=FETCH_HEAD node scripts/check-migrations.mjs
-      - run: npm run build
+      # Same default checkout and Node environment as the standalone build.
+      # The combined builder runs npm run build itself, after the website.
+      - run: npm ci --prefix website
+      - name: Build and verify combined output
+        run: |
+          test -z "${SKIP_BUILDS:-}"
+          git diff --quiet HEAD --
+          node scripts/build-combined.mjs
+          test -f dist-combined/index.html
+          test -f dist-combined/app/index.html
+          test -f dist-combined/robots.txt
+          test -f dist-combined/sitemap.xml
 
   release-tool-tests:
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.lockfile.outputs.version }}
     # Credential-free tests use synthetic fixtures and an isolated socket-only DB.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Keep testing the merge tree. Its second parent is the PR head.
+          fetch-depth: 2
+          persist-credentials: false
       - uses: actions/setup-node@v7
+        id: node
         with:
           node-version: 24
+      # Resolve the image before repository code runs. Never execute the PR
+      # head here, and never substitute a newer lock from the merge tree.
+      - name: Read the locked Playwright version
+        id: lockfile
+        env:
+          BROWSER_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BROWSER_SHA" =~ ^[0-9a-f]{40}$ ]]
+          version="$(git --no-replace-objects cat-file blob "$BROWSER_SHA:package-lock.json" |
+            jq -ers 'select(length == 1) | .[0].packages["node_modules/@playwright/test"].version |
+              select(type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+\\z"))')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # A broken browser lock must not suppress independent release tests.
       # Workflow security fixtures parse YAML using the locked dev dependencies.
       # This credential-free job does not need package lifecycle scripts.
-      - run: npm ci --ignore-scripts
-      - run: npm run test:release
+      - id: install
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+        run: npm ci --ignore-scripts
+      - id: release
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:release
       - name: Exercise the shared engine on disposable PostgreSQL
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
         run: |
           set -euo pipefail
           RELEASE_TEST_PG_BIN="$(pg_config --bindir)" npm run test:release:db
@@ -204,54 +249,16 @@ jobs:
       - name: Test offline WhatsApp comparison and mocked provider boundaries
         run: node --test scripts/whatsapp-eval/compare.test.mjs
 
-  # The Playwright version both browser jobs run in. They run inside
-  # Microsoft's Playwright image rather than installing system libraries on
-  # the runner: on 24 November 2026 the Ubuntu package mirror the runners use
-  # fell to about 65 kB/s for an hour and a half, and `playwright install-deps`
-  # took 33 minutes to fetch 126 MB that normally arrive in under a minute.
-  # The image carries those libraries and the matching browsers, so the mirror
-  # is no longer on the path at all, and there is no browser cache to keep.
-  #
-  # The image tag must equal the installed @playwright/test version, or the
-  # browsers in the image will not be the ones the test runner expects. A job
-  # container's image is fixed before its steps run, so the version is read
-  # here, from the lockfile, and handed over through `needs`. A Dependabot
-  # Playwright bump therefore moves the image with it, with no tag to edit.
-  playwright-version:
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    outputs:
-      version: ${{ steps.lockfile.outputs.version }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # The same tree the browser jobs test: the PR head, or the pushed commit.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          sparse-checkout: package-lock.json
-          sparse-checkout-cone-mode: false
-      - name: Read the locked Playwright version
-        id: lockfile
-        run: |
-          version="$(jq -r '.packages["node_modules/@playwright/test"].version // empty' package-lock.json)"
-          echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || {
-            echo "::error::Could not read a locked @playwright/test version from package-lock.json (got '$version')."
-            exit 1
-          }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Browser jobs will run in mcr.microsoft.com/playwright:v$version-noble"
-
   e2e:
     # The full browser matrix runs on main and on manual dispatch.
     # pr-production-smoke provides the required browser check on pull requests.
     if: ${{ !cancelled() && github.event_name != 'pull_request' }}
-    # !cancelled(): if `playwright-version` fails, this job must still run and
-    # fail (on an image tag that cannot be pulled), not be skipped. A skipped
-    # job can satisfy a required check and wave an untested change through.
-    needs: playwright-version
+    # Run even after release failure. A missing version fails image pull.
+    # With a valid version run the suite, then propagate upstream failure.
+    needs: release-tool-tests
     runs-on: ubuntu-24.04
     container:
-      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
+      image: mcr.microsoft.com/playwright:v${{ needs.release-tool-tests.outputs.version }}-noble
       # The runner's own uid, so the checkout and npm cache stay writable and
       # git does not refuse the workspace as owned by someone else. --ipc=host
       # is Playwright's advice for Chromium in Docker (shared-memory limits).
@@ -281,6 +288,14 @@ jobs:
         env:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-bootprobe
         run: npm run e2e:bootprobe
+      - name: Require successful release checks and image selection
+        if: ${{ !cancelled() }}
+        env:
+          RELEASE_RESULT: ${{ needs.release-tool-tests.result }}
+          IMAGE_VERSION: ${{ needs.release-tool-tests.outputs.version }}
+        run: |
+          test "$RELEASE_RESULT" = success
+          test -n "$IMAGE_VERSION"
       - if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -302,13 +317,12 @@ jobs:
     # suite is no longer smoke-only. Project selection lives in
     # playwright.config.ts under PLAYWRIGHT_PR_SMOKE.
     if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-    # !cancelled(): if `playwright-version` fails, this job must still run and
-    # fail (on an image tag that cannot be pulled), not be skipped. A skipped
-    # job can satisfy a required check and wave an untested change through.
-    needs: playwright-version
+    # Run even after release failure. A missing version fails image pull.
+    # With a valid version run the suite, then propagate upstream failure.
+    needs: release-tool-tests
     runs-on: ubuntu-24.04
     container:
-      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
+      image: mcr.microsoft.com/playwright:v${{ needs.release-tool-tests.outputs.version }}-noble
       # The runner's own uid, so the checkout and npm cache stay writable and
       # git does not refuse the workspace as owned by someone else. --ipc=host
       # is Playwright's advice for Chromium in Docker (shared-memory limits).
@@ -470,6 +484,14 @@ jobs:
             --reporter=line,github,html,json
           node scripts/assert-playwright-pr-smoke-results.mjs \
             pr-gate-results/pr-narrow-results.json tablet mobile
+      - name: Require successful release checks and image selection
+        if: ${{ !cancelled() }}
+        env:
+          RELEASE_RESULT: ${{ needs.release-tool-tests.result }}
+          IMAGE_VERSION: ${{ needs.release-tool-tests.outputs.version }}
+        run: |
+          test "$RELEASE_RESULT" = success
+          test -n "$IMAGE_VERSION"
       - name: Retain Playwright failure context
         if: always()
         uses: actions/upload-artifact@v7
@@ -482,25 +504,3 @@ jobs:
             pr-smoke-test-list.txt
           if-no-files-found: warn
           retention-days: 7
-
-  combined-build:
-    # Verifies the merged Vercel output (marketing root + booking shell under
-    # /app/) builds cleanly and writes the expected entrypoints and robots.txt.
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm ci --prefix website
-      - name: Build and verify combined output
-        run: |
-          node scripts/build-combined.mjs
-          test -f dist-combined/index.html
-          test -f dist-combined/app/index.html
-          test -f dist-combined/robots.txt
-          test -f dist-combined/sitemap.xml

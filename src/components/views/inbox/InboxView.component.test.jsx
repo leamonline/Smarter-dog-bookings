@@ -114,7 +114,12 @@ function baseState(overrides = {}) {
 
 // Mark as done lives in the thread header's More actions menu.
 function clickMarkAsDone() {
-  fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+  const trigger = screen.getByRole("button", { name: "More actions" });
+  fireEvent.click(trigger);
+  // Safari blurs the trigger without focusing the pressed menu button.
+  const item = screen.getByRole("menuitem", { name: "Mark as done" });
+  if (fireEvent.mouseDown(item)) fireEvent.blur(trigger, { relatedTarget: null });
+  fireEvent.mouseUp(item);
   fireEvent.click(screen.getByRole("menuitem", { name: "Mark as done" }));
 }
 

@@ -39,6 +39,14 @@ last_reviewed: YYYY-MM-DD
 
 Increment `version` when instructions, constraints or output contracts change materially. Small spelling or link repairs may retain the version. Preserve superseded prompts in `archive/` only when an issue, decision or production history still depends on them.
 
+## Development guidance
+
+[Push and retry guidance](../AGENTS.md#before-pushing-or-retrying-ci), version 1, 16 December 2026,
+is shared with [Claude Code](../CLAUDE.md#run-it). Evaluate changes against four scenarios.
+Related fixes should produce one validated push when authorised. A transient runner failure
+should lead to a targeted retry only if the head and prior evidence remain valid. A changed
+head needs fresh validation. A failed migration must follow its own release procedure.
+
 ## Repository skills
 
 - [Booking change](../.agents/skills/smarter-dog-booking-change/SKILL.md) routes authorised booking changes through the policy, write authority and verification sources (excludes generic intake, release reviews and unrelated UI/docs).

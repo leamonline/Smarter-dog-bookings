@@ -515,20 +515,12 @@ function AuthedApp({
                 currentDateStr={currentDateStr}
                 onNewBooking={openNewBooking}
                 onNewClient={openNewClient}
+                onNewDog={() => setShowAddDogModal(true)}
                 onOpenSearch={openSearch}
               />
             </>
           }
-          footer={
-            <MobileNavStrip
-              currentDateStr={currentDateStr}
-              onNewBooking={openNewBooking}
-              onNewClient={openNewClient}
-              onSignOut={signOut}
-              isOnline={isOnline}
-              user={user}
-            />
-          }
+          footer={<MobileNavStrip currentDateStr={currentDateStr} />}
         >
           <ErrorBoundary>
             <Suspense fallback={<LoadingSpinner />}>

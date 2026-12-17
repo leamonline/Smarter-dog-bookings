@@ -201,7 +201,7 @@ export function listTrustedContactLinks(client: SupabaseClient, humanId: string)
 
 /** The humans columns the inbox customer-context panel reads. */
 export const CUSTOMER_CONTEXT_COLS =
-  "id, name, surname, phone, email, address, notes, sms, whatsapp, history_flag";
+  "id, name, surname, phone, email, address, notes, sms, whatsapp, history_flag, updated_at";
 
 /** One customer's context row for the inbox panel; raw PostgREST result. */
 export function getCustomerContextProfile(client: SupabaseClient, humanId: string, signal?: AbortSignal) {

@@ -55,14 +55,14 @@ export function BookingCustomerPane({
           {onClose ? (
             // Docked at 1440px the pane is part of the layout, so there is
             // nothing to close.
-            <IconButton label="Close panel" variant="ghost" onClick={onClose} className="shrink-0 wide:hidden">
+            <IconButton label="Close panel" variant="ghost" onClick={onClose} className="min-h-12 min-w-12 shrink-0 wide:hidden">
               <X aria-hidden="true" size={18} />
             </IconButton>
           ) : null}
         </div>
         <PageHeaderSegmented
           ariaLabel="Panel view"
-          className="mt-3"
+          className="mt-3 w-full h-auto! [&>button]:flex-1 [&>button]:min-h-11 [&>button]:px-1"
           value={bookingOpen ? "booking" : "customer"}
           onChange={(value) => onExpand?.(value)}
           options={TABS}
@@ -72,7 +72,7 @@ export function BookingCustomerPane({
             <p className="min-w-0 flex-1 text-xs font-semibold text-brand-ink">
               The customer may want an appointment.
             </p>
-            <Button variant="quiet" size="sm" onClick={onDismissSuggestion} aria-label="Dismiss appointment suggestion">
+            <Button variant="quiet" size="sm" className="min-h-11 min-w-11" onClick={onDismissSuggestion} aria-label="Dismiss appointment suggestion">
               Dismiss
             </Button>
           </div>

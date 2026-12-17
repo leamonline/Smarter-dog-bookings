@@ -59,7 +59,7 @@ jobs:
           cache-dependency-path: website/package-lock.json
       - run: npm ci
       - run: npm run lint
-      - run: npm run test:run
+      # test:coverage runs the entire Vitest suite and enforces its thresholds.
       - run: npm run test:coverage
       - name: Archive coverage report
         uses: actions/upload-artifact@v7

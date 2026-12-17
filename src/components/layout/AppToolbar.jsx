@@ -1,12 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
-import { Menu, Search, UserPlus, Settings as SettingsIcon, LogOut, ExternalLink, ClipboardList } from "lucide-react";
-import { useWhatsAppUnread } from "../../supabase/hooks/useWhatsAppUnread";
-import { usePendingSignupsCount } from "../../supabase/hooks/usePendingSignupsCount";
-import { MOBILE_NAV, navLabelFor, navTargetFor, PRIMARY_NAV } from "./navConfig.jsx";
-import { Button, BrandStripe } from "../ui";
-
-import { MobileMenu, MobileTab } from "./MobileNavStrip.jsx";
+import { ChartColumn, ChevronDown, Dog, MessageCircle, User, Search, UserPlus, Settings as SettingsIcon, LogOut, ExternalLink, ClipboardList } from "lucide-react";
+import { PrimaryNavigation } from "./MobileNavStrip.jsx";
+import { Button } from "../ui";
 import "./staffNavigation.css";
 
 function StaffSearchButton({ onOpenSearch }) {
@@ -90,290 +86,99 @@ export function AppToolbar({
   user,
   onNewBooking,
   onNewClient,
+  onNewDog,
   onOpenSearch,
   currentDateStr,
   showSamplePreviewLabel = false,
 }) {
-  // openMenu is null | "tools" | "account" — only one dropdown
-  // is open at a time, and outside-click clears whichever one is showing.
   const [openMenu, setOpenMenu] = useState(null);
-  const toolsMenuRef = useRef(null);
-  const accountMenuRef = useRef(null);
+  const newRef = useRef(null);
+  const accountRef = useRef(null);
   const navigate = useNavigate();
-  const { unread: waUnread } = useWhatsAppUnread();
-  const waBadge = waUnread > 0 ? (waUnread > 99 ? "99+" : String(waUnread)) : null;
-  const { count: pendingSignups } = usePendingSignupsCount();
-  const humansBadge =
-    pendingSignups > 0 ? (pendingSignups > 99 ? "99+" : String(pendingSignups)) : null;
   const initials = initialsFromUser(user);
+  const toggle = name => setOpenMenu(current => current === name ? null : name);
+  const close = () => setOpenMenu(null);
 
   useEffect(() => {
     if (!openMenu) return;
-    const handleClick = (e) => {
-      const inside =
-        toolsMenuRef.current?.contains(e.target) ||
-        accountMenuRef.current?.contains(e.target);
-      if (!inside) setOpenMenu(null);
-    };
-    const handleEscape = (event) => {
+    const container = openMenu === "new" ? newRef.current : accountRef.current;
+    function dismiss(event) {
+      if (!container.contains(event.target)) setOpenMenu(null);
+    }
+    function escape(event) {
       if (event.key !== "Escape") return;
       setOpenMenu(null);
-      const menu = openMenu === "tools" ? toolsMenuRef : accountMenuRef;
-      menu.current?.querySelector("button")?.focus();
-    };
-    document.addEventListener("mousedown", handleClick);
-    document.addEventListener("keydown", handleEscape);
+      container.querySelector("[aria-expanded]")?.focus();
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape);
     return () => {
-      document.removeEventListener("mousedown", handleClick);
-      document.removeEventListener("keydown", handleEscape);
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape);
     };
   }, [openMenu]);
 
-  if (unfolded) {
-    return (
-      <nav aria-label="Primary" className="unfolded-nav relative flex items-center gap-1 bg-white">
-        <NavLink to="/" aria-label="Smarter Dog home" className="unfolded-logo flex h-11 shrink-0 items-center">
-          <BrandWordmark className="h-6 w-[88px] lg:w-[113px]" />
-        </NavLink>
-        {showSamplePreviewLabel && <SamplePreviewLabel />}
-        {MOBILE_NAV.map(item => (
-          <MobileTab key={item.key} item={item} currentDateStr={currentDateStr} unread={waUnread} />
-        ))}
-        <MobileMenu currentDateStr={currentDateStr} unread={waUnread} pendingSignups={pendingSignups}
-          onNewBooking={onNewBooking} onNewClient={onNewClient} isOnline={isOnline} user={user} onSignOut={onSignOut} />
-        {onOpenSearch && <StaffSearchButton onOpenSearch={onOpenSearch} />}
-        <Button variant="primary" className="unfolded-new" aria-label="New booking" onClick={() => onNewBooking()}><PlusGlyph /> New</Button>
-        <BrandStripe className="staff-stripe-phone" />
-      </nav>
-    );
-  }
+  const creationActions = [
+    ["New booking", PlusGlyph, onNewBooking],
+    ["New customer", UserPlus, onNewClient],
+    ["New dog", Dog, onNewDog],
+    ["New message", MessageCircle, () => navigate("/inbox?compose=new")],
+  ];
 
   return (
-    <>
-      {/* ── Desktop header (lg+) ──
-          Quiet chrome: white surface, hairline rule, ink typography. The
-          nav frames the work rather than competing with it — the only
-          saturated colour up here is signal (badges, the one CTA). */}
-      {/* The flyer stripe across the top of every staff screen (flyer visual language, decision 4). */}
-      <div className="staff-stripe hidden lg:block">
-        <BrandStripe />
-      </div>
-      <div className="staff-desktop-toolbar hidden lg:flex items-center gap-2 -mx-[var(--app-gutter)] px-[var(--app-gutter)] py-2 bg-white text-slate-700 border-b border-slate-200">
-        <NavLink to="/" className="shrink-0 no-underline" aria-label="Smarter Dog home">
-          <BrandWordmark className="h-7 w-[132px]" />
-        </NavLink>
-        {showSamplePreviewLabel && <SamplePreviewLabel />}
-
-        {/* Primary nav — sits inline next to the logo to keep the right
-            side clear for the New booking CTA. One uniform active state;
-            the icon + label pair does the wayfinding. */}
-        <nav className="flex items-center gap-0.5 ml-1 xl:ml-2" aria-label="Primary">
-          {PRIMARY_NAV.map((item) => {
-            const ariaLabel = navLabelFor(item, waUnread, pendingSignups);
-            return (
-              <NavLink
-                key={item.to}
-                to={navTargetFor(item, currentDateStr)}
-                end={item.to === "/"}
-                aria-label={ariaLabel}
-                className={({ isActive }) =>
-                  `group relative inline-flex shrink-0 items-center gap-1 h-10 px-0.5 min-[90rem]:px-2.5 rounded-tile no-underline transition-all duration-150 ${
-                    isActive
-                      ? "bg-sd-sky-tint text-brand-cyan font-bold"
-                      : "bg-transparent text-slate-600 hover:bg-slate-100 hover:text-brand-ink font-semibold"
-                  }`
-                }
-                title={item.label}
-              >
-                <span className="hidden min-[76rem]:block transition-transform duration-150 group-hover:scale-110 shrink-0" aria-hidden="true">
-                  {item.icon}
-                </span>
-                <span className="whitespace-nowrap text-body leading-none tracking-tight xl:text-sm">{item.label}</span>{" "}
-                {item.to === "/inbox" && waBadge && (
-                  <span
-                    className="ml-0.5 min-w-[20px] h-[18px] px-1 rounded-full bg-brand-coral-dark text-white text-micro font-black flex items-center justify-center leading-none shadow-[0_1px_3px_rgba(0,0,0,0.2)]"
-                    aria-hidden="true"
-                  >
-                    {waBadge}
-                  </span>
-                )}
-                {item.to === "/humans" && humansBadge && (
-                  <span
-                    className="ml-0.5 min-w-[20px] h-[18px] px-1 rounded-full bg-brand-yellow text-brand-ink text-micro font-black flex items-center justify-center leading-none shadow-[0_1px_3px_rgba(0,0,0,0.2)]"
-                    aria-hidden="true"
-                  >
-                    {humansBadge}
-                  </span>
-                )}
-              </NavLink>
-            );
-          })}
-        </nav>
-
-        <div className="flex-1" />
-
-        {onOpenSearch && <StaffSearchButton onOpenSearch={onOpenSearch} />}
-
-        {/* Primary CTA — New booking. The one filled control in the bar:
-            solid purple, no glow, so the board below keeps gold for "the
-            next thing to do". */}
+    <div className={`staff-toolbar ${unfolded ? "unfolded-nav" : ""}`}>
+      <div aria-hidden="true" className="staff-banner-stripe" />
+      <NavLink to="/" aria-label="Smarter Dog home" className="staff-home">
+        <BrandWordmark className="h-7 w-full" />
+      </NavLink>
+      {showSamplePreviewLabel && <SamplePreviewLabel />}
+      <PrimaryNavigation currentDateStr={currentDateStr} />
+      {onOpenSearch && <StaffSearchButton onOpenSearch={onOpenSearch} />}
+      <div className="staff-create" ref={newRef}>
         {onNewBooking && (
-          <Button
-            variant="strong"
-            onClick={onNewBooking}
-            className="h-10 shrink-0"
-            aria-label="New booking (press N)"
-            iconLeft={<PlusGlyph />}
-          >
-            <span className="xl:hidden">New</span>
-            <span className="hidden xl:inline">New booking</span>
-          </Button>
-        )}
-
-        {/* Secondary CTA — set up a brand-new customer + dog(s) + first
-            booking in one guided wizard. Quieter than New booking. */}
-        {onNewClient && (
-          <Button
-            variant="ghost"
-            onClick={onNewClient}
-            className="h-10 shrink-0 px-3.5"
-            aria-label="New customer"
-            iconLeft={<UserPlus size={16} strokeWidth={2.4} aria-hidden="true" />}
-          >
-            <span className="hidden min-[90rem]:inline">Customer</span>
-          </Button>
-        )}
-
-        {/* Tools & settings — quieter menu holding Settings + the
-            keyboard-shortcuts reference. */}
-        <div ref={toolsMenuRef} className="relative">
-          <button
-            onClick={() => setOpenMenu((m) => (m === "tools" ? null : "tools"))}
-            aria-label="Tools and settings"
-            aria-expanded={openMenu === "tools"}
-            aria-haspopup="menu"
-            title="Tools and settings"
-            className={`tap-target w-10 h-10 rounded-tile flex items-center justify-center cursor-pointer transition-colors ${
-              openMenu === "tools"
-                ? "bg-slate-100 text-brand-ink"
-                : "text-slate-500 hover:bg-slate-100 hover:text-brand-ink"
-            }`}
-          >
-            <Menu size={18} strokeWidth={2.2} aria-hidden="true" />
+          <button className="staff-book-direct" aria-label="New booking (press N)" onClick={() => { close(); onNewBooking(); }}>
+            <PlusGlyph /> New booking
           </button>
-
-          {openMenu === "tools" && (
-            <div
-              role="menu"
-              aria-label="Tools and settings"
-              className="absolute top-11 right-0 z-50 bg-white border border-slate-200 rounded-tile shadow-elevated min-w-[230px] overflow-hidden animate-[fadeIn_0.12s_ease-out]"
-            >
-              <button
-                onClick={() => { navigate("/needs-attention"); setOpenMenu(null); }}
-                className="flex items-center gap-2.5 w-full px-4 py-3 border-none cursor-pointer text-sm font-semibold text-brand-ink bg-transparent hover:bg-slate-50 transition-colors text-left font-[inherit]"
-              >
-                <ClipboardList size={16} strokeWidth={2.2} className="shrink-0 text-slate-500" aria-hidden="true" />
-                Needs Attention
+        )}
+        <button aria-label="New" aria-expanded={openMenu === "new"} onClick={() => toggle("new")}>
+          <span className="staff-new-label"><PlusGlyph /> New</span>
+          <ChevronDown size={16} aria-hidden="true" />
+        </button>
+        {openMenu === "new" && (
+          <div role="group" aria-label="New" className="staff-dropdown">
+            {creationActions.map(([label, Icon, action]) => action && (
+              <button key={label} onClick={() => { close(); action(); }}>
+                <Icon size={17} aria-hidden="true" /> {label}
               </button>
-              <button
-                onClick={() => { navigate("/settings"); setOpenMenu(null); }}
-                className="flex items-center gap-2.5 w-full px-4 py-3 border-none cursor-pointer text-sm font-semibold text-brand-ink bg-transparent hover:bg-slate-50 transition-colors text-left font-[inherit]"
-              >
-                <SettingsIcon size={16} strokeWidth={2.2} className="shrink-0 text-slate-500" aria-hidden="true" />
-                Settings
-              </button>
-              <div className="h-px bg-slate-200 mx-3" />
-              <div className="px-4 py-3">
-                <div className="text-label text-ink-muted mb-2">Handy shortcuts</div>
-                <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-slate-600">
-                  <kbd className="bg-slate-100 rounded px-1.5 py-0.5 font-mono text-caption font-semibold text-slate-700">N</kbd><span>New booking</span>
-                  <kbd className="bg-slate-100 rounded px-1.5 py-0.5 font-mono text-caption font-semibold text-slate-700">T</kbd><span>Jump to today</span>
-                  <kbd className="bg-slate-100 rounded px-1.5 py-0.5 font-mono text-caption font-semibold text-slate-700">&larr; &rarr;</kbd><span>Move between weeks</span>
-                </div>
-              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      <div ref={accountRef} className="relative">
+        <button className="staff-account" aria-label="Account menu" aria-expanded={openMenu === "account"}
+          onClick={() => toggle("account")}>
+          <span>{initials || <User size={18} />}</span><ChevronDown size={15} />
+        </button>
+        {openMenu === "account" && (
+          <div role="group" aria-label="Account menu" className="staff-dropdown staff-account-panel" onClick={event => { if (event.target.closest("a,button")) close(); }}>
+            <NavLink to="/reports"><ChartColumn size={17} /> Reports</NavLink>
+            <NavLink to="/needs-attention"><ClipboardList size={17} /> Needs Attention</NavLink>
+            <NavLink to="/settings"><SettingsIcon size={17} /> Settings</NavLink>
+            <div className="border-y border-slate-200 px-4 py-3 text-xs text-slate-600">
+              <strong>Handy shortcuts</strong>
+              <div>N · New booking</div><div>T · Jump to today</div><div>← → · Move between weeks</div>
             </div>
-          )}
-        </div>
-
-        {/* Account — the user's identity, the customer portal and signing
-            out. Avatar shows their initials. */}
-        <div ref={accountMenuRef} className="relative">
-          <button
-            onClick={() => setOpenMenu((m) => (m === "account" ? null : "account"))}
-            aria-label="Account menu"
-            aria-expanded={openMenu === "account"}
-            aria-haspopup="menu"
-            title="Account"
-            className={`tap-target w-10 h-10 rounded-full flex items-center justify-center cursor-pointer transition-colors font-display text-sm font-extrabold ${
-              openMenu === "account"
-                ? "bg-brand-ink text-white"
-                : "bg-brand-ink/10 text-brand-ink hover:bg-brand-ink/15"
-            }`}
-          >
-            {initials || (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="12" cy="8" r="4" /><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" />
-              </svg>
+            <a href="/book" target="_blank" rel="noopener noreferrer">
+              {PawIcon} Customer Portal <ExternalLink size={14} />
+            </a>
+            {isOnline && user && (
+              <button className="text-brand-coral" onClick={() => onSignOut()}><LogOut size={17} /> Log out</button>
             )}
-          </button>
-
-          {openMenu === "account" && (
-            <div role="menu" className="absolute top-11 right-0 z-50 bg-white border border-slate-200 rounded-tile shadow-elevated min-w-[220px] overflow-hidden animate-[fadeIn_0.12s_ease-out]">
-              <a
-                href="/book"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setOpenMenu(null)}
-                className="flex items-center gap-2.5 w-full px-4 py-3 no-underline text-sm font-semibold text-brand-ink hover:bg-slate-50 transition-colors"
-              >
-                {PawIcon}
-                Customer Portal
-                <ExternalLink size={14} strokeWidth={2} className="ml-auto text-slate-400" aria-hidden="true" />
-              </a>
-
-              {isOnline && user && (
-                <>
-                  <div className="h-px bg-slate-200 mx-3" />
-                  <button
-                    onClick={() => { onSignOut(); setOpenMenu(null); }}
-                    className="flex items-center gap-2.5 w-full px-4 py-3 border-none cursor-pointer text-sm font-semibold text-brand-coral bg-transparent hover:bg-brand-coral-light transition-colors text-left font-[inherit]"
-                  >
-                    <LogOut size={16} strokeWidth={2} className="shrink-0" aria-hidden="true" />
-                    Log out
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
-
-      {/* The compact Inbox keeps navigation in this row while the
-          conversation uses the space normally occupied by the bottom bar. */}
-      <div className="staff-mobile-toolbar relative lg:hidden max-md:keyboard:hidden -mx-[var(--app-gutter)] px-3 sm:px-5 pb-2 short:pb-1 pt-2 short:pt-1 flex items-center gap-2 bg-white text-slate-700">
-        {/* Phones: a 4px flyer stripe drawn inside the bar's own bottom padding,
-            so it adds no height. Phone layouts (the day stack's toast against
-            Check out, #1001) depend on every pixel up here. */}
-        <BrandStripe className="staff-stripe-phone" />
-        <NavLink to="/" className="staff-mobile-logo shrink-0 no-underline" aria-label="Smarter Dog home">
-          <BrandWordmark className="h-6 w-[88px] lg:w-[113px]" />
-        </NavLink>
-        {showSamplePreviewLabel && <SamplePreviewLabel />}
-        <div className="flex-1" />
-        <div id="staff-compact-inbox-action" className="staff-compact-inbox-action hidden shrink-0" />
-        {onOpenSearch && <StaffSearchButton onOpenSearch={onOpenSearch} />}
-        <MobileMenu
-          compactInbox
-          currentDateStr={currentDateStr}
-          unread={waUnread}
-          pendingSignups={pendingSignups}
-          onNewBooking={onNewBooking}
-          onNewClient={onNewClient}
-          isOnline={isOnline}
-          user={user}
-          onSignOut={onSignOut}
-        />
-      </div>
-    </>
+    </div>
   );
 }

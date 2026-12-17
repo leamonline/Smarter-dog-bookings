@@ -94,6 +94,13 @@ Implementation does not silently overrule signed product policy. Record a materi
 - Edge Function changes also require `npm run check:edge-types` and the relevant Deno tests. Database changes require `npm run test:db`; capacity races also require `npm run test:db:concurrency`.
 - A green build alone is not completion. Confirm acceptance criteria, migration/rollout readiness, documentation and observable behaviour.
 
+## Before pushing or retrying CI
+
+- Keep related fixes in local commits and send them together in one reviewable push when authorised. Keep unrelated work separate. Do not push speculative fixes or empty commits to restart CI.
+- Review the final diff, run focused checks and the applicable validation bar above, and resolve local failures first. Include coverage for test discovery or coverage changes, the combined build for output changes and the relevant browser, database and Edge checks. Record the tested revision and results. If a check needs a hosted runner, record what remains unverified and why. Local results never replace a required check.
+- Inspect the failing job log and confirm the PR head SHA before retrying. For a confirmed transient runner failure on the same SHA, prefer an authorised rerun of failed jobs and any jobs that depend on them when earlier passes remain valid. Preserve any gate that needs fresh evidence for the same run attempt. Never retry a deployment or migration under this guidance.
+- If the head changes, validate the new revision. Before merging, verify all required and applicable checks under the [merge procedure](docs/project-management.md#merging-a-pull-request). Preserve validation for every deployed main commit.
+
 ## When asked to merge
 
 Treat “merge” as authorisation to finish merging the named pull request or the
