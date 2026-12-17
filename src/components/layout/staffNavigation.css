@@ -22,23 +22,6 @@
   & .compose-actions { margin-top: 0; }
 }
 
-@media (orientation: portrait) {
-  .staff-unfolded {
-    & .inbox-columns { grid-template-columns: minmax(0, 1fr); }
-    & [data-inbox-pane="list"] .inbox-thread,
-    & [data-inbox-pane="thread"] .inbox-list,
-    & [data-inbox-pane="context"] :is(.inbox-thread, .inbox-list) { display: none; }
-    & .thread-back { display: inline-flex; }
-  }
-}
-@media (orientation: landscape) and (width >= 48rem) {
-  .staff-unfolded {
-    & .inbox-columns { grid-template-columns: clamp(17rem, 32%, 23rem) minmax(0, 1fr); }
-    & .inbox-list, & .inbox-thread { display: flex; }
-    & .thread-back { display: none; }
-  }
-}
-
 /* Keep the same textarea and history entry through a keyboard pan. Allow
    keyboard focus to reach the list again without remounting either pane. */
 :root[data-keyboard-open] .staff-unfolded:has(.compose-reply textarea:focus, .inbox-list-search:focus) {
@@ -331,4 +314,53 @@
 }
 @media (width < 23rem) {
   .care-review > div:has(select) { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Inbox owns its split independently of staff navigation and md. */
+[data-inbox-layout="single"] {
+  & .inbox-columns { grid-template-columns: minmax(0, 1fr); }
+  & .thread-back { display: inline-flex; }
+  & .inbox-context { position: absolute; width: 100%; }
+  & .thread-toolbar-context { display: none; }
+}
+[data-inbox-layout="split"] {
+  & .inbox-list { border-right-width: 1px; }
+  & .thread-back { display: none; }
+}
+@media (width < 48rem) {
+  [data-inbox-layout="split"] {
+    & .inbox-columns { grid-template-columns: clamp(224px, 100% - 360px, 240px) minmax(0, 1fr); }
+    & .inbox-context { width: min(520px, 100%); }
+  }
+}
+.inbox-list {
+  container-type: inline-size;
+  & .inbox-list-controls { padding-inline: .5rem; }
+  & [aria-label="Inbox views"] {
+    height: auto;
+    max-width: 100%;
+    & button { min-width: 44px; min-height: 44px; height: auto; padding-inline: .375rem; }
+  }
+  & .inbox-failures {
+    min-height: 44px;
+    padding-inline: .5rem;
+    font-size: .75rem;
+    background: var(--color-rose-50);
+    color: var(--color-rose-800);
+  }
+  & .inbox-list-search::-webkit-search-cancel-button { display: none; }
+  & .inbox-row-open:disabled { cursor: not-allowed; background: var(--color-slate-100); }
+}
+@container (width < 320px) {
+  .inbox-list-controls [aria-label="Inbox views"] {
+    width: 100%;
+    & button { padding-inline: .125rem; flex-grow: 1; }
+  }
+  .inbox-search-actions {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    & > div:first-child { flex-basis: 100%; }
+  }
+  .inbox-conversation-row { padding-inline: .25rem; }
+  .inbox-conversation-row .inbox-row-open { padding-inline: .25rem; }
 }

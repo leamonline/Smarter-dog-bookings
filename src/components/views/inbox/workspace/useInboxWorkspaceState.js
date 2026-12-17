@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { appendSlotOffer } from "./inboxWorkspaceModel.js";
 
+import { useMediaQuery } from "../../../../hooks/useMediaQuery";
 import { SINGLE_THREAD } from "../../../layout/unfolded";
 
 // Marks the one extra history entry this hook pushes so a Back press can be
@@ -123,11 +124,26 @@ function mobileDepth(state) {
   return 0;
 }
 
-function isMobileViewport() {
-  return typeof window !== "undefined" && window.matchMedia?.(SINGLE_THREAD).matches === true;
+// Observe the actual column space after navigation, gutters and safe insets.
+// The compact list needs 224px and the thread needs 336px. Never use visual
+// viewport height for navigation (it changes every time a keyboard opens).
+function useInsufficientWidth(rootRef) {
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    const root = rootRef?.current;
+    if (!root || typeof ResizeObserver === "undefined") return;
+    const measure = () => setNarrow(root.clientWidth > 0 && root.clientWidth < 560);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [rootRef]);
+  return narrow;
 }
 
 export function useInboxWorkspaceState({
+  rootRef,
+  onPanePop,
   initialConversationId,
   initialDateStr,
   onSelectConversation,
@@ -137,11 +153,14 @@ export function useInboxWorkspaceState({
     { initialConversationId, initialDateStr },
     initialState,
   );
-  const [isMobile, setIsMobile] = useState(isMobileViewport);
+  const insufficientWidth = useInsufficientWidth(rootRef);
+  const isMobile = useMediaQuery(SINGLE_THREAD) || insufficientWidth;
   const stateRef = useRef(state);
   const onSelectConversationRef = useRef(onSelectConversation);
   const liveSentinelRef = useRef(false);
   const popInFlightRef = useRef(false);
+  const onPanePopRef = useRef(onPanePop);
+  onPanePopRef.current = onPanePop;
 
   stateRef.current = state;
   onSelectConversationRef.current = onSelectConversation;
@@ -182,15 +201,6 @@ export function useInboxWorkspaceState({
     dispatch({ type: "pane-back" });
   }, []);
 
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return undefined;
-    const mediaQuery = window.matchMedia(SINGLE_THREAD);
-    const handleChange = (event) => setIsMobile(event.matches);
-    mediaQuery.addEventListener("change", handleChange);
-    setIsMobile(mediaQuery.matches);
-    return () => mediaQuery.removeEventListener("change", handleChange);
-  }, []);
-
   // Registered for the life of the hook rather than for the life of the mobile
   // breakpoint, and it acts only on the entry we pushed. Two reasons, both
   // about continuity:
@@ -215,6 +225,7 @@ export function useInboxWorkspaceState({
     const handlePopState = () => {
       // Not our entry: let the router answer the Back press.
       if (!liveSentinelRef.current) return;
+      onPanePopRef.current?.();
       liveSentinelRef.current = false;
       popInFlightRef.current = false;
       const currentState = stateRef.current;
@@ -228,7 +239,7 @@ export function useInboxWorkspaceState({
     return () => window.removeEventListener("popstate", handlePopState);
   }, [installSentinel, moveBackOnePane]);
 
-  // Only the stacked layout gets an entry: at md+ the list and thread are
+  // Only the stacked layout gets an entry: in split view the list and thread are
   // side by side, so picking a conversation is not a screen change and must
   // not push history. Crossing into the stacked layout with a pane already
   // open installs one, and crossing out simply leaves it — a Back press then
@@ -279,5 +290,5 @@ export function useInboxWorkspaceState({
     },
   }), [consumeSentinel, moveBackOnePane]);
 
-  return { state, actions };
+  return { state, actions, singleThread: isMobile };
 }

@@ -118,3 +118,19 @@ describe("ConversationPane", () => {
     expect(onSelectConversation).not.toHaveBeenCalled();
   });
 });
+
+it("keeps nonadjacent days in queue order with real timestamps in Needs you", () => {
+  const items = conversations.map((row, i) => ({
+    ...row, last_message_at: i === 1 ? "2026-08-02T10:00:00Z" : "2026-08-01T10:00:00Z",
+  }));
+  renderPane({ displayedConversations: items, openMode: "needs" });
+  const list = screen.getByRole("list", { name: "Conversations" });
+  expect(within(list).getAllByRole("heading").map(el => el.textContent)).toEqual(["In priority order"]);
+  expect(within(list).getAllByRole("button").map(el => el.textContent.slice(0, 3)))
+    .toEqual(["Amy", "Bea", "Car"]);
+  const times = [...list.querySelectorAll("[data-inbox-timestamp]")];
+  expect(times.map(el => el.title)).toEqual(items.map(item =>
+    new Date(item.last_message_at).toLocaleString("en-GB", {
+      timeZone: "Europe/London", dateStyle: "medium", timeStyle: "short",
+    })));
+});

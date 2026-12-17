@@ -19,7 +19,7 @@
 //   - Template picker for messages outside the 24h window
 //
 // This file orchestrates; the pieces do the work (Debt 10):
-//   useInboxListState      — the six list modes (`?filter=` in the URL),
+//   useInboxListState      — the primary views (`?filter=` in the URL),
 //                             search and the bulk selection
 //   useInboxActionHandlers — the hook actions wrapped with their toasts
 //   useOutboundCompose     — the "New message" composer + land-in-thread
@@ -125,7 +125,11 @@ export function InboxView({
   // mount starts its own booking-policy poller.
   const dailyDogCap = dailyDogCapProp ?? DAILY_DOG_CAP;
   const initialDateStr = useMemo(() => toLocalDateStr(new Date()), []);
-  const { state: workspaceState, actions: workspaceActions } = useInboxWorkspaceState({
+  const rootRef = useRef(null);
+  const list = useInboxListState({ conversations, isAppThreadId });
+  const { state: workspaceState, actions: workspaceActions, singleThread } = useInboxWorkspaceState({
+    rootRef,
+    onPanePop: list.restoreFilter,
     initialConversationId: selectedId,
     initialDateStr,
     onSelectConversation: selectConversation,
@@ -198,8 +202,8 @@ export function InboxView({
     // Docked, the rail is a column of its own and can stay put. Narrower it is
     // an overlay covering the thread, so it steps aside to show the reply the
     // times just landed in. See ./dockedRail for the breakpoint.
-    if (!isRailDocked()) workspaceActions.closeContext();
-  }, [selectedId, selectedWork.draft, workspaceActions]);
+    if (singleThread || !isRailDocked()) workspaceActions.closeContext();
+  }, [selectedId, selectedWork.draft, workspaceActions, singleThread]);
 
   const customerContext = useCustomerContext(selectedConversation?.human_id ?? null);
   const todayStr = toLocalDateStr(new Date());
@@ -246,7 +250,7 @@ export function InboxView({
       // On tablet and phone the Booking panel is an overlay with its own
       // focus trap; step it aside so New booking gets focus, and staff land
       // back on the chat when it closes. Selections are kept.
-      if (!isRailDocked()) workspaceActions.closeContext();
+      if (singleThread || !isRailDocked()) workspaceActions.closeContext();
       // New booking reads the staff calendar's week-scoped day settings and
       // bookings. The inbox diary loads its own dates, so move the calendar
       // to the chosen week first — otherwise a date outside the loaded week
@@ -270,7 +274,7 @@ export function InboxView({
         },
       });
     };
-  }, [onNewBooking, onShowCalendarDate, humanId, selectedId, customerContext.refetch, workspaceActions]);
+  }, [onNewBooking, onShowCalendarDate, humanId, selectedId, customerContext.refetch, workspaceActions, singleThread]);
 
   // Only offer SMS as an explicit alternate when the matched customer has
   // SMS enabled and an existing SMS thread for the same destination. Retrying
@@ -365,7 +369,6 @@ export function InboxView({
     onComposeForHuman: composeForHuman,
   });
 
-  const list = useInboxListState({ conversations });
   const completionQueueRef = useRef(null);
   completionQueueRef.current = { selectedId, conversations: list.displayedConversations };
 
@@ -400,6 +403,7 @@ export function InboxView({
   // in Done. Both use the existing bulk close / reopen; nothing new is
   // written. App threads cannot be closed, as before.
   const handleBulkAction = useCallback(async () => {
+    if (loadingList || listError || actionInFlight || bulkBusy) return;
     const ids = [...selectedIds].filter((id) => !isAppThreadId(id));
     if (ids.length === 0) {
       toast.show("In-app conversations stay in the inbox.", "info");
@@ -407,19 +411,18 @@ export function InboxView({
     }
     setBulkBusy(true);
     try {
-      const res = list.listFilter === "done" ? await bulkReopen(ids) : await bulkClose(ids);
+      const res = list.reopening ? await bulkReopen(ids) : await bulkClose(ids);
       if (res?.ok) clearSelection();
       return res;
     } finally {
       setBulkBusy(false);
     }
-  }, [bulkClose, bulkReopen, list.listFilter, selectedIds, clearSelection, toast]);
+  }, [bulkClose, bulkReopen, list.reopening, selectedIds, clearSelection, toast, loadingList, listError, actionInFlight, bulkBusy]);
 
   // Fill from the shell's real top edge to the viewport bottom rather
   // than guessing the top chrome with a magic number — robust to the
   // toolbar wrapping or a banner appearing. The h-[calc(...)] class
   // stays as the first-paint fallback until the hook measures.
-  const rootRef = useRef(null);
   // Pin the frame first (touch only), then measure the shell inside it.
   useVisualViewportFrame();
   const fillHeight = useFillViewportHeight(rootRef, { bottomGapPx: 8 });
@@ -438,6 +441,21 @@ export function InboxView({
       trimmedQuery={list.trimmedQuery}
       listFilter={list.listFilter}
       filterCounts={list.filterCounts}
+      openMode={list.openMode}
+      modeCounts={list.modeCounts}
+      onChooseMode={list.chooseMode}
+      selectionClosed={list.selectionClosed}
+      onRowAction={async (id, closed) => {
+        const row = list.displayedConversations.find((c) => c.id === id);
+        if (!row || isAppThreadId(id) || Boolean(row.closed_at) !== closed || bulkBusy || actionInFlight) return;
+        setBulkBusy(true);
+        try {
+          if (id === selectedId && !closed) return await handleResolveConversation();
+          return await (closed ? bulkReopen([id]) : bulkClose([id]));
+        } finally {
+          setBulkBusy(false);
+        }
+      }}
       onFilterChange={list.setListFilter}
       conversationSummary={list.conversationSummary}
       selectedId={selectedId}
@@ -474,12 +492,13 @@ export function InboxView({
     return sendTemplate(template, paramValues);
   }, [alternateSms, selectedConversation, sendTemplate]);
 
-  const threadPane = list.selecting ? (
+  const selectionSummary = list.selecting && (
     <SelectionSummary
       names={list.displayedConversations.filter((conversation) => list.selectedIds.has(conversation.id)).map(displayName)}
-      view={list.listFilter === "done" ? "done" : "all"}
+      view={list.reopening ? "done" : "all"}
     />
-  ) : (
+  );
+  const threadPane = (
     <ThreadPane
       selectedId={selectedId}
       hasConversations={conversations.length > 0}
@@ -493,7 +512,7 @@ export function InboxView({
       dogNames={dogNames}
       loadingDetail={loadingDetail || appInbox.loadingThread}
       detailError={(isAppThreadId(selectedId) ? null : detailError) || appInbox.threadError}
-      actionInFlight={actionInFlight || appInbox.sending || appInbox.replyChannel === "pending"}
+      actionInFlight={list.selecting || actionInFlight || appInbox.sending || appInbox.replyChannel === "pending"}
       draftValue={selectedWork.draft}
       onDraftChange={(value) => workspaceActions.setDraft(selectedId, value)}
       onSend={sendReply}
@@ -605,11 +624,17 @@ export function InboxView({
     <div className="inbox-workspace flex min-h-0 flex-col">
       <InboxWorkspaceShell
         rootRef={rootRef}
+        singleThread={singleThread}
         fillHeight={fillHeight}
-        mobilePane={workspaceState.mobilePane}
+        mobilePane={list.selecting ? "list" : workspaceState.mobilePane}
         contextOpen={workspaceState.contextOpen}
         conversationPane={conversationPane}
-        threadPane={threadPane}
+        threadPane={(
+          <>
+            {selectionSummary}
+            <div className={list.selecting ? "hidden" : "contents"}>{threadPane}</div>
+          </>
+        )}
         contextPane={contextPane}
         onPaneBack={workspaceActions.paneBack}
         onDismissContext={workspaceActions.closeContext}

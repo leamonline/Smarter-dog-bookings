@@ -19,7 +19,7 @@ test("a long reply stays above the keyboard through rotation and review", async 
   await page.goto("/staff/inbox");
   const list = page.getByRole("region", { name: "Conversations", exact: true });
   await list.getByRole("button", { name: /Sarah Jones/ }).click();
-  await expect(list).toBeHidden();
+  await expect(list).toBeInViewport({ ratio: 1 });
   const field = page.getByRole("textbox", { name: "Write a reply" });
   const send = page.getByRole("button", { name: "Send", exact: true });
   const draft = "Wednesday at nine works well. ".repeat(19);
@@ -57,7 +57,7 @@ test("a long reply stays above the keyboard through rotation and review", async 
   await page.getByRole("button", { name: "Cancel edit" }).click();
   await page.setViewportSize(portrait);
   await setVisibleArea(page, portrait.height);
-  await expect(list).toBeHidden();
+  await expect(list).toBeInViewport({ ratio: 1 });
   await expect(field).toHaveValue(draft);
 });
 

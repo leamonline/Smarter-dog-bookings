@@ -106,6 +106,26 @@ The initials button opens Reports, Needs Attention, Settings, shortcuts and
 account actions. New offers booking, customer, dog and message creation.
 On larger screens the split button also opens a booking directly.
 
+## Inbox list and thread
+
+Keep the page heading **Inbox** and the segments **Open N**, **Unread N**
+and **Done**. Use one Filters menu for the optional open queues and selection.
+Keep the failure shortcut alongside search, Filters and New message on phones.
+Give each row a separate 44px overflow target. Keep compact rows at least
+56px high except on short phones below 600 × 720 CSS pixels (44px).
+See [Inbox triage](../product/user-flows.md#inbox-triage) for queue semantics.
+
+Use one pane below 600 CSS pixels, on a coarse-pointer cover below 520px
+layout height, or with less than 560px left after navigation, gutters and
+reported safe insets. This reserves 224px for the list and 336px for replies.
+Otherwise split the list and thread, including in unfolded portrait.
+At 626px with standard gutters the list is 240px. At 1280px it is 300px.
+Only the single pane needs a thread Back button. The keyboard can give a
+focused field more space without changing this navigation decision.
+
+In narrow split, show the channel, More actions and a 44px one-line View
+appointment button when a visit exists. Keep Draft reply separate from Send.
+
 ## Inbox customer panel
 
 Show the current chat channel beside contact details. Offer Call and Email
@@ -114,9 +134,11 @@ Group each active dog’s breed, size, safety alerts and grooming notes together
 Staff can tap the full note to add or edit it, then save or cancel in place.
 Customer notes use the same controls. Retain the draft if saving fails.
 
-In landscape, keep the thread visible beside the open customer or appointment
-panel. The panel replaces the list where a third column would crowd the reply.
-Keep the primary links vertical beside the inbox in this two-column layout.
+In portrait or below 48rem, open the panel as a sheet over the workspace.
+In landscape from 48rem, replace the list with the panel and keep the thread
+visible beside it. Keep the existing vertical navigation where height permits.
+Return focus to the trigger on dismissal. The permanent third column starts
+at 90rem.
 
 Offer a private review below an incoming grooming request or safety concern.
 Keep the original message and reply separate. Ask staff to check the dog,

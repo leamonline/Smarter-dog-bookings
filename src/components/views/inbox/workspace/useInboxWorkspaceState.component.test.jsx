@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SINGLE_THREAD } from "../../../layout/unfolded";
 import { useInboxWorkspaceState } from "./useInboxWorkspaceState.js";
 
 const originalMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
@@ -8,7 +9,7 @@ function installMatchMedia(matches) {
   let changeListener = null;
   const mediaQuery = {
     matches,
-    media: "(max-width: 767px)",
+    media: SINGLE_THREAD,
     onchange: null,
     addEventListener: vi.fn((type, listener) => {
       if (type === "change") changeListener = listener;

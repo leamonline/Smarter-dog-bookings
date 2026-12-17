@@ -2,15 +2,18 @@
  * useInboxListState — the conversation list's mode, search and bulk
  * selection (Debt 10). Extracted from InboxWorkspaceController.jsx.
  *
- * The URL carries Unread or Done in `?filter=` (absent = Inbox). Search and the bulk
+ * The URL carries Unread or Done in `?filter=` (absent = Open). Search and the bulk
  * selection stay local: a search is a transient query, and a selection must
  * never outlive the rows the staff member can see.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useInboxMessageSearch } from "../hooks/useInboxMessageSearch.js";
 import {
   countInboxFilters,
+  countOpenModes,
+  OPEN_MODES,
+  type OpenMode,
   filterInboxConversations,
   parseInboxListFilter,
   searchInboxConversations,
@@ -22,28 +25,45 @@ import {
 
 export const INBOX_FILTER_PARAM = "filter";
 
+function withFilter(current: URLSearchParams, filter: InboxListFilter) {
+  const params = new URLSearchParams(current);
+  if (filter === "all") params.delete(INBOX_FILTER_PARAM);
+  else params.set(INBOX_FILTER_PARAM, filter);
+  return params;
+}
+
 export interface UseInboxListStateOptions<T extends InboxListConversation> {
   conversations: T[];
+  isAppThreadId: (id: string) => boolean;
 }
 
 export function useInboxListState<T extends InboxListConversation>({
   conversations,
+  isAppThreadId,
 }: UseInboxListStateOptions<T>) {
-  // ── View: Inbox, Unread or Done, read from the URL ──────────────────────
+  // ── View: Open, Unread or Done, read from the URL ──────────────────────
   const [searchParams, setSearchParams] = useSearchParams();
   const listFilter = parseInboxListFilter(searchParams.get(INBOX_FILTER_PARAM));
 
+  const [mode, setMode] = useState<OpenMode>("all");
+  const openMode = listFilter === "all" ? mode : "all";
+  // A replace made while unfolded changes only the workspace's extra
+  // history entry. When Back consumes that entry, retain the user's choice
+  // on the underlying list without adding a new navigation step.
+  const chosenFilter = useRef<InboxListFilter | null>(null);
+  function restoreFilter() {
+    const chosen = chosenFilter.current;
+    if (!chosen) return;
+    const params = new URLSearchParams(window.location.search);
+    if (parseInboxListFilter(params.get(INBOX_FILTER_PARAM)) === chosen) return;
+    setSearchParams(withFilter(params, chosen), { replace: true });
+  }
+
   const setListFilter = useCallback(
-    (next: InboxListFilter) => {
-      setSearchParams(
-        (prev) => {
-          const params = new URLSearchParams(prev);
-          if (next === "all") params.delete(INBOX_FILTER_PARAM);
-          else params.set(INBOX_FILTER_PARAM, next);
-          return params;
-        },
-        { replace: true },
-      );
+    (next: InboxListFilter, nextMode: OpenMode = "all") => {
+      chosenFilter.current = next;
+      setMode(nextMode);
+      setSearchParams((prev) => withFilter(prev, next), { replace: true });
     },
     [setSearchParams],
   );
@@ -69,9 +89,10 @@ export function useInboxListState<T extends InboxListConversation>({
     () => countInboxFilters(activeConversations, closedConversations),
     [activeConversations, closedConversations],
   );
+  const modeCounts = useMemo(() => countOpenModes(activeConversations), [activeConversations]);
   const filteredConversations = useMemo(
-    () => filterInboxConversations(listFilter, activeConversations, closedConversations),
-    [listFilter, activeConversations, closedConversations],
+    () => filterInboxConversations(listFilter, activeConversations, closedConversations, openMode),
+    [listFilter, activeConversations, closedConversations, openMode],
   );
   const searchResults = useMemo(
     () => searchInboxConversations(conversations, trimmedQuery, messageMatchIds),
@@ -91,49 +112,45 @@ export function useInboxListState<T extends InboxListConversation>({
   });
 
   // ── Select several (long-press a row, or "Select chats") ──────────
-  // `selecting` is the mode; `selectedIds` the chats picked in it. Both are
-  // cleared whenever the view or search mode changes, so a hidden row can
-  // never be closed by a selection the staff member can no longer see.
-  const [selecting, setSelecting] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  // The first pick locks a search selection to open or closed. Derive the
+  // actionable IDs synchronously, even before a realtime prune has committed.
+  const [selection, setSelection] = useState<{ ids: Set<string>; closed: boolean | null } | null>(null);
+  const clearSelection = useCallback(() => setSelection(null), []);
+  useEffect(clearSelection, [clearSelection, listFilter, openMode, searchQuery]);
+  const eligible = useMemo(() => new Map(displayedConversations
+    .filter((c) => !isAppThreadId(c.id))
+    .map((c) => [c.id, Boolean(c.closed_at)])), [displayedConversations, isAppThreadId]);
+  const selectedIds = useMemo(() => new Set([...(selection?.ids ?? [])]
+    .filter((id) => eligible.get(id) === selection?.closed)), [selection, eligible]);
   useEffect(() => {
-    setSelecting(false);
-    setSelectedIds(new Set());
-  }, [listFilter, isSearching]);
+    if (selection && selection.ids.size !== selectedIds.size) {
+      setSelection({ ids: selectedIds, closed: selectedIds.size ? selection.closed : null });
+    }
+  }, [selection, selectedIds]);
 
-  // A read update can remove a chat from Unread during a bulk selection.
-  // Never mark a hidden chat as done alongside the remaining visible ones.
-  useEffect(() => {
-    if (listFilter !== "unread" || !selecting) return;
-    const visible = new Set(displayedConversations.map(({ id }) => id));
-    setSelectedIds((prev) => {
-      const remaining = [...prev].filter((id) => visible.has(id));
-      return remaining.length === prev.size ? prev : new Set(remaining);
-    });
-  }, [displayedConversations, listFilter, selecting]);
+  function startSelecting(id?: string) {
+    if (id && !eligible.has(id)) return;
+    setSelection({ ids: new Set(id ? [id] : []), closed: id ? eligible.get(id)! : null });
+  }
 
-  const toggleSelect = useCallback((id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
-  // Long-press starts the mode with that chat picked; "Select chats" starts
-  // it with none.
-  const startSelecting = useCallback((id?: string) => {
-    setSelecting(true);
-    setSelectedIds(id ? new Set([id]) : new Set());
-  }, []);
-  const clearSelection = useCallback(() => {
-    setSelecting(false);
-    setSelectedIds(new Set());
-  }, []);
+  function toggleSelect(id: string) {
+    const closed = eligible.get(id);
+    if (closed == null || (selection?.closed != null && selection.closed !== closed)) return;
+    const ids = new Set(selectedIds);
+    if (!ids.delete(id)) ids.add(id);
+    setSelection({ ids, closed: ids.size ? closed : null });
+  }
+
+  function chooseMode(next: OpenMode) {
+    clearSelection();
+    clearSearch();
+    setListFilter("all", next);
+  }
 
   return {
     listFilter,
     setListFilter,
+    restoreFilter,
     searchQuery,
     setSearchQuery,
     clearSearch,
@@ -145,8 +162,15 @@ export function useInboxListState<T extends InboxListConversation>({
     filteredConversations,
     displayedConversations,
     filterCounts,
-    conversationSummary,
-    selecting,
+    conversationSummary: !isSearching && openMode !== "all"
+      ? `${OPEN_MODES[openMode]} · ${displayedConversations.length}`
+      : conversationSummary,
+    openMode,
+    chooseMode,
+    modeCounts,
+    selecting: selection !== null,
+    selectionClosed: selection?.closed ?? null,
+    reopening: selection?.closed ?? (listFilter === "done"),
     selectedIds,
     startSelecting,
     toggleSelect,

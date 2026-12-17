@@ -421,3 +421,15 @@ describe("ThreadPane — a number that said STOP", () => {
     expect(screen.queryByText("This reply goes by text message.")).not.toBeInTheDocument();
   });
 });
+
+it("opens the recorded appointment from the compact summary without rescheduling", () => {
+  const visit = { id: "b1", date: "2026-12-17", slot: "10:00", dogName: "Ruby", status: "Booked" };
+  const props = defaultProps({ todayStr: visit.date, upcomingBookings: [visit],
+    onOpenUpcomingBooking: vi.fn(), onRescheduleBooking: vi.fn() });
+  const { rerender } = render(<ThreadPane {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: /View appointment.*Ruby/ }));
+  expect(props.onOpenUpcomingBooking).toHaveBeenCalledWith(visit);
+  expect(props.onRescheduleBooking).not.toHaveBeenCalled();
+  rerender(<ThreadPane {...props} upcomingBookings={[]} />);
+  expect(screen.queryByRole("button", { name: /View appointment/ })).toBeNull();
+});

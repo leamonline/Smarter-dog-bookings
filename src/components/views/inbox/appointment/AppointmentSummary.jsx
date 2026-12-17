@@ -9,6 +9,7 @@
 // stripe in the status's edge colour).
 // ============================================================
 
+import { ChevronRight } from "lucide-react";
 import { BookingStatusBadge, Button, Card, SectionLabel, SizeDot, resolveDayStatus } from "../../../ui/index.js";
 import { appointmentHeading, appointmentOneLine, dogServiceLine } from "./appointmentDate";
 
@@ -68,15 +69,25 @@ export function AppointmentSummary({
 
 /** The one-line form shown while the keyboard is open:
  *  "Today · 10:00 · Ruby · Full groom" plus the status badge. */
-export function AppointmentSummaryLine({ visit, todayStr, className = "" }) {
+export function AppointmentSummaryLine({ visit, todayStr, onView, className = "" }) {
   const first = visit?.[0];
   if (!first) return null;
   const tone = resolveDayStatus(first.status || "Booked");
-  return (
-    <p className={`flex min-w-0 items-center justify-between gap-2 text-sm ${className}`}>
+  const content = (
+    <>
       <span className="min-w-0 truncate font-semibold text-brand-ink">{appointmentOneLine(visit, todayStr)}</span>
       <BookingStatusBadge status={first.status || "Booked"} className="shrink-0" />
       <span className="sr-only">Status: {tone.label}</span>
-    </p>
+    </>
+  );
+  const layout = `flex min-w-0 items-center justify-between gap-2 text-sm ${className}`;
+  if (!onView) return <p className={layout}>{content}</p>;
+  return (
+    <Button variant="quiet" className={`${layout} w-full min-h-11`} type="button"
+      onClick={() => onView(first)}>
+      <span className="sr-only">View appointment</span>
+      {content}
+      <ChevronRight size={16} aria-hidden="true" className="shrink-0" />
+    </Button>
   );
 }

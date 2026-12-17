@@ -6,10 +6,12 @@
  * functions of the conversation rows, so they live here with unit tests and
  * the controller composes them through useInboxListState.
  */
-import { displayName } from "../helpers.js";
+import { conversationWhatsappStop, type ConversationStopInput } from "../../../../engine/whatsappReenable";
+import { unansweredRequestSince, type RequestTail } from "../../../../lib/whatsapp/unansweredRequest";
+import { displayName, isAwaitingReply } from "../helpers.js";
 import { sortByLastMessage } from "./inboxListGrouping";
 
-/** Unread is a subset of Inbox. Done contains only closed chats. */
+/** Unread is a subset of Open. Done contains only closed chats. */
 export const INBOX_LIST_FILTERS = ["all", "unread", "done"] as const;
 
 export type InboxListFilter = (typeof INBOX_LIST_FILTERS)[number];
@@ -23,20 +25,17 @@ export const INBOX_FILTER_LABELS: Record<InboxListFilter, string> = {
 
 /** The list-row fields the modes read (a structural subset of the
  *  useWhatsAppInbox conversation row). */
-export interface InboxListConversation {
+export interface InboxListConversation extends ConversationStopInput, RequestTail {
+  has_pending_draft?: boolean;
+  has_pending_booking_action?: boolean;
+  needs_human_review?: boolean;
   id: string;
-  closed_at?: string | null;
   unread_count?: number | null;
-  phone_e164?: string | null;
   last_message_at?: string | null;
-  last_inbound_at?: string | null;
-  last_outbound_at?: string | null;
-  last_customer_text?: string | null;
   notes?: string | null;
-  humans?: { name?: string | null; surname?: string | null } | null;
 }
 
-/** Missing or retired filters default to Inbox. */
+/** Missing or retired filters default to Open. */
 export function parseInboxListFilter(value: string | null | undefined): InboxListFilter {
   return INBOX_LIST_FILTERS.find((filter) => filter === value) ?? "all";
 }
@@ -62,15 +61,55 @@ export function countInboxFilters<T extends InboxListConversation>(
   return { all: active.length, unread: active.filter(isUnread).length, done: closed.length };
 }
 
-/** Inbox shows every open chat and Done every closed one, newest last
- *  message first. */
+export const OPEN_MODES = {
+  all: "All open",
+  needs: "Needs you",
+  awaiting: "Awaiting reply",
+  review: "AI review",
+  failed: "Not sent",
+} as const;
+export type OpenMode = keyof typeof OPEN_MODES;
+
+function review(c: InboxListConversation) {
+  return c.has_pending_draft || c.has_pending_booking_action || c.needs_human_review;
+}
+
+function matchesMode(c: InboxListConversation, mode: OpenMode) {
+  if (mode === "all") return true;
+  if (mode === "failed") return c.has_failed_message;
+  if (mode === "review") return review(c);
+  if (conversationWhatsappStop(c).kind !== "none") return false;
+  return isAwaitingReply(c) || (mode === "needs" && (isUnread(c) || review(c) || c.has_failed_message));
+}
+
+export function countOpenModes(active: InboxListConversation[]) {
+  return Object.fromEntries(Object.keys(OPEN_MODES).map((mode) =>
+    [mode, active.filter((c) => matchesMode(c, mode as OpenMode)).length],
+  )) as Record<OpenMode, number>;
+}
+
+function rank(c: InboxListConversation) {
+  return c.has_failed_message ? 0 : c.needs_human_review ? 1 : 2;
+}
+
+function waitStart(c: InboxListConversation) {
+  const start = unansweredRequestSince(c);
+  return start ? Date.parse(start) : Infinity;
+}
+
+/** Only Needs you departs from last-message order. */
 export function filterInboxConversations<T extends InboxListConversation>(
   filter: InboxListFilter,
   active: T[],
   closed: T[],
+  mode: OpenMode = "all",
 ): T[] {
   if (filter === "unread") return sortByLastMessage(active.filter(isUnread));
-  return sortByLastMessage(filter === "done" ? closed : active);
+  if (filter === "done") return sortByLastMessage(closed);
+  const rows = sortByLastMessage(active.filter((c) => matchesMode(c, mode)));
+  // Stable sort keeps recency (then source order) when neither has a known wait.
+  if (mode === "needs") rows.sort((a, b) => rank(a) - rank(b) || waitStart(a) - waitStart(b));
+  return rows;
 }
 
 /** Search matches the whole inbox (active + closed) on the customer name,

@@ -1663,15 +1663,16 @@ button.human-empty-pack:hover {
 /* Keep the Inbox above the phone footer. The visual viewport
    measurement still provides the smaller limit when a keyboard opens. */
 @media (width < 64rem) {
-  .staff-main-track:has([data-inbox-pane]) {
-    height: 100%;
-    padding-block: 0.5rem;
-  }
-  .staff-main-track .inbox-workspace { height: 100%; }
-  .staff-main-track [data-inbox-pane] {
-    min-height: 0;
-    max-height: 100%;
-  }
+  .staff-main-track:has([data-inbox-pane]) { padding-block: 0.5rem; }
+}
+.staff-main-track:has([data-inbox-pane]) {
+  height: 100%;
+  padding-bottom: .5rem;
+}
+.staff-main-track .inbox-workspace { height: 100%; }
+.staff-main-track [data-inbox-pane] {
+  min-height: 0;
+  max-height: 100%;
 }
 
 /* Button supplies its own display utility; pane visibility wins independently. */
