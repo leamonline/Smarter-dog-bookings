@@ -79,12 +79,12 @@ export function DraftPanel({ draft, conversation = null, attachedActions = [], o
         tabIndex={0}
         role="region"
         aria-label="AI draft"
-        className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
+        className="draft-body min-h-0 overflow-y-auto overscroll-contain px-4 pt-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
       >
-      <div className="flex justify-between items-start gap-2 mb-2 flex-wrap">
+      <div className="draft-metadata flex justify-between items-start gap-2 mb-2 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
           <span
-            className="text-xs font-bold uppercase tracking-wide text-feedback-warning-ink"
+            className="draft-title text-xs font-bold uppercase tracking-wide text-feedback-warning-ink"
             title={draft.model ? `Drafted by ${draft.model}` : undefined}
           >
             AI Draft
@@ -179,7 +179,7 @@ export function DraftPanel({ draft, conversation = null, attachedActions = [], o
       )}
 
       </div>
-      <div className="flex shrink-0 flex-wrap gap-2 bg-white px-4 py-2" role="group" aria-label="AI draft actions">
+      <div className="draft-actions flex shrink-0 flex-wrap gap-2 bg-white px-4 py-2" role="group" aria-label="AI draft actions">
         {sendOnWhatsApp && (
           <p className="w-full text-xs font-semibold text-ink-muted">
             This suggestion is sent on WhatsApp. The box below replies in the app.

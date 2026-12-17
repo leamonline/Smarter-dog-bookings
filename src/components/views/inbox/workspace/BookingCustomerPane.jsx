@@ -40,9 +40,20 @@ export function BookingCustomerPane({
   const showSuggestion = bookingSuggested && !suggestionDismissed;
   const bookingOpen = expandedSection === "booking";
 
+  const suggestion = showSuggestion ? (
+    <div className="mt-2 flex items-center gap-2">
+      <p className="min-w-0 flex-1 text-xs font-semibold text-brand-ink">
+        The customer may want an appointment.
+      </p>
+      <Button variant="quiet" size="sm" className="min-h-11 min-w-11" onClick={onDismissSuggestion} aria-label="Dismiss appointment suggestion">
+        Dismiss
+      </Button>
+    </div>
+  ) : null;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-white">
-      <div className="shrink-0 border-b border-slate-200 px-4 pb-3 pt-3">
+      <div className="shrink-0 border-b border-slate-200 px-4 py-1.5 sm:py-3">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1 pt-1">
             <h2 id="inbox-context-title" className="truncate font-display text-lg font-bold leading-tight text-brand-ink">
@@ -62,21 +73,12 @@ export function BookingCustomerPane({
         </div>
         <PageHeaderSegmented
           ariaLabel="Panel view"
-          className="mt-3 w-full h-auto! [&>button]:flex-1 [&>button]:min-h-11 [&>button]:px-1"
+          className="mt-1 sm:mt-3 w-full h-auto! [&>button]:flex-1 [&>button]:min-h-11 [&>button]:px-1"
           value={bookingOpen ? "booking" : "customer"}
           onChange={(value) => onExpand?.(value)}
           options={TABS}
         />
-        {showSuggestion ? (
-          <div className="mt-2 flex items-center gap-2">
-            <p className="min-w-0 flex-1 text-xs font-semibold text-brand-ink">
-              The customer may want an appointment.
-            </p>
-            <Button variant="quiet" size="sm" className="min-h-11 min-w-11" onClick={onDismissSuggestion} aria-label="Dismiss appointment suggestion">
-              Dismiss
-            </Button>
-          </div>
-        ) : null}
+        {bookingOpen && suggestion}
       </div>
 
       {bookingOpen ? (
@@ -85,6 +87,7 @@ export function BookingCustomerPane({
         </div>
       ) : (
         <div id="inbox-context-customer" role="region" aria-label="Customer" className={CUSTOMER_BODY_CLASS}>
+          {suggestion && <div className="px-4">{suggestion}</div>}
           {customerPane}
         </div>
       )}

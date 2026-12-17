@@ -126,6 +126,13 @@ focused field more space without changing this navigation decision.
 In narrow split, show the channel, More actions and a 44px one-line View
 appointment button when a visit exists. Keep Draft reply separate from Send.
 
+Below 600px, put Send beside the reply field when no Draft reply button is
+present. Opening review hides the toolbar below 704px tall and the bottom
+navigation below 608px tall to fit the conversation and proposed reply.
+Keep Back, More actions, risk warnings
+and explicit approval available. Keep the staff reply intact while editing
+a suggestion.
+
 ## Inbox customer panel
 
 Show the current chat channel beside contact details. Offer Call and Email
@@ -133,6 +140,9 @@ only when the corresponding detail exists. Keep WhatsApp inside the Inbox.
 Group each active dog’s breed, size, safety alerts and grooming notes together.
 Staff can tap the full note to add or edit it, then save or cancel in place.
 Customer notes use the same controls. Retain the draft if saving fails.
+Scroll the appointment suggestion with customer details. In narrow history
+rows, place the date above the dog and service so both remain readable
+beside the booking status.
 
 In portrait or below 48rem, open the panel as a sheet over the workspace.
 In landscape from 48rem, replace the list with the panel and keep the thread

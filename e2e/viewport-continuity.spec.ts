@@ -842,6 +842,45 @@ test("Inbox filters and row menus keep recovery separate from selection", async 
 
 test.describe("Short touch cover", () => {
   test.use({ hasTouch: true });
+  test("Folded Inbox keeps Sarah's question, suggested reply and actions readable together", async ({ page }) => {
+    await page.setViewportSize({ width: 382, height: 580 });
+    const composer = await openSarahsThread(page);
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    // WebKit rounds fractional coordinates on a high-density display.
+    await expect(send).toBeInViewport({ ratio: 0.999 });
+    await expect.poll(async () => {
+      const input = await composer.boundingBox();
+      const action = await send.boundingBox();
+      return input && action && input.x + input.width <= action.x && Math.abs(input.y - action.y) <= 2;
+    }).toBe(true);
+
+    await composer.fill("Let me check");
+    await page.getByRole("button", { name: "Review AI draft" }).click();
+    await expect(page.getByRole("log").getByText("Would Wednesday morning work?")).toBeInViewport({ ratio: 0.999 });
+    await expect(page.getByText(/^Hiya Sarah! Wednesday morning/)).toBeInViewport({ ratio: 0.999 });
+    await expect(page.getByRole("button", { name: "Approve & send" })).toBeInViewport({ ratio: 0.999 });
+    await page.getByRole("button", { name: "Edit first" }).click();
+    await expect(page.getByLabel("Edit the suggested reply")).toBeInViewport({ ratio: 0.999 });
+    await page.getByRole("button", { name: "Cancel edit" }).click();
+    await page.getByRole("button", { name: "Hide AI draft" }).click();
+    await expect(composer).toHaveValue("Let me check");
+    await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
+  });
+
+  test("Folded customer history shows the whole service beside each status", async ({ page }) => {
+    await page.setViewportSize({ width: 382, height: 580 });
+    await openSarahsThread(page);
+    await page.getByRole("button", { name: /^More actions/ }).click();
+    await page.getByRole("menuitem", { name: "Customer details" }).click();
+    const history = page.getByRole("region", { name: "History" });
+    await history.scrollIntoViewIfNeeded();
+    for (const service of ["Luna · Full groom", "Biscuit · Bath & brush"]) {
+      const label = history.getByText(service, { exact: true }).first();
+      await expect(label).toBeInViewport({ ratio: 0.999 });
+      expect(await label.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+  });
+
   test("Inbox stays stacked below 520px layout height", async ({ page }) => {
     await page.setViewportSize({ width: 678, height: 466 });
     const composer = await openSarahsThread(page);

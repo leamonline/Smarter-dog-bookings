@@ -181,7 +181,7 @@ export function ComposePanel({
         <option value="sms" disabled={!smsChoiceAvailable}>SMS{!smsChoiceAvailable ? " (unavailable)" : ""}</option>
       </Select>
     </label>
-  ) : channelLabel ? <span className="text-label text-ink-muted">Reply on {channelLabel}</span> : null;
+  ) : channelLabel ? <span className="text-label text-ink-muted"><span className="channel-prefix">Reply on </span>{channelLabel}</span> : null;
 
   if (!windowOpen || forceTemplate) {
     // Bound the template picker so its banner + fields + preview can't push
