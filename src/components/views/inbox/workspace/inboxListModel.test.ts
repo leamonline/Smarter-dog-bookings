@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   countInboxFilters,
+  countOpenModes,
   filterInboxConversations,
   parseInboxListFilter,
   searchInboxConversations,
@@ -107,4 +108,31 @@ it("orders Inbox and Done by the last message, in or out", () => {
     .toEqual(["recent", "wait-new", "older", "wait-old", "review", "fail"]);
   expect(filterInboxConversations("done", [], rows).map(({ id }) => id))
     .toEqual(["recent", "wait-new", "older", "wait-old", "review", "fail"]);
+});
+
+it("counts overlapping open queues once and keeps STOP out of reply queues only", () => {
+  const { active, closed } = splitByClosed([
+    ...rows,
+    { ...rows[0], id: "stop", whatsapp_opted_out_at: "2026-08-09", has_failed_message: true },
+    { ...rows[2], id: "closed", has_failed_message: true },
+    { id: "proposal", has_pending_booking_action: true, has_pending_draft: true },
+    { id: "review", needs_human_review: true },
+  ]);
+  expect(countOpenModes(active)).toEqual({ all: 5, awaiting: 1, failed: 2, review: 3, needs: 4 });
+  expect(countInboxFilters(active, closed)).toEqual({ all: 5, unread: 2, done: 2 });
+  expect(filterInboxConversations("all", active, closed, "failed").map(c => c.id)).toEqual(["stop", "b"]);
+  expect(filterInboxConversations("all", active, closed, "awaiting").map(c => c.id)).toEqual(["a"]);
+});
+
+it("prioritises failure, review, then oldest likely request across days, with stable ties", () => {
+  const active = [
+    { ...rows[0], id: "thanks", last_customer_text: "thanks" },
+    rows[0],
+    { ...rows[0], id: "old", last_inbound_at: "2026-08-01T10:00:00Z" },
+    { ...rows[0], id: "review", needs_human_review: true },
+    { ...rows[1], id: "failure", last_message_at: "2026-08-01T09:00:00Z" },
+    { ...rows[0], id: "tie" },
+  ];
+  expect(filterInboxConversations("all", active, [], "needs").map(c => c.id))
+    .toEqual(["failure", "review", "old", "a", "tie", "thanks"]);
 });

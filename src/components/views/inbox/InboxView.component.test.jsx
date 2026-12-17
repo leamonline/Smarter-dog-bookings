@@ -149,6 +149,54 @@ describe("InboxView", () => {
     vi.restoreAllMocks();
   });
 
+  it("keeps a typed draft and the per-chat SMS override through resizing and bulk selection", () => {
+    const wa = { id: "wa", channel: "whatsapp", phone_e164: "+447700900111", human_id: "h",
+      last_inbound_at: new Date().toISOString(), humans: { name: "Alex" } };
+    const sms = { ...wa, id: "sms", channel: "sms" };
+    setCustomerContext({ human: { id: "h", sms: true }, dogs: [], trustedContacts: [] });
+    const state = baseState({ conversations: [wa, sms], selectedId: wa.id, selectedConversation: wa });
+    renderInbox(state);
+    const channel = () => screen.getByRole("combobox", { name: /Reply via/ });
+    const draft = "  Check Monday\nthen Tuesday ";
+    fireEvent.change(screen.getByLabelText("Write a reply"), { target: { value: draft } });
+    const original = screen.getByLabelText("Write a reply");
+    fireEvent.change(channel(), { target: { value: "sms" } });
+    fireEvent(window, new Event("resize"));
+    fireEvent.click(screen.getByRole("button", { name: "Select chats" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(channel()).toHaveValue("sms");
+    expect(screen.getByLabelText("Write a reply")).toBe(original);
+    expect(screen.getByLabelText("Write a reply")).toHaveValue(draft);
+    expect(state.sendOutboundSMS).not.toHaveBeenCalled();
+  });
+
+  it("keeps the failed count outside Done and search, and clears both without a write", () => {
+    const state = baseState({ conversations: [
+      { id: "a", humans: { name: "Alex" }, has_failed_message: true },
+      { id: "b", humans: { name: "Blair" }, has_failed_message: true, closed_at: "2026-12-12" },
+    ] });
+    renderInbox(state, "/inbox?filter=done");
+    const shortcut = () => screen.getByRole("button", { name: "Not sent · 1 open chat" });
+    expect(shortcut()).toBeVisible();
+    expect(screen.getByText("Blair")).toBeVisible();
+    expect(screen.getByText("Not sent")).toBeVisible();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Blair" } });
+    fireEvent.click(shortcut());
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(screen.getByText("Alex")).toBeVisible();
+    expect(screen.queryByText("Blair")).toBeNull();
+    expect(state.selectConversation).not.toHaveBeenCalled();
+    expect(state.reopenConversation).not.toHaveBeenCalled();
+    expect(state.sendManualReply).not.toHaveBeenCalled();
+  });
+
+  it.each([{ listError: new Error("offline") }, { loadingList: true }, {}])(
+    "shows no zero or shortcut without known open failures (%o)", (overrides) => {
+      renderInbox(baseState(overrides));
+      expect(screen.queryByRole("button", { name: /^Not sent/ })).toBeNull();
+    },
+  );
+
   it("renders the Inbox header on first paint", () => {
     renderInbox();
     expect(screen.getByRole("heading", { name: "Inbox" })).toBeInTheDocument();
@@ -344,11 +392,12 @@ describe("InboxView", () => {
     ).toBeInTheDocument();
   });
 
-  it("defaults to Inbox and offers Unread and Done, with no Filter menu", () => {
+  it("defaults to Open and offers Unread, Done and Filters", () => {
     renderInbox(baseState(), "/inbox");
     const views = screen.getByRole("group", { name: "Inbox views" });
-    expect(within(views).getAllByRole("button").map((b) => b.textContent)).toEqual(["Inbox 0", "Unread 0", "Done"]);
-    expect(within(views).getByRole("button", { name: /^Inbox/ })).toHaveAttribute("aria-pressed", "true");
+    expect(within(views).getAllByRole("button").map((b) => b.textContent)).toEqual(["Open 0", "Unread 0", "Done"]);
+    expect(within(views).getByRole("button", { name: /^Open/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Filter conversations" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Select conversations/ })).toBeNull();
     expect(screen.getByRole("button", { name: "New message" })).toBeInTheDocument();
@@ -356,7 +405,7 @@ describe("InboxView", () => {
 
   it("sends an old Needs you filter link to Inbox", () => {
     renderInbox(baseState(), "/inbox?filter=needs_attention");
-    expect(screen.getByRole("button", { name: /^Inbox/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /^Open/ })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("shows open unread chats and restores the filter after searching all messages", () => {
@@ -408,7 +457,7 @@ describe("InboxView", () => {
       }),
     );
 
-    expect(screen.getByRole("button", { name: "Inbox 2" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open 2" })).toBeInTheDocument();
   });
 
   it("keeps a failed send in Inbox with its Not sent chip", () => {
@@ -1135,6 +1184,29 @@ describe("InboxView select several chats", () => {
     expect(screen.queryByText("Gemma Hirst")).toBeNull();
     expect(row("Ian Bradley")).toHaveAttribute("aria-pressed", "true");
     expect(row("Mark 1 as done")).toBeEnabled();
+  });
+
+  it("targets only the menu row while another conversation is open", async () => {
+    const state = baseState({ conversations: chats, selectedId: chats[1].id, selectedConversation: chats[1] });
+    renderInbox(state);
+    fireEvent.click(screen.getAllByRole("button", { name: "Chat actions" })[0]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mark as done" }));
+    await waitFor(() => expect(state.bulkResolveConversations).toHaveBeenCalledWith(["conv-1"]));
+    expect(state.resolveConversation).not.toHaveBeenCalled();
+    expect(state.selectConversation).not.toHaveBeenCalled();
+  });
+
+  it("locks mixed search to the picked scope and excludes app-only chats", async () => {
+    const state = baseState({ conversations: [chats[0], { ...chats[1], closed_at: "2026-12-12" },
+      { ...chats[2], id: "app:3" }] });
+    renderInbox(state);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "7700" } });
+    longPress(row("Ian Bradley"));
+    expect(row("Gemma Hirst")).toBeDisabled();
+    expect(row("Hannah Cole")).toBeDisabled();
+    fireEvent.click(row("Reopen 1"));
+    await waitFor(() => expect(state.bulkReopenConversations).toHaveBeenCalledWith(["conv-2"]));
+    expect(state.bulkResolveConversations).not.toHaveBeenCalled();
   });
 
   it("does not enter on a short press", () => {

@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useInboxWaitingTimes } from "../../../../supabase/hooks/useInboxWaitingTimes";
-import { Search, X } from "lucide-react";
+import { MenuItem } from "../../../ui/MenuItem.jsx";
+import { InboxMenu } from "./InboxMenu.jsx";
+import { Check, ListFilter, SquarePen, X } from "lucide-react";
 import { Button, IconButton, Input, PageHeaderSegmented } from "../../../ui/index.js";
 import { LoadingSpinner } from "../../../ui/LoadingSpinner.jsx";
 import { ConversationListItem } from "../conversation-list/ConversationListItem.jsx";
 import { SectionLabel } from "../../../ui/SectionLabel.jsx";
 import { conversationActivityAt, groupConversationsByDay, rowTimeLabel } from "./inboxListGrouping";
-import { INBOX_FILTER_LABELS } from "./inboxListModel";
+import { INBOX_FILTER_LABELS, OPEN_MODES } from "./inboxListModel";
 import { selectedHeading, selectionActionLabel } from "./selectionModel";
 
 const EMPTY_SET = new Set();
@@ -24,6 +26,11 @@ export function ConversationPane({
   trimmedQuery,
   listFilter,
   filterCounts,
+  openMode = "all",
+  modeCounts,
+  onChooseMode,
+  onRowAction,
+  selectionClosed,
   onFilterChange,
   conversationSummary,
   selectedId,
@@ -41,13 +48,23 @@ export function ConversationPane({
 }) {
   const { labels: waitingTimes, scheduleUnavailable } = useInboxWaitingTimes(conversations);
   const openButtonRefs = useRef([]);
-  // Rows arrive newest-first (inboxListModel); headings follow that order, and
-  // arrow keys still walk the flat list across headings.
-  const dayGroups = useMemo(() => groupConversationsByDay(displayedConversations), [displayedConversations]);
+  const searchRef = useRef(null);
+  const priority = !isSearching && openMode === "needs";
+  const dayGroups = useMemo(() => priority
+    ? [{ key: "priority", label: "In priority order", kind: "earlier", items: displayedConversations }]
+    : groupConversationsByDay(displayedConversations), [priority, displayedConversations]);
+  const failedAlert = modeCounts?.failed > 0 && (
+    <Button variant="quiet" size="sm" className="inbox-failures"
+      aria-label={`Not sent · ${modeCounts.failed} open ${modeCounts.failed === 1 ? "chat" : "chats"}`}
+      onClick={() => onChooseMode("failed")}>
+      Not sent {modeCounts.failed}
+    </Button>
+  );
   const rowIndex = useMemo(
     () => new Map(dayGroups.flatMap((group) => group.items).map((conversation, index) => [conversation.id, index])),
     [dayGroups],
   );
+  const countKnown = !loadingList && !listError;
   const selectedCount = selectedIds.size;
   const selectedIndex = displayedConversations.findIndex(
     (conversation) => conversation.id === selectedId,
@@ -68,84 +85,94 @@ export function ConversationPane({
   return (
     <div
       className="flex h-full min-h-0 min-w-0 flex-col bg-white"
-      onKeyDown={selecting ? (event) => {
-        if (event.key !== "Escape") return;
+      onKeyDown={(event) => {
+        // The thread's E shortcut must never act behind a different row's menu.
+        if (event.key.toLowerCase() === "e") event.stopPropagation();
+        if (!selecting || event.key !== "Escape") return;
         event.stopPropagation();
         onCancelSelecting?.();
-      } : undefined}
+      }}
     >
       <div className="inbox-list-controls shrink-0 space-y-2 max-md:space-y-1.5 border-b border-slate-200 px-3 py-3">
         {selecting ? (
           <div data-testid="page-header">
-            <div className="flex min-w-0 items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
               <h1 className="font-display text-xl font-bold text-brand-ink" aria-live="polite">
                 {selectedHeading(selectedCount)}
               </h1>
+              {failedAlert}
               <Button variant="quiet" size="sm" type="button" onClick={onCancelSelecting}>
                 Cancel
               </Button>
             </div>
-            <p className="mt-1 text-xs text-ink-muted">Tap chats to add or remove them.</p>
+            <p className="mt-1 text-xs text-ink-muted">{isSearching ? "Select open or closed chats separately." : "Tap chats to add or remove them."}</p>
           </div>
         ) : (
           <>
-          <div data-testid="page-header" className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-            <h1 className="font-display text-xl font-bold text-brand-ink">Inbox</h1>
-            <PageHeaderSegmented
-              ariaLabel="Inbox views"
-              className="[&>button]:px-2"
-              value={listFilter}
-              onChange={onFilterChange}
-              options={[
-                { value: "all", label: `Inbox ${filterCounts.all ?? 0}` },
-                { value: "unread", label: `Unread ${filterCounts.unread ?? 0}` },
-                { value: "done", label: "Done" },
-              ]}
-            />
-          </div>
-          {/* Stacked and full width from iPad up. On a phone the two share a
-              row, so five chats still fit above the fold. */}
-          <div className="flex flex-col gap-2 max-md:flex-row max-md:items-center">
-          <div className="relative min-w-0 flex-1">
-            <Search
-              aria-hidden="true"
-              size={16}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
-            />
-            <Input
-              type="search"
-              value={searchQuery}
-              onChange={(event) => onSearchQueryChange(event.target.value)}
-              placeholder="Search inbox"
-              aria-label="Search all messages"
-              autoComplete="off"
-              enterKeyHint="search"
-              className={`inbox-list-search w-full rounded-control pl-9 ${searchQuery ? "pr-11" : ""}`}
-            />
-            {searchQuery && (
-              <IconButton
-                label="Clear search"
-                size="sm"
-                onClick={onClearSearch}
-                className="absolute right-1 top-1/2 -translate-y-1/2"
-              >
-                <X aria-hidden="true" size={16} />
-              </IconButton>
+            <div data-testid="page-header" className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <h1 className="font-display text-xl font-bold text-brand-ink">Inbox</h1>
+              <PageHeaderSegmented
+                ariaLabel="Inbox views"
+                className="[&>button]:px-2"
+                value={listFilter}
+                onChange={onFilterChange}
+                options={[
+                  { value: "all", label: countKnown ? `Open ${filterCounts.all ?? 0}` : "Open" },
+                  { value: "unread", label: countKnown ? `Unread ${filterCounts.unread ?? 0}` : "Unread" },
+                  { value: "done", label: "Done" },
+                ]}
+              />
+            </div>
+            <div className="inbox-search-actions flex items-center gap-1">
+              <div className="relative min-w-0 flex-1">
+                <Input
+                  ref={searchRef}
+                  type="search"
+                  value={searchQuery}
+                  onChange={(event) => onSearchQueryChange(event.target.value)}
+                  placeholder="Search"
+                  aria-label="Search all messages"
+                  autoComplete="off"
+                  enterKeyHint="search"
+                  className={`inbox-list-search w-full rounded-control min-h-11 pl-2 ${searchQuery ? "pr-11" : ""}`}
+                />
+                {searchQuery && (
+                  <IconButton
+                    label="Clear search"
+                    size="sm"
+                    onClick={() => { onClearSearch(); searchRef.current?.focus(); }}
+                    className="absolute right-0 top-1/2 min-h-11 min-w-11 -translate-y-1/2"
+                  >
+                    <X aria-hidden="true" size={16} />
+                  </IconButton>
+                )}
+              </div>
+              {failedAlert}
+              <InboxMenu label="Filters" active={openMode !== "all"} icon={<ListFilter size={20} aria-hidden="true" />}>
+                <p role="presentation" className="px-3 py-1 text-xs font-bold text-ink-muted">Show open chats</p>
+                {Object.entries(OPEN_MODES).map(([key, label]) => (
+                  <MenuItem key={key} onClick={() => onChooseMode(key)}>
+                    {label}
+                    {countKnown && <span className="ml-auto">{modeCounts?.[key]}</span>}
+                    {listFilter === "all" && key === openMode && <Check size={16} aria-label="Selected" />}
+                  </MenuItem>
+                ))}
+                {onStartSelecting && displayedConversations.length > 0 && (
+                  <MenuItem className="border-t border-slate-200" onClick={() => onStartSelecting()}>Select chats</MenuItem>
+                )}
+              </InboxMenu>
+              {onNewMessage && (
+                <IconButton label="New message" variant="ghost" className="min-h-11 min-w-11"
+                  onClick={onNewMessage} title="New message">
+                  <SquarePen size={18} aria-hidden="true" />
+                </IconButton>
+              )}
+            </div>
+            {(isSearching || openMode !== "all") && (
+              <p className="text-xs font-semibold text-ink-muted">
+                {isSearching ? "Searching Open and Done · filters paused" : `Open · ${OPEN_MODES[openMode]}`}
+              </p>
             )}
-          </div>
-          {onNewMessage ? (
-            <Button
-              variant="ghost"
-              size="md"
-              type="button"
-              onClick={onNewMessage}
-              title="Start a new WhatsApp thread with a customer. Meta requires an approved template for first contact."
-              className="shrink-0 max-md:w-36 md:w-full"
-            >
-              New message
-            </Button>
-          ) : null}
-          </div>
             {onStartSelecting && displayedConversations.length > 0 ? (
               // Long-press is the quick way in; this is the way in for a
               // keyboard or a screen reader. Shown when it has focus.
@@ -166,7 +193,7 @@ export function ConversationPane({
             Waiting times unavailable – opening hours didn&apos;t load
           </p>
         )}
-        <span className="sr-only" role="status">{conversationSummary}</span>
+        <span className="sr-only" role="status">{countKnown && conversationSummary}</span>
       </div>
 
       <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -208,7 +235,7 @@ export function ConversationPane({
                 </p>
                 <button
                   type="button"
-                  onClick={onClearSearch}
+                  onClick={() => { onClearSearch(); searchRef.current?.focus(); }}
                   className="font-semibold text-brand-ink underline hover:text-brand-purple-light"
                 >
                   Clear search
@@ -217,7 +244,7 @@ export function ConversationPane({
             ) : (
               <>
                 <p className="mb-1">
-                  No <span className="font-semibold">{INBOX_FILTER_LABELS[listFilter] ?? "conversations"}</span>.
+                  No <span className="font-semibold">{openMode === "all" ? INBOX_FILTER_LABELS[listFilter] : `open chats matching “${OPEN_MODES[openMode]}”`}</span>.
                 </p>
                 <button
                   type="button"
@@ -254,6 +281,9 @@ export function ConversationPane({
                           checked={selectedIds.has(conversation.id)}
                           onToggle={onToggleSelect}
                           onLongPress={onStartSelecting}
+                          onRowAction={onRowAction}
+                          selectionClosed={selectionClosed}
+                          busy={bulkBusy}
                         />
                       </li>
                     );
@@ -271,11 +301,11 @@ export function ConversationPane({
             variant="primary"
             type="button"
             className="w-full"
-            disabled={selectedCount === 0}
+            disabled={selectedCount === 0 || loadingList || !!listError}
             loading={bulkBusy}
             onClick={onBulkAction}
           >
-            {selectionActionLabel(selectedCount, listFilter === "done" ? "done" : "all")}
+            {selectionActionLabel(selectedCount, (selectionClosed ?? listFilter === "done") ? "done" : "all")}
           </Button>
         </div>
       ) : null}

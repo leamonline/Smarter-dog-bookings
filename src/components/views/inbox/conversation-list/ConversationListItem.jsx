@@ -18,8 +18,10 @@ import {
 import { conversationActivityAt, dayGroupFor, previewPrefix, rowTimeLabel } from "../workspace/inboxListGrouping";
 import { getConversationPresentation } from "../workspace/inboxWorkspaceModel.js";
 import { previewMessageText } from "../thread/messageContent";
-import { channelMarkerLabel } from "../../../../supabase/appInbox";
-import { Check } from "lucide-react";
+import { channelMarkerLabel, isAppThreadId } from "../../../../supabase/appInbox";
+import { MenuItem } from "../../../ui/MenuItem.jsx";
+import { InboxMenu } from "../workspace/InboxMenu.jsx";
+import { Check, EllipsisVertical } from "lucide-react";
 import { useLongPress } from "./useLongPress";
 
 const STATUS_TONES = {
@@ -44,10 +46,15 @@ export function ConversationListItem({
   checked = false,
   onToggle,
   onLongPress,
+  onRowAction,
+  selectionClosed,
+  busy,
 }) {
+  const eligible = !isAppThreadId(conv.id);
+  const closed = Boolean(conv.closed_at);
   const { handlers: pressHandlers, consumeLongPress } = useLongPress(
     onLongPress ? () => onLongPress(conv.id) : null,
-    { enabled: !selecting && Boolean(onLongPress) },
+    { enabled: eligible && !selecting && Boolean(onLongPress) },
   );
   const unread = conv.unread_count > 0;
   const presentation = getConversationPresentation(conv);
@@ -83,6 +90,7 @@ export function ConversationListItem({
           else onSelect(conv.id);
         }}
         onKeyDown={onOpenKeyDown}
+        disabled={selecting && (!eligible || (selectionClosed != null && closed !== selectionClosed))}
         aria-current={!selecting && isSelected ? "true" : undefined}
         aria-pressed={selecting ? checked : undefined}
         className={`inbox-row-open relative flex min-w-0 flex-1 cursor-pointer select-none items-start gap-3 rounded-tile px-3 py-2 text-left font-[inherit] transition-colors [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink ${
@@ -188,6 +196,17 @@ export function ConversationListItem({
         {presentation.unread && <span className="sr-only">{presentation.unread.ariaLabel}</span>}
         </div>
       </button>
+      {!selecting && eligible && onRowAction && (
+        <InboxMenu label="Chat actions" description={displayName(conv)} icon={<EllipsisVertical size={18} aria-hidden="true" />}>
+          <MenuItem disabled={busy} onClick={() => onRowAction(conv.id, closed)}>
+            {closed ? "Reopen" : "Mark as done"}
+          </MenuItem>
+          {onLongPress && <MenuItem onClick={() => onLongPress(conv.id)}>Select chat</MenuItem>}
+          {presentation.failed && onShowFailed && (
+            <MenuItem onClick={() => onShowFailed(conv)}>Show failed message</MenuItem>
+          )}
+        </InboxMenu>
+      )}
     </div>
   );
 }

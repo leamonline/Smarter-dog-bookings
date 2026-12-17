@@ -502,7 +502,7 @@ test("compact Inbox keeps five fixture rows in reach and all list actions availa
   await views.getByRole("button", { name: "Unread 2", exact: true }).click();
   await expect(rows).toHaveCount(2);
   await views.getByRole("button", { name: "Done", exact: true }).click();
-  await views.getByRole("button", { name: /^Inbox \d+$/ }).click();
+  await views.getByRole("button", { name: /^Open \d+$/ }).click();
   await expect(rows).toHaveCount(5);
   const search = page.getByRole("searchbox", { name: "Search all messages" });
   await search.fill("Sarah");
@@ -714,4 +714,160 @@ test("Customer panel keeps contact and inline notes usable at phone and tablet w
     await expect(panel.getByText(text, { exact: true })).toBeVisible();
   }
   await expect(panel.getByText(/Not scared of the dryer/)).toBeVisible();
+});
+
+test("Inbox keeps the same thread through split, context, safe insets and a fold", async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 844 });
+  const composer = await openSarahsThread(page);
+  const original = await composer.elementHandle();
+  const list = page.getByRole("region", { name: "Conversations", exact: true });
+  const thread = page.getByRole("region", { name: "Message thread" });
+  const back = page.getByRole("button", { name: "Back to inbox" });
+  const more = page.getByRole("button", { name: /^More actions/ });
+  const details = page.getByRole("button", { name: "Customer details", exact: true });
+  const context = page.getByRole("region", { name: "Booking and customer context" });
+  const url = page.url();
+  const history = await page.evaluate(() => window.history.length);
+  await composer.fill(DRAFT);
+  for (const width of [600, 626, 1280, 1439, 1440, 626]) {
+    await page.setViewportSize({ width, height: width >= 1280 ? 900 : 844 });
+    await expect(list).toBeInViewport({ ratio: 1 });
+    await expect(thread).toBeInViewport({ ratio: 1 });
+    await expect(selectedRow(page)).toBeVisible();
+    await expect(back).toBeHidden();
+    await expect(composer).toHaveValue(DRAFT);
+    expect(await original!.evaluate(node => node.isConnected)).toBe(true);
+    await expect(page.getByRole("log")).toBeInViewport();
+    // Compare CSS bounds directly. WebKit rounds fractional glyph widths
+    // when calculating intersection ratios on high-DPI screens.
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    await expect(send).toBeVisible();
+    await expect.poll(() => send.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      const pane = el.closest(".inbox-thread")!.getBoundingClientRect();
+      return r.top >= pane.top && r.left >= pane.left && r.bottom <= pane.bottom && r.right <= pane.right;
+    })).toBe(true);
+    const box = (await list.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual((await thread.boundingBox())!.x + 1);
+    for (const pane of [list, thread]) {
+      expect(await pane.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+    if (width < 768) {
+      expect(box.width).toBeGreaterThanOrEqual(224);
+      expect(box.width).toBeLessThanOrEqual(244);
+      await expect(details).toBeHidden();
+      const appointment = thread.getByRole("button", { name: /^View appointment/ });
+      await expect(appointment).toBeVisible();
+      expect((await appointment.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    if (width === 1280) {
+      expect(box.width).toBe(300);
+      await details.click();
+      await expect(list).toBeHidden();
+      await expect(thread).toBeVisible();
+      await context.getByRole("button", { name: "Close panel" }).click();
+      await expect(details).toBeFocused();
+    }
+    await expect(context).toBeVisible({ visible: width >= 1440 });
+  }
+  await more.click();
+  await page.getByRole("menuitem", { name: "Customer details" }).click();
+  await expect(context).toBeVisible();
+  await expect.poll(() => context.evaluate(el => el.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  await expect(context).toBeHidden();
+  expect(await page.evaluate(() => window.history.length)).toBe(history);
+
+  const inset = (value: string) => page.locator(".staff-responsive-frame").evaluate((el, px) =>
+    (el as HTMLElement).style.setProperty("--staff-safe-right", px), value);
+  await inset("84px");
+  await expect(list).toBeHidden();
+  await expect(back).toBeVisible();
+  await inset("0px");
+  await expect(list).toBeVisible();
+  for (const width of [599, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(list).toBeHidden();
+    await expect(back).toBeVisible();
+    await expect(composer).toHaveValue(DRAFT);
+  }
+  expect(page.url()).toBe(url);
+  await page.goBack();
+  await expect(list).toBeVisible();
+  await expect(thread).toBeHidden();
+  expect(page.url()).toBe(url);
+});
+
+test("Inbox filters and row menus keep recovery separate from selection", async ({ page }) => {
+  await page.setViewportSize({ width: 626, height: 844 });
+  await page.goto("/inbox?filter=done");
+  const failed = page.getByRole("button", { name: "Not sent · 1 open chat" });
+  const search = page.getByRole("searchbox", { name: "Search all messages" });
+  const filters = page.getByRole("button", { name: "Filters" });
+  await expect(failed).toBeVisible();
+  await filters.click();
+  await page.getByRole("menuitem", { name: /AI review/ }).click();
+  await expect(page.getByRole("button", { name: "Open 5" })).toHaveAttribute("aria-pressed", "true");
+  expect(new URL(page.url()).searchParams.has("filter")).toBe(false);
+  await search.fill("David");
+  await expect(page.getByText(/filters paused/)).toBeVisible();
+  const david = page.locator(".inbox-conversation-row").filter({ hasText: "David Miller" });
+  await expect(david).toBeVisible();
+  await page.getByRole("button", { name: "Clear search", exact: true }).click();
+  await expect(david).toBeHidden();
+  await search.fill("Sarah");
+  await failed.click();
+  await expect(search).toHaveValue("");
+  await expect(david).toBeVisible();
+  await expect(selectedRow(page)).toHaveCount(0);
+  const menu = david.getByRole("button", { name: "Chat actions" });
+  for (const button of [menu, failed, filters]) {
+    const box = (await button.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  }
+  await menu.click();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Select chat", exact: true }).click();
+  await page.setViewportSize(PHONE);
+  await expect(page.getByRole("button", { name: "Mark 1 as done" })).toBeVisible();
+  await failed.click();
+  await expect(menu).toBeVisible();
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Show failed message" }).click();
+  await expect(page.locator("[data-delivery-failed='true']")).toBeFocused();
+});
+
+test.describe("Short touch cover", () => {
+  test.use({ hasTouch: true });
+  test("Inbox stays stacked below 520px layout height", async ({ page }) => {
+    await page.setViewportSize({ width: 678, height: 466 });
+    const composer = await openSarahsThread(page);
+    await expect(page.getByRole("region", { name: "Conversations", exact: true })).toBeHidden();
+    await expect(page.getByRole("button", { name: "Back to inbox" })).toBeVisible();
+    await expect(composer).toBeInViewport();
+    await page.setViewportSize({ width: 678, height: 520 });
+    await expect(page.getByRole("region", { name: "Conversations", exact: true })).toBeVisible();
+    await expect(composer).toBeInViewport();
+  });
+});
+
+test("Inbox Back preserves a filter changed after unfolding and search restores that queue", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await openSarahsThread(page);
+  await page.setViewportSize({ width: 626, height: 844 });
+  await page.getByRole("button", { name: "Unread 2" }).click();
+  await expect(page).toHaveURL(/filter=unread/);
+  const search = page.getByRole("searchbox", { name: "Search all messages" });
+  await search.fill("Alexandria");
+  await expect(page.getByRole("button", { name: /Worthington-Smith/ })).toBeVisible();
+  await page.setViewportSize({ width: 599, height: 844 });
+  await page.getByRole("button", { name: "Back to inbox" }).click();
+  await expect(search).toHaveValue("Alexandria");
+  await expect(page).toHaveURL(/filter=unread/);
+  await page.getByRole("button", { name: "Clear search", exact: true }).click();
+  await expect(page.locator(".inbox-conversation-row")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Unread 2" })).toHaveAttribute("aria-pressed", "true");
 });

@@ -269,10 +269,28 @@ with append-only attempts, and staff reschedule does not create that intent.
 
 ### Inbox triage
 
-**Inbox N** shows all open chats, newest first. **Unread N** shows open
-conversations with unread messages. **Done** shows closed chats. Message
-search covers names and message text across all three views. A row whose last message failed keeps its **Not sent** status word;
-a stopped WhatsApp number is shown only in the thread's banner, not on the row.
+**Open N** is the default and shows every open chat. **Unread N** shows
+the open chats with unread messages. **Done** shows closed chats. Counts
+are conversations and stay fixed during filtering and search. Today’s
+unread link still opens Unread. Old filter links fall back to Open.
+
+**Filters** offers one open queue at a time, even from Unread or Done.
+**All open** resets it. **Awaiting reply** uses the latest inbound and outbound
+times. **AI review** includes pending drafts, booking proposals and human
+review flags. **Not sent** lists chats with unresolved delivery failures.
+**Needs you** combines those queues and unread chats, with failures first,
+then human review, then the oldest likely unanswered requests. The request
+heuristic can miss requests. Recency breaks ties. Both Needs you and Awaiting
+reply exclude stopped WhatsApp numbers. Other views group by day and sort
+by the actual last message in either direction.
+
+Search covers open and closed chats including message text. It pauses both
+filters until cleared. The separate **Not sent** shortcut counts open chats
+with failures, including stopped numbers. It remains available during search,
+selection and other views. It clears the search and selection and shows Open
+with Not sent selected. It performs no conversation action. Closed chats
+retain their own failure cue. STOP stays in the thread banner.
+
 The navigation badge counts open WhatsApp and SMS conversations with unread
 messages.
 
@@ -280,14 +298,20 @@ Opening a row with a failed send focuses the failed message. When WhatsApp
 requires a template, staff can open the approved template picker. A stopped
 number offers no WhatsApp send action.
 
-To act on several chats, long-press a row (or use the **Select chats** button,
-which keyboard users reach first). The list header then reads **N selected**,
-tapping rows adds or removes them, and the footer offers **Mark N as done** (or
-**Reopen N** in Done) with an undo toast. Cancel or Escape leaves selection.
+Use a chat’s overflow menu to mark that chat as done, reopen it, select
+it or find its failed message. App-only chats cannot be closed.
+For several chats, long-press a row or use **Select chats** in Filters or
+from the keyboard. The header reads **N selected**. In search, the first
+pick determines whether to mark open chats as done or reopen closed chats.
+The footer action applies only to visible eligible chats. Changing the
+query or view ends selection. Cancel or Escape leaves selection.
 
 ### Conversation context
 
-**Customer details** in the thread header (inside **More actions** on a phone)
+The compact appointment line opens **View appointment** for the recorded
+visit. Without an upcoming visit there is no compact target.
+
+**Customer details** in the thread header (inside **More actions** on a phone or narrow split)
 opens the context panel, which has two tabs. **Appointment** shows the next
 appointment, or "No upcoming appointment" with **Available appointments**, and
 an **Another appointment** card for offering times or booking. Book hands off

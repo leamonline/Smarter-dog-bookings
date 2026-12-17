@@ -462,7 +462,7 @@ export function ThreadPane({
             onView={onOpenUpcomingBooking}
             onReschedule={onRescheduleBooking}
           />
-          <AppointmentSummaryLine className="thread-keyboard-line thread-appointment-line" visit={nextVisit} todayStr={todayStr} />
+          <AppointmentSummaryLine onView={onOpenUpcomingBooking} className="thread-keyboard-line thread-appointment-line" visit={nextVisit} todayStr={todayStr} />
         </div>
       )}
 
