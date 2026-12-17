@@ -71,7 +71,7 @@ struct DogsView: View {
     }
 
     var body: some View {
-        ScrollView {
+        ReadingScroll {
             VStack(alignment: .leading, spacing: AppSpace.s3) {
                 HeroTitle(text: "Your dogs")
                 content
@@ -82,6 +82,7 @@ struct DogsView: View {
             .frame(maxWidth: .infinity)
         }
         .refreshable { await model.load() }
+        .adaptiveScreen()
         .background(AppColor.surface.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.load() }
@@ -203,7 +204,7 @@ private struct DogEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            ReadingScroll {
                 VStack(alignment: .leading, spacing: AppSpace.s2) {
                     field("Name") {
                         TextField("Name", text: $draft.name)
@@ -263,12 +264,13 @@ private struct DogEditorSheet: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
+            .adaptiveScreen()
             .background(AppColor.surface.ignoresSafeArea())
             .navigationTitle(target.dogId == nil ? "Add a dog" : "Edit dog")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
                 }
             }
         }

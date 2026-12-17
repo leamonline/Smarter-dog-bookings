@@ -13,14 +13,22 @@ struct CustomerHomeScreen: View {
     var onReschedule: (UpcomingGroom) -> Void = { _ in }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: V2Space.section) {
-                header
-                content
+        ReadingScroll {
+            AdaptivePair(spacing: V2Space.section) {
+                VStack(alignment: .leading, spacing: V2Space.section) {
+                    header
+                }
+                .padding(.horizontal, V2Space.side)
+            } second: {
+                VStack(alignment: .leading, spacing: V2Space.section) {
+                    content
+                }
+                .padding(.horizontal, V2Space.side)
             }
-            .padding(.horizontal, V2Space.side)
+
             .padding(.vertical, 16)
         }
+        .adaptiveScreen(paired: true)
         .background(V2Color.paper.ignoresSafeArea())
     }
 

@@ -3,6 +3,7 @@ import SwiftUI
 /// Phone-first customer sign-in, plus the staff email screen.
 struct SignInView: View {
     var auth: AuthService
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var stage = Stage.phone
     @State private var phone = ""
@@ -121,17 +122,30 @@ struct SignInView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 8)
             ScrollView {
-                VStack(alignment: .leading, spacing: AppSpace.s3) {
-                    phoneHero
-                    stageContent
-                    if let errorText { ErrorNote(message: errorText) }
+                AdaptivePair(spacing: AppSpace.s3) {
+                    if verticalSizeClass == .compact {
+                        compactHeader.padding(.horizontal, V2Space.side)
+                    } else {
+                        phoneHero.padding(.horizontal, V2Space.side)
+                    }
+                } second: {
+                    VStack(alignment: .leading, spacing: AppSpace.s3) {
+                        stageContent
+                        if let errorText { ErrorNote(message: errorText) }
+                    }
+                    .padding(.horizontal, V2Space.side)
+                    .padding(.top, 8)
                 }
-                .padding(.horizontal, V2Space.side)
                 .padding(.bottom, 32)
-                .frame(maxWidth: 480)
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
+        }
+        .adaptiveScreen(paired: true) {
+            ViewThatFits(in: .vertical) {
+                phoneHero.fixedSize(horizontal: false, vertical: true)
+                BrandLogo(size: 120, lift: true, label: "Smarter Dog")
+            }
         }
         .background(V2Color.paper.ignoresSafeArea())
     }
@@ -542,7 +556,7 @@ struct PaperScreen<Content: View>: View {
             }
             .padding(.horizontal, AppSpace.s2)
             .padding(.top, AppSpace.s1)
-            ScrollView {
+            ReadingScroll {
                 VStack(alignment: .leading, spacing: AppSpace.s3) {
                     content()
                 }
@@ -554,6 +568,7 @@ struct PaperScreen<Content: View>: View {
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
         }
+        .adaptiveScreen()
         .background(AppColor.surface.ignoresSafeArea())
     }
 }

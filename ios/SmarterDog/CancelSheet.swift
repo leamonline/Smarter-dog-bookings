@@ -12,7 +12,7 @@ struct CancelSheet: View {
     }
 
     var body: some View {
-        ScrollView {
+        ReadingScroll {
             VStack(alignment: .leading, spacing: AppSpace.s2) {
                 header
                 if model.isCancelled {
@@ -27,6 +27,7 @@ struct CancelSheet: View {
             .frame(maxWidth: 480)
             .frame(maxWidth: .infinity)
         }
+        .adaptiveScreen()
         .background(AppColor.surface.ignoresSafeArea())
         .presentationDragIndicator(.visible)
         // A request may be on its way: the sheet stays until it is settled.

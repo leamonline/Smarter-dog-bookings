@@ -158,11 +158,13 @@ extension View {
     func v2Card() -> some View {
         padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(V2Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(V2Color.ink.opacity(0.05), lineWidth: 1)
-            )
+            .background {
+                if #available(iOS 26, *) {
+                    V2Color.card.clipShape(.rect(corners: .concentric(minimum: .fixed(16))))
+                } else {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous).fill(V2Color.card)
+                }
+            }
             .v2Shadow()
     }
 }
@@ -214,15 +216,26 @@ struct V2IconButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 36, height: 36)
-                .background(V2Color.card, in: Circle())
-                .v2Shadow()
+        Group {
+            if #available(iOS 26, *) {
+                Button(label, systemImage: systemName, action: action)
+                    .labelStyle(.iconOnly)
+                    .controlSize(.large)
+                    .buttonBorderShape(.circle)
+                    .buttonStyle(.glass)
+                    .tint(tint)
+            } else {
+                Button(action: action) {
+                    Image(systemName: systemName)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(tint)
+                        .frame(width: 44, height: 44)
+                        .background(V2Color.card, in: Circle())
+                        .v2Shadow()
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .buttonStyle(.plain)
         .accessibilityLabel(label)
     }
 }

@@ -41,22 +41,25 @@ struct BookGroomView: View {
                     dismiss()
                 }
             } else if reschedule == nil, case .done(.unsure) = model.confirmState {
-                VStack(spacing: 20) {
-                    Text("We couldn't confirm your booking").font(.headline)
-                    Text("Check your appointments before booking again. If you're unsure, contact the salon.")
-                    if checkedAgain && !model.checkingOutcome {
-                        Text("We still couldn't verify the whole appointment.")
-                    }
-                    V2PrimaryButton(title: model.checkingOutcome ? "Checking…" : "Check appointments",
-                                    enabled: !model.checkingOutcome) {
-                        Task {
-                            await model.checkOutcome()
-                            checkedAgain = true
+                ReadingScroll {
+                    VStack(spacing: 20) {
+                        Text("We couldn't confirm your booking").font(.headline)
+                        Text("Check your appointments before booking again. If you're unsure, contact the salon.")
+                        if checkedAgain && !model.checkingOutcome {
+                            Text("We still couldn't verify the whole appointment.")
                         }
+                        V2PrimaryButton(title: model.checkingOutcome ? "Checking…" : "Check appointments",
+                                        enabled: !model.checkingOutcome) {
+                            Task {
+                                await model.checkOutcome()
+                                checkedAgain = true
+                            }
+                        }
+                        Button("Close") { dismiss() }
                     }
-                    Button("Close") { dismiss() }
+                    .padding()
                 }
-                .padding()
+                .adaptiveScreen()
             } else {
                 flow
             }
@@ -70,29 +73,36 @@ struct BookGroomView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 8)
             ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: V2Space.section) {
-                        header
-                        if reschedule == nil {
-                            dogs
-                            services
-                        } else if let reschedule {
-                            Text("Moving \(reschedule.dogName)'s \(reschedule.service.rawValue).")
-                                .font(V2Font.body)
-                                .foregroundStyle(V2Color.inkSoft)
+                ReadingScroll {
+                    AdaptivePair(spacing: V2Space.section) {
+                        VStack(alignment: .leading, spacing: V2Space.section) {
+                            header
+                            if reschedule == nil {
+                                dogs
+                                services
+                            } else if let reschedule {
+                                Text("Moving \(reschedule.dogName)'s \(reschedule.service.rawValue).")
+                                    .font(V2Font.body)
+                                    .foregroundStyle(V2Color.inkSoft)
+                            }
                         }
-                        dates
-                            .id("dates")
-                        times
-                            .id("times")
-                        if let banner = takenBanner {
-                            Text(banner)
-                                .font(V2Font.meta)
-                                .foregroundStyle(V2Color.ink)
-                                .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, V2Space.side)
+                    } second: {
+                        VStack(alignment: .leading, spacing: V2Space.section) {
+                            dates
+                                .id("dates")
+                            times
+                                .id("times")
+                            if let banner = takenBanner {
+                                Text(banner)
+                                    .font(V2Font.meta)
+                                    .foregroundStyle(V2Color.ink)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
+                        .padding(.horizontal, V2Space.side)
                     }
-                    .padding(.horizontal, V2Space.side)
+
                     .padding(.bottom, 24)
                 }
                 #if DEBUG
@@ -103,8 +113,9 @@ struct BookGroomView: View {
                 }
                 #endif
             }
-            bar
+            ActionPane { bar }
         }
+        .adaptiveScreen(paired: true)
         .background(V2Color.paper.ignoresSafeArea())
         .task {
             await model.loadDogs()

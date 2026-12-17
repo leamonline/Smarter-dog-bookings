@@ -32,6 +32,8 @@
 		5DA10000000000000000001A /* StaffCollectionNoticeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA10000000000000000000A /* StaffCollectionNoticeSheet.swift */; };
 		A10000000000000000000001 /* SmarterDogApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000011 /* SmarterDogApp.swift */; };
 		A10000000000000000000002 /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000012 /* SignInView.swift */; };
+		D80000000000000000000002 /* ScreenSpace.swift in Sources */ = {isa = PBXBuildFile; fileRef = D80000000000000000000012 /* ScreenSpace.swift */; };
+		D90000000000000000000002 /* AdaptiveScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D90000000000000000000012 /* AdaptiveScreen.swift */; };
 		A10000000000000000000004 /* SupabaseConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000014 /* SupabaseConfig.swift */; };
 		A10000000000000000000006 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000016 /* Assets.xcassets */; };
 		A10000000000000000000007 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000042 /* Supabase */; };
@@ -121,6 +123,8 @@
 		5DA10000000000000000000A /* StaffCollectionNoticeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffCollectionNoticeSheet.swift; sourceTree = "<group>"; };
 		A10000000000000000000011 /* SmarterDogApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmarterDogApp.swift; sourceTree = "<group>"; };
 		A10000000000000000000012 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
+		D80000000000000000000012 /* ScreenSpace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenSpace.swift; sourceTree = "<group>"; };
+		D90000000000000000000012 /* AdaptiveScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveScreen.swift; sourceTree = "<group>"; };
 		A10000000000000000000014 /* SupabaseConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseConfig.swift; sourceTree = "<group>"; };
 		A10000000000000000000016 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A10000000000000000000018 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
@@ -237,6 +241,8 @@
 				E2C10000000000000000000A /* CalendarEventSheet.swift */,
 
 				A10000000000000000000012 /* SignInView.swift */,
+				D80000000000000000000012 /* ScreenSpace.swift */,
+				D90000000000000000000012 /* AdaptiveScreen.swift */,
 				A10000000000000000000060 /* AppColor.swift */,
 				A10000000000000000000061 /* AppFont.swift */,
 				A10000000000000000000062 /* AppMetrics.swift */,
@@ -435,6 +441,8 @@
 				E2C10000000000000000001A /* CalendarEventSheet.swift in Sources */,
 
 				A10000000000000000000002 /* SignInView.swift in Sources */,
+				D80000000000000000000002 /* ScreenSpace.swift in Sources */,
+				D90000000000000000000002 /* AdaptiveScreen.swift in Sources */,
 				A10000000000000000000050 /* AppColor.swift in Sources */,
 				A10000000000000000000051 /* AppFont.swift in Sources */,
 				A10000000000000000000052 /* AppMetrics.swift in Sources */,
@@ -619,7 +627,7 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -658,7 +666,7 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

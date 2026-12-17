@@ -16,7 +16,7 @@ struct StaffCollectionNoticeSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            ReadingScroll {
                 VStack(alignment: .leading, spacing: AppSpace.s2) {
                     VStack(alignment: .leading, spacing: AppSpace.half) {
                         SectionLabel(text: "Ready for collection")
@@ -38,12 +38,13 @@ struct StaffCollectionNoticeSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollDismissesKeyboard(.interactively)
+            .adaptiveScreen()
             .background(AppColor.surface.ignoresSafeArea())
             .navigationTitle("Ready for collection")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(model.step == .ask ? "Not now" : model.closeButtonLabel) {
+                    Button(model.step == .ask ? "Not now" : model.closeButtonLabel, systemImage: "xmark") {
                         dismiss()
                     }
                 }

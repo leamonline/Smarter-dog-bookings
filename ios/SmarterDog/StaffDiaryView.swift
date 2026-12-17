@@ -27,7 +27,7 @@ struct StaffDiaryView: View {
         _model = State(initialValue: StaffDiaryModel(client: client, clock: clock))
     }
 
-    var body: some View {
+    private var dateControls: some View {
         VStack(spacing: 0) {
             StaffBrandBar()
                 .padding(.horizontal, AppSpace.s2)
@@ -41,8 +41,16 @@ struct StaffDiaryView: View {
                 .padding(.vertical, AppSpace.s1)
                 .frame(maxWidth: 560)
             Divider().overlay(AppColor.separator)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    var body: some View {
+        AdaptivePair(spacing: 0) {
+            dateControls
+        } second: {
             ScrollViewReader { proxy in
-                ScrollView {
+                ReadingScroll {
                     LazyVStack(alignment: .leading, spacing: AppSpace.s1_5) {
                         content
                     }
@@ -57,6 +65,7 @@ struct StaffDiaryView: View {
                 .onAppear { scrollToNowIfNeeded(proxy) }
             }
         }
+        .adaptiveScreen(paired: true) { ReadingScroll { dateControls } }
         .background(AppColor.surface.ignoresSafeArea())
         .sheet(
             isPresented: Binding(
