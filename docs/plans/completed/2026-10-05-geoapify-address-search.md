@@ -153,11 +153,11 @@ here and in #944. Keep this plan active and the issue open until then.
   `dpl_EETWzNtYnJ2umoqxG1neLXLeJT4a` of `30f9f0b` reached READY.
 - **Live function checks**, `POST /functions/v1/postcode-lookup` on the
   production project with the publishable key, synthetic/public inputs only:
-  - `{ "text": "6 Back Lane, Mottram, Hyde" }` (the salon's published
-    address) → HTTP 200, nine suggestions, each with its own postcode and
-    `udprn: null`, including `6 Back Lane, Mottram, SK14 6JE, United Kingdom`.
-  - `{ "postcode": "SK14 6JE" }` (a cached client's legacy request) →
-    HTTP 200 `{ "postcode": "SK14 6JE", "addresses": [] }`: accepted, no
+  - `{ "text": "<a real street address in Hyde>" }` (address redacted from
+    this record) → HTTP 200, nine suggestions, each with its own postcode and
+    `udprn: null`, including the searched address itself.
+  - `{ "postcode": "<its postcode>" }` (a cached client's legacy request) →
+    HTTP 200 `{ "postcode": "<its postcode>", "addresses": [] }`: accepted, no
     selectable premises for a postcode-only search, as documented.
   - `{ "text": "ab" }` → HTTP 400 `{ "error": "invalid_search" }`, rejected
     before any provider call.

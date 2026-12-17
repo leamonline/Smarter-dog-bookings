@@ -138,7 +138,7 @@ question, not permission to change an account or paid subscription.
 - [Edge deploy run 37302244871](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/37302244871)
   succeeded and confirmed only `postcode-lookup` deployed to production project
   `nlzhllhkigmsvrzduefz`. No schema, credential or account changes were made.
-- Synthetic public lookups for `SK14 6JE` and `SW1A 1AA` returned 502/upstream,
+- Synthetic public lookups for a Hyde postcode and `SW1A 1AA` returned 502/upstream,
   with the expected CORS origin; incomplete `SK14` returned 400/invalid_postcode.
   Bounded diagnostic aggregation over 11:20–11:22 UTC recorded
   `apitier_upstream_402` twice. The implementation now distinguishes this
