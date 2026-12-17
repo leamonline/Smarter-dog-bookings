@@ -933,8 +933,9 @@ final class BookingFlowModelTests: XCTestCase {
         let bare = #"[{"id":"b3"}]"#
         XCTAssertEqual(DepositNote.from(try JSONDecoder().decode([BookedRow].self, from: Data(bare.utf8)).first), .unknown, "no flag means no claim either way")
         XCTAssertEqual(DepositNote.from(BookedRow(id: "x", deposit_required: false)), .none)
-        XCTAssertEqual(DepositNote.from(BookedRow(id: "x", deposit_required: true)), .due(amountPence: nil))
-        XCTAssertEqual(DepositNote.due(amountPence: nil).text, "A deposit is due to hold this booking. The salon will be in touch about paying.")
+        XCTAssertEqual(DepositNote.from(BookedRow(id: "x", deposit_required: true)), .due(amountPence: 1000), "the database leaves the amount empty; the flat figure is stated")
+        XCTAssertEqual(DepositNote.from(BookedRow(id: "x", deposit_required: true, deposit_amount: 0)), .due(amountPence: 1000))
+        XCTAssertEqual(DepositNote.due(amountPence: 1000).text, "A £10 deposit is due to hold this booking. The salon will be in touch about paying.")
         XCTAssertNil(DepositNote.none.text)
     }
 
