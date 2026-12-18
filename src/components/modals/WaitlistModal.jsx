@@ -7,7 +7,7 @@ import { HeaderIconButton } from "./shell/index.js";
 import { InlineError } from "../ui/InlineError.jsx";
 import { logger } from "../../lib/logger";
 import { toDateStr } from "../../supabase/transforms";
-import { ModalShell } from "../ui";
+import { Button, Input, ModalShell } from "../ui";
 import { useWaitlistCandidates } from "../../hooks/useWaitlistCandidates";
 
 export function WaitlistModal({
@@ -124,15 +124,16 @@ export function WaitlistModal({
               <label className="sr-only" htmlFor="waitlist-add-search">
                 Search customers by name, phone or dog
               </label>
-              <input
+              <Input
                 id="waitlist-add-search"
                 type="search"
+                size="sm"
                 autoFocus
                 autoComplete="off"
                 value={term}
                 onChange={(e) => setTerm(e.target.value)}
                 placeholder="Name, phone or dog…"
-                className="flex-1 min-w-0 p-2 rounded-md border border-slate-200 text-sm"
+                className="flex-1 min-w-0"
               />
               <button
                 type="button"
@@ -148,8 +149,8 @@ export function WaitlistModal({
                   const already = waitingIds.has(person.id);
                   return (
                     <li key={person.id}>
-                      <button
-                        type="button"
+                      <Button
+                        variant="unstyled"
                         disabled={already || addingId !== null}
                         onClick={() => handleJoin(person.id)}
                         className="w-full text-left min-h-[44px] px-3 py-2 rounded-md border border-slate-100 bg-white hover:bg-emerald-50 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer font-[inherit]"
@@ -162,7 +163,7 @@ export function WaitlistModal({
                         <span className="block text-caption text-slate-500 truncate">
                           {[person.phone, person.dogNames.join(", ")].filter(Boolean).join(" · ") || "No phone or dogs on file"}
                         </span>
-                      </button>
+                      </Button>
                     </li>
                   );
                 })}

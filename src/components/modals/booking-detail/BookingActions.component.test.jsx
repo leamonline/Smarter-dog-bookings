@@ -2,6 +2,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { BookingActions } from "./BookingActions.jsx";
 import { BOOKING_STATUS } from "../../../constants/salon";
+import { onFreedSpace } from "../../../hooks/waitlistIntents";
 
 vi.mock("../../../contexts/ToastContext.jsx", () => ({
   useToast: () => ({ show: vi.fn(), dismiss: vi.fn() }),
@@ -61,4 +62,27 @@ describe("BookingActions", () => {
     expect(screen.getByRole("button", {name: "Keep booking"})).toBeInTheDocument();
   });
 
+
+  it("announces the freed space once a cancellation saves, and not when it fails", async () => {
+    const freed = vi.fn();
+    const stop = onFreedSpace(freed);
+    const booking = { id: "b1", status: BOOKING_STATUS.BOOKED, slot: "09:30", dogName: "Rex" };
+    const cancel = async (onUpdate) => {
+      const view = render(<BookingActions {...baseProps} booking={booking} onUpdate={onUpdate} isEditing={false} />);
+      fireEvent.click(screen.getByRole("button", { name: "Cancel booking" }));
+      fireEvent.change(screen.getByLabelText("Who requested the cancellation?"), { target: { value: "customer" } });
+      fireEvent.change(screen.getByLabelText("Cancellation reason"), { target: { value: "Poorly" } });
+      fireEvent.click(screen.getByRole("button", { name: "Yes, cancel it" }));
+      return view;
+    };
+    const failed = await cancel(vi.fn().mockResolvedValue({ success: false }));
+    await screen.findByRole("alert");
+    expect(freed).not.toHaveBeenCalled();
+    failed.unmount();
+    await cancel(vi.fn().mockResolvedValue({ success: true }));
+    await vi.waitFor(() =>
+      expect(freed).toHaveBeenCalledWith({ dateStr: "2026-06-20", slot: "09:30", dogName: "Rex" }),
+    );
+    stop();
+  });
 });

@@ -1,5 +1,6 @@
 import { Clock3 } from "lucide-react";
 import { useMemo } from "react";
+import { Button } from "../../ui";
 import {
   useWaitlistUpcoming,
   waitlistCountsByDate,
@@ -39,7 +40,7 @@ export function WaitlistStrip({ dateStr, realTodayStr, isToday, onOpenHuman, onG
     <section
       aria-label="Waitlist"
       data-testid="today-waitlist-strip"
-      className="rounded-tile border border-amber-300 bg-amber-50 px-4 py-3 text-brand-ink"
+      className="rounded-tile border border-brand-mustard-tint bg-feedback-warning-tint px-4 py-3 text-brand-ink"
     >
       <div className="flex items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-body font-bold m-0">
@@ -49,13 +50,9 @@ export function WaitlistStrip({ dateStr, realTodayStr, isToday, onOpenHuman, onG
             : `Nobody waiting ${dayWord}`}
         </p>
         {onManage && (
-          <button
-            type="button"
-            onClick={() => onManage(dateStr)}
-            className="min-h-11 shrink-0 text-xs font-bold underline bg-transparent border-none cursor-pointer font-[inherit] text-brand-ink"
-          >
+          <Button variant="link" size="sm" className="min-h-11 shrink-0 font-bold" onClick={() => onManage(dateStr)}>
             Manage waitlist
-          </button>
+          </Button>
         )}
       </div>
 
@@ -68,15 +65,15 @@ export function WaitlistStrip({ dateStr, realTodayStr, isToday, onOpenHuman, onG
             const detail = [entry.preference, offer].filter(Boolean).join(" · ");
             return (
               <li key={entry.id}>
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   disabled={!id || !onOpenHuman}
                   onClick={() => id && onOpenHuman?.(id)}
-                  className="min-h-11 rounded-full border border-amber-300 bg-white px-3 py-1.5 text-left text-xs font-semibold cursor-pointer font-[inherit] hover:bg-amber-100 disabled:cursor-default"
                 >
                   {label}
                   {detail && <span className="font-normal text-slate-600"> · {detail}</span>}
-                </button>
+                </Button>
               </li>
             );
           })}
@@ -87,16 +84,16 @@ export function WaitlistStrip({ dateStr, realTodayStr, isToday, onOpenHuman, onG
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
           <span className="text-slate-600">{forDay.length > 0 ? "Also waiting:" : "Waiting soon:"}</span>
           {otherDays.map(({ dateStr: day, count }) => (
-            <button
+            <Button
               key={day}
-              type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => onGoToDate?.(day)}
               disabled={!onGoToDate}
               aria-label={`${shortDate(day)}, ${count} waiting`}
-              className="min-h-11 rounded-full border border-amber-200 bg-white/70 px-3 py-1 font-semibold cursor-pointer font-[inherit] hover:bg-amber-100 disabled:cursor-default"
             >
               {shortDate(day)} · {count}
-            </button>
+            </Button>
           ))}
         </div>
       )}

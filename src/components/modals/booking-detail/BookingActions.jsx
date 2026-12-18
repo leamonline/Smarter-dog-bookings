@@ -4,6 +4,7 @@ import { useToast } from "../../../contexts/ToastContext.jsx";
 import { ConfirmDialog } from "../../shared/ConfirmDialog.jsx";
 import { ConfirmDeleteModal } from "../ConfirmDeleteModal.jsx";
 import { BOOKING_STATUS } from "../../../constants/salon";
+import { announceFreedSpace } from "../../../hooks/waitlistIntents";
 
 export function BookingActions({
   isEditing,
@@ -69,6 +70,9 @@ export function BookingActions({
   }
 
   const canSoftCancel = typeof onUpdate === "function" && booking?.status !== BOOKING_STATUS.CANCELLED;
+  // Tell the shell a space opened so it can show who is waiting for the day.
+  const announceFreed = () =>
+    announceFreedSpace({ dateStr: currentDateStr, slot: booking?.slot || null, dogName: booking?.dogName || null });
 
   return (
     <div className="px-5 max-[400px]:px-3 pt-3 pb-3 bg-white border-t border-slate-100">
@@ -160,6 +164,7 @@ export function BookingActions({
                   ),
               );
               onClose();
+              announceFreed();
             } else {
               const result = await onRemove(booking.id);
               if (result !== false) {
@@ -169,6 +174,7 @@ export function BookingActions({
                   onAdd ? () => onAdd(booking) : undefined,
                 );
                 onClose();
+                announceFreed();
               }
             }
             } catch { setCancelError("Couldn’t cancel this booking. Please try again."); }
@@ -205,6 +211,9 @@ export function BookingActions({
             setShowDeleteConfirm(false);
             toast.show("Booking deleted — it's gone", "success");
             onClose();
+            if (booking?.status !== BOOKING_STATUS.CANCELLED && booking?.status !== BOOKING_STATUS.NO_SHOW) {
+              announceFreed();
+            }
           }}
           onClose={() => setShowDeleteConfirm(false)}
         />

@@ -102,7 +102,7 @@ export function DayTab({ dateObj, dogCount, isOpen, isActive, onClick, id, compa
             data-testid="day-tab-waitlist"
             aria-hidden="true"
             title={`${waiting} on the waitlist`}
-            className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-brand-ink text-[10px] font-black leading-[18px] text-center ring-2 ring-white"
+            className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-mustard text-brand-ink text-micro font-black leading-[18px] text-center ring-2 ring-white"
           >
             {waiting > 9 ? "9+" : waiting}
           </span>
