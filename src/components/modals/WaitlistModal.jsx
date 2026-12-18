@@ -8,6 +8,7 @@ import { InlineError } from "../ui/InlineError.jsx";
 import { logger } from "../../lib/logger";
 import { toDateStr } from "../../supabase/transforms";
 import { ModalShell } from "../ui";
+import { useWaitlistCandidates } from "../../hooks/useWaitlistCandidates";
 
 export function WaitlistModal({
   onClose,
@@ -27,9 +28,22 @@ export function WaitlistModal({
   const [showAdd, setShowAdd] = useState(false);
   const [addingId, setAddingId] = useState(null);
   const [confirmRemove, setConfirmRemove] = useState(null);
+  const [term, setTerm] = useState("");
 
-  const humanList = Object.values(humans || {}).sort((a, b) => a.name.localeCompare(b.name));
   const titleId = "waitlist-modal-title";
+  const local = useMemo(
+    () => ({ humans: Object.values(humans || {}), dogs: Object.values(dogs || {}) }),
+    [humans, dogs],
+  );
+  const { candidates, searching, failed } = useWaitlistCandidates(term, local);
+  const waitingIds = useMemo(
+    () => new Set((waitlist || []).map((entry) => entry?.humans?.id ?? entry?.human_id).filter(Boolean)),
+    [waitlist],
+  );
+  const closeAdd = () => {
+    setShowAdd(false);
+    setTerm("");
+  };
 
   const waitlistHumanIdsKey = useMemo(
     () =>
@@ -59,7 +73,7 @@ export function WaitlistModal({
       // during BST is the previous date. toDateStr matches the day on screen
       // and the date useWaitlist queries by.
       await joinWaitlist(humanId, toDateStr(currentDateObj));
-      setShowAdd(false);
+      closeAdd();
     } catch (err) {
       logger.error("WaitlistModal action failed", err);
       toast.show("Couldn't add to the waitlist — try again?", "error");
@@ -105,27 +119,68 @@ export function WaitlistModal({
             + Add Person
           </button>
         ) : (
-          <div className="flex gap-2 bg-white p-2 rounded-lg border border-emerald-200">
-            <select
-              onChange={(e) => handleJoin(e.target.value)}
-              disabled={addingId !== null}
-              defaultValue=""
-              className="flex-1 p-1.5 rounded-md border border-slate-200 text-xs"
-            >
-              <option value="" disabled>Select a customer...</option>
-              {humanList.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.name} {h.surname} - {h.phone}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => setShowAdd(false)}
-              className="text-xs font-bold text-brand-coral bg-brand-coral-light border-none rounded-md px-3 py-1.5 cursor-pointer"
-            >
-              Cancel
-            </button>
+          <div className="flex flex-col gap-2 bg-white p-2 rounded-lg border border-emerald-200">
+            <div className="flex gap-2">
+              <label className="sr-only" htmlFor="waitlist-add-search">
+                Search customers by name, phone or dog
+              </label>
+              <input
+                id="waitlist-add-search"
+                type="search"
+                autoFocus
+                autoComplete="off"
+                value={term}
+                onChange={(e) => setTerm(e.target.value)}
+                placeholder="Name, phone or dog…"
+                className="flex-1 min-w-0 p-2 rounded-md border border-slate-200 text-sm"
+              />
+              <button
+                type="button"
+                onClick={closeAdd}
+                className="text-xs font-bold text-brand-coral bg-brand-coral-light border-none rounded-md px-3 py-1.5 cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+            {term.trim().length > 0 && (
+              <ul aria-label="Matching customers" className="list-none m-0 p-0 flex flex-col gap-1 max-h-64 overflow-y-auto">
+                {candidates.map((person) => {
+                  const already = waitingIds.has(person.id);
+                  return (
+                    <li key={person.id}>
+                      <button
+                        type="button"
+                        disabled={already || addingId !== null}
+                        onClick={() => handleJoin(person.id)}
+                        className="w-full text-left min-h-[44px] px-3 py-2 rounded-md border border-slate-100 bg-white hover:bg-emerald-50 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer font-[inherit]"
+                      >
+                        <span className="block text-body font-bold text-slate-800 truncate">
+                          {person.fullName || "Unnamed customer"}
+                          {already && <span className="ml-2 text-caption font-semibold text-emerald-700">Already waiting</span>}
+                          {addingId === person.id && <span className="ml-2 text-caption font-semibold text-slate-500">Adding…</span>}
+                        </span>
+                        <span className="block text-caption text-slate-500 truncate">
+                          {[person.phone, person.dogNames.join(", ")].filter(Boolean).join(" · ") || "No phone or dogs on file"}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+                {searching && (
+                  <li role="status" className="text-caption italic text-slate-500 px-1 py-1">Searching all customers…</li>
+                )}
+                {failed && (
+                  <li role="alert" className="text-caption text-brand-coral px-1 py-1">
+                    Couldn’t search all customers. Showing only the ones already loaded.
+                  </li>
+                )}
+                {!searching && candidates.length === 0 && (
+                  <li className="text-caption italic text-slate-500 px-1 py-1">
+                    {term.trim().length < 2 && !failed ? "Keep typing…" : "No customers or dogs match that."}
+                  </li>
+                )}
+              </ul>
+            )}
           </div>
         )}
 

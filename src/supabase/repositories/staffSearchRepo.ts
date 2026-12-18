@@ -88,3 +88,30 @@ export async function readStaffSearch(term: string, recentIds: string[], signal:
     }),
   };
 }
+
+/** False in sample-data mode or before credentials exist. */
+export function canSearchDirectory() {
+  return Boolean(supabase);
+}
+
+/**
+ * Customers and dogs matching a term, for the staff "add to waitlist" picker.
+ *
+ * The staff app only holds the humans and dogs it has paged in, so a picker
+ * built from those maps misses most of the customer base. This asks the same
+ * directory RPCs as the staff search bar: humans by name, surname, phone,
+ * email or one of their dogs' names, and dogs with their owner's name joined.
+ */
+export async function readWaitlistCandidates(term: string, signal: AbortSignal) {
+  if (!supabase) throw new Error("Search unavailable");
+  const options = { search: directoryTerm(term), letter: null, offset: 0, limit: 20 };
+  const [dogPage, humanPage] = await Promise.all([
+    searchDogsDirectory(supabase, { ...options, sort: "name", size: null, alert: false, incomplete: false }).abortSignal(signal),
+    searchHumansDirectory(supabase, { ...options, sort: "first", flagged: false, noDogs: false, noPhone: false, whatsapp: false, pending: false }).abortSignal(signal),
+  ]);
+  if (dogPage.error || humanPage.error) throw new Error("Directory search unavailable");
+  return {
+    dogs: (dogPage.data.rows as DirectoryDogRow[]).map(row => buildDirectoryDogEntry(row, {})),
+    humans: (humanPage.data.rows as HumanRowLike[]).map(row => buildHumanMapEntry(row)),
+  };
+}
