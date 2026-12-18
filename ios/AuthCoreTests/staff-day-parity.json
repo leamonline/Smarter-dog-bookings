@@ -1795,213 +1795,426 @@
   ],
   "chains": [
    {
-    "step": "start",
+    "step": "pay",
     "amountDue": 42,
-    "method": null,
-    "buttons": [
-     {
-      "id": "start",
-      "label": "Check out",
-      "kind": "primary",
-      "method": null
-     }
-    ]
-   },
-   {
-    "step": "start",
-    "amountDue": 0,
-    "method": null,
-    "buttons": [
-     {
-      "id": "start",
-      "label": "Check out",
-      "kind": "primary",
-      "method": null
-     }
-    ]
-   },
-   {
-    "step": "method",
-    "amountDue": 42,
-    "method": null,
+    "amount": null,
     "buttons": [
      {
       "id": "cash",
       "label": "Cash £42",
       "kind": "primary",
-      "method": "cash"
+      "method": "cash",
+      "disabled": false
      },
      {
       "id": "card",
       "label": "Card £42",
       "kind": "primary",
-      "method": "card"
+      "method": "card",
+      "disabled": false
      },
      {
-      "id": "back",
-      "label": "Back",
+      "id": "adjust",
+      "label": "Change amount",
       "kind": "quiet",
-      "method": null
+      "method": null,
+      "disabled": false
      }
     ]
    },
    {
-    "step": "method",
+    "step": "pay",
     "amountDue": 32.5,
-    "method": null,
+    "amount": null,
     "buttons": [
      {
       "id": "cash",
       "label": "Cash £32.50",
       "kind": "primary",
-      "method": "cash"
+      "method": "cash",
+      "disabled": false
      },
      {
       "id": "card",
       "label": "Card £32.50",
       "kind": "primary",
-      "method": "card"
+      "method": "card",
+      "disabled": false
      },
      {
-      "id": "back",
-      "label": "Back",
+      "id": "adjust",
+      "label": "Change amount",
       "kind": "quiet",
-      "method": null
+      "method": null,
+      "disabled": false
      }
     ]
    },
    {
-    "step": "method",
+    "step": "pay",
     "amountDue": 0,
-    "method": null,
+    "amount": null,
     "buttons": [
      {
       "id": "collect",
       "label": "Collected",
       "kind": "primary",
-      "method": null
-     },
-     {
-      "id": "back",
-      "label": "Back",
-      "kind": "quiet",
-      "method": null
+      "method": null,
+      "disabled": false
      }
     ]
    },
    {
-    "step": "confirm",
+    "step": "pay",
+    "amountDue": null,
+    "amount": null,
+    "buttons": [
+     {
+      "id": "collect",
+      "label": "Collected",
+      "kind": "primary",
+      "method": null,
+      "disabled": false
+     }
+    ]
+   },
+   {
+    "step": "pay",
     "amountDue": 42,
-    "method": "cash",
+    "amount": 50,
     "buttons": [
      {
-      "id": "collect",
-      "label": "Collected · £42 cash",
+      "id": "cash",
+      "label": "Cash £42",
       "kind": "primary",
-      "method": null
+      "method": "cash",
+      "disabled": false
      },
      {
-      "id": "back",
-      "label": "Back",
+      "id": "card",
+      "label": "Card £42",
+      "kind": "primary",
+      "method": "card",
+      "disabled": false
+     },
+     {
+      "id": "adjust",
+      "label": "Change amount",
       "kind": "quiet",
-      "method": null
+      "method": null,
+      "disabled": false
      }
     ]
    },
    {
-    "step": "confirm",
+    "step": "adjust",
+    "amountDue": 42,
+    "amount": null,
+    "buttons": [
+     {
+      "id": "cash",
+      "label": "Cash £42",
+      "kind": "primary",
+      "method": "cash",
+      "disabled": false
+     },
+     {
+      "id": "card",
+      "label": "Card £42",
+      "kind": "primary",
+      "method": "card",
+      "disabled": false
+     },
+     {
+      "id": "reset",
+      "label": "Back to £42",
+      "kind": "quiet",
+      "method": null,
+      "disabled": false
+     }
+    ]
+   },
+   {
+    "step": "adjust",
+    "amountDue": 42,
+    "amount": 47,
+    "buttons": [
+     {
+      "id": "cash",
+      "label": "Cash £47",
+      "kind": "primary",
+      "method": "cash",
+      "disabled": false
+     },
+     {
+      "id": "card",
+      "label": "Card £47",
+      "kind": "primary",
+      "method": "card",
+      "disabled": false
+     },
+     {
+      "id": "reset",
+      "label": "Back to £42",
+      "kind": "quiet",
+      "method": null,
+      "disabled": false
+     }
+    ]
+   },
+   {
+    "step": "adjust",
     "amountDue": 32.5,
-    "method": "card",
+    "amount": 35.25,
     "buttons": [
      {
-      "id": "collect",
-      "label": "Collected · £32.50 card",
+      "id": "cash",
+      "label": "Cash £35.25",
       "kind": "primary",
-      "method": null
+      "method": "cash",
+      "disabled": false
      },
      {
-      "id": "back",
-      "label": "Back",
+      "id": "card",
+      "label": "Card £35.25",
+      "kind": "primary",
+      "method": "card",
+      "disabled": false
+     },
+     {
+      "id": "reset",
+      "label": "Back to £32.50",
       "kind": "quiet",
-      "method": null
+      "method": null,
+      "disabled": false
      }
     ]
    },
    {
-    "step": "confirm",
+    "step": "adjust",
+    "amountDue": 42,
+    "amount": 0,
+    "buttons": [
+     {
+      "id": "cash",
+      "label": "Cash",
+      "kind": "primary",
+      "method": "cash",
+      "disabled": true
+     },
+     {
+      "id": "card",
+      "label": "Card",
+      "kind": "primary",
+      "method": "card",
+      "disabled": true
+     },
+     {
+      "id": "reset",
+      "label": "Back to £42",
+      "kind": "quiet",
+      "method": null,
+      "disabled": false
+     }
+    ]
+   },
+   {
+    "step": "adjust",
+    "amountDue": 42,
+    "amount": 1200,
+    "buttons": [
+     {
+      "id": "cash",
+      "label": "Cash",
+      "kind": "primary",
+      "method": "cash",
+      "disabled": true
+     },
+     {
+      "id": "card",
+      "label": "Card",
+      "kind": "primary",
+      "method": "card",
+      "disabled": true
+     },
+     {
+      "id": "reset",
+      "label": "Back to £42",
+      "kind": "quiet",
+      "method": null,
+      "disabled": false
+     }
+    ]
+   },
+   {
+    "step": "adjust",
     "amountDue": 0,
-    "method": null,
+    "amount": 5,
     "buttons": [
      {
       "id": "collect",
       "label": "Collected",
       "kind": "primary",
-      "method": null
-     },
-     {
-      "id": "back",
-      "label": "Back",
-      "kind": "quiet",
-      "method": null
+      "method": null,
+      "disabled": false
      }
     ]
    }
   ],
   "transitions": [
    {
-    "buttonId": "start",
-    "step": "start",
-    "amountDue": 42,
-    "next": "method"
-   },
-   {
-    "buttonId": "start",
-    "step": "start",
-    "amountDue": 0,
-    "next": "confirm"
-   },
-   {
     "buttonId": "cash",
-    "step": "method",
-    "amountDue": 42,
-    "next": "confirm"
+    "next": "done"
    },
    {
     "buttonId": "card",
-    "step": "method",
-    "amountDue": 42,
-    "next": "confirm"
-   },
-   {
-    "buttonId": "collect",
-    "step": "confirm",
-    "amountDue": 42,
     "next": "done"
    },
    {
     "buttonId": "collect",
-    "step": "confirm",
-    "amountDue": 0,
     "next": "done"
    },
    {
-    "buttonId": "back",
-    "step": "confirm",
-    "amountDue": 42,
-    "next": "method"
+    "buttonId": "adjust",
+    "next": "adjust"
    },
    {
-    "buttonId": "back",
-    "step": "confirm",
-    "amountDue": 0,
-    "next": "start"
-   },
-   {
-    "buttonId": "back",
-    "step": "method",
-    "amountDue": 42,
-    "next": "start"
+    "buttonId": "reset",
+    "next": "pay"
    }
+  ],
+  "amounts": [
+   {
+    "amountDue": 42,
+    "amount": null,
+    "take": 42,
+    "note": null
+   },
+   {
+    "amountDue": 42,
+    "amount": 47,
+    "take": 47,
+    "note": "£5 more than the usual £42"
+   },
+   {
+    "amountDue": 42,
+    "amount": 40,
+    "take": 40,
+    "note": "£2 less than the usual £42"
+   },
+   {
+    "amountDue": 32.5,
+    "amount": 35.25,
+    "take": 35.25,
+    "note": "£2.75 more than the usual £32.50"
+   },
+   {
+    "amountDue": 42,
+    "amount": 42,
+    "take": 42,
+    "note": null
+   },
+   {
+    "amountDue": 42,
+    "amount": 0,
+    "take": null,
+    "note": null
+   },
+   {
+    "amountDue": 42,
+    "amount": 1000,
+    "take": null,
+    "note": null
+   },
+   {
+    "amountDue": 0,
+    "amount": 10,
+    "take": null,
+    "note": null
+   }
+  ],
+  "adjusts": [
+   {
+    "current": 42,
+    "delta": 1,
+    "result": 43
+   },
+   {
+    "current": 42,
+    "delta": 5,
+    "result": 47
+   },
+   {
+    "current": 42,
+    "delta": -1,
+    "result": 41
+   },
+   {
+    "current": 0.5,
+    "delta": -1,
+    "result": 0
+   },
+   {
+    "current": 32.5,
+    "delta": 1,
+    "result": 33.5
+   },
+   {
+    "current": 0.1,
+    "delta": 0.2,
+    "result": 0.3
+   }
+  ],
+  "parses": [
+   {
+    "text": "47",
+    "result": 47
+   },
+   {
+    "text": "47.5",
+    "result": 47.5
+   },
+   {
+    "text": "£47.50",
+    "result": 47.5
+   },
+   {
+    "text": " 42 ",
+    "result": 42
+   },
+   {
+    "text": "1,000",
+    "result": 1000
+   },
+   {
+    "text": ".5",
+    "result": 0.5
+   },
+   {
+    "text": "",
+    "result": null
+   },
+   {
+    "text": "abc",
+    "result": null
+   },
+   {
+    "text": "-5",
+    "result": null
+   },
+   {
+    "text": "4.567",
+    "result": null
+   },
+   {
+    "text": "42.",
+    "result": null
+   }
+  ],
+  "amountSteps": [
+   -1,
+   1,
+   5
   ],
   "pricing": [
    {

@@ -178,7 +178,7 @@ test("a dog can be walked through its whole day by keyboard alone", async ({ pag
   await expect(coco.locator("[data-stack-head]")).toBeFocused();
 });
 
-test("on a phone, quick changes leave one toast and Check out uncovered (#1001)", async ({ page }) => {
+test("on a phone, quick changes leave one toast and the pay buttons uncovered (#1001)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.setFixedTime(SAMPLE_NOW);
   await page.goto("/today");
@@ -196,14 +196,14 @@ test("on a phone, quick changes leave one toast and Check out uncovered (#1001)"
   await expect(toasts).toHaveCount(1);
   await expect(toasts.getByRole("button", { name: "Undo" })).toBeVisible();
 
-  const checkout = coco.getByRole("button", { name: /^Check out/ });
+  const checkout = coco.locator("[data-checkout-chain]").getByRole("button", { name: /^Card £/ });
   await checkout.scrollIntoViewIfNeeded();
   const button = await checkout.boundingBox();
   const toast = await toasts.boundingBox();
   expect(button && toast && button.y + button.height <= toast.y).toBe(true);
 });
 
-test("the check-out chain takes the money and hands the dog back in one go", async ({ page }) => {
+test("the check-out chain takes the money and hands the dog back in one press", async ({ page }) => {
   await page.clock.setFixedTime(SAMPLE_NOW);
   await page.goto(MONDAY);
   await settle(page);
@@ -215,23 +215,38 @@ test("the check-out chain takes the money and hands the dog back in one go", asy
   await expect(charlie).toContainText("Ready");
 
   const chain = charlie.locator("[data-checkout-chain]");
-  await expect(chain.getByRole("button")).toHaveCount(1);
-  await chain.getByRole("button", { name: /^Check out/ }).click();
-
-  // Three steps, because money is owed: the method, then the confirmation.
   await expect(chain.getByRole("button", { name: /^Cash £/ })).toBeVisible();
   await expect(chain.getByRole("button", { name: /^Card £/ })).toBeVisible();
+  await expect(chain.getByRole("button", { name: /^Change amount/ })).toBeVisible();
   await chain.getByRole("button", { name: /^Cash £/ }).click();
 
-  const confirm = chain.getByRole("button", { name: /^Collected · £/ });
-  await expect(confirm).toContainText("cash");
-  await confirm.click();
-
-  // Only the final press writes. The card stays in its appointment position.
+  // One press writes. The card stays in its appointment position.
   await expect(charlie).toHaveAttribute("data-status-key", "collected");
 });
 
-test("a dog with nothing to pay skips the payment step entirely", async ({ page }) => {
+test("a changed amount is what the takings record", async ({ page }) => {
+  await page.clock.setFixedTime(SAMPLE_NOW);
+  await page.goto(MONDAY);
+  await settle(page);
+
+  const charlie = await openDog(page, "Charlie");
+  await charlie.getByRole("button", { name: "Mark ready — Charlie" }).click();
+  await page.getByRole("button", { name: "Not now" }).click();
+
+  const chain = charlie.locator("[data-checkout-chain]");
+  await chain.getByRole("button", { name: /^Change amount/ }).click();
+  await chain.getByLabel(/^Amount to take/).fill("50");
+  await expect(chain.locator("[data-checkout-note]")).toContainText("more than the usual");
+  await chain.getByRole("button", { name: /^Card £50/ }).click();
+  await expect(charlie).toHaveAttribute("data-status-key", "collected");
+
+  await charlie.getByRole("button", { name: "Close Charlie" }).click();
+  const summary = page.locator("[data-collected-summary]");
+  await summary.locator("summary").click();
+  await expect(page.locator("[data-collected-row]").filter({ hasText: "Charlie" })).toContainText("£50");
+});
+
+test("a dog with nothing to pay is handed back with one Collected press", async ({ page }) => {
   await page.clock.setFixedTime(SAMPLE_NOW);
   await page.goto(MONDAY);
   await settle(page);
@@ -239,8 +254,6 @@ test("a dog with nothing to pay skips the payment step entirely", async ({ page 
   // Luna is Ready and already Paid in Full.
   const luna = await openDog(page, "Luna");
   const chain = luna.locator("[data-checkout-chain]");
-  await chain.getByRole("button", { name: /^Check out/ }).click();
-
   await expect(chain.getByRole("button", { name: /^Cash £/ })).toHaveCount(0);
   await expect(chain.getByRole("button", { name: "Collected — Luna" })).toBeVisible();
   await chain.getByRole("button", { name: "Collected — Luna" }).click();
@@ -248,7 +261,7 @@ test("a dog with nothing to pay skips the payment step entirely", async ({ page 
 });
 
 test("handing back an already-paid dog does not wipe what it paid", async ({ page }) => {
-  // #878. The two-step chain hands back no method and a zero amount, and that
+  // #878. A handover with nothing owed hands back no method and a zero amount, and that
   // zero was written straight over the real figure — the booking still read
   // "Paid in Full" while its money silently left the day's takings.
   //
@@ -265,7 +278,6 @@ test("handing back an already-paid dog does not wipe what it paid", async ({ pag
 
   const luna = await openDog(page, "Luna");
   const chain = luna.locator("[data-checkout-chain]");
-  await chain.getByRole("button", { name: /^Check out/ }).click();
   await chain.getByRole("button", { name: "Collected — Luna" }).click();
   await expect(luna).toHaveAttribute("data-status-key", "collected");
 
@@ -508,7 +520,6 @@ test("a collected dog stays in the stack and appears in the takings summary", as
   await expect(summary).toContainText("Collected today");
 
   const luna = await openDog(page, "Luna");
-  await luna.locator("[data-checkout-chain]").getByRole("button", { name: /^Check out/ }).click();
   await luna.locator("[data-checkout-chain]").getByRole("button", { name: "Collected — Luna" }).click();
 
   await expect(luna).toHaveAttribute("data-status-key", "collected");

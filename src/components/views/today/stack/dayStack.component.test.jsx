@@ -939,14 +939,18 @@ describe("a no-show", () => {
 // ---- Check out ----------------------------------------------------------------
 
 function chainLabels(id) {
-  const chain = card(id).querySelector("[data-checkout-chain]");
-  return chain ? [...chain.querySelectorAll("button")].map((b) => b.textContent.trim()) : [];
+  const row = card(id).querySelector("[data-checkout-buttons]");
+  return row ? [...row.querySelectorAll("button")].map((b) => b.textContent.trim()) : [];
 }
 
 function pressChain(id, label) {
   fireEvent.click(
     within(card(id)).getByLabelText(`${label} — ${BOOKINGS.find((b) => b.id === id).dogName}`),
   );
+}
+
+function amountField(id) {
+  return within(card(id)).getByLabelText(`Amount to take — ${BOOKINGS.find((b) => b.id === id).dogName}`);
 }
 
 function renderCheckout(extra = {}) {
@@ -962,43 +966,25 @@ function renderCheckout(extra = {}) {
 }
 
 describe("the check-out chain", () => {
-  it("starts as one button", () => {
+  it("offers the balance by method straight away, with a way to change it", () => {
     renderCheckout();
-    expect(chainLabels("waiting")).toEqual(["Check out"]);
+    expect(chainLabels("waiting")).toEqual(["Cash £42", "Card £42", "Change amount"]);
   });
 
-  it("offers the balance by method once started", () => {
-    renderCheckout();
-    pressChain("waiting", "Check out");
-    expect(chainLabels("waiting")).toEqual(["Cash £42", "Card £42", "Back"]);
-  });
-
-  it("confirms the method and the figure before writing anything", () => {
+  it("pays and hands back in one press, with the method and the amount taken", () => {
     const { onCollectWithPayment } = renderCheckout();
-    pressChain("waiting", "Check out");
-    pressChain("waiting", "Cash £42");
-    expect(chainLabels("waiting")).toEqual(["Collected · £42 cash", "Back"]);
-    expect(onCollectWithPayment).not.toHaveBeenCalled();
-  });
-
-  it("writes once, on the last press, with the method and the amount taken", () => {
-    const { onCollectWithPayment } = renderCheckout();
-    pressChain("waiting", "Check out");
     pressChain("waiting", "Card £42");
-    pressChain("waiting", "Collected · £42 card");
     expect(onCollectWithPayment).toHaveBeenCalledTimes(1);
     const [booking, payload] = onCollectWithPayment.mock.calls[0];
     expect(booking.id).toBe("waiting");
     expect(payload).toEqual({ method: "card", amountTaken: 42 });
   });
 
-  it("skips the payment step entirely when nothing is owed", () => {
+  it("is one Collected press when nothing is owed", () => {
     const { onCollectWithPayment } = renderCheckout({
       paymentOf: () => ({ kind: "paid", amountDue: 0, subtotal: 42, basePrice: 42, addonsTotal: 0 }),
     });
-    expect(chainLabels("waiting")).toEqual(["Check out"]);
-    pressChain("waiting", "Check out");
-    expect(chainLabels("waiting")).toEqual(["Collected", "Back"]);
+    expect(chainLabels("waiting")).toEqual(["Collected"]);
     pressChain("waiting", "Collected");
 
     // The chain reports "no method chosen, nothing handed over", which is the
@@ -1013,24 +999,41 @@ describe("the check-out chain", () => {
     expect(onCollectWithPayment.mock.calls[0][1]).toEqual({ method: null, amountTaken: 0 });
   });
 
-  it("steps back to the method choice rather than abandoning the chain", () => {
-    renderCheckout();
-    pressChain("waiting", "Check out");
-    pressChain("waiting", "Cash £42");
-    pressChain("waiting", "Back");
-    expect(chainLabels("waiting")).toEqual(["Cash £42", "Card £42", "Back"]);
+  it("takes a changed amount, such as a tip added to the total", () => {
+    const { onCollectWithPayment } = renderCheckout();
+    pressChain("waiting", "Change amount");
+    expect(amountField("waiting")).toHaveValue("42");
+    pressChain("waiting", "+£5");
+    expect(chainLabels("waiting")).toEqual(["Cash £47", "Card £47", "Back to £42"]);
+    expect(card("waiting").querySelector("[data-checkout-note]").textContent)
+      .toBe("£5 more than the usual £42");
+    pressChain("waiting", "Cash £47");
+    expect(onCollectWithPayment.mock.calls[0][1]).toEqual({ method: "cash", amountTaken: 47 });
   });
 
-  it("backs all the way out from the method choice", () => {
+  it("follows a typed figure, and refuses one it cannot take", () => {
+    const { onCollectWithPayment } = renderCheckout();
+    pressChain("waiting", "Change amount");
+    fireEvent.change(amountField("waiting"), { target: { value: "45.50" } });
+    expect(chainLabels("waiting")).toEqual(["Cash £45.50", "Card £45.50", "Back to £42"]);
+    fireEvent.change(amountField("waiting"), { target: { value: "" } });
+    expect(chainLabels("waiting")).toEqual(["Cash", "Card", "Back to £42"]);
+    pressChain("waiting", "Cash");
+    expect(onCollectWithPayment).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the balance owed", () => {
     renderCheckout();
-    pressChain("waiting", "Check out");
-    pressChain("waiting", "Back");
-    expect(chainLabels("waiting")).toEqual(["Check out"]);
+    pressChain("waiting", "Change amount");
+    pressChain("waiting", "+£1");
+    pressChain("waiting", "Back to £42");
+    expect(chainLabels("waiting")).toEqual(["Cash £42", "Card £42", "Change amount"]);
+    expect(card("waiting").querySelector("[data-checkout-editor]")).toBeNull();
   });
 
   it("is blocked while a write for that dog is in flight", () => {
     const { onCollectWithPayment } = renderCheckout({ busyIds: new Set(["waiting"]) });
-    pressChain("waiting", "Check out");
+    pressChain("waiting", "Cash £42");
     expect(onCollectWithPayment).not.toHaveBeenCalled();
   });
 
@@ -1101,10 +1104,10 @@ describe("the price on a card", () => {
     expect(button.querySelector("[data-edit-price-icon]")).toBeTruthy();
   });
 
-  it("stops being editable once the chain has started", () => {
+  it("stops being editable while the amount to take is being changed", () => {
     withPrice();
     expect(within(card("waiting")).queryByLabelText(/Change the price for Bramble/)).toBeTruthy();
-    pressChain("waiting", "Check out");
+    pressChain("waiting", "Change amount");
     expect(within(card("waiting")).queryByLabelText(/Change the price for Bramble/)).toBeNull();
   });
 });

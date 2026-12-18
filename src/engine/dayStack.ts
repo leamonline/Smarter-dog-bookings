@@ -284,40 +284,55 @@ export function selectCollected(bookings: Booking[], dateStr: string, now: Date)
 
 // ---- Check out ---------------------------------------------------------------
 //
-// Handing a dog back is three presses when there is money to take and two when
-// there is not:
+// Handing a dog back is ONE press, whether or not there is money to take:
 //
-//     Check out  →  Cash £32 | Card £32  →  Collected · £32 cash
-//     Check out  →  Collected
+//     Cash £42 | Card £42        (Change amount)
+//     Collected                  (nothing owed)
 //
-// Each step replaces the last in the same place on the card, so the button
-// under the thumb never moves and the sequence reads as one gesture rather than
-// three separate decisions. Only the final press writes anything.
+// The owner asked for this (Dec 2026): the old chain — Check out, then Cash or
+// Card, then "Collected · £42 cash" — was three presses for the commonest thing
+// that happens at the counter, at the price the dog nearly always pays. The
+// figure on the button IS the confirmation, and Undo on the toast is the way
+// back from a wrong press, as it is for every other move on `/today`.
 //
-// The shape is deliberate. Taking the money and handing the dog back are one
-// action to the person doing them, but two facts to record, and the old board
-// split them across a menu item and a modal. Collapsing them into one chain —
-// and one database write — means a dog cannot end up collected but unpaid
-// because somebody was interrupted between two taps.
+// "Change amount" is the secondary path: when the customer hands over more (a
+// tip, simply added to the total — the owner decided not to track tips apart)
+// or less, staff open a small editor and the Cash/Card buttons follow the
+// figure they set. That amount is what `paid_amount` records, and takings and
+// reports already read `paid_amount`, so no other number needs to change.
+//
+// Taking the money and handing the dog back stay ONE database write, so a dog
+// cannot end up collected but unpaid because somebody was interrupted.
 
-/** Where a card's check-out chain has got to. `null` means not started. */
-export type CheckoutStep = null | "method" | "confirm";
+/** Where a card's check-out has got to. `null` = the pay buttons; "adjust" = editing the amount. */
+export type CheckoutStep = null | "adjust";
 
 export interface CheckoutButton {
-  id: "start" | "cash" | "card" | "collect" | "back";
+  id: "cash" | "card" | "collect" | "adjust" | "reset";
   label: string;
   kind: "primary" | "default" | "quiet";
-  /** The payment method this press selects, when it selects one. */
+  /** The payment method this press records, when it records one. */
   method?: "cash" | "card";
+  /** True when the amount being edited is not a figure that can be taken. */
+  disabled?: boolean;
 }
 
 export interface CheckoutChainInput {
   step: CheckoutStep;
   /** Balance still owed (£). Zero or null means there is nothing to take. */
   amountDue: number | null;
-  /** The method chosen at the previous step, once one has been. */
-  method: "cash" | "card" | null;
+  /**
+   * The figure staff set in the "Change amount" editor, in pounds. Null or
+   * undefined means "the balance owed". Ignored when nothing is owed.
+   */
+  amount?: number | null;
 }
+
+/** The quick nudges the amount editor offers, in pounds. */
+export const CHECKOUT_AMOUNT_STEPS: readonly number[] = [-1, 1, 5];
+
+/** A figure larger than this is almost certainly a typing slip (4200 for £42). */
+export const CHECKOUT_MAX_AMOUNT = 999;
 
 /**
  * The one way a figure on `/today` is written.
@@ -335,51 +350,86 @@ export function money(amount: number): string {
   return Number.isInteger(amount) ? `£${amount}` : `£${amount.toFixed(2)}`;
 }
 
+/** Rounds to whole pence, so 0.1 + 0.2 never reaches a card machine. */
+function toPence(amount: number): number {
+  return Math.round(amount * 100) / 100;
+}
+
+/** True for a figure staff may take: more than £0 and no more than the cap. */
+export function isTakeableAmount(amount: number | null | undefined): amount is number {
+  return amount != null && Number.isFinite(amount) && amount > 0 && amount <= CHECKOUT_MAX_AMOUNT;
+}
+
 /**
- * The buttons for the current step of the chain.
- *
- * Pure, so the sequence can be tested without a card: given where we are and
- * what is owed, what does the staff member see next.
+ * The figure the pay buttons take: the edited amount when one is set, else
+ * the balance owed. Null when nothing is owed, or the edited figure is not one
+ * that can be taken (empty, zero, negative, or past the cap).
  */
-export function checkoutChain({ step, amountDue, method }: CheckoutChainInput): CheckoutButton[] {
+export function checkoutAmount({ amountDue, amount }: Pick<CheckoutChainInput, "amountDue" | "amount">): number | null {
+  if (amountDue == null || !(amountDue > 0)) return null;
+  if (amount == null) return toPence(amountDue);
+  return isTakeableAmount(amount) ? toPence(amount) : null;
+}
+
+/** One press of a nudge in the editor: never below zero, always whole pence. */
+export function adjustCheckoutAmount(current: number, delta: number): number {
+  return Math.max(0, toPence(current + delta));
+}
+
+/**
+ * Reads what staff typed into the amount field: "47", "47.5", "£47.50".
+ * Returns null for anything that is not a plain positive figure.
+ */
+export function parseCheckoutAmount(text: string): number | null {
+  const cleaned = text.replace(/£/g, "").replace(/,/g, "").trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned) && !/^\.\d{1,2}$/.test(cleaned)) return null;
+  const value = Number(cleaned);
+  return Number.isFinite(value) ? toPence(value) : null;
+}
+
+/**
+ * How the edited figure compares with what was owed, said plainly so a slip
+ * (420 for 42) shows before the press: "£5 more than the usual £42".
+ * Null when they match or there is nothing to compare.
+ */
+export function checkoutAmountNote(amountDue: number | null, amount: number | null | undefined): string | null {
+  if (amountDue == null || !(amountDue > 0) || !isTakeableAmount(amount)) return null;
+  const diff = toPence(amount - amountDue);
+  if (diff === 0) return null;
+  const usual = money(toPence(amountDue));
+  return diff > 0
+    ? `${money(diff)} more than the usual ${usual}`
+    : `${money(-diff)} less than the usual ${usual}`;
+}
+
+/**
+ * The buttons for where the check-out has got to.
+ *
+ * Pure, so the sequence can be tested without a card: given where we are, what
+ * is owed and what staff typed, what does the staff member see.
+ */
+export function checkoutChain({ step, amountDue, amount }: CheckoutChainInput): CheckoutButton[] {
   const owed = amountDue != null && amountDue > 0;
-
-  if (step === null) {
-    return [{ id: "start", label: "Check out", kind: "primary" }];
+  if (!owed) {
+    return [{ id: "collect", label: "Collected", kind: "primary" }];
   }
 
-  if (step === "method" && owed) {
-    const due = money(amountDue as number);
-    return [
-      { id: "cash", label: `Cash ${due}`, kind: "primary", method: "cash" },
-      { id: "card", label: `Card ${due}`, kind: "primary", method: "card" },
-      { id: "back", label: "Back", kind: "quiet" },
-    ];
-  }
-
-  // The confirm step, reached either after choosing a method or straight from
-  // the start when there is nothing to take.
-  const label = owed && method
-    ? `Collected · ${money(amountDue as number)} ${method === "cash" ? "cash" : "card"}`
-    : "Collected";
-  return [
-    { id: "collect", label, kind: "primary" },
-    { id: "back", label: "Back", kind: "quiet" },
+  const take = checkoutAmount({ amountDue, amount: step === "adjust" ? amount : null });
+  const figure = take == null ? "" : ` ${money(take)}`;
+  const disabled = take == null;
+  const pay: CheckoutButton[] = [
+    { id: "cash", label: `Cash${figure}`, kind: "primary", method: "cash", ...(disabled ? { disabled } : {}) },
+    { id: "card", label: `Card${figure}`, kind: "primary", method: "card", ...(disabled ? { disabled } : {}) },
   ];
+  return step === "adjust"
+    ? [...pay, { id: "reset", label: `Back to ${money(toPence(amountDue as number))}`, kind: "quiet" }]
+    : [...pay, { id: "adjust", label: "Change amount", kind: "quiet" }];
 }
 
 /** The step a press moves to, or "done" when it is the one that writes. */
-export function nextCheckoutStep(
-  buttonId: CheckoutButton["id"],
-  { step, amountDue }: Pick<CheckoutChainInput, "step" | "amountDue">,
-): CheckoutStep | "done" {
-  const owed = amountDue != null && amountDue > 0;
-  if (buttonId === "start") return owed ? "method" : "confirm";
-  if (buttonId === "cash" || buttonId === "card") return "confirm";
-  if (buttonId === "collect") return "done";
-  // Back steps one place, never all the way out of a chain mid-way: from the
-  // confirm step of a paying visit it returns to the method choice.
-  if (step === "confirm" && owed) return "method";
+export function nextCheckoutStep(buttonId: CheckoutButton["id"]): CheckoutStep | "done" {
+  if (buttonId === "cash" || buttonId === "card" || buttonId === "collect") return "done";
+  if (buttonId === "adjust") return "adjust";
   return null;
 }
 

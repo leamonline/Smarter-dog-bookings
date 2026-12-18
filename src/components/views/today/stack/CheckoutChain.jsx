@@ -1,18 +1,28 @@
-// Handing a dog back, as one gesture.
+// Handing a dog back, as one press.
 //
-//     Check out  →  Cash £32 | Card £32  →  Collected · £32 cash
-//     Check out  →  Collected                       (nothing owed)
+//     Cash £42 | Card £42        Change amount
+//     Collected                  (nothing owed)
 //
-// Each step replaces the last in the same place on the card, so the button
-// under the thumb does not move between presses and the sequence reads as one
-// action rather than three decisions. Only the last press writes.
+// The figure on the button is what gets recorded, so the press itself is the
+// confirmation; Undo on the toast is the way back. "Change amount" opens a
+// small editor when the customer hands over more (a tip, simply added to the
+// total) or less, and the Cash/Card buttons follow the figure set there.
 //
-// The steps live in engine/dayStack.ts; this renders them and remembers where
-// the chain has got to. "Back" steps one place rather than abandoning the
-// chain, because the mistake it exists to fix is usually "wrong method", not
-// "wrong dog".
+// The rules live in engine/dayStack.ts; this renders them and remembers
+// whether the editor is open and what is in it.
 import { useState, useCallback } from "react";
-import { checkoutChain, nextCheckoutStep } from "../../../../engine/dayStack";
+import { Input } from "../../../ui/Input.jsx";
+import {
+  CHECKOUT_AMOUNT_STEPS,
+  adjustCheckoutAmount,
+  checkoutAmount,
+  checkoutAmountNote,
+  checkoutChain,
+  isTakeableAmount,
+  money,
+  nextCheckoutStep,
+  parseCheckoutAmount,
+} from "../../../../engine/dayStack";
 
 const BASE =
   "flex min-h-11 items-center justify-center rounded-md px-4 text-[15px] font-medium " +
@@ -40,44 +50,95 @@ function styleFor(kind, tone) {
   };
 }
 
+function nudgeLabel(delta) {
+  return `${delta < 0 ? "−" : "+"}${money(Math.abs(delta))}`;
+}
+
+/** Plain text for the field: 42 → "42", 42.5 → "42.50". */
+function fieldText(amount) {
+  return Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
+}
+
 export function CheckoutChain({ amountDue, tone, dogName, busy = false, onCollect, onStepChange }) {
   const [step, setStep] = useState(null);
-  const [method, setMethod] = useState(null);
+  const [text, setText] = useState("");
+  const amount = step === "adjust" ? parseCheckoutAmount(text) : null;
 
   const press = useCallback((button) => {
-    const target = nextCheckoutStep(button.id, { step, amountDue });
-    if (button.method) setMethod(button.method);
-
+    const target = nextCheckoutStep(button.id);
     if (target === "done") {
-      onCollect({ method, amountDue: amountDue ?? 0 });
+      const taken = button.method
+        ? checkoutAmount({ amountDue, amount: step === "adjust" ? amount : null })
+        : null;
+      if (button.method && taken == null) return;
+      onCollect({ method: button.method ?? null, amountDue: taken ?? 0 });
       return;
     }
-    if (target === null) setMethod(null);
+    if (target === "adjust") setText(fieldText(amountDue ?? 0));
     setStep(target);
     onStepChange?.(target);
-  }, [amountDue, method, onCollect, onStepChange, step]);
+  }, [amount, amountDue, onCollect, onStepChange, step]);
 
-  const buttons = checkoutChain({ step, amountDue, method });
+  const buttons = checkoutChain({ step, amountDue, amount: step === "adjust" ? amount ?? NaN : null });
+  const note = step === "adjust" ? checkoutAmountNote(amountDue, amount) : null;
+  const current = amount ?? amountDue ?? 0;
 
   return (
-    <div data-checkout-chain data-checkout-step={step ?? "idle"} className="mt-3.5 flex flex-wrap gap-2">
-      {buttons.map((button) => (
-        <button
-          key={button.id}
-          type="button"
-          aria-label={`${button.label} — ${dogName}`}
-          disabled={busy}
-          aria-busy={busy || undefined}
-          onClick={(e) => {
-            e.stopPropagation();
-            press(button);
-          }}
-          className={`${BASE} ${KIND_CLASS[button.kind]}`}
-          style={styleFor(button.kind, tone)}
-        >
-          {button.label}
-        </button>
-      ))}
+    <div data-checkout-chain data-checkout-step={step ?? "pay"} className="mt-3.5">
+      {step === "adjust" ? (
+        <div data-checkout-editor className="mb-2 flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1.5 text-[15px] font-semibold" style={{ color: tone.ink }}>
+            <span>£</span>
+            <Input
+              aria-label={`Amount to take — ${dogName}`}
+              inputMode="decimal"
+              value={text}
+              invalid={!isTakeableAmount(amount)}
+              onChange={(e) => setText(e.target.value)}
+              onClick={(e) => e.stopPropagation()}
+              className="min-h-11 w-24"
+            />
+          </label>
+          {CHECKOUT_AMOUNT_STEPS.map((delta) => (
+            <button
+              key={delta}
+              type="button"
+              aria-label={`${nudgeLabel(delta)} — ${dogName}`}
+              disabled={busy}
+              onClick={(e) => {
+                e.stopPropagation();
+                setText(fieldText(adjustCheckoutAmount(current, delta)));
+              }}
+              className={`${BASE} flex-none border-[1.5px]`}
+              style={styleFor("default", tone)}
+            >
+              {nudgeLabel(delta)}
+            </button>
+          ))}
+          {note ? (
+            <p data-checkout-note className="m-0 w-full text-[13.5px]" style={{ color: tone.meta }}>{note}</p>
+          ) : null}
+        </div>
+      ) : null}
+      <div data-checkout-buttons className="flex flex-wrap gap-2">
+        {buttons.map((button) => (
+          <button
+            key={button.id}
+            type="button"
+            aria-label={`${button.label} — ${dogName}`}
+            disabled={busy || !!button.disabled}
+            aria-busy={busy || undefined}
+            onClick={(e) => {
+              e.stopPropagation();
+              press(button);
+            }}
+            className={`${BASE} ${KIND_CLASS[button.kind]}`}
+            style={styleFor(button.kind, tone)}
+          >
+            {button.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

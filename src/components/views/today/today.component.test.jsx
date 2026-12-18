@@ -494,7 +494,7 @@ describe("the day stack page — selected-date operations", () => {
     openDog();
     expect(screen.queryByLabelText(/^Mark ready/)).not.toBeInTheDocument();
     // Collection and the balance belong to the check-out chain, not the list.
-    expect(action("Check out")).toBeInTheDocument();
+    expect(action("Card £42")).toBeInTheDocument();
 
     fireEvent.click(action("Open full invoice"));
     expect(confirm).not.toHaveBeenCalled();
@@ -610,7 +610,7 @@ describe("the day stack page — selected-date operations", () => {
     expect(await screen.findByText("Jack moved back to arriving")).toBeInTheDocument();
   });
 
-  it("takes the balance through the check-out chain and writes once, on the last press", async () => {
+  it("takes the balance through the check-out chain in one press, as one write", async () => {
     const onUpdateBooking = vi.fn().mockResolvedValue(true);
     renderToday({
       bookingsByDate: { "2026-07-16": [{ ...selectedBooking, status: "Ready for collection" }] },
@@ -618,12 +618,7 @@ describe("the day stack page — selected-date operations", () => {
     });
 
     openDog();
-    fireEvent.click(action("Check out"));
     fireEvent.click(action("Card £42"));
-    // Method chosen, figure shown — nothing written until it is confirmed.
-    expect(onUpdateBooking).not.toHaveBeenCalled();
-
-    fireEvent.click(action("Collected · £42 card"));
     await waitFor(() => expect(onUpdateBooking).toHaveBeenCalledTimes(1));
     expect(onUpdateBooking).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -634,6 +629,25 @@ describe("the day stack page — selected-date operations", () => {
         paidAmount: 42,
         _skipCollectionPrompt: true,
       }),
+      "2026-07-16",
+      "2026-07-16",
+    );
+  });
+
+  it("records a changed amount, such as a tip, as the amount taken", async () => {
+    const onUpdateBooking = vi.fn().mockResolvedValue(true);
+    renderToday({
+      bookingsByDate: { "2026-07-16": [{ ...selectedBooking, status: "Ready for collection" }] },
+      onUpdateBooking,
+    });
+
+    openDog();
+    fireEvent.click(action("Change amount"));
+    fireEvent.click(action("+£5"));
+    fireEvent.click(action("Cash £47"));
+    await waitFor(() => expect(onUpdateBooking).toHaveBeenCalledTimes(1));
+    expect(onUpdateBooking).toHaveBeenCalledWith(
+      expect.objectContaining({ payment: "Paid in Full", paymentMethod: "cash", paidAmount: 47, status: "Completed" }),
       "2026-07-16",
       "2026-07-16",
     );
@@ -712,9 +726,7 @@ describe("the day stack page — selected-date operations", () => {
     expect(within(card()).getByText("£50 due")).toBeInTheDocument();
 
     openDog();
-    fireEvent.click(action("Check out"));
     expect(action("Card £50")).toBeInTheDocument();
-    fireEvent.click(action("Back"));
     fireEvent.click(action("Open full invoice"));
     expect(screen.getByRole("spinbutton", { name: "Base price" })).toHaveValue(50);
   });
