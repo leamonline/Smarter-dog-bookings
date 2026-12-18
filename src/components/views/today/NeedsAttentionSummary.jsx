@@ -51,7 +51,7 @@ export function NeedsAttentionSummary({ overview, isToday, activeReason, onSelec
           >
             <span className="sr-only">{active ? "Stop highlighting" : "Highlight"}</span>{" "}
             <strong
-              className={`max-w-full text-[22px] font-bold leading-tight [overflow-wrap:anywhere] ${
+              className={`max-w-full text-[22px] font-bold leading-7 [overflow-wrap:anywhere] ${
                 !active && !count ? "text-ink-muted" : ""
               } ${urgent && !active ? "text-brand-coral-text" : ""}`}
             >
