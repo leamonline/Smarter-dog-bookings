@@ -162,7 +162,9 @@ describe("day overview and closing checks", () => {
       ["5 booked", ["ready", "arrived", "b-selected", "late", "next"]],
       ["2 here", ["ready", "arrived"]],
       ["1 ready", ["ready"]],
-      ["£50.75 due", ["arrived", "b-selected"]],
+      // The tile counts every balance still owed, as the cards do, not only
+      // the dogs that have arrived: "£0 due" above a "£42 due" card confused.
+      ["£134.75 due", ["arrived", "b-selected", "late", "next"]],
       ["10:30 next arrival", ["next"]],
       ["1 late", ["late"]],
       ["4 outstanding payments", ["arrived", "b-selected", "late", "next"]],

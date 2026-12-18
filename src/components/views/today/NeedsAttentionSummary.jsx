@@ -12,12 +12,13 @@ const LABEL_COLOUR = {
 };
 
 export function NeedsAttentionSummary({ overview, isToday, activeReason, onSelectReason }) {
-  const { reasons, nextTime, dueLabel } = overview;
+  const { reasons, nextTime, outstandingLabel } = overview;
   const segments = [
     ["booked", reasons.booked.length, "booked"],
     ["here", reasons.here.length, "here"],
     ["ready", reasons.ready.length, "ready"],
-    ["unpaid", dueLabel, dueLabel === "Check" ? "payment" : "due"],
+    // The same money the cards show as "£42 due", so the two never disagree.
+    ["outstanding", outstandingLabel, outstandingLabel === "Check" ? "payment" : "due"],
     ...(isToday ? [["next", nextTime, "next arrival"], ["late", reasons.late.length, "late"]] : []),
   ];
 
@@ -31,7 +32,7 @@ export function NeedsAttentionSummary({ overview, isToday, activeReason, onSelec
         const active = activeReason === reason;
         const count = reasons[reason].length;
         // Red only while there is something to chase, so a quiet day stays calm.
-        const urgent = (reason === "late" || reason === "unpaid") && count > 0;
+        const urgent = (reason === "late" || reason === "outstanding") && count > 0;
         return (
           <button
             type="button"

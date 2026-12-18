@@ -20,6 +20,10 @@ export function dayOverview(
   let nextTime = "—";
   let duePence = 0;
   let unknown = false;
+  // Every balance still owed on the day, whoever has arrived. The cards say
+  // "£42 due" from booking onwards, so the tile has to count the same money.
+  let outstandingPence = 0;
+  let outstandingUnknown = false;
   const due = new Set(attention.reasons.unpaid);
   for (const { id, booking, entry, countdown, time } of rows) {
     if (entry.stage === "noShow") continue;
@@ -35,6 +39,8 @@ export function dayOverview(
     const { amountDue } = paymentOf(booking);
     if (amountDue === 0) continue;
     reasons.outstanding.push(id);
+    if (amountDue == null) outstandingUnknown = true;
+    else outstandingPence += Math.round(amountDue * 100);
     // The header shows balances from arrival onwards. Closing checks also
     // include appointments that never recorded an arrival.
     if (!due.has(id)) continue;
@@ -46,5 +52,7 @@ export function dayOverview(
   for (const booking of excluded) reasons.booked.push(String(booking.id));
   const total = money(duePence / 100);
   const dueLabel = unknown ? (duePence ? total + "+" : "Check") : total;
-  return { reasons, nextTime, dueLabel };
+  const outstanding = money(outstandingPence / 100);
+  const outstandingLabel = outstandingUnknown ? (outstandingPence ? outstanding + "+" : "Check") : outstanding;
+  return { reasons, nextTime, dueLabel, outstandingLabel };
 }
