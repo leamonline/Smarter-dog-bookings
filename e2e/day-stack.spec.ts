@@ -462,7 +462,8 @@ for (const viewport of INVOICE_VIEWPORTS) {
     await settle(page);
 
     const luna = await openDog(page, "Luna");
-    await luna.getByRole("button", { name: "Open full invoice — Luna" }).click();
+    // Luna is paid, so "View payment" is the one button that opens the invoice.
+    await luna.getByRole("button", { name: "View payment — Luna" }).click();
 
     const invoice = page.getByRole("dialog", { name: "Invoice · Luna" });
     await expect(invoice).toBeVisible();

@@ -103,7 +103,7 @@ function PaymentDialog({ balances, total, changed, saving, onSave, onClose }) {
   );
 }
 
-export function HouseholdCard({ dogs, dayClosed, onCheckIn, onSavePayment, ...cardProps }) {
+export function HouseholdCard({ dogs, dayClosed, onCheckIn, onSavePayment, onUnsavedChange: _unsaved, ...cardProps }) {
   const [payment, setPayment] = useState(null);
   const [failedPayment, setFailedPayment] = useState([]);
   const [saving, setSaving] = useState(false);

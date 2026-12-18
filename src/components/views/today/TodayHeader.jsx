@@ -110,7 +110,12 @@ export function TodayHeader({
           <span className={`shrink-0 whitespace-nowrap font-semibold ${isDayOpen ? "text-emerald-700" : "text-ink-muted"}`}>
             {isDayOpen ? "Salon open" : "Salon closed"}
           </span>
-          {isDayOpen ? <span className="min-w-0">{availabilityLabel}</span> : null}
+          {isDayOpen ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="min-w-0">{availabilityLabel}</span>
+            </>
+          ) : null}
           {overCap ? (
             <span className="font-bold text-brand-coral-text">
               <span className="tabular-nums">{dogsBooked}/{capacityTotal}</span> over the daily cap

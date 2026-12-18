@@ -10,6 +10,7 @@ import "./dayStack.css";
 import { StackCard } from "./StackCard.jsx";
 import { HouseholdCard } from "./HouseholdCard.jsx";
 import { groupArrivals } from "./householdArrivals";
+import { ConfirmDialog } from "../../../modals/ConfirmDialog.jsx";
 
 /**
  * Marks the history entry a lift pushed, holding the lifted dog's booking id, so
@@ -73,6 +74,10 @@ export function DayStack({
 }) {
   const [liftedId, setLiftedId] = useState(null);
   const [frame, setFrame] = useState(null);
+  // Cards with a check-out under way, by group id. Nothing is saved until the
+  // last press of the chain, so putting such a card away loses the step: ask.
+  const unsavedRef = useRef(new Set());
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const listRef = useRef(null);
   const headRefs = useRef(new Map());
   const detailsRefs = useRef(new Map());
@@ -193,6 +198,21 @@ export function DayStack({
     if (!restoreFocus) returnFocusRef.current = null;
   }, [liftedId]);
 
+  /**
+   * A close the person asked for (Close, the pile, a swipe down, Escape).
+   * With a check-out under way it asks first. Back is not asked: the browser
+   * has already left the entry by the time we hear of it.
+   */
+  const requestClose = useCallback(() => {
+    if (!liftedId) return;
+    const group = groups.find((entry) => entry.rows.some((row) => row.id === liftedId));
+    if (group && unsavedRef.current.has(group.id)) {
+      setConfirmLeave(true);
+      return;
+    }
+    close();
+  }, [liftedId, groups, close]);
+
   // After a close commits: scroll back first, then return focus without
   // scrolling, so the focus move cannot undo the restore.
   const focusedLiftRef = useRef(null);
@@ -226,11 +246,11 @@ export function DayStack({
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (document.querySelector('[aria-modal="true"]')) return;
       event.preventDefault();
-      close();
+      requestClose();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [lifted, close]);
+  }, [lifted, requestClose]);
 
   // The browser's Back and Forward buttons. The entry the browser lands on is
   // the truth, not what this stack last did: an entry naming a dog on the day
@@ -310,9 +330,10 @@ export function DayStack({
       lift(id);
       return;
     }
-    if (liftedId) close({ restoreFocus: liftedId === id });
+    if (liftedId === id) requestClose();
+    else if (liftedId) close({ restoreFocus: false });
     else lift(id);
-  }, [liftedId, close, lift, split]);
+  }, [liftedId, close, requestClose, lift, split]);
 
   if (rows.length === 0) {
     return (
@@ -368,7 +389,11 @@ export function DayStack({
             dayClosed,
             dimmed: !!highlightIds && !matched,
             onToggle: () => toggle(group.id),
-            onClose: split ? undefined : () => close(),
+            onClose: split ? undefined : requestClose,
+            onUnsavedChange: (unsaved) => {
+              if (unsaved) unsavedRef.current.add(group.id);
+              else unsavedRef.current.delete(group.id);
+            },
           };
           const dogs = group.rows.map((row) => ({
             row,
@@ -399,7 +424,20 @@ export function DayStack({
           height={layout.pile.height}
           count={layout.pile.count}
           zIndex={1}
-          onClose={() => close()}
+          onClose={requestClose}
+        />
+      ) : null}
+      {confirmLeave ? (
+        <ConfirmDialog
+          title="Leave check-out?"
+          body="The check-out isn't finished, so nothing has been saved yet."
+          confirmLabel="Leave"
+          cancelLabel="Keep checking out"
+          onClose={() => setConfirmLeave(false)}
+          onConfirm={() => {
+            setConfirmLeave(false);
+            close();
+          }}
         />
       ) : null}
     </div>
