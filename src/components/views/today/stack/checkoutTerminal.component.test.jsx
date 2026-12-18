@@ -86,6 +86,21 @@ describe("check-out with the card Terminal", () => {
     expect(terminal.cancel).toHaveBeenCalledWith(BOOKING);
   });
 
+  it("lets the card close freely again once the Terminal is done with it", () => {
+    const terminal = fakeTerminal({ attempt: attempt({ kind: "waiting" }) });
+    const onStepChange = vi.fn();
+    const chain = (t) => (
+      <SquareTerminalContext.Provider value={t}>
+        <CheckoutChain bookingId={BOOKING} amountDue={42} tone={TONE} dogName="Biscuit"
+          onCollect={vi.fn()} onStepChange={onStepChange} />
+      </SquareTerminalContext.Provider>
+    );
+    const { rerender } = render(chain(terminal));
+    expect(onStepChange).toHaveBeenLastCalledWith("terminal");
+    rerender(chain(fakeTerminal({ attempt: attempt({ kind: "notTaken", reason: "Cancelled. Nothing was taken." }) })));
+    expect(onStepChange).toHaveBeenLastCalledWith(null);
+  });
+
   it("offers Check again when the answer was lost", () => {
     const terminal = fakeTerminal({ attempt: attempt({ kind: "unknown" }) });
     renderChain(terminal);

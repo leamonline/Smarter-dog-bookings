@@ -1199,10 +1199,12 @@ describe("the checklist circle", () => {
   });
 
   it("opens the card to check out a dog that is ready, rather than taking money blind", () => {
-    renderStack({ tokensById: tokenMap(), onAction: vi.fn(), onCollectWithPayment: vi.fn() });
+    const onCollectWithPayment = vi.fn();
+    renderStack({ tokensById: tokenMap(), onAction: vi.fn(), onCollectWithPayment });
     fireEvent.click(screen.getByRole("button", { name: "Check out Bramble at 08:30" }));
     expect(head("waiting")).toHaveAttribute("aria-expanded", "true");
-    expect(chainLabels("waiting")).toEqual(["Check out"]);
+    expect(chainLabels("waiting")).toEqual(["Cash £42", "Card £42", "Change amount"]);
+    expect(onCollectWithPayment).not.toHaveBeenCalled();
   });
 
   it("is a picture only with nothing to do, and while its card is open", () => {
@@ -1226,20 +1228,20 @@ describe("leaving a check-out", () => {
     expect(head("waiting")).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("asks first once the chain has started, and can be kept open", () => {
+  it("asks first once the amount is being changed, and can be kept open", () => {
     renderCheckout();
-    pressChain("waiting", "Check out");
+    pressChain("waiting", "Change amount");
     fireEvent.click(within(card("waiting")).getByRole("button", { name: "Close Bramble" }));
     expect(leaveDialog()).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Keep checking out" }));
     expect(leaveDialog()).toBeNull();
     expect(head("waiting")).toHaveAttribute("aria-expanded", "true");
-    expect(chainLabels("waiting")).toEqual(["Cash £42", "Card £42", "Back"]);
+    expect(chainLabels("waiting")).toEqual(["Cash £42", "Card £42", "Back to £42"]);
   });
 
   it("asks from the pile and from Escape too, and Leave starts the chain again next time", () => {
     const { onCollectWithPayment } = renderCheckout();
-    pressChain("waiting", "Check out");
+    pressChain("waiting", "Change amount");
     fireEvent.click(pile());
     expect(leaveDialog()).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Leave" }));
@@ -1247,8 +1249,8 @@ describe("leaving a check-out", () => {
     expect(onCollectWithPayment).not.toHaveBeenCalled();
 
     fireEvent.click(head("waiting"));
-    expect(chainLabels("waiting")).toEqual(["Check out"]);
-    pressChain("waiting", "Check out");
+    expect(chainLabels("waiting")).toEqual(["Cash £42", "Card £42", "Change amount"]);
+    pressChain("waiting", "Change amount");
     fireEvent.keyDown(document.activeElement, { key: "Escape" });
     expect(leaveDialog()).toBeInTheDocument();
   });

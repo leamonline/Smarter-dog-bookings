@@ -17,7 +17,7 @@
 //
 // The rules live in engine/dayStack.ts; this renders them and remembers
 // whether the editor is open and what is in it.
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { Input } from "../../../ui/Input.jsx";
 import { Button } from "../../../ui/Button.jsx";
 import {
@@ -82,10 +82,14 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
   // booking update arrives, so no pay buttons in the meantime.
   const hideButtons = onTerminal || attemptKind === "paid" || attemptKind === "paidTwice";
 
-  // A card on the Terminal holds the card open, like the amount editor does.
+  // A card on the Terminal holds the card open, like the amount editor does,
+  // and lets go again once the Terminal is done with it.
+  const wasOnTerminal = useRef(false);
   useEffect(() => {
-    if (onTerminal) onStepChange?.("terminal");
-  }, [onTerminal, onStepChange]);
+    if (onTerminal === wasOnTerminal.current) return;
+    wasOnTerminal.current = onTerminal;
+    onStepChange?.(onTerminal ? "terminal" : step);
+  }, [onTerminal, onStepChange, step]);
 
   const takenNow = useCallback(
     () => checkoutAmount({ amountDue, amount: step === "adjust" ? amount : null }),
