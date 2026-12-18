@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { Flag, Car, Clock, PhoneOff, X } from "lucide-react";
+import { Flag, Car, Clock, PhoneOff, X, Check } from "lucide-react";
 import { BookingStatusBadge } from "./BookingStatusBadge";
 import "./dayCard.css";
 
@@ -18,6 +18,62 @@ function balanceWords(balance) {
   if (balance?.kind === "paid") return "Paid";
   if (balance?.kind === "unknown") return "Payment not known";
   return null;
+}
+
+/**
+ * @typedef {{
+ *   state: "notHere" | "inSalon" | "ready" | "collected" | "off";
+ *   label?: string;
+ *   onPress?: () => void;
+ *   busy?: boolean;
+ * }} DayCardMark
+ *   The checklist circle at the start of the strip, Reminders-style. `state`
+ *   draws it; with `label` and `onPress` it is a button that takes the dog's
+ *   next step. Without them it is a picture only and is hidden from screen
+ *   readers, because the strip already says the status in words.
+ */
+
+/** The checklist circle. Shape carries the state, so colour is never alone. */
+export function DayCardMark({ mark, tone }) {
+  const { state, label, onPress, busy = false } = mark;
+  const filled = state === "ready" || state === "collected" || state === "inSalon";
+  const face = (
+    <span
+      aria-hidden="true"
+      data-mark-face
+      className="flex size-[26px] items-center justify-center rounded-full"
+      style={{
+        backgroundColor: filled ? tone.edge : "rgb(255 255 255 / 70%)",
+        border: `2px solid ${state === "notHere" ? tone.meta : tone.edge}`,
+        color: state === "off" ? tone.ink : "white",
+        opacity: busy ? 0.5 : 1,
+      }}
+    >
+      {state === "ready" || state === "collected" ? <Check size={16} strokeWidth={3} /> : null}
+      {state === "inSalon" ? <span className="size-2 rounded-full bg-white" /> : null}
+      {state === "off" ? <X size={14} strokeWidth={3} /> : null}
+    </span>
+  );
+  if (!label || !onPress) {
+    return <span data-day-mark={state} className="wallet-mark">{face}</span>;
+  }
+  return (
+    <button
+      type="button"
+      data-day-mark={state}
+      aria-label={label}
+      disabled={busy}
+      aria-busy={busy || undefined}
+      onClick={(event) => {
+        event.stopPropagation();
+        onPress();
+      }}
+      className="wallet-mark rounded-full outline-none transition-transform active:scale-90 focus-visible:outline focus-visible:outline-2 disabled:cursor-not-allowed"
+      style={{ outlineColor: tone.ink }}
+    >
+      {face}
+    </button>
+  );
 }
 
 /**
@@ -53,6 +109,7 @@ function balanceWords(balance) {
  *   onClose?: () => void;
  *   headRef?: import("react").Ref<HTMLButtonElement>;
  *   detailsRef?: import("react").Ref<HTMLElement>;
+ *   mark?: DayCardMark | null;
  *   children?: import("react").ReactNode;
  * }} props
  */
@@ -88,6 +145,7 @@ export function DayCard({
   onClose,
   headRef,
   detailsRef,
+  mark = null,
   children,
 }) {
   const gesture = useRef(null);
@@ -155,6 +213,7 @@ export function DayCard({
       data-status-key={tone.key}
       data-urgent={urgent ? "true" : "false"}
       data-lifted={lifted ? "true" : "false"}
+      data-has-mark={mark ? "true" : undefined}
       data-in-pile={inPile ? "true" : "false"}
       inert={inPile}
       className={`wallet-appointment overflow-hidden rounded-card ${
@@ -175,6 +234,7 @@ export function DayCard({
         color: tone.ink,
       }}
     >
+      {mark ? <DayCardMark mark={mark} tone={tone} /> : null}
       <button
         ref={headRef}
         type="button"
@@ -190,9 +250,19 @@ export function DayCard({
           if (!ignoreClick.current) onToggle();
           ignoreClick.current = false;
         }}
-        className="wallet-strip w-full text-left outline-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-[3px]"
+        className="wallet-strip relative w-full text-left outline-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-[3px]"
         style={{ outlineColor: tone.ink }}
       >
+        {/* A grabber, as on an iPhone sheet: the open card can be pulled down
+            to put it away. Picture only; Close and Escape say the same. */}
+        {lifted && onClose ? (
+          <span
+            aria-hidden="true"
+            data-stack-grabber
+            className="absolute left-1/2 top-1.5 h-1 w-9 -translate-x-1/2 rounded-full"
+            style={{ backgroundColor: "var(--card-meta)", opacity: 0.45 }}
+          />
+        ) : null}
         <span className="wallet-line wallet-line-1">
           <span className="wallet-time text-[19px] font-bold tabular-nums tracking-[-0.01em]">
             {time || "--:--"}
@@ -282,7 +352,13 @@ export function DayCard({
             tabIndex={-1}
             className="wallet-details flex flex-col border-t border-black/[0.09] outline-none"
           >
-            <div className="flex shrink-0 items-center justify-between gap-2 px-3.5">
+            <div
+              className="wallet-details-head flex shrink-0 items-center justify-between gap-2 px-3.5"
+              onPointerDown={startSwipe}
+              onPointerMove={dragSwipe}
+              onPointerUp={endSwipe}
+              onPointerCancel={endSwipe}
+            >
               <span className="text-caption font-medium" style={{ color: "var(--card-meta)" }}>{dateLabel}</span>
               {!onClose ? (
                 <strong className="min-w-0 break-words py-3">{time} {dogName}</strong>
@@ -291,8 +367,11 @@ export function DayCard({
                 type="button"
                 data-stack-close
                 aria-label={`Close ${dogName}`}
-                onClick={onClose}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-[13.5px] font-semibold outline-none focus-visible:outline focus-visible:outline-2"
+                onClick={() => {
+                  if (!ignoreClick.current) onClose();
+                  ignoreClick.current = false;
+                }}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-black/[0.07] px-4 text-[13.5px] font-semibold outline-none hover:bg-black/[0.11] focus-visible:outline focus-visible:outline-2"
                 style={{ color: "var(--card-ink)", outlineColor: tone.ink }}
               >
                 <X size={16} aria-hidden="true" />

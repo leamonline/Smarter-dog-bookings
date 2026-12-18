@@ -10,7 +10,8 @@
 .wallet-time, .wallet-name { line-height: 1.2; }
 .wallet-name { flex: 1 1 7ch; overflow-wrap: anywhere; }
 .wallet-line-2 > * { max-width: 100%; }
-.wallet-appointment[data-lifted="true"] .wallet-strip { touch-action: none; }
+.wallet-appointment[data-lifted="true"] .wallet-strip,
+.wallet-appointment[data-lifted="true"] .wallet-details-head { touch-action: none; }
 .wallet-details { max-height: var(--wallet-details-limit, none); }
 .wallet-details-scroll { overflow: auto; overscroll-behavior: contain; }
 .wallet-drawer { transition: grid-template-rows 300ms ease-out; }
@@ -18,3 +19,21 @@
 @media (prefers-reduced-motion: reduce) {
   .wallet-drawer { transition: none; }
 }
+
+/* The checklist circle sits in the strip's first 46px, beside the head button
+   rather than inside it, so it can be a button of its own. */
+.wallet-mark {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--stack-strip-height, 72px) / 2 - 22px);
+  left: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+}
+.wallet-appointment[data-has-mark="true"] > .wallet-strip { padding-left: 46px; }
+.day-wallet-stack[data-split="true"] .wallet-appointment[data-lifted="false"] { position: relative; }
+.day-wallet-stack[data-split="true"] .wallet-appointment[data-lifted="true"] > .wallet-mark { display: none; }
+.day-wallet-stack[data-split="true"] .wallet-appointment[data-lifted="true"] > .wallet-strip { padding-left: 12px; }
