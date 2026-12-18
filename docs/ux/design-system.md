@@ -133,6 +133,14 @@ Keep Back, More actions, risk warnings
 and explicit approval available. Keep the staff reply intact while editing
 a suggestion.
 
+In the installed web app, keep the ordinary safe rectangle for browser
+tabs, a single reported edge, narrow layouts and the on-screen keyboard.
+In a landscape split Inbox with large top and right insets, put the toolbar
+beside the status area. Keep the conversation controls inset and extend
+messages and replies to the right below the corner. Keep dialogs within
+the safe rectangle. Verify the result on the installed app, since browser
+tests simulate the insets and cannot measure the iOS status controls.
+
 ## Inbox customer panel
 
 Show the current chat channel beside contact details. Offer Call and Email
