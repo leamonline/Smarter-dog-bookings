@@ -247,6 +247,10 @@ export function StackCard({
     };
   }, [allActions, showChain, owes, detailsOnly, inlineCheckIn]);
 
+  // "Take £42 payment" and "View payment" open this same invoice, so the
+  // link only shows when no payment button is on the card.
+  const showInvoiceLink = !!onOpenInvoice && payment?.kind !== "other" && !noShow && groups.payment.length === 0;
+
   const balance = hasBalance
     ? { kind: "due", text: money(amountDue) }
     : settled
@@ -305,9 +309,13 @@ export function StackCard({
       ) : null}
 
       <div data-stack-contact className="my-3 grid max-w-3xl gap-x-6 text-sm min-[600px]:grid-cols-2">
-        {!detailsOnly && ownerName ? <DetailRow label="Owner">{ownerName}</DetailRow> : null}
-        {!detailsOnly && display.ownerPhone ? (
-          <DetailRow label="Phone"><span className="select-text">{display.ownerPhone}</span></DetailRow>
+        {/* One row for the owner and their number, rather than two. */}
+        {!detailsOnly && (ownerName || display.ownerPhone) ? (
+          <DetailRow label="Owner">
+            {ownerName ? <span>{ownerName}</span> : null}
+            {ownerName && display.ownerPhone ? <span aria-hidden="true"> · </span> : null}
+            {display.ownerPhone ? <span className="select-text whitespace-nowrap">{display.ownerPhone}</span> : null}
+          </DetailRow>
         ) : null}
         {lastVisit ? <DetailRow label="Last visit">{lastVisit}</DetailRow> : null}
         {booked ? (
@@ -385,7 +393,7 @@ export function StackCard({
         </Button>
       )}
 
-      {groups.more.length > 0 || (onOpenInvoice && payment?.kind !== "other" && !noShow) ? (
+      {groups.more.length > 0 || showInvoiceLink ? (
         <div data-stack-more>
           <GroupLabel>More</GroupLabel>
           <StackActions
@@ -401,7 +409,7 @@ export function StackCard({
             moment there is an add-on to add, a split to record or a discount
             to give, staff need the real invoice.
           */}
-          {onOpenInvoice && payment?.kind !== "other" && !noShow ? (
+          {showInvoiceLink ? (
             <button
               type="button"
               data-open-invoice

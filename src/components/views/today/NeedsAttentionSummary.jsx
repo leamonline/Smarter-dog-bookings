@@ -12,21 +12,22 @@ const LABEL_COLOUR = {
 };
 
 export function NeedsAttentionSummary({ overview, isToday, activeReason, onSelectReason }) {
-  const { reasons, nextTime, outstandingLabel } = overview;
+  const { reasons, outstandingLabel } = overview;
   const segments = [
     ["booked", reasons.booked.length, "booked"],
     ["here", reasons.here.length, "here"],
     ["ready", reasons.ready.length, "ready"],
     // The same money the cards show as "£42 due", so the two never disagree.
     ["outstanding", outstandingLabel, outstandingLabel === "Check" ? "payment" : "due"],
-    ...(isToday ? [["next", nextTime, "next arrival"], ["late", reasons.late.length, "late"]] : []),
+    // No "next arrival" tile: the next dog's card already counts down to it.
+    ...(isToday ? [["late", reasons.late.length, "late"]] : []),
   ];
 
   return (
     <div
       role="group"
       aria-label="Needs attention"
-      className={`grid gap-2 text-brand-ink ${isToday ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-2 sm:grid-cols-4"}`}
+      className={`grid gap-2 text-brand-ink ${isToday ? "grid-cols-5" : "grid-cols-4"}`}
     >
       {segments.map(([reason, value, label]) => {
         const active = activeReason === reason;
@@ -42,7 +43,7 @@ export function NeedsAttentionSummary({ overview, isToday, activeReason, onSelec
             disabled={!count}
             onClick={() => onSelectReason(active ? null : reason)}
             className={[
-              "flex min-h-16 min-w-0 flex-col-reverse items-start justify-end gap-0.5 rounded-tile border px-3 py-2.5 text-left tabular-nums",
+              "flex min-h-14 min-w-0 flex-col-reverse items-start justify-end rounded-tile border px-2.5 py-2 text-left tabular-nums sm:px-3",
               "shadow-[0_1px_2px_rgb(30_20_40/6%)] transition-colors",
               "focus-visible:outline-2 focus-visible:outline-offset-2",
               active
@@ -52,14 +53,14 @@ export function NeedsAttentionSummary({ overview, isToday, activeReason, onSelec
           >
             <span className="sr-only">{active ? "Stop highlighting" : "Highlight"}</span>{" "}
             <strong
-              className={`max-w-full text-[22px] font-bold leading-7 [overflow-wrap:anywhere] ${
+              className={`max-w-full whitespace-nowrap text-lg font-bold leading-7 sm:text-xl ${
                 !active && !count ? "text-ink-muted" : ""
               } ${urgent && !active ? "text-brand-coral-text" : ""}`}
             >
               {value}
             </strong>{" "}
             <span
-              className={`block text-xs font-semibold first-letter:uppercase ${active ? "" : urgent ? "text-brand-coral-text" : "text-ink-muted"}`}
+              className={`block truncate text-xs font-semibold first-letter:uppercase ${active ? "" : urgent ? "text-brand-coral-text" : "text-ink-muted"}`}
               style={!active && count && LABEL_COLOUR[reason] ? { color: LABEL_COLOUR[reason] } : undefined}
             >
               {label}

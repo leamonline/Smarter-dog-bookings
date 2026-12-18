@@ -135,7 +135,7 @@ export function DayCard({
   safetyFacts = [],
   undelivered = null,
   summary = null,
-  dateLabel,
+  dateLabel: _dateLabel,
   dimmed = false,
   lifted = false,
   inPile = false,
@@ -352,33 +352,34 @@ export function DayCard({
             tabIndex={-1}
             className="wallet-details flex flex-col border-t border-black/[0.09] outline-none"
           >
-            <div
-              className="wallet-details-head flex shrink-0 items-center justify-between gap-2 px-3.5"
-              onPointerDown={startSwipe}
-              onPointerMove={dragSwipe}
-              onPointerUp={endSwipe}
-              onPointerCancel={endSwipe}
-            >
-              <span className="text-caption font-medium" style={{ color: "var(--card-meta)" }}>{dateLabel}</span>
-              {!onClose ? (
-                <strong className="min-w-0 break-words py-3">{time} {dogName}</strong>
-              ) : (
-              <button
-                type="button"
-                data-stack-close
-                aria-label={`Close ${dogName}`}
-                onClick={() => {
-                  if (!ignoreClick.current) onClose();
-                  ignoreClick.current = false;
-                }}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-black/[0.07] px-4 text-[13.5px] font-semibold outline-none hover:bg-black/[0.11] focus-visible:outline focus-visible:outline-2"
-                style={{ color: "var(--card-ink)", outlineColor: tone.ink }}
+            {/* The strip above already says the time, the dog and its status,
+                and the page header says the date, so the open card repeats
+                none of them: only Close. Beside the queue (no onClose) the
+                selected strip stays in view, so there is no header at all. */}
+            {onClose ? (
+              <div
+                className="wallet-details-head flex shrink-0 items-center justify-end gap-2 px-3.5 pt-2"
+                onPointerDown={startSwipe}
+                onPointerMove={dragSwipe}
+                onPointerUp={endSwipe}
+                onPointerCancel={endSwipe}
               >
-                <X size={16} aria-hidden="true" />
-                Close
-              </button>
-              )}
-            </div>
+                <button
+                  type="button"
+                  data-stack-close
+                  aria-label={`Close ${dogName}`}
+                  onClick={() => {
+                    if (!ignoreClick.current) onClose();
+                    ignoreClick.current = false;
+                  }}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-black/[0.07] px-4 text-[13.5px] font-semibold outline-none hover:bg-black/[0.11] focus-visible:outline focus-visible:outline-2"
+                  style={{ color: "var(--card-ink)", outlineColor: tone.ink }}
+                >
+                  <X size={16} aria-hidden="true" />
+                  Close
+                </button>
+              </div>
+            ) : <div className="h-3.5 shrink-0" aria-hidden="true" />}
             <div className="wallet-details-scroll px-3.5 pb-3.5">{children}</div>
           </section>
         </div>
