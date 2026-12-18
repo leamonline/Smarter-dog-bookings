@@ -45,16 +45,16 @@ describe("day overview", () => {
 
   it("keeps empty counts quiet and disables actions with no matching bookings", () => {
     render(<NeedsAttentionSummary overview={overviewFor([])} isToday />);
-    expect(screen.getAllByRole("button")).toHaveLength(6);
+    expect(screen.getAllByRole("button")).toHaveLength(5);
     for (const button of screen.getAllByRole("button")) expect(button).toBeDisabled();
   });
 
-  it("names the six groups and preserves pence in the amount due", () => {
+  it("names the five groups and preserves pence in the amount due", () => {
     const onSelectReason = vi.fn();
     render(<NeedsAttentionSummary overview={overviewFor(bookings)} isToday onSelectReason={onSelectReason} />);
     for (const [reason, text] of Object.entries({
-      booked: "3 booked", here: "1 here", ready: "1 ready", next: "12:30 next arrival",
-      late: "1 late", unpaid: "£52.35 due",
+      booked: "3 booked", here: "1 here", ready: "1 ready",
+      late: "1 late", outstanding: "£94.35 due",
     })) {
       fireEvent.click(screen.getByRole("button", { name: "Highlight " + text }));
       expect(onSelectReason).toHaveBeenLastCalledWith(reason);

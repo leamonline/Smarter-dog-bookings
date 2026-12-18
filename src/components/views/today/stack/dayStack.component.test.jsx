@@ -1167,3 +1167,86 @@ describe("several warnings", () => {
     expect(head("bathing").contains(details)).toBe(false);
   });
 });
+
+// ---- The checklist circle (December 2026) -------------------------------------
+//
+// Reminders-style: a circle at the start of each strip shows where the dog is
+// and takes its next step, which is always one tokenActions already offers.
+
+describe("the checklist circle", () => {
+  const mark = (id) => card(id).querySelector("[data-day-mark]");
+
+  it("draws the stage on every card, as a shape and not colour alone", () => {
+    renderStack({ tokensById: tokenMap(), onAction: vi.fn() });
+    expect(mark("arriving").dataset.dayMark).toBe("notHere");
+    expect(mark("bathing").dataset.dayMark).toBe("inSalon");
+    expect(mark("waiting").dataset.dayMark).toBe("ready");
+    expect(mark("absent").dataset.dayMark).toBe("off");
+  });
+
+  it("takes the engine's next step, without lifting the card", () => {
+    const onAction = vi.fn();
+    renderStack({ tokensById: tokenMap(), onAction });
+    fireEvent.click(screen.getByRole("button", { name: "Check in Hugo at 11:00" }));
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onAction.mock.calls[0][1].id).toBe("checkIn");
+    expect(head("arriving")).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Mark Nell ready at 09:30" }));
+    expect(onAction.mock.calls[1][1].id).toBe("ready");
+  });
+
+  it("opens the card to check out a dog that is ready, rather than taking money blind", () => {
+    renderStack({ tokensById: tokenMap(), onAction: vi.fn(), onCollectWithPayment: vi.fn() });
+    fireEvent.click(screen.getByRole("button", { name: "Check out Bramble at 08:30" }));
+    expect(head("waiting")).toHaveAttribute("aria-expanded", "true");
+    expect(chainLabels("waiting")).toEqual(["Check out"]);
+  });
+
+  it("is a picture only with nothing to do, and while its card is open", () => {
+    renderStack({ tokensById: tokenMap(), onAction: vi.fn() });
+    expect(mark("absent").tagName).toBe("SPAN");
+    fireEvent.click(head("arriving"));
+    expect(mark("arriving").tagName).toBe("SPAN");
+    expect(screen.queryByRole("button", { name: "Check in Hugo at 11:00" })).toBeNull();
+  });
+});
+
+// ---- Putting an open card away mid check-out ----------------------------------
+
+describe("leaving a check-out", () => {
+  const leaveDialog = () => screen.queryByRole("dialog", { name: "Leave check-out?" });
+
+  it("closes straight away when no check-out is under way", () => {
+    renderCheckout();
+    fireEvent.click(within(card("waiting")).getByRole("button", { name: "Close Bramble" }));
+    expect(leaveDialog()).toBeNull();
+    expect(head("waiting")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("asks first once the chain has started, and can be kept open", () => {
+    renderCheckout();
+    pressChain("waiting", "Check out");
+    fireEvent.click(within(card("waiting")).getByRole("button", { name: "Close Bramble" }));
+    expect(leaveDialog()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep checking out" }));
+    expect(leaveDialog()).toBeNull();
+    expect(head("waiting")).toHaveAttribute("aria-expanded", "true");
+    expect(chainLabels("waiting")).toEqual(["Cash £42", "Card £42", "Back"]);
+  });
+
+  it("asks from the pile and from Escape too, and Leave starts the chain again next time", () => {
+    const { onCollectWithPayment } = renderCheckout();
+    pressChain("waiting", "Check out");
+    fireEvent.click(pile());
+    expect(leaveDialog()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Leave" }));
+    expect(head("waiting")).toHaveAttribute("aria-expanded", "false");
+    expect(onCollectWithPayment).not.toHaveBeenCalled();
+
+    fireEvent.click(head("waiting"));
+    expect(chainLabels("waiting")).toEqual(["Check out"]);
+    pressChain("waiting", "Check out");
+    fireEvent.keyDown(document.activeElement, { key: "Escape" });
+    expect(leaveDialog()).toBeInTheDocument();
+  });
+});
