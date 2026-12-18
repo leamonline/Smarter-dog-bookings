@@ -983,13 +983,6 @@ struct StaffRowDetail: View {
     @State private var confirmingLeave = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// Part-way through check-out with nothing saved yet. Closing then asks first, so a
-    /// stray swipe cannot throw away a chosen payment. Every other move saves at once
-    /// and offers Undo, so it needs no such check.
-    var hasUnsavedCheckout: Bool {
-        checkoutStep != .start
-    }
-
     private func requestClose() {
         if hasUnsavedCheckout {
             confirmingLeave = true
@@ -1006,8 +999,10 @@ struct StaffRowDetail: View {
         model.canWrite && row.stage == .ready
     }
 
-    /// True while the amount editor is open: closing the sheet now would lose
-    /// the figure staff set. The swipe-down guard reads this.
+    /// Part-way through check-out with nothing saved yet: the amount editor is
+    /// open, or a card is on the Terminal. Closing then asks first, so a stray
+    /// swipe cannot throw away the figure staff set. Every other move saves at
+    /// once and offers Undo, so it needs no such check.
     var hasUnsavedCheckout: Bool {
         checkoutStep == .adjust || terminalAttempt?.isOpen == true
     }
