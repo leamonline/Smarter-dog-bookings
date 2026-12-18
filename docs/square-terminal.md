@@ -1,6 +1,7 @@
 # Card payments on the counter Square Terminal
 
-Staff check a dog out on the iPhone. When the Terminal is switched on,
+Staff check a dog out on the iPhone or the website's Today page. When the
+Terminal is switched on,
 **Card £47** sends £47 to the Square Terminal on the counter instead of only
 recording "card" on the booking. The customer taps, inserts or swipes there.
 When Square confirms the payment, the server marks the booking **Paid in Full**,
@@ -12,8 +13,9 @@ Tips go into the figure on the phone first ("Change amount"), as the owner
 decided on 18 December 2026. Tipping on the Terminal is switched off, so the
 Terminal never asks the customer for more.
 
-The website's check-out still records card payments by hand. Only the iPhone
-Today screen talks to the Terminal for now.
+Both the iPhone Today screen and the website's `/staff/today` check-out talk to
+the Terminal. Cash, and every check-out while the Terminal is switched off,
+is recorded straight away as before.
 
 ## How it fits together
 
@@ -25,6 +27,7 @@ Today screen talks to the Terminal for now.
 | `square-terminal` Edge Function | Staff only. `config`, `start`, `status`, `cancel`. The attempt id is the Square idempotency key and `reference_id`, so a lost answer is resent without charging twice |
 | `square-deposit-webhook` | Also hears `terminal.checkout.updated` and calls the same record function. Whichever of the phone's poll and the webhook arrives first settles the booking; the other changes nothing |
 | iPhone (`StaffTerminal.swift`) | Shows "Waiting for card on the Terminal… £47" with **Cancel card payment**, then the result. Polls every 2 seconds for up to about 5 minutes |
+| Website (`engine/squareTerminal.ts`, `supabase/hooks/useSquareTerminal.ts`, `CheckoutChain.jsx`) | The same wait, Cancel, **Check again** and result on the dog's card, with the same rules (the engine mirrors the Swift). It writes no booking itself: Realtime moves the dog to Collected once the server has settled it. Offline or sample mode means switched off |
 
 If the booking was already paid another way while the card was on the
 Terminal, the booking is left alone, the attempt's `outcome` is
@@ -47,6 +50,11 @@ Edge Function secrets:
 
 Status and cancel keep working with the switch off, so an attempt already on
 the Terminal can always finish.
+
+The website calls the function from the browser, so its origin must be on the
+function's CORS allowlist. The default list covers smarterdog.co.uk; a Vercel
+preview needs `SQUARE_TERMINAL_ALLOWED_ORIGINS` (comma-separated) to include it.
+The iPhone sends no Origin and is allowed by its staff sign-in alone.
 
 The migration `20261218120000_square_terminal_checkouts.sql` must be applied
 first, and the Square webhook subscription needs the

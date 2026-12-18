@@ -8,10 +8,18 @@
 // small editor when the customer hands over more (a tip, simply added to the
 // total) or less, and the Cash/Card buttons follow the figure set there.
 //
+// When the counter Square Terminal is switched on (docs/square-terminal.md),
+// "Card £42" sends £42 to the Terminal instead of recording it here. While
+// the card is on the Terminal the buttons give way to a line saying so, with
+// Cancel; the server marks the booking paid once Square confirms, and the
+// card then moves to Collected by itself. If the Terminal does not take it,
+// the buttons come back, plus "Card taken another way".
+//
 // The rules live in engine/dayStack.ts; this renders them and remembers
 // whether the editor is open and what is in it.
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { Input } from "../../../ui/Input.jsx";
+import { Button } from "../../../ui/Button.jsx";
 import {
   CHECKOUT_AMOUNT_STEPS,
   adjustCheckoutAmount,
@@ -23,6 +31,8 @@ import {
   nextCheckoutStep,
   parseCheckoutAmount,
 } from "../../../../engine/dayStack";
+import { isTerminalAttemptOpen, terminalHeadline } from "../../../../engine/squareTerminal";
+import { useSquareTerminalContext } from "./terminalContext.js";
 
 const BASE =
   "flex min-h-11 items-center justify-center rounded-md px-4 text-[15px] font-medium " +
@@ -59,32 +69,92 @@ function fieldText(amount) {
   return Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
 }
 
-export function CheckoutChain({ amountDue, tone, dogName, busy = false, onCollect, onStepChange }) {
+export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = false, onCollect, onStepChange }) {
   const [step, setStep] = useState(null);
   const [text, setText] = useState("");
   const amount = step === "adjust" ? parseCheckoutAmount(text) : null;
+  const terminal = useSquareTerminalContext();
+  const viaTerminal = !!terminal?.enabled && !!bookingId;
+  const attempt = terminal && bookingId ? terminal.attemptFor(bookingId) : null;
+  const onTerminal = isTerminalAttemptOpen(attempt);
+  const attemptKind = attempt?.phase.kind ?? null;
+  // Paid on the Terminal: the card leaves for Collected as soon as the
+  // booking update arrives, so no pay buttons in the meantime.
+  const hideButtons = onTerminal || attemptKind === "paid" || attemptKind === "paidTwice";
+
+  // A card on the Terminal holds the card open, like the amount editor does.
+  useEffect(() => {
+    if (onTerminal) onStepChange?.("terminal");
+  }, [onTerminal, onStepChange]);
+
+  const takenNow = useCallback(
+    () => checkoutAmount({ amountDue, amount: step === "adjust" ? amount : null }),
+    [amount, amountDue, step],
+  );
 
   const press = useCallback((button) => {
     const target = nextCheckoutStep(button.id);
     if (target === "done") {
-      const taken = button.method
-        ? checkoutAmount({ amountDue, amount: step === "adjust" ? amount : null })
-        : null;
+      const taken = button.method ? takenNow() : null;
       if (button.method && taken == null) return;
+      if (button.method === "card" && viaTerminal) {
+        // The server records the payment once Square confirms the card.
+        terminal.dismiss(bookingId);
+        void terminal.start(bookingId, taken);
+        return;
+      }
       onCollect({ method: button.method ?? null, amountDue: taken ?? 0 });
       return;
     }
     if (target === "adjust") setText(fieldText(amountDue ?? 0));
     setStep(target);
     onStepChange?.(target);
-  }, [amount, amountDue, onCollect, onStepChange, step]);
+  }, [amountDue, bookingId, onCollect, onStepChange, takenNow, terminal, viaTerminal]);
+
+  const cardTakenAnotherWay = useCallback(() => {
+    const taken = takenNow();
+    if (taken == null) return;
+    terminal?.dismiss(bookingId);
+    onCollect({ method: "card", amountDue: taken });
+  }, [bookingId, onCollect, takenNow, terminal]);
 
   const buttons = checkoutChain({ step, amountDue, amount: step === "adjust" ? amount ?? NaN : null });
   const note = step === "adjust" ? checkoutAmountNote(amountDue, amount) : null;
   const current = amount ?? amountDue ?? 0;
 
+
   return (
-    <div data-checkout-chain data-checkout-step={step ?? "pay"} className="mt-3.5">
+    <div data-checkout-chain data-checkout-step={onTerminal ? "terminal" : step ?? "pay"} className="mt-3.5">
+      {attempt ? (
+        <div data-terminal-panel={attemptKind} className="mb-2 rounded-md px-3 py-2.5"
+          style={{ backgroundColor: "rgba(255,255,255,0.55)" }}>
+          <p role="status"
+            className={`m-0 text-[15px] font-semibold tabular-nums${attemptKind === "paidTwice" ? " text-brand-coral-text" : ""}`}
+            style={attemptKind === "paidTwice" ? undefined : { color: tone.ink }}>
+            {terminalHeadline(attempt)}
+          </p>
+          {attemptKind === "waiting" ? (
+            <p className="m-0 mt-1 text-[13.5px]" style={{ color: tone.meta }}>
+              Ask the customer to tap, insert or swipe their card on the Terminal.
+            </p>
+          ) : null}
+          {attemptKind === "waiting" || attemptKind === "unknown" ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {attemptKind === "unknown" && attempt.checkoutId ? (
+                <Button variant="ghost" className="min-h-11" aria-label={`Check again — ${dogName}`}
+                  onClick={(e) => { e.stopPropagation(); void terminal.checkAgain(bookingId); }}>
+                  Check again
+                </Button>
+              ) : null}
+              <Button variant="ghost" className="min-h-11" aria-label={`Cancel card payment — ${dogName}`}
+                onClick={(e) => { e.stopPropagation(); void terminal.cancel(bookingId); }}>
+                Cancel card payment
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {hideButtons ? null : (<>
       {step === "adjust" ? (
         <div data-checkout-editor className="mb-2 flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-1.5 text-[15px] font-semibold" style={{ color: tone.ink }}>
@@ -125,7 +195,10 @@ export function CheckoutChain({ amountDue, tone, dogName, busy = false, onCollec
           <button
             key={button.id}
             type="button"
-            aria-label={`${button.label} — ${dogName}`}
+            aria-label={button.method === "card" && viaTerminal
+              ? `${button.label} on the Terminal — ${dogName}`
+              : `${button.label} — ${dogName}`}
+            title={button.method === "card" && viaTerminal ? "Sends the amount to the card Terminal" : undefined}
             disabled={busy || !!button.disabled}
             aria-busy={busy || undefined}
             onClick={(e) => {
@@ -138,7 +211,22 @@ export function CheckoutChain({ amountDue, tone, dogName, busy = false, onCollec
             {button.label}
           </button>
         ))}
+        {viaTerminal && attemptKind === "notTaken" && takenNow() != null ? (
+          <Button
+            variant="link"
+            className="min-h-11"
+            aria-label={`Card taken another way — ${dogName}`}
+            disabled={busy}
+            onClick={(e) => {
+              e.stopPropagation();
+              cardTakenAnotherWay();
+            }}
+          >
+            Card taken another way
+          </Button>
+        ) : null}
       </div>
+      </>)}
     </div>
   );
 }

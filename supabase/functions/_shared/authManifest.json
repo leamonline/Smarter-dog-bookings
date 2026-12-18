@@ -752,7 +752,7 @@
     "square-terminal": {
       "authFamily": "staff-jwt",
       "authSource": "handler.ts",
-      "caller": "staff, from the iPhone app's check-out (Card) on the Today screen",
+      "caller": "staff, from the check-out (Card) on the iPhone Today screen and the website's /staff/today",
       "role": "staff",
       "gatewayVerifyJwt": false,
       "configToml": "declared-false",

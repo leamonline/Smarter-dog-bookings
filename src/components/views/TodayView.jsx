@@ -47,6 +47,8 @@ import { useBookingActions } from "./today/useBookingActions.ts";
 import { EndOfDayFacts } from "./today/EndOfDayFacts.jsx";
 import { DayStack } from "./today/stack/DayStack.jsx";
 import { CollectedSummary } from "./today/stack/CollectedSummary.jsx";
+import { SquareTerminalContext } from "./today/stack/terminalContext.js";
+import { useSquareTerminal } from "../../supabase/hooks/useSquareTerminal";
 import { UnknownStatusRecovery } from "./today/UnknownStatusRecovery.jsx";
 
 // Mirrors the stack: a few collapsed card ghosts, time on the left.
@@ -371,6 +373,17 @@ export function TodayView({
     );
   }, [actions, dogs, configPricing]);
 
+  // The counter card Terminal: "Card £X" goes to it when it is switched on.
+  // The server marks the booking paid; Realtime (or this refresh) then moves
+  // the dog to Collected.
+  const terminal = useSquareTerminal({
+    active: isOnline !== false,
+    onSettled: (attempt, message) => {
+      toast.show(message, attempt.phase.kind === "paid" ? "success" : "error");
+      onRefresh?.();
+    },
+  });
+
   useEffect(() => {
     setAttentionReason(null);
     setStackFocus(null);
@@ -604,6 +617,7 @@ export function TodayView({
               )}
             </div>
             <div className={isRefreshing ? "opacity-70 motion-safe:transition-opacity" : "motion-safe:transition-opacity"}>
+              <SquareTerminalContext.Provider value={terminal}>
               <DayStack
                 nextArrivalId={reasons.next[0] ?? reasons.expected[0]}
                 key={dateStr}
@@ -628,6 +642,7 @@ export function TodayView({
                 busyIds={actions.busyIds}
                 focusRequest={stackFocus}
               />
+              </SquareTerminalContext.Provider>
             </div>
             <section data-wallet-background aria-label="Day summary" className="rounded-card border border-brand-paper-line bg-white/65">
               {!bookingsError && !bookingsLoading && dateStr <= realTodayStr && (
