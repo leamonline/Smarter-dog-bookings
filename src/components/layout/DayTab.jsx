@@ -26,17 +26,21 @@ export function dayCircleStyle({ isPast, dogCount, isOpen }) {
 }
 
 /** The small count of people waiting, pinned to a day's date circle. */
+// The number is drawn by CSS from data-count, not as a text node. The day
+// buttons carry an aria-label that starts with the date, and axe's
+// label-content-name-mismatch rule reads every visible text node — a "2" here
+// would turn the visible "26" into "262" and fail it. The waitlist count is
+// already in each button's aria-label, so nothing is lost for screen readers.
 export function WaitlistCountBadge({ count }) {
   if (!(count > 0)) return null;
   return (
     <span
       data-testid="day-tab-waitlist"
+      data-count={count > 9 ? "9+" : String(count)}
       aria-hidden="true"
       title={`${count} on the waitlist`}
-      className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-mustard text-brand-ink text-micro font-black leading-[18px] text-center ring-2 ring-white"
-    >
-      {count > 9 ? "9+" : count}
-    </span>
+      className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-mustard text-brand-ink text-micro font-black leading-[18px] text-center ring-2 ring-white after:content-[attr(data-count)]"
+    />
   );
 }
 

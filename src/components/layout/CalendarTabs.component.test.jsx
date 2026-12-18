@@ -63,7 +63,7 @@ describe("CalendarTabs — waitlist badge", () => {
   it("shows how many people are waiting on an upcoming day and says it aloud", () => {
     renderWithWaitlist({ [FUTURE]: 3 });
     expect(screen.getByRole("tab", { name: /3 on the waitlist/ })).toBeInTheDocument();
-    expect(screen.getByTestId("day-tab-waitlist")).toHaveTextContent("3");
+    expect(screen.getByTestId("day-tab-waitlist")).toHaveAttribute("data-count", "3");
   });
 
   it("shows nothing when nobody is waiting, or the day has passed", () => {
