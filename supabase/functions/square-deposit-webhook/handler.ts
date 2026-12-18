@@ -2,16 +2,27 @@
 // before any client is built. A payment we do not know is acknowledged and
 // ignored, so Square does not retry it. Reconciliation still runs when
 // IOS_DEPOSITS_ENABLED is off: money already taken has to be able to finish.
+//
+// It also hears terminal.checkout.updated for a staff card payment on the
+// counter Terminal (square-terminal). The checkout's reference_id is our own
+// attempt id, and record_square_terminal_checkout settles the booking once,
+// whether this or the phone's status read arrives first. It runs whatever
+// SQUARE_TERMINAL_ENABLED says, for the same reason.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isValidSquareSignature } from "../_shared/squareSignature.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface AdminClientLike {
   rpc(
-    fn: "deposit_payment_for_square_event" | "settle_square_deposit_charge" | "settle_square_deposit_refund",
+    fn:
+      | "deposit_payment_for_square_event"
+      | "settle_square_deposit_charge"
+      | "settle_square_deposit_refund"
+      | "record_square_terminal_checkout",
     args: Record<string, unknown>,
   ): Promise<{ data: Record<string, unknown> | null; error: { message: string } | null }>;
 }
@@ -122,6 +133,27 @@ export function createSquareDepositWebhookHandler(deps: WebhookDeps = defaultDep
         p_amount_pence: typeof refundMoney?.amount === "number" ? refundMoney.amount : null,
       });
       if (settled.error) return json({ ok: false, reason: "could not record the refund" }, 500);
+      return json({ ok: true });
+    }
+
+    if (type === "terminal.checkout.updated" || type === "terminal.checkout.created") {
+      const checkout = asRecord(object?.checkout);
+      const attemptId = typeof checkout?.reference_id === "string" ? checkout.reference_id : "";
+      if (!UUID.test(attemptId)) return json({ ok: true, ignored: true });
+      const money = asRecord(checkout?.amount_money);
+      const tip = asRecord(checkout?.tip_money);
+      const paymentIds = Array.isArray(checkout?.payment_ids) ? checkout.payment_ids : [];
+      const amount = typeof money?.amount === "number" ? money.amount : null;
+      const recorded = await admin.rpc("record_square_terminal_checkout", {
+        p_checkout_id: attemptId,
+        p_square_checkout_id: typeof checkout?.id === "string" ? checkout.id : "",
+        p_status: typeof checkout?.status === "string" ? checkout.status : "",
+        p_square_payment_id: typeof paymentIds[0] === "string" ? paymentIds[0] : "",
+        p_taken_pence: amount === null ? null : amount + (typeof tip?.amount === "number" ? tip.amount : 0),
+        p_error: typeof checkout?.cancel_reason === "string" ? `cancelled: ${checkout.cancel_reason}` : "",
+      });
+      if (recorded.error) return json({ ok: false, reason: "could not record the card payment" }, 500);
+      if (!recorded.data?.found) return json({ ok: true, ignored: true });
       return json({ ok: true });
     }
 

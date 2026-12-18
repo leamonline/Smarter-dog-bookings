@@ -303,3 +303,63 @@ private struct SmsTemplateBody: Encodable {
     let template_name: String
     let human_id: String
 }
+
+/// Staff card payments on the counter Square Terminal, through `square-terminal`.
+/// The staff member's own sign-in goes with every call; the server checks `is_staff()`.
+final class SupabaseTerminalClient: StaffTerminalClient, Sendable {
+    private let supabase: SupabaseClient
+
+    static let shared: SupabaseTerminalClient? = SalonClient.shared.map(SupabaseTerminalClient.init)
+
+    init(supabase: SupabaseClient) {
+        self.supabase = supabase
+    }
+
+    /// One body for every action; fields an action does not use are left out.
+    private struct TerminalBody: Encodable, Sendable {
+        let action: String
+        var bookingId: String?
+        var amountPence: Int?
+        var checkoutId: String?
+    }
+    private struct ConfigReply: Decodable { let enabled: Bool? }
+
+    func isEnabled() async -> Bool {
+        do {
+            let data: Data = try await supabase.functions.invoke(
+                "square-terminal",
+                options: FunctionInvokeOptions(body: TerminalBody(action: "config"))
+            )
+            return (try? JSONDecoder().decode(ConfigReply.self, from: data))?.enabled == true
+        } catch {
+            // Not deployed, offline or not staff: Card stays a manual record.
+            return false
+        }
+    }
+
+    func start(bookingId: String, amountPence: Int) async -> StaffTerminalReply {
+        await send(TerminalBody(action: "start", bookingId: bookingId, amountPence: amountPence))
+    }
+
+    func status(checkoutId: String) async -> StaffTerminalReply {
+        await send(TerminalBody(action: "status", checkoutId: checkoutId))
+    }
+
+    func cancel(checkoutId: String) async -> StaffTerminalReply {
+        await send(TerminalBody(action: "cancel", checkoutId: checkoutId))
+    }
+
+    private func send(_ body: TerminalBody) async -> StaffTerminalReply {
+        do {
+            let data: Data = try await supabase.functions.invoke(
+                "square-terminal",
+                options: FunctionInvokeOptions(body: body)
+            )
+            return StaffTerminal.reply(status: 200, body: data)
+        } catch FunctionsError.httpError(let status, let data) {
+            return StaffTerminal.reply(status: status, body: data)
+        } catch {
+            return .unknown
+        }
+    }
+}

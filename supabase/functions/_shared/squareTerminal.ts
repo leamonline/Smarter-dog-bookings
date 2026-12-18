@@ -1,0 +1,161 @@
+// Square Terminal API: send a check-out amount to the counter Terminal, read
+// it back, or cancel it. Sandbox unless SQUARE_ENVIRONMENT is exactly
+// "production" (see squareClient.ts). Tipping on the Terminal is switched
+// off: the amount staff send is the whole amount, and a tip is added to the
+// figure on the phone first, as the owner decided (18 Dec 2026).
+
+import { SQUARE_API_VERSION, squareApiBase } from "./squareClient.ts";
+
+export const TERMINAL_CURRENCY = "GBP";
+export const TERMINAL_MAX_PENCE = 99900;
+export const TERMINAL_OPEN_STATUSES = ["PENDING", "IN_PROGRESS", "CANCEL_REQUESTED"] as const;
+export const TERMINAL_FINISHED_STATUSES = ["COMPLETED", "CANCELED", "FAILED"] as const;
+
+/** The switch: nothing reaches a Terminal unless this is the string "true". */
+export function terminalEnabled(): boolean {
+  return Deno.env.get("SQUARE_TERMINAL_ENABLED") === "true";
+}
+
+/** The paired counter Terminal (a Square device id). */
+export function terminalDeviceId(): string {
+  return (Deno.env.get("SQUARE_TERMINAL_DEVICE_ID") ?? "").trim();
+}
+
+export function terminalConfigured(): boolean {
+  return Boolean(Deno.env.get("SQUARE_ACCESS_TOKEN") && terminalDeviceId());
+}
+
+export interface TerminalCheckoutResult {
+  /** PENDING, IN_PROGRESS, CANCEL_REQUESTED, CANCELED, COMPLETED, FAILED, or null when unknown. */
+  status: string | null;
+  /** Square's checkout id. */
+  id: string | null;
+  paymentId: string | null;
+  /** What Square took, in pence. With tipping off this is the amount sent. */
+  amountPence: number | null;
+  error: string | null;
+}
+
+interface TerminalBody {
+  checkout?: {
+    id?: string;
+    status?: string;
+    payment_ids?: string[];
+    amount_money?: { amount?: number; currency?: string };
+    tip_money?: { amount?: number };
+    cancel_reason?: string;
+  };
+  errors?: { detail?: string; code?: string }[];
+}
+
+function errorText(body: TerminalBody | null, fallback: string): string {
+  const parts = (body?.errors ?? [])
+    .map((error) => error.detail || error.code)
+    .filter((part): part is string => Boolean(part));
+  return (parts.join("; ") || fallback).slice(0, 500);
+}
+
+/**
+ * Only a clear 4xx says Square refused. A 5xx, a timeout or a 429 leaves the
+ * outcome unknown, so the attempt stays open and the next status read (with
+ * the same idempotency key) finds out what happened.
+ */
+function isDefinitiveRejection(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
+async function squareRequest(
+  method: "GET" | "POST",
+  path: string,
+  body: Record<string, unknown> | null,
+  fetchImpl: typeof fetch,
+): Promise<{ response: Response | null; parsed: TerminalBody | null; error: string | null }> {
+  const token = Deno.env.get("SQUARE_ACCESS_TOKEN");
+  if (!token) return { response: null, parsed: null, error: "square_not_configured" };
+
+  try {
+    const response = await fetchImpl(`${squareApiBase()}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "Square-Version": SQUARE_API_VERSION,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const parsed = await response.json().catch(() => null) as TerminalBody | null;
+    return { response, parsed, error: response.ok ? null : errorText(parsed, `square_http_${response.status}`) };
+  } catch {
+    return { response: null, parsed: null, error: "square_unreachable" };
+  }
+}
+
+function toResult(
+  response: Response | null,
+  parsed: TerminalBody | null,
+  error: string | null,
+): TerminalCheckoutResult {
+  if (!response) return { status: null, id: null, paymentId: null, amountPence: null, error };
+  const checkout = parsed?.checkout;
+  const amount = checkout?.amount_money?.amount;
+  const tip = checkout?.tip_money?.amount ?? 0;
+  return {
+    status: checkout?.status ??
+      (response.ok || !isDefinitiveRejection(response.status) ? null : "FAILED"),
+    id: checkout?.id ?? null,
+    paymentId: checkout?.payment_ids?.[0] ?? null,
+    amountPence: typeof amount === "number" ? amount + (typeof tip === "number" ? tip : 0) : null,
+    error: error ?? (checkout?.cancel_reason ? `cancelled: ${checkout.cancel_reason}`.slice(0, 500) : null),
+  };
+}
+
+/**
+ * Send the amount to the Terminal. The idempotency key and reference are our
+ * own attempt id, so a retry after a lost answer returns the same checkout
+ * instead of charging twice, and the webhook can find the attempt.
+ */
+export async function createTerminalCheckout(
+  input: { attemptId: string; amountPence: number; deviceId: string; note: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<TerminalCheckoutResult> {
+  const { response, parsed, error } = await squareRequest("POST", "/v2/terminals/checkouts", {
+    idempotency_key: input.attemptId,
+    checkout: {
+      amount_money: { amount: input.amountPence, currency: TERMINAL_CURRENCY },
+      reference_id: input.attemptId,
+      note: input.note.slice(0, 250),
+      device_options: {
+        device_id: input.deviceId,
+        skip_receipt_screen: false,
+        tip_settings: { allow_tipping: false },
+      },
+    },
+  }, fetchImpl);
+  return toResult(response, parsed, error);
+}
+
+export async function getTerminalCheckout(
+  checkoutId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<TerminalCheckoutResult> {
+  const { response, parsed, error } = await squareRequest(
+    "GET",
+    `/v2/terminals/checkouts/${encodeURIComponent(checkoutId)}`,
+    null,
+    fetchImpl,
+  );
+  return toResult(response, parsed, error);
+}
+
+export async function cancelTerminalCheckout(
+  checkoutId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<TerminalCheckoutResult> {
+  const { response, parsed, error } = await squareRequest(
+    "POST",
+    `/v2/terminals/checkouts/${encodeURIComponent(checkoutId)}/cancel`,
+    {},
+    fetchImpl,
+  );
+  return toResult(response, parsed, error);
+}

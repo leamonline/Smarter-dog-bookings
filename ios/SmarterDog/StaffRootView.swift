@@ -17,7 +17,7 @@ struct StaffRootView: View {
     var pushDelegate: AppPushDelegate? = nil
     /// Builds the Today tab. The app uses the salon connection; Debug sample mode
     /// passes made-up data instead.
-    var today: () -> StaffTodayView = { StaffTodayView() }
+    var today: () -> StaffTodayView = { StaffTodayView(terminal: SupabaseTerminalClient.shared) }
     /// Builds the Diary tab, the same way.
     var diary: () -> StaffDiaryView = { StaffDiaryView() }
     /// Debug sample mode opens on the Diary.

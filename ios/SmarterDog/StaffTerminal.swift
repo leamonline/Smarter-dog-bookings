@@ -1,0 +1,170 @@
+import Foundation
+
+// Staff card payment on the counter Square Terminal (Dec 2026, sandbox first).
+//
+// When the Terminal is switched on, "Card £47" sends £47 to the Terminal via
+// the `square-terminal` Edge Function instead of writing the booking from the
+// phone. The server settles the booking (Paid in Full, card, the figure Square
+// took, Ready -> Completed) in ONE write once Square says the card went
+// through, whichever of the phone's status read or Square's webhook arrives
+// first. The phone only shows the wait and reads the result.
+//
+// Pure Foundation so Linux CI tests every state; the Supabase call lives in
+// SupabaseStaffDayClient.swift.
+
+/// One card payment sent to the Terminal, as the phone shows it.
+struct StaffTerminalAttempt: Equatable, Sendable {
+    enum Phase: Equatable, Sendable {
+        /// On the Terminal, waiting for the card. Cancel is offered.
+        case waiting
+        /// Asked Square to take it off the Terminal; waiting for it to confirm.
+        case cancelling
+        /// Square took the money and the booking is paid.
+        case paid
+        /// Square took the money, but the booking had already been paid another way.
+        case paidTwice
+        /// Not taken (cancelled, timed out, declined or refused). The pay buttons return.
+        case notTaken(String)
+        /// We could not find out. Staff check the Terminal and try "Check again".
+        case unknown
+    }
+
+    let checkoutId: String?
+    let bookingId: String
+    /// What was sent, in pounds.
+    let amount: Double
+    var phase: Phase
+    /// What Square took, in pounds, once paid.
+    var taken: Double?
+
+    var isOpen: Bool {
+        switch phase {
+        case .waiting, .cancelling, .unknown: true
+        case .paid, .paidTwice, .notTaken: false
+        }
+    }
+
+    /// The one line under the dog's name while this attempt is on screen.
+    var headline: String {
+        switch phase {
+        case .waiting: "Waiting for card on the Terminal… \(StaffCheckout.money(amount))"
+        case .cancelling: "Taking it off the Terminal…"
+        case .paid: "Paid \(StaffCheckout.money(taken ?? amount)) by card on the Terminal"
+        case .paidTwice:
+            "The Terminal took \(StaffCheckout.money(taken ?? amount)), but this booking was already paid. Refund one of them in Square."
+        case .notTaken(let reason): reason
+        case .unknown: "We can't tell whether the Terminal took the card. Check the Terminal, then check again."
+        }
+    }
+}
+
+/// What one call to `square-terminal` answered.
+enum StaffTerminalReply: Equatable, Sendable {
+    /// The attempt as the server now records it.
+    case attempt(checkoutId: String, status: String, outcome: String?, amountPence: Int?, takenPence: Int?)
+    /// Refused before anything reached the Terminal (switched off, not ready, already paid…).
+    case refused(String)
+    /// Offline, timed out or the server failed: the Terminal may or may not have it.
+    case unknown
+}
+
+/// What the staff Today screen asks the card Terminal. The app uses
+/// `SupabaseTerminalClient`; tests use stand-ins.
+protocol StaffTerminalClient: Sendable {
+    /// Whether the Terminal is switched on and paired.
+    func isEnabled() async -> Bool
+    func start(bookingId: String, amountPence: Int) async -> StaffTerminalReply
+    func status(checkoutId: String) async -> StaffTerminalReply
+    func cancel(checkoutId: String) async -> StaffTerminalReply
+}
+
+enum StaffTerminal {
+    /// How often the phone asks while the card is on the Terminal.
+    static let pollInterval: Duration = .seconds(2)
+    /// Square times a Terminal checkout out after five minutes; stop asking a little after.
+    static let maxPolls = 160
+
+    private struct Reply: Decodable {
+        let ok: Bool?
+        let checkoutId: String?
+        let status: String?
+        let outcome: String?
+        let amountPence: Int?
+        let takenPence: Int?
+        let reason: String?
+    }
+
+    /// Read one HTTP answer from `square-terminal`.
+    static func reply(status: Int, body: Data) -> StaffTerminalReply {
+        let decoded = try? JSONDecoder().decode(Reply.self, from: body)
+        if let decoded, let checkoutId = decoded.checkoutId, let state = decoded.status {
+            // 200, or 502 when Square refused: either way the server recorded it.
+            return .attempt(
+                checkoutId: checkoutId,
+                status: state,
+                outcome: decoded.outcome,
+                amountPence: decoded.amountPence,
+                takenPence: decoded.takenPence
+            )
+        }
+        switch status {
+        case 400, 401, 403, 404, 409, 503:
+            return .refused(refusalText(decoded?.reason, status: status))
+        default:
+            return .unknown
+        }
+    }
+
+    static func refusalText(_ reason: String?, status: Int) -> String {
+        switch reason {
+        case "the card Terminal is switched off", "the card Terminal is not set up":
+            return "The card Terminal isn't set up. Take the card another way."
+        case "this booking is already paid":
+            return "This booking is already paid."
+        case "this booking is already waiting on the Terminal":
+            return "This booking is already waiting on the Terminal."
+        case "only a dog that is ready to go home can be checked out":
+            return "Only a dog that's ready to go home can be checked out."
+        case "that amount cannot be taken":
+            return "That amount can't be taken."
+        default:
+            return status == 401 ? "Sign in again to take a card payment." : "The card Terminal couldn't take this payment."
+        }
+    }
+
+    static func pence(_ pounds: Double) -> Int {
+        Int((pounds * 100).rounded())
+    }
+
+    /// Fold a server reply into the attempt on screen.
+    static func apply(_ reply: StaffTerminalReply, to attempt: StaffTerminalAttempt) -> StaffTerminalAttempt {
+        var next = attempt
+        switch reply {
+        case .refused(let message):
+            next.phase = .notTaken(message)
+        case .unknown:
+            if attempt.phase != .cancelling { next.phase = .unknown }
+        case let .attempt(checkoutId, status, outcome, _, takenPence):
+            next = StaffTerminalAttempt(
+                checkoutId: checkoutId,
+                bookingId: attempt.bookingId,
+                amount: attempt.amount,
+                phase: attempt.phase,
+                taken: takenPence.map { Double($0) / 100 } ?? attempt.taken
+            )
+            switch status {
+            case "COMPLETED":
+                next.phase = outcome == "already_paid" ? .paidTwice : .paid
+            case "CANCELED":
+                next.phase = .notTaken("Cancelled. Nothing was taken.")
+            case "FAILED":
+                next.phase = .notTaken("The Terminal didn't take the card. Nothing was taken.")
+            case "CANCEL_REQUESTED":
+                next.phase = .cancelling
+            default:
+                if attempt.phase != .cancelling { next.phase = .waiting }
+            }
+        }
+        return next
+    }
+}

@@ -255,6 +255,11 @@ figure, a note says how it compares with the usual ("£5 more than the usual
 `checkoutAmountNote` in `engine/dayStack.ts`; the iPhone copies them and the
 parity file proves it.
 
+On the iPhone, when the counter Square Terminal is switched on, **Card** sends
+the figure to the Terminal and the server settles the booking once Square
+confirms; see [square-terminal.md](square-terminal.md). The website still
+records card payments by hand.
+
 The chain **presents** two of the engine's actions rather than replacing them: it
 appears exactly when `tokenActions` says `collected` is legal, and the `payment`
 and `collected` entries drop out of the button list beneath it.

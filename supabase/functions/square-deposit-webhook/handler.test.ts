@@ -134,3 +134,62 @@ Deno.test("a refund Square completes for less than the deposit is passed on with
   assertEquals(res.status, 200);
   assertEquals(sentAmount, 400);
 });
+
+Deno.test("a signed terminal.checkout.updated settles the staff card payment by its reference", async () => {
+  const attempt = "22222222-2222-4222-8222-222222222222";
+  const body = JSON.stringify({
+    type: "terminal.checkout.updated",
+    data: {
+      object: {
+        checkout: {
+          id: "sq_checkout",
+          reference_id: attempt,
+          status: "COMPLETED",
+          payment_ids: ["pay_1"],
+          amount_money: { amount: 4700, currency: "GBP" },
+        },
+      },
+    },
+  });
+  const signature = await computeSquareSignature(KEY, URL, body);
+  const seen: Record<string, unknown>[] = [];
+  const deps: WebhookDeps = {
+    makeAdminClient: () => ({
+      rpc: (fn, args) => {
+        if (fn === "record_square_terminal_checkout") {
+          seen.push(args);
+          return Promise.resolve({ data: { found: true, status: "COMPLETED", outcome: "settled" }, error: null });
+        }
+        return Promise.resolve({ data: null, error: { message: "unexpected" } });
+      },
+    }),
+  };
+  const res = await createSquareDepositWebhookHandler(deps)(post(body, signature));
+  assertEquals(res.status, 200);
+  assertEquals(seen.length, 1);
+  assertEquals(seen[0].p_checkout_id, attempt);
+  assertEquals(seen[0].p_status, "COMPLETED");
+  assertEquals(seen[0].p_square_payment_id, "pay_1");
+  assertEquals(seen[0].p_taken_pence, 4700);
+});
+
+Deno.test("a terminal checkout that is not ours is acknowledged and ignored", async () => {
+  const body = JSON.stringify({
+    type: "terminal.checkout.updated",
+    data: { object: { checkout: { id: "sq_other", reference_id: "till-7", status: "COMPLETED" } } },
+  });
+  const signature = await computeSquareSignature(KEY, URL, body);
+  let called = false;
+  const deps: WebhookDeps = {
+    makeAdminClient: () => ({
+      rpc: () => {
+        called = true;
+        return Promise.resolve({ data: null, error: null });
+      },
+    }),
+  };
+  const res = await createSquareDepositWebhookHandler(deps)(post(body, signature));
+  assertEquals(res.status, 200);
+  assertEquals((await res.json()).ignored, true);
+  assertEquals(called, false);
+});

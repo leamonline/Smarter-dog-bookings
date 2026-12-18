@@ -1,0 +1,75 @@
+# Card payments on the counter Square Terminal
+
+Staff check a dog out on the iPhone. When the Terminal is switched on,
+**Card £47** sends £47 to the Square Terminal on the counter instead of only
+recording "card" on the booking. The customer taps, inserts or swipes there.
+When Square confirms the payment, the server marks the booking **Paid in Full**,
+method **card**, `paid_amount` = what Square took, and moves it from
+**Ready for collection** to **Completed**, in one write. That is the same write
+the manual check-out makes, so takings and reports need no change.
+
+Tips go into the figure on the phone first ("Change amount"), as the owner
+decided on 18 December 2026. Tipping on the Terminal is switched off, so the
+Terminal never asks the customer for more.
+
+The website's check-out still records card payments by hand. Only the iPhone
+Today screen talks to the Terminal for now.
+
+## How it fits together
+
+| Piece | What it does |
+|---|---|
+| `public.square_terminal_checkouts` | One row per attempt. Staff can read it; only the service role writes. One open attempt per booking (unique partial index) |
+| `begin_square_terminal_checkout` | Locks the booking, refuses one that is not Ready for collection, already Paid in Full, or already on the Terminal, and opens the attempt. Stable `DETAIL` codes: `terminal_bad_amount`, `terminal_booking_not_found`, `terminal_not_ready`, `terminal_already_paid`, `terminal_in_progress` |
+| `record_square_terminal_checkout` | Records what Square says and settles the booking the first time it reads `COMPLETED`. Safe to call any number of times, in any order. A finished attempt never reopens, but a late `COMPLETED` always wins, so money Square took always reaches the booking |
+| `square-terminal` Edge Function | Staff only. `config`, `start`, `status`, `cancel`. The attempt id is the Square idempotency key and `reference_id`, so a lost answer is resent without charging twice |
+| `square-deposit-webhook` | Also hears `terminal.checkout.updated` and calls the same record function. Whichever of the phone's poll and the webhook arrives first settles the booking; the other changes nothing |
+| iPhone (`StaffTerminal.swift`) | Shows "Waiting for card on the Terminal… £47" with **Cancel card payment**, then the result. Polls every 2 seconds for up to about 5 minutes |
+
+If the booking was already paid another way while the card was on the
+Terminal, the booking is left alone, the attempt's `outcome` is
+`already_paid`, and the phone says to refund one of them in Square.
+
+If the Terminal is out of action, staff cancel and press **Card taken another
+way**, which records the card payment by hand as before.
+
+## Switching it on
+
+Nothing reaches a Terminal until every one of these is set on the project's
+Edge Function secrets:
+
+| Secret | Value |
+|---|---|
+| `SQUARE_TERMINAL_ENABLED` | `true` |
+| `SQUARE_ACCESS_TOKEN` | Already set for deposits |
+| `SQUARE_TERMINAL_DEVICE_ID` | The paired Terminal's device id (below) |
+| `SQUARE_ENVIRONMENT` | Leave unset for the sandbox. `production` takes real money |
+
+Status and cancel keep working with the switch off, so an attempt already on
+the Terminal can always finish.
+
+The migration `20261218120000_square_terminal_checkouts.sql` must be applied
+first, and the Square webhook subscription needs the
+`terminal.checkout.updated` event added (same URL as the deposit events).
+
+### Sandbox
+
+Square's sandbox has no real Terminal. It offers test device ids that act out
+each outcome:
+
+| Device id | What happens |
+|---|---|
+| `9fa747a2-25ff-48ee-b078-04381f7c828f` | Paid (amounts up to the equivalent of $25; larger stay pending) |
+| `841100b9-ee60-4537-9bcf-e30b2ba5e215` | The customer cancels |
+| `0a956d49-619a-4530-8e5e-8eac603ffc5e` | Times out |
+| `da40d603-c2ea-4a65-8cfd-f42e36dab0c7` | Never picked up, so it can be cancelled |
+
+### The real Terminal (needs the owner)
+
+1. In the Square Dashboard, create a device code for the Terminal API
+   (Devices → Device codes, or `POST /v2/devices/codes` with product type
+   `TERMINAL_API`).
+2. On the Terminal, sign in with that code. Square then reports the paired
+   `device_id`.
+3. Set `SQUARE_TERMINAL_DEVICE_ID` to it, and `SQUARE_ENVIRONMENT=production`
+   only once the owner approves taking live payments.
