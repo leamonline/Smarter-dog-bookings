@@ -61,10 +61,12 @@ export function CareReview({ message, suggestion, dogs, bookings, care, todayStr
     const savedDog = dogs.find(item => item.id === saved.dogId);
     const booked = bookings.find(item => item.id === saved.bookingId);
     return (
-      <div className="text-sm text-brand-ink">
-        <span role="status">{saved.kind === "welfare" ? "Welfare alert" : "Grooming note"} saved for {savedDog?.name} · {saved.bookingId
+      <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-brand-ink">
+        <span role="status" className="min-w-0 flex-1 wrap-anywhere">{saved.kind === "welfare" ? "Welfare alert" : "Grooming note"} saved for {savedDog?.name}
+          <span className="block text-xs text-ink-muted">{saved.bookingId
           ? booked ? appointmentDayLabel(booked.date, todayStr) + " " + booked.slot + " only" : "One appointment"
           : "All future visits"}</span>
+        </span>
         <Button variant="quiet" size="sm" disabled={busy} onClick={submit}>Undo</Button>
         {error && <p role="alert">{error}</p>}
       </div>
@@ -76,7 +78,7 @@ export function CareReview({ message, suggestion, dogs, bookings, care, todayStr
     const automatic = suggestion && !dismissed;
     return (
       <Button variant="quiet" size="sm"
-        className={automatic && welfare ? "bg-rose-50 text-rose-900" : "text-ink-muted"}
+        className={!automatic ? "manual-private-note text-ink-muted" : welfare ? "bg-rose-50 text-rose-900" : "text-ink-muted"}
         onClick={() => { onReview?.(); setEditing(true); setDismissed(false); }}>
         <Icon size={16} aria-hidden="true" />
         {automatic ? welfare ? "Review welfare alert" : "Review grooming note" : "Add private note"}

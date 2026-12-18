@@ -2,7 +2,7 @@ import { useStaffDogCare } from "../../../../supabase/hooks/useStaffDogCare";
 import { CareReview } from "../thread/CareReview.jsx";
 import { suggestCare } from "../thread/careSuggestion";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ArrowDown, ChevronLeft, Ellipsis } from "lucide-react";
+import { ArrowDown, ChevronDown, ChevronLeft, Ellipsis } from "lucide-react";
 import { groupThreadReactions } from "../thread/groupThreadReactions";
 import { scheduleSettled } from "../../../../hooks/viewportSettle";
 import { londonDateStr } from "../../../../engine/londonTime";
@@ -526,6 +526,7 @@ export function ThreadPane({
         >
           <ReviewWarning draft={draft} />
           {reviewIsOpen ? "Hide" : "Review"} {reviewCount === 1 && draft ? "AI draft" : `${reviewCount} pending items`}
+          <ChevronDown size={16} aria-hidden="true" className={`ml-auto ${reviewIsOpen ? "rotate-180" : ""}`} />
         </Button>
       )}
       <div data-review-open={reviewIsOpen} id={reviewPanelId} className={`thread-optional-compact ${reviewIsOpen ? "flex" : "hidden md:flex"} max-h-[45%] min-h-0 shrink flex-col overflow-y-auto`}>

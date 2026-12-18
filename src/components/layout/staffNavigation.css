@@ -364,3 +364,57 @@
   .inbox-conversation-row { padding-inline: .25rem; }
   .inbox-conversation-row .inbox-row-open { padding-inline: .25rem; }
 }
+
+/* Cover screen. Keep room for the last message and the suggested reply.
+   When Draft reply is available it still gets a separate row with Send. */
+@media (width < 37.5rem) {
+  .thread-layout {
+    & .thread-header { padding-block: .125rem; }
+    & .thread-appointment-strip { padding-block: 0; }
+    & .thread-appointment-line { padding: 0; gap: .25rem; font-size: .8125rem; letter-spacing: -.02em; }
+    & .thread-appointment-line .truncate { white-space: normal; text-align: left; text-wrap: balance; }
+    & .compose-reply { padding-block: .375rem; }
+    & .compose-channel { column-gap: .25rem; margin-bottom: .25rem; }
+    @media (width < 23.5rem) {
+      /* Allow the last question to wrap onto a second line. */
+      & [role="log"] { flex-basis: 8rem; }
+      & .compose-channel .channel-prefix { position: absolute; clip-path: inset(50%); }
+    }
+    & .compose-reply textarea, & .draft-body textarea { font-size: 1rem; }
+    & .compose-reply:not(:has(.compose-actions > div button)) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+      column-gap: .5rem;
+      & > :not(textarea, .compose-actions) { grid-column: 1 / -1; }
+      & .compose-actions { margin-top: 0; gap: 0; }
+    }
+    & .review-toggle { justify-content: flex-start; background: var(--color-brand-mustard-tint); }
+    & .draft-body { padding: .375rem .5rem 0; }
+    & .draft-body [role="note"] { padding-block: .25rem; line-height: 1.25; }
+    & .draft-title { display: none; }
+    & .draft-metadata { margin-bottom: .25rem; }
+    & .draft-actions { padding: .25rem .5rem; gap: .375rem; }
+    & .draft-actions button { padding-inline: .5rem; }
+    & [data-review-open="true"] { max-height: 42%; }
+    &:has([data-review-open="true"]) .manual-private-note { display: none; }
+  }
+
+  @media (height < 44rem) {
+    .staff-responsive-frame:has([data-inbox-pane="thread"] [data-review-open="true"]) .staff-toolbar {
+      display: none;
+    }
+  }
+  /* Leave the thread's Back and Hide controls in reach even when a
+     persistent warning also needs room above the thread. */
+  @media (height < 38rem) {
+    .staff-responsive-frame:has([data-inbox-pane="thread"] [data-review-open="true"]) .staff-mobile-nav {
+      display: none;
+    }
+  }
+  :root[data-keyboard-open] .thread-layout:has([data-review-open] textarea:focus) {
+    & .thread-appointment-strip, & .review-toggle, & .compose-reply,
+    & .thread-jump, & [role="log"] { display: none; }
+    & [data-review-open] { flex: 1; max-height: none; }
+  }
+}

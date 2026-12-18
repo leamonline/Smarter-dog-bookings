@@ -67,7 +67,7 @@ export function GroomTimeline({
         : null;
 
   return (
-    <section aria-labelledby="inbox-history-heading">
+    <section aria-labelledby="inbox-history-heading" className="@container">
       <SectionLabel as="h3" id="inbox-history-heading">History</SectionLabel>
       <ol className="m-0 mt-1 list-none p-0">
         {shownUpcoming.map((visit) => (
@@ -98,9 +98,9 @@ function Visit({ visit, today, upcoming = false, nameDogs, onOpenBooking }) {
     ? appointmentHeading(visit.date, visit.slot, today)
     : appointmentDayLabel(visit.date, today);
   return (
-    <li className="flex items-start gap-3 border-b border-slate-200 py-2 last:border-b-0">
-      <span className="w-28 shrink-0 pt-1 text-sm font-bold text-brand-ink">{dateText}</span>
-      <ul className="m-0 min-w-0 flex-1 list-none p-0">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 @md:flex border-b border-slate-200 py-2 last:border-b-0">
+      <span className="@md:w-28 shrink-0 pt-1 text-sm font-bold text-brand-ink">{dateText}</span>
+      <ul className="col-span-full row-start-2 m-0 min-w-0 flex-1 list-none p-0">
         {visit.lines.map((line) => (
           <GroomLineRow
             key={line.bookingId}
@@ -130,7 +130,7 @@ function GroomLineRow({ line, dateText, upcoming, nameDog, ownTime, onOpenBookin
   const interactive = Boolean(onOpenBooking && line.bookingId);
   const content = (
     <>
-      <span className="min-w-0 flex-1 truncate text-sm text-ink-muted">{text}</span>
+      <span className="min-w-0 flex-1 wrap-anywhere text-sm text-ink-muted">{text}</span>
       {/* A real space, so the row's text reads "Full groom Expected" and
           matches the button's name. */}
       {" "}
