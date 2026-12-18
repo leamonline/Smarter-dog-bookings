@@ -4,6 +4,7 @@ import { CHANNELS } from "../realtimeChannels";
 import { toDateStr } from "../transforms";
 import { logger } from "../../lib/logger";
 import type { Database } from "../database.types";
+import { sampleWaitlistEntries } from "../../data/sampleWaitlist";
 
 type WaitlistRow = Database["public"]["Tables"]["waitlist_entries"]["Row"];
 type HumanRow = Database["public"]["Tables"]["humans"]["Row"];
@@ -62,7 +63,15 @@ export function useWaitlist(targetDateObj: Date | null | undefined): UseWaitlist
   }, [targetDateObj]);
 
   useEffect(() => {
-    if (!supabase) { setLoading(false); return; }
+    if (!supabase) {
+      // Sample mode: the same made-up entries the diary badge counts.
+      if (targetDateObj && !isNaN(targetDateObj.getTime())) {
+        const dateStr = toDateStr(targetDateObj);
+        setWaitlist(sampleWaitlistEntries().filter((entry) => entry.target_date === dateStr));
+      }
+      setLoading(false);
+      return;
+    }
     const client = supabase;
 
     const controller = new AbortController();
@@ -85,7 +94,7 @@ export function useWaitlist(targetDateObj: Date | null | undefined): UseWaitlist
       controller.abort();
       client.removeChannel(channel);
     };
-  }, [fetchWaitlist]);
+  }, [fetchWaitlist, targetDateObj]);
 
   const joinWaitlist = useCallback(async (humanId: string, dateStr: string): Promise<WaitlistEntry> => {
     if (!supabase) throw new Error("Not connected");

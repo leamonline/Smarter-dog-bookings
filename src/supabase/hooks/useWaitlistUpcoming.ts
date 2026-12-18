@@ -19,6 +19,7 @@ import { CHANNELS } from "../realtimeChannels";
 import { registerResume } from "../refreshOnResume.js";
 import { logger } from "../../lib/logger";
 import type { Database } from "../database.types";
+import { sampleWaitlistEntries } from "../../data/sampleWaitlist";
 
 type WaitlistRow = Database["public"]["Tables"]["waitlist_entries"]["Row"];
 type HumanRow = Database["public"]["Tables"]["humans"]["Row"];
@@ -58,7 +59,8 @@ function setState(next: Partial<UseWaitlistUpcomingResult>) {
 
 async function refresh(): Promise<void> {
   if (!supabase) {
-    if (state.loading) setState({ loading: false });
+    // Sample mode: a few made-up entries so the waitlist surfaces can be seen.
+    setState({ entries: sampleWaitlistEntries(), loading: false, error: null });
     return;
   }
   inFlight?.abort();

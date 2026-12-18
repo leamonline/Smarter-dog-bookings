@@ -25,6 +25,21 @@ export function dayCircleStyle({ isPast, dogCount, isOpen }) {
   return "bg-emerald-500 text-white";
 }
 
+/** The small count of people waiting, pinned to a day's date circle. */
+export function WaitlistCountBadge({ count }) {
+  if (!(count > 0)) return null;
+  return (
+    <span
+      data-testid="day-tab-waitlist"
+      aria-hidden="true"
+      title={`${count} on the waitlist`}
+      className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-mustard text-brand-ink text-micro font-black leading-[18px] text-center ring-2 ring-white"
+    >
+      {count > 9 ? "9+" : count}
+    </span>
+  );
+}
+
 export function startOfDay(d) {
   const out = new Date(d);
   out.setHours(0, 0, 0, 0);
@@ -97,16 +112,7 @@ export function DayTab({ dateObj, dogCount, isOpen, isActive, onClick, id, compa
         ].join(" ")}
       >
         {dateNum}
-        {waiting > 0 && (
-          <span
-            data-testid="day-tab-waitlist"
-            aria-hidden="true"
-            title={`${waiting} on the waitlist`}
-            className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-mustard text-brand-ink text-micro font-black leading-[18px] text-center ring-2 ring-white"
-          >
-            {waiting > 9 ? "9+" : waiting}
-          </span>
-        )}
+        <WaitlistCountBadge count={waiting} />
       </span>
 
       {/* Dog count or closed — neutral label. */}
