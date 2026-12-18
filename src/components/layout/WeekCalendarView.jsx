@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, lazy, Suspense } from "react";
+import { useState, useMemo, useRef, useEffect, lazy, Suspense } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Button, IconButton, ModalShell } from "../ui";
 import { buildSlotGrid } from "../../engine/slotGrid";
@@ -10,6 +10,7 @@ import { ConfirmDialog } from "../shared/ConfirmDialog.jsx";
 import { useTodos } from "../../supabase/hooks/useTodos";
 import { useWaitlist } from "../../supabase/hooks/useWaitlist";
 import { useWaitlistCountsByDate } from "../../supabase/hooks/useWaitlistUpcoming";
+import { consumeDiaryWaitlistRequest } from "../../hooks/waitlistIntents";
 import { useTomorrowReminders } from "../../supabase/hooks/useTomorrowReminders";
 import { useDeliveryFailures } from "../../supabase/hooks/useDeliveryFailures";
 import { useToast } from "../../contexts/ToastContext.jsx";
@@ -105,6 +106,10 @@ export function WeekCalendarView({
   const [dayTogglePending, setDayTogglePending] = useState(false);
   const dayTogglePendingRef = useRef(false);
   const [showWaitlist, setShowWaitlist] = useState(false);
+  // Opened on arrival when the Today screen's waitlist strip sent staff here.
+  useEffect(() => {
+    if (consumeDiaryWaitlistRequest()) setShowWaitlist(true);
+  }, []);
   const [showTodos, setShowTodos] = useState(false);
   const [showDaySettings, setShowDaySettings] = useState(false);
   const [showOverview, setShowOverview] = useState(false);
