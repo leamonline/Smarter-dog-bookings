@@ -9,6 +9,7 @@ import { CalendarTabs } from "./CalendarTabs.jsx";
 import { ConfirmDialog } from "../shared/ConfirmDialog.jsx";
 import { useTodos } from "../../supabase/hooks/useTodos";
 import { useWaitlist } from "../../supabase/hooks/useWaitlist";
+import { useWaitlistCountsByDate } from "../../supabase/hooks/useWaitlistUpcoming";
 import { useTomorrowReminders } from "../../supabase/hooks/useTomorrowReminders";
 import { useDeliveryFailures } from "../../supabase/hooks/useDeliveryFailures";
 import { useToast } from "../../contexts/ToastContext.jsx";
@@ -152,6 +153,7 @@ export function WeekCalendarView({
     joinWaitlist,
     leaveWaitlist,
   } = useWaitlist(currentDateObj);
+  const waitlistCounts = useWaitlistCountsByDate();
   const reminders = useTomorrowReminders();
   const pendingReminderCount = reminders.totalCount - reminders.sentCount;
   // Delivery failures (failed confirmations/reminders) only surfaced in the
@@ -315,6 +317,7 @@ export function WeekCalendarView({
               onSelectDay={(i) => setSelectedDay(i)}
               bookingsByDate={bookingsByDate}
               dayOpenState={dayOpenState}
+              waitlistCounts={waitlistCounts}
               calendarMode="day"
             />
           </div>
@@ -418,6 +421,7 @@ export function WeekCalendarView({
         bookingsByDate={bookingsByDate}
         dayOpenState={dayOpenState}
         daySettings={daySettings}
+        waitlistCounts={waitlistCounts}
         onSelectDate={handleDatePick}
         onOpenDaySettings={() => setShowDaySettings(true)}
       />

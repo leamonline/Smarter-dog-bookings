@@ -13,6 +13,7 @@ export function OverviewDrawer({
   selectedDay,
   onSelectDay,
   currentDateObj,
+  waitlistCounts,
   bookingsByDate,
   dayOpenState,
   daySettings,
@@ -58,6 +59,7 @@ export function OverviewDrawer({
           onSelectDay={(i) => handleSelectAndClose(i)}
           bookingsByDate={bookingsByDate}
           dayOpenState={dayOpenState}
+          waitlistCounts={waitlistCounts}
         />
         <CapacityCard
           currentDateObj={currentDateObj}

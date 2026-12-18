@@ -31,7 +31,7 @@ export function startOfDay(d) {
   return out;
 }
 
-export function DayTab({ dateObj, dogCount, isOpen, isActive, onClick, id, compact = false }) {
+export function DayTab({ dateObj, dogCount, isOpen, isActive, onClick, id, compact = false, waitlistCount = 0 }) {
   const dayName = DAY_NAMES[dateObj.getDay()];
   const dateNum = dateObj.getDate();
 
@@ -40,6 +40,8 @@ export function DayTab({ dateObj, dogCount, isOpen, isActive, onClick, id, compa
   const isToday = thisDay.getTime() === today.getTime();
   const isPast = thisDay.getTime() < today.getTime();
   const isLoading = dogCount == null;
+  // People waiting for a space. Past days drop it: nobody can be fitted in.
+  const waiting = !isPast && waitlistCount > 0 ? waitlistCount : 0;
 
   // DayTab always renders on a white card — CalendarTabs (the week pills at
   // the top of the page on tablet/mobile) and WeekOverviewCard (the desktop
@@ -58,7 +60,7 @@ export function DayTab({ dateObj, dogCount, isOpen, isActive, onClick, id, compa
             : isPast
               ? `completed, ${dogCount} dogs`
               : `${isToday ? "today, " : ""}${dogCount >= DAY_CAPACITY ? "full" : "open"}, ${dogCount} dogs`
-      }`}
+      }${waiting ? `, ${waiting} on the waitlist` : ""}`}
       tabIndex={isActive ? 0 : -1}
       id={id}
       onClick={onClick}
@@ -95,6 +97,16 @@ export function DayTab({ dateObj, dogCount, isOpen, isActive, onClick, id, compa
         ].join(" ")}
       >
         {dateNum}
+        {waiting > 0 && (
+          <span
+            data-testid="day-tab-waitlist"
+            aria-hidden="true"
+            title={`${waiting} on the waitlist`}
+            className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-brand-ink text-[10px] font-black leading-[18px] text-center ring-2 ring-white"
+          >
+            {waiting > 9 ? "9+" : waiting}
+          </span>
+        )}
       </span>
 
       {/* Dog count or closed — neutral label. */}

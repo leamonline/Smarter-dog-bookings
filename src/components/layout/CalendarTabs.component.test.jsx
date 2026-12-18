@@ -37,3 +37,38 @@ describe("CalendarTabs — day pill dog count", () => {
     expect(screen.getByRole("tab", { name: /0 dogs/ })).toBeInTheDocument();
   });
 });
+
+describe("CalendarTabs — waitlist badge", () => {
+  const FUTURE = "2030-07-01"; // a Monday, always in the future for this suite
+  const PAST = "2020-07-06";
+  const days = [
+    { dateStr: FUTURE, dateObj: new Date(2030, 6, 1) },
+    { dateStr: PAST, dateObj: new Date(2020, 6, 6) },
+  ];
+
+  function renderWithWaitlist(waitlistCounts) {
+    return render(
+      <CalendarTabs
+        dates={days}
+        selectedDay={0}
+        onSelectDay={vi.fn()}
+        bookingsByDate={{}}
+        dayOpenState={{}}
+        waitlistCounts={waitlistCounts}
+        calendarMode="day"
+      />,
+    );
+  }
+
+  it("shows how many people are waiting on an upcoming day and says it aloud", () => {
+    renderWithWaitlist({ [FUTURE]: 3 });
+    expect(screen.getByRole("tab", { name: /3 on the waitlist/ })).toBeInTheDocument();
+    expect(screen.getByTestId("day-tab-waitlist")).toHaveTextContent("3");
+  });
+
+  it("shows nothing when nobody is waiting, or the day has passed", () => {
+    renderWithWaitlist({ [PAST]: 2 });
+    expect(screen.queryByTestId("day-tab-waitlist")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /waitlist/ })).not.toBeInTheDocument();
+  });
+});
