@@ -37,6 +37,7 @@ struct StaffTodayView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.staffDateJump) private var dateJump
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// `clock` is the real time in the app. Debug sample mode pins it so the made-up
     /// day reads like a working morning whenever it is opened.
@@ -199,58 +200,46 @@ struct StaffTodayView: View {
 
     // MARK: - Header
 
-    /// One row: back, a calendar tile showing the browsed day, forward. The tile opens a
-    /// month sheet with a big Today button. Under it, the date in words and the day's
-    /// totals, so the header is the same height on every day.
+    /// A large title on the left ("Today", or the weekday on another day, with the date
+    /// above it) and the day controls grouped on the right: back, a calendar, forward.
+    /// Under it, the Health-style summary cards, once there is something to count.
     private var header: some View {
-        VStack(spacing: AppSpace.s1) {
-            HStack(spacing: AppSpace.half) {
-                Button {
-                    Task { await model.showPreviousDay() }
-                } label: {
-                    dayArrow("chevron.left")
+        let title = StaffTodayLayout.title(model.date, isToday: model.isShowingToday)
+        let titleRow = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: AppSpace.s1))
+            : AnyLayout(HStackLayout(alignment: .bottom, spacing: AppSpace.s1_5))
+        return VStack(alignment: .leading, spacing: AppSpace.s2) {
+            titleRow {
+                VStack(alignment: .leading, spacing: 0) {
+                    if !title.subtitle.isEmpty {
+                        Text(title.subtitle)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppColor.textSecondary)
+                    }
+                    Text(title.title)
+                        .appHeading(.largeTitle)
+                        .foregroundStyle(AppColor.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
-                .accessibilityLabel("Previous day")
-                Spacer(minLength: 0)
-                Button {
-                    showingCalendar = true
-                } label: {
-                    StaffDateTile(iso: model.date, isToday: model.isShowingToday)
-                }
-                .buttonStyle(.plain)
-                // With no date line under it, the tile is how VoiceOver learns the day.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel(StaffDaySelector.headerDateText(model.date, isToday: model.isShowingToday))
-                .accessibilityHint("Opens a calendar to choose a date")
                 .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                Button {
-                    Task { await model.showNextDay() }
-                } label: {
-                    dayArrow("chevron.right")
-                }
-                .accessibilityLabel("Next day")
+                dayControls
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { calendarRowHeight = $0 }
 
-            // The tile already says which day it is, so there is no date line. An empty day
-            // says so in its own headline, so the totals only appear once there is
-            // something to total.
             if case .loaded(let snapshot) = model.state, snapshot.dogCount > 0 {
-                HStack(spacing: AppSpace.s1) {
-                    Text(StaffDaySelector.totals(snapshot))
-                        .font(.subheadline)
+                if !snapshot.isOpen {
+                    Text("Salon closed")
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(AppColor.textSecondary)
-                    if !snapshot.isOpen {
-                        Text("Salon closed")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(AppColor.textSecondary)
-                            .padding(.horizontal, AppSpace.s1)
-                            .padding(.vertical, 2)
-                            .background(AppColor.separator.opacity(0.5), in: Capsule())
-                    }
+                        .padding(.horizontal, AppSpace.s1)
+                        .padding(.vertical, 2)
+                        .background(AppColor.separator.opacity(0.5), in: Capsule())
                 }
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
+                summaryCards(snapshot)
             }
         }
         .sheet(isPresented: $showingCalendar) {
@@ -262,12 +251,61 @@ struct StaffTodayView: View {
         }
     }
 
-    private func dayArrow(_ systemName: String) -> some View {
+    /// Back, calendar, forward: one rounded group, so it reads as one control.
+    private var dayControls: some View {
+        HStack(spacing: 0) {
+            Button {
+                Task { await model.showPreviousDay() }
+            } label: {
+                dayControlIcon("chevron.left", tint: AppColor.textPrimary)
+            }
+            .accessibilityLabel("Previous day")
+            Divider().frame(height: 24).overlay(AppColor.separator)
+            Button {
+                showingCalendar = true
+            } label: {
+                dayControlIcon("calendar", tint: AppColor.accentBlueDeep)
+            }
+            .accessibilityLabel("Choose a date")
+            .accessibilityHint("Opens a calendar with a Today button")
+            Divider().frame(height: 24).overlay(AppColor.separator)
+            Button {
+                Task { await model.showNextDay() }
+            } label: {
+                dayControlIcon("chevron.right", tint: AppColor.textPrimary)
+            }
+            .accessibilityLabel("Next day")
+        }
+        .buttonStyle(.plain)
+        .background(AppColor.surfaceRaised, in: Capsule())
+        .overlay(Capsule().strokeBorder(AppColor.separator, lineWidth: 1))
+        .fixedSize()
+    }
+
+    private func dayControlIcon(_ systemName: String, tint: Color) -> some View {
         Image(systemName: systemName)
-            .font(.title3.weight(.semibold))
-            .foregroundStyle(AppColor.textPrimary)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(tint)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
+    }
+
+    /// Headline numbers, Health style. They are not buttons, so they carry no chevron
+    /// and no shadow: only what can be tapped looks tappable.
+    private func summaryCards(_ snapshot: StaffDaySnapshot) -> some View {
+        let summary = StaffTodayLayout.summary(snapshot)
+        let columns = dynamicTypeSize.isAccessibilitySize
+            ? [GridItem(.flexible())]
+            : [GridItem(.flexible(), spacing: AppSpace.s1), GridItem(.flexible(), spacing: AppSpace.s1)]
+        let arrived = StaffStatusPalette.tones["arrived"]?.meta ?? ""
+        let ready = StaffStatusPalette.tones["ready"]?.meta ?? ""
+        let taken = summary.goneHome > 0 ? "Taken · \(summary.goneHome) gone home" : "Taken"
+        return LazyVGrid(columns: columns, alignment: .leading, spacing: AppSpace.s1) {
+            StaffSummaryCard(label: "Dogs today", value: "\(summary.dogs)", tint: AppColor.textSecondary)
+            StaffSummaryCard(label: "In the salon", value: "\(summary.inSalon)", tint: Color(hex: arrived))
+            StaffSummaryCard(label: "Ready to collect", value: "\(summary.ready)", tint: Color(hex: ready))
+            StaffSummaryCard(label: taken, value: StaffCheckout.money(summary.takings), tint: AppColor.textSecondary)
+        }
     }
 
     // MARK: - Content
@@ -292,77 +330,97 @@ struct StaffTodayView: View {
             if snapshot.rows.isEmpty {
                 emptyDay(snapshot)
             } else {
-                ForEach(snapshot.rows) { row in
-                    rowButton(row)
+                // One list, Reminders style: every dog in appointment order, one row each.
+                StaffListSection(title: "Dogs", trailing: toGoText(snapshot)) {
+                    ForEach(Array(snapshot.rows.enumerated()), id: \.element.id) { index, row in
+                        if index > 0 { StaffListDivider() }
+                        dogRow(row)
+                    }
                 }
             }
             if !snapshot.collectedRows.isEmpty {
-                SectionLabel(text: "Collected")
-                    .padding(.top, AppSpace.s1)
-                    .accessibilityAddTraits(.isHeader)
-                // Finished work sits flat and quiet: no raised white card, so the dogs still
-                // to do lead. A tap opens a read-only receipt.
-                VStack(spacing: 0) {
+                // Finished work: the same rows, ticked and quieter. A tap opens a receipt.
+                StaffListSection(title: "Collected", trailing: nil, quiet: true) {
                     ForEach(Array(snapshot.collectedRows.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 { StaffListDivider() }
                         Button {
                             selectedCollectedID = item.id
                         } label: {
                             StaffCollectedRowView(item: item)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(StaffRowPressStyle())
                         .accessibilityHint("Shows the receipt")
-                        if index < snapshot.collectedRows.count - 1 {
-                            Divider().overlay(AppColor.separator)
-                        }
                     }
                 }
-                .padding(.horizontal, AppSpace.s1_5)
-                .background(
-                    AppColor.separator.opacity(0.22),
-                    in: RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous)
-                )
             }
             if !snapshot.cancelled.isEmpty {
-                SectionLabel(text: "Cancelled")
-                    .padding(.top, AppSpace.s1)
-                    .accessibilityAddTraits(.isHeader)
-                ForEach(snapshot.cancelled) { row in
-                    // Faded: nothing is waiting on these. The status word still says Cancelled.
-                    // The fade is capped so the text stays readable (see the palette).
-                    rowButton(row)
-                        .opacity(StaffStatusPalette.cancelledCardOpacity)
+                // Nothing is waiting on these, so they are quiet. The word still says Cancelled.
+                StaffListSection(title: "Cancelled", trailing: nil, quiet: true) {
+                    ForEach(Array(snapshot.cancelled.enumerated()), id: \.element.id) { index, row in
+                        if index > 0 { StaffListDivider() }
+                        dogRow(row, quiet: true)
+                    }
                 }
             }
         }
     }
 
-    private func rowButton(_ row: StaffDayRow) -> some View {
+    private func toGoText(_ snapshot: StaffDaySnapshot) -> String? {
+        let toGo = StaffTodayLayout.toGo(snapshot)
+        return toGo > 0 ? "\(toGo) to go" : nil
+    }
+
+    /// One dog. The circle does the next step (Check in, Mark ready, or opens check-out);
+    /// the rest of the row, with its chevron, opens the dog. A long press still lists
+    /// every legal move, and VoiceOver offers them as actions.
+    private func dogRow(_ row: StaffDayRow, quiet: Bool = false) -> some View {
         let actions = model.canWrite ? StaffDayActions.legalActions(for: row) : []
-        return Button {
+        let circle = quiet ? nil : StaffTodayLayout.circleAction(for: row, canWrite: model.canWrite)
+        let name = StaffDaySelector.dogName(row.booking)
+        return HStack(spacing: 0) {
+            StaffRowCircle(
+                // Cancelled rows carry the Booked stage, so the quiet list marks them itself.
+                mark: quiet ? .off : StaffTodayLayout.mark(for: row.stage),
+                tone: row.tone,
+                busy: model.isBusy(row.id),
+                label: circle.map { StaffTodayLayout.circleLabel($0, dogName: name) },
+                action: circle.map { action -> () -> Void in { runCircle(action, on: row) } }
+            )
+            Button {
+                selectedID = row.id
+            } label: {
+                StaffTodayRowView(row: row, quiet: quiet)
+            }
+            .buttonStyle(StaffRowPressStyle())
+            .contextMenu {
+                ForEach(actions) { action in
+                    Button(role: action.id == .didntShow ? .destructive : nil) {
+                        request(action, on: row)
+                    } label: {
+                        Text(action.label)
+                    }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(StaffDaySelector.accessibilityLabel(row))
+            .accessibilityHint(actions.isEmpty && row.stage != .ready ? "Shows the details" : "Shows details and actions")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityActions {
+                ForEach(actions) { action in
+                    Button(action.label) {
+                        request(action, on: row)
+                    }
+                }
+            }
+        }
+    }
+
+    private func runCircle(_ action: StaffTodayLayout.CircleAction, on row: StaffDayRow) {
+        switch action {
+        case .openCheckout:
             selectedID = row.id
-        } label: {
-            StaffDayRowView(row: row, busy: model.isBusy(row.id))
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            ForEach(actions) { action in
-                Button(role: action.id == .didntShow ? .destructive : nil) {
-                    request(action, on: row)
-                } label: {
-                    Text(action.label)
-                }
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(StaffDaySelector.accessibilityLabel(row))
-        .accessibilityHint(actions.isEmpty && row.stage != .ready ? "Shows the details" : "Shows details and actions")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityActions {
-            ForEach(actions) { action in
-                Button(action.label) {
-                    request(action, on: row)
-                }
-            }
+        case .move(let kind):
+            Task { await model.perform(kind, on: row) }
         }
     }
 
@@ -390,48 +448,7 @@ struct StaffTodayView: View {
     }
 }
 
-// MARK: - Calendar tile and month sheet
-
-/// The browsed day as a small calendar page: weekday on a coloured band, the date
-/// number big, the month under it. The band is yellow on today so "today" is
-/// readable without words. Text sizes are capped so the tile never outgrows its box.
-private struct StaffDateTile: View {
-    let iso: String
-    let isToday: Bool
-
-    var body: some View {
-        let parts = StaffDaySelector.tileParts(iso)
-        VStack(spacing: 0) {
-            Text(parts?.weekday ?? "")
-                .font(.caption2.weight(.bold))
-                // `surface` reads on the navy band in both appearances: cream on navy in
-                // light, dark brown on the light-blue navy in dark.
-                .foregroundStyle(isToday ? AppColor.onAction : AppColor.surface)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 3)
-                .background(isToday ? AppColor.actionYellow : AppColor.dashNavy)
-            Text(parts?.day ?? "")
-                .appHeading(.title2)
-                .foregroundStyle(AppColor.textPrimary)
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
-                .padding(.top, 2)
-            Text(parts?.month ?? "")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(AppColor.textSecondary)
-                .padding(.bottom, 4)
-        }
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .frame(width: 68, height: 72)
-        .background(AppColor.surfaceRaised)
-        .clipShape(RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous)
-                .strokeBorder(AppColor.separator, lineWidth: 1)
-        )
-        .accessibilityElement(children: .ignore)
-    }
-}
+// MARK: - Month sheet
 
 /// A month view for jumping to any date. The big Today button is first, so the way
 /// home is one tap from anywhere. Choosing a day jumps there and closes the sheet.
@@ -559,6 +576,250 @@ struct StaffBannerView: View {
         case .info: AppColor.surfaceRaised
         case .error: AppColor.destructiveSoft
         }
+    }
+}
+
+// MARK: - The Today list
+
+/// One headline number, Health style. Not a button, so it has no chevron or shadow.
+private struct StaffSummaryCard: View {
+    let label: String
+    let value: String
+    let tint: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpace.half) {
+            Text(label)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(tint)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(value)
+                .appHeading(.title2)
+                .foregroundStyle(AppColor.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AppSpace.s1_5)
+        .background(AppColor.surfaceRaised, in: RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous)
+                .strokeBorder(AppColor.separator, lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A titled, grouped list in one white card, as in Reminders.
+private struct StaffListSection<Content: View>: View {
+    let title: String
+    let trailing: String?
+    let quiet: Bool
+    let content: Content
+
+    init(title: String, trailing: String?, quiet: Bool = false, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.trailing = trailing
+        self.quiet = quiet
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpace.s1) {
+            HStack(alignment: .firstTextBaseline, spacing: AppSpace.s1) {
+                Text(title)
+                    .appHeading(.title3)
+                    .foregroundStyle(quiet ? AppColor.textSecondary : AppColor.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: AppSpace.s1)
+                if let trailing {
+                    Text(trailing)
+                        .font(.footnote)
+                        .foregroundStyle(AppColor.textSecondary)
+                }
+            }
+            .padding(.horizontal, AppSpace.half)
+            VStack(spacing: 0) {
+                content
+            }
+            .background(AppColor.surfaceRaised)
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous)
+                    .strokeBorder(AppColor.separator, lineWidth: 1)
+            )
+        }
+        .padding(.top, AppSpace.s1)
+    }
+}
+
+/// The hairline between two rows, starting after the circle column.
+private struct StaffListDivider: View {
+    var body: some View {
+        Divider()
+            .overlay(AppColor.separator)
+            .padding(.leading, StaffRowCircle.column)
+    }
+}
+
+/// A row that darkens while it is pressed, so a tap visibly lands.
+private struct StaffRowPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(configuration.isPressed ? AppColor.separator.opacity(0.45) : Color.clear)
+    }
+}
+
+private struct StaffCirclePressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.88 : 1)
+    }
+}
+
+/// The circle at the start of a row, Reminders style. It shows where the dog is (empty:
+/// not here yet; filled with a dot: in the salon; ticked: ready or collected; crossed:
+/// didn't show or cancelled). With an action it is a button that does the next step;
+/// without one it is only a picture, and VoiceOver skips it because the row says it all.
+struct StaffRowCircle: View {
+    /// The width of the circle's column, which is also its tap target.
+    static let column: CGFloat = 52
+
+    let mark: StaffTodayLayout.Mark
+    let tone: StaffStatusTone
+    var busy: Bool = false
+    let label: String?
+    let action: (() -> Void)?
+
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 26
+
+    var body: some View {
+        if let action, let label {
+            Button(action: action) {
+                face
+            }
+            .buttonStyle(StaffCirclePressStyle())
+            .disabled(busy)
+            .accessibilityLabel(label)
+        } else {
+            face
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var face: some View {
+        ZStack {
+            if busy {
+                ProgressView()
+                    .tint(Color(hex: tone.ink))
+            } else {
+                switch mark {
+                case .notHere:
+                    // The meta colour, not the pale edge, so the ring clears 3:1 on white.
+                    Circle()
+                        .strokeBorder(Color(hex: tone.meta), lineWidth: 2)
+                case .inSalon:
+                    Circle()
+                        .fill(Color(hex: tone.edge))
+                    Circle()
+                        .fill(AppColor.surfaceRaised)
+                        .frame(width: size * 0.36, height: size * 0.36)
+                case .ready, .collected:
+                    Circle()
+                        .fill(Color(hex: tone.edge))
+                    Image(systemName: "checkmark")
+                        .font(.system(size: size * 0.5, weight: .bold))
+                        .foregroundStyle(AppColor.surfaceRaised)
+                case .off:
+                    Circle()
+                        .strokeBorder(Color(hex: tone.edge), lineWidth: 2)
+                    Image(systemName: "xmark")
+                        .font(.system(size: size * 0.42, weight: .bold))
+                        .foregroundStyle(Color(hex: tone.ink))
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .frame(width: Self.column)
+        .frame(minHeight: Self.column)
+        .contentShape(Rectangle())
+    }
+}
+
+/// One dog in the Today list: the name and its details on the left, the time and the
+/// status word on the right, then a chevron, because the row opens the dog. The status
+/// colour appears once, in the word (and the circle), not as a tinted card.
+struct StaffTodayRowView: View {
+    let row: StaffDayRow
+    var quiet: Bool = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let large = dynamicTypeSize.isAccessibilitySize
+        let tone = row.tone
+        let primary = quiet ? AppColor.textSecondary : AppColor.textPrimary
+        let detail = StaffDaySelector.detailLine(row)
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: AppSpace.half))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: AppSpace.s1))
+        HStack(spacing: AppSpace.s1) {
+            layout {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: AppSpace.half) {
+                        Text(StaffDaySelector.dogName(row.booking))
+                            .font(.headline)
+                            .foregroundStyle(primary)
+                            .lineLimit(large ? nil : 1)
+                        if !row.safety.isEmpty {
+                            // Owner's call (24 November 2026): the triangle only; the words
+                            // are in the sheet and in the row's VoiceOver label.
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.footnote.weight(.bold))
+                                .foregroundStyle(AppColor.destructive)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    if !detail.isEmpty {
+                        Text(detail)
+                            .font(.footnote)
+                            .foregroundStyle(AppColor.textSecondary)
+                            .lineLimit(large ? nil : 1)
+                    }
+                    if !quiet, let status = StaffTodayLayout.statusLine(row) {
+                        HStack(spacing: 2) {
+                            if row.readyOverdue {
+                                Image(systemName: "clock.fill")
+                                    .accessibilityHidden(true)
+                            }
+                            Text(status)
+                        }
+                        .font(.footnote.weight(row.urgent ? .bold : .semibold))
+                        .foregroundStyle(Color(hex: tone.ink))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(alignment: large ? .leading : .trailing, spacing: 2) {
+                    if let time = StaffDaySelector.timeText(row.time) {
+                        Text(time)
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(primary)
+                    }
+                    Text(tone.label)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color(hex: tone.ink))
+                }
+                .fixedSize(horizontal: !large, vertical: false)
+            }
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(AppColor.textSecondary.opacity(0.7))
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, AppSpace.s1_5)
+        .padding(.trailing, AppSpace.s1_5)
+        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }
 
@@ -715,6 +976,23 @@ struct StaffRowDetail: View {
     @State private var checkoutStep: StaffCheckoutStep = .start
     @State private var selectedMethod: StaffPaymentMethod? = nil
     @State private var confirmingDidntShow = false
+    @State private var confirmingLeave = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// Part-way through check-out with nothing saved yet. Closing then asks first, so a
+    /// stray swipe cannot throw away a chosen payment. Every other move saves at once
+    /// and offers Undo, so it needs no such check.
+    var hasUnsavedCheckout: Bool {
+        checkoutStep != .start
+    }
+
+    private func requestClose() {
+        if hasUnsavedCheckout {
+            confirmingLeave = true
+        } else {
+            onClose()
+        }
+    }
 
     private var actions: [StaffBookingAction] {
         model.canWrite ? StaffDayActions.legalActions(for: row) : []
@@ -732,7 +1010,30 @@ struct StaffRowDetail: View {
         NavigationStack {
             ReadingScroll {
                 VStack(alignment: .leading, spacing: AppSpace.s2) {
-                    HStack(spacing: AppSpace.s1) {
+                    // The dog first, with the round close button beside it. Swiping the
+                    // sheet down closes it too.
+                    HStack(alignment: .top, spacing: AppSpace.s1) {
+                        VStack(alignment: .leading, spacing: AppSpace.half) {
+                            Text(StaffDaySelector.dogName(row.booking))
+                                .appHeading(.title)
+                                .foregroundStyle(AppColor.textPrimary)
+                                .accessibilityAddTraits(.isHeader)
+                            if !row.subtitle.isEmpty {
+                                Text(row.subtitle)
+                                    .font(.body)
+                                    .foregroundStyle(AppColor.textSecondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        StaffSheetCloseButton(action: requestClose)
+                    }
+
+                    // Time, status and timing. At the largest text sizes they stack, so
+                    // the timing is never cut off.
+                    let statusRow = dynamicTypeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: AppSpace.half))
+                        : AnyLayout(HStackLayout(spacing: AppSpace.s1))
+                    statusRow {
                         if let time = StaffDaySelector.timeText(row.time) {
                             Text(time)
                                 .font(.headline.monospacedDigit())
@@ -740,24 +1041,10 @@ struct StaffRowDetail: View {
                         }
                         StaffStatusPill(tone: row.tone)
                         if let timing = row.timing {
-                            Text(timing)
+                            Text(timing.prefix(1).uppercased() + timing.dropFirst())
                                 .font(.subheadline.weight(row.urgent ? .bold : .regular))
                                 .foregroundStyle(AppColor.textSecondary)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: AppSpace.s1)
-                        StaffSheetDoneButton(action: onClose)
-                    }
-
-                    VStack(alignment: .leading, spacing: AppSpace.half) {
-                        Text(StaffDaySelector.dogName(row.booking))
-                            .appHeading(.title2)
-                            .foregroundStyle(AppColor.textPrimary)
-                            .accessibilityAddTraits(.isHeader)
-                        if !row.subtitle.isEmpty {
-                            Text(row.subtitle)
-                                .font(.body)
-                                .foregroundStyle(AppColor.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
 
@@ -827,7 +1114,7 @@ struct StaffRowDetail: View {
             }
             .adaptiveScreen()
             .background(AppColor.surface.ignoresSafeArea())
-            // Done lives in the sheet's own top row, so there is no bar (and no second copy
+            // Close lives in the sheet's own top row, so there is no bar (and no second copy
             // of the dog's name) taking height from the visit's details.
             .toolbar(.hidden, for: .navigationBar)
             .alert(
@@ -839,6 +1126,16 @@ struct StaffRowDetail: View {
             } message: {
                 Text(StaffDidntShowWarning.message)
             }
+        }
+        // A swipe down closes the sheet, unless check-out is part-way: then the swipe
+        // stops and the same question as the close button appears.
+        .interactiveDismissDisabled(hasUnsavedCheckout)
+        .background(StaffDismissAttempt(isBlocked: hasUnsavedCheckout) { confirmingLeave = true })
+        .alert("Leave check-out?", isPresented: $confirmingLeave) {
+            Button("Keep checking out", role: .cancel) {}
+            Button("Leave", role: .destructive) { onClose() }
+        } message: {
+            Text("You haven't taken payment for \(StaffDaySelector.dogName(row.booking)) yet. Nothing has been saved.")
         }
         .presentationDetents(staffSheetDetents(detentHeight))
         .presentationDragIndicator(.visible)
@@ -999,32 +1296,48 @@ struct StaffRowDetail: View {
 private struct StaffCollectedRowView: View {
     let item: StaffCollectedRow
 
+    private static let tone = StaffStatusPalette.tones["collected"] ?? StaffStatusPalette.unknown("Completed")
+
     var body: some View {
-        HStack(spacing: AppSpace.s1) {
-            VStack(alignment: .leading, spacing: 2) {
-                // Settled work recedes. Money still owed keeps its warning colour below.
-                Text(StaffDaySelector.dogName(item.booking))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppColor.textSecondary)
-                if let time = StaffDaySelector.timeText(item.booking.slot) {
-                    Text(time)
-                        .font(.caption.monospacedDigit())
+        let subtitle = StaffDayStack.subtitle(breed: item.booking.breed, service: item.booking.service)
+        HStack(spacing: 0) {
+            StaffRowCircle(mark: .collected, tone: Self.tone, label: nil, action: nil)
+            HStack(spacing: AppSpace.s1) {
+                VStack(alignment: .leading, spacing: 2) {
+                    // Settled work recedes. Money still owed keeps its warning colour.
+                    Text(StaffDaySelector.dogName(item.booking))
+                        .font(.headline)
                         .foregroundStyle(AppColor.textSecondary)
+                    if !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.footnote)
+                            .foregroundStyle(AppColor.textSecondary)
+                            .lineLimit(1)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(item.settled
+                        ? "\(StaffCheckout.money(item.amount)) · \(item.label)"
+                        : "\(StaffCheckout.money(item.amount)) \(item.label)")
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(item.settled ? AppColor.textPrimary : AppColor.warning)
+                    if let time = StaffDaySelector.timeText(item.booking.slot) {
+                        Text(time)
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(AppColor.textSecondary)
+                    }
+                }
+                .fixedSize()
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(AppColor.textSecondary.opacity(0.7))
+                    .accessibilityHidden(true)
             }
-            Spacer(minLength: AppSpace.s1)
-            Text(item.settled
-                ? "\(StaffCheckout.money(item.amount)) · \(item.label)"
-                : "\(StaffCheckout.money(item.amount)) \(item.label)")
-                .font(.subheadline.weight(.semibold).monospacedDigit())
-                .foregroundStyle(item.settled ? AppColor.textSecondary : AppColor.warning)
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(AppColor.textSecondary.opacity(0.7))
-                .accessibilityHidden(true)
+            .padding(.vertical, AppSpace.s1_5)
+            .padding(.trailing, AppSpace.s1_5)
         }
-        .padding(.vertical, AppSpace.s1)
-        .frame(minHeight: 44)
+        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -1059,7 +1372,7 @@ private struct StaffCollectedDetail: View {
                         .background(AppColor.surfaceRaised, in: Capsule())
                         .overlay(Capsule().strokeBorder(AppColor.separator, lineWidth: 1.5))
                     Spacer(minLength: AppSpace.s1)
-                    StaffSheetDoneButton(action: onClose)
+                    StaffSheetCloseButton(action: onClose)
                 }
 
                 VStack(alignment: .leading, spacing: AppSpace.half) {
@@ -1138,15 +1451,96 @@ private struct StaffWebsiteLink: View {
     }
 }
 
-/// Done, in the sheet's own top row (no navigation bar), 44pt tall.
-struct StaffSheetDoneButton: View {
+/// Close, in the sheet's own top row: a round X, the way iOS sheets close, at 44pt.
+/// Swiping the sheet down does the same.
+struct StaffSheetCloseButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button("Done", action: action)
-            .font(.body.weight(.semibold))
-            .foregroundStyle(AppColor.accentBlueDeep)
-            .frame(minWidth: 44, minHeight: 44)
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(AppColor.textSecondary)
+                .frame(width: 32, height: 32)
+                .background(AppColor.separator.opacity(0.6), in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close")
+    }
+}
+
+/// Tells the sheet's view when someone tries to swipe it away while
+/// `interactiveDismissDisabled` holds it, so it can ask "Leave check-out?".
+/// SwiftUI has no callback for that attempt, so this listens on the sheet's UIKit
+/// presentation controller and hands every other delegate call on to SwiftUI's own
+/// delegate untouched, so SwiftUI still learns when the sheet closes.
+private struct StaffDismissAttempt: UIViewControllerRepresentable {
+    let isBlocked: Bool
+    let onAttempt: () -> Void
+
+    func makeUIViewController(context: Context) -> Controller {
+        Controller()
+    }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.relay.isBlocked = isBlocked
+        controller.relay.onAttempt = onAttempt
+        controller.attach()
+    }
+
+    final class Controller: UIViewController {
+        let relay = Relay()
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            attach()
+        }
+
+        func attach() {
+            guard let presentation = parent?.presentationController ?? presentationController,
+                  presentation.delegate !== relay else { return }
+            relay.original = presentation.delegate
+            presentation.delegate = relay
+        }
+    }
+
+    @MainActor
+    final class Relay: NSObject, UIAdaptivePresentationControllerDelegate {
+        /// SwiftUI's own delegate. Read from `responds(to:)`, which UIKit calls on the
+        /// main thread like every other delegate call.
+        nonisolated(unsafe) weak var original: (any UIAdaptivePresentationControllerDelegate)?
+        var isBlocked = false
+        var onAttempt: () -> Void = {}
+
+        func presentationControllerShouldDismiss(_ presentationController: UIPresentationController) -> Bool {
+            if isBlocked { return false }
+            return original?.presentationControllerShouldDismiss?(presentationController) ?? true
+        }
+
+        func presentationControllerDidAttemptToDismiss(_ presentationController: UIPresentationController) {
+            original?.presentationControllerDidAttemptToDismiss?(presentationController)
+            onAttempt()
+        }
+
+        func presentationControllerWillDismiss(_ presentationController: UIPresentationController) {
+            original?.presentationControllerWillDismiss?(presentationController)
+        }
+
+        func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+            original?.presentationControllerDidDismiss?(presentationController)
+        }
+
+        // Anything else SwiftUI's delegate answers (adaptive styles and the like) goes to it.
+        nonisolated override func responds(to aSelector: Selector!) -> Bool {
+            super.responds(to: aSelector) || (original?.responds(to: aSelector) ?? false)
+        }
+
+        nonisolated override func forwardingTarget(for aSelector: Selector!) -> Any? {
+            if let original, original.responds(to: aSelector) { return original }
+            return super.forwardingTarget(for: aSelector)
+        }
     }
 }
 
