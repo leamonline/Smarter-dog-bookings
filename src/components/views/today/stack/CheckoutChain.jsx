@@ -42,7 +42,7 @@ const BASE =
 const KIND_CLASS = {
   primary: "flex-auto border-[1.5px]",
   default: "flex-auto border-[1.5px]",
-  quiet: "flex-none border border-dashed text-[13.5px]",
+  quiet: "flex-none border text-[13.5px]",
 };
 
 function styleFor(kind, tone) {

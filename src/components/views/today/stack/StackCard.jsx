@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Flag } from "lucide-react";
 import { rebookDraft } from "../../../../engine/rebookDraft";
 import { money, stackConfirmation } from "../../../../engine/dayStack";
@@ -32,6 +32,41 @@ const CHAINED = new Set(["payment", "collected"]);
 const NOT_ON_CARD = new Set(["reconfirm", "confirm", "unconfirm"]);
 const CONTACT = new Set(["call", "message"]);
 const PROGRESS = new Set(["checkIn", "ready", "undoNoShow"]);
+
+/** Which picture the checklist circle draws for a status tone. */
+export function markState(toneKey) {
+  if (toneKey === "arrived") return "inSalon";
+  if (toneKey === "ready") return "ready";
+  if (toneKey === "collected") return "collected";
+  if (toneKey === "noShow" || toneKey === "cancelled") return "off";
+  return "notHere";
+}
+
+/**
+ * The checklist circle: what it shows and what a tap on it does. The step is
+ * always one the engine already offers (`tokenActions`), never a new one:
+ * Check in, Mark ready, or, when the dog can go home, lifting the card so the
+ * check-out happens where the money is shown.
+ */
+export function cardMark({ toneKey, actions, dogName, time = "", canCheckOut, busy, lifted = false, onRun, onOpen }) {
+  const state = markState(toneKey);
+  // An open card shows the same step as a full button; one control per step.
+  if (lifted) return { state };
+  const step = actions.find((action) => action.id === "checkIn" || action.id === "ready");
+  // The time keeps the name unique when a dog is booked twice in a day, and
+  // keeps the circle's name distinct from the open card's full button.
+  const at = time ? ` at ${time}` : "";
+  if (step) {
+    return {
+      state,
+      busy,
+      label: step.id === "checkIn" ? `Check in ${dogName}${at}` : `Mark ${dogName} ready${at}`,
+      onPress: () => onRun(step),
+    };
+  }
+  if (canCheckOut && onOpen) return { state, busy, label: `Check out ${dogName}${at}`, onPress: onOpen };
+  return { state };
+}
 
 // Baseline, not the default stretch: the price is a 44px tap target with its
 // text centred, and under stretch the label sat at the top of that box while
@@ -123,6 +158,8 @@ export function StackCard({
   onCollectWithPayment,
   onSetPrice,
   onOpenInvoice,
+  /** Told whether a check-out is under way, so the stack can ask before closing. */
+  onUnsavedChange,
 }) {
   const { booking, timing, urgent, readyOverdue } = row;
   const undelivered = useUndeliveredNotice(booking);
@@ -159,6 +196,18 @@ export function StackCard({
   // Legality lives in the engine. This card asks what is allowed and renders
   // the answer; it never decides, and it never adds a transition of its own.
   const [chainOpen, setChainOpen] = useState(false);
+  useEffect(() => {
+    onUnsavedChange?.(chainOpen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the callback is rebuilt every render
+  }, [chainOpen]);
+  // Putting the card away drops a half-done check-out: the chain restarts
+  // from "Check out" next time, so it never reopens mid-payment.
+  useEffect(() => {
+    if (!lifted) setChainOpen(false);
+  }, [lifted]);
+  useEffect(() => () => onUnsavedChange?.(false),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount only
+    []);
 
   const allActions = useMemo(() => {
     if (!token) return [];
@@ -197,6 +246,10 @@ export function StackCard({
         && !(detailsOnly && (action.id === "dogFile" || action.id === "humanFile"))),
     };
   }, [allActions, showChain, owes, detailsOnly, inlineCheckIn]);
+
+  // "Take £42 payment" and "View payment" open this same invoice, so the
+  // link only shows when no payment button is on the card.
+  const showInvoiceLink = !!onOpenInvoice && payment?.kind !== "other" && !noShow && groups.payment.length === 0;
 
   const balance = hasBalance
     ? { kind: "due", text: money(amountDue) }
@@ -256,9 +309,13 @@ export function StackCard({
       ) : null}
 
       <div data-stack-contact className="my-3 grid max-w-3xl gap-x-6 text-sm min-[600px]:grid-cols-2">
-        {!detailsOnly && ownerName ? <DetailRow label="Owner">{ownerName}</DetailRow> : null}
-        {!detailsOnly && display.ownerPhone ? (
-          <DetailRow label="Phone"><span className="select-text">{display.ownerPhone}</span></DetailRow>
+        {/* One row for the owner and their number, rather than two. */}
+        {!detailsOnly && (ownerName || display.ownerPhone) ? (
+          <DetailRow label="Owner">
+            {ownerName ? <span>{ownerName}</span> : null}
+            {ownerName && display.ownerPhone ? <span aria-hidden="true"> · </span> : null}
+            {display.ownerPhone ? <span className="select-text whitespace-nowrap">{display.ownerPhone}</span> : null}
+          </DetailRow>
         ) : null}
         {lastVisit ? <DetailRow label="Last visit">{lastVisit}</DetailRow> : null}
         {booked ? (
@@ -298,6 +355,7 @@ export function StackCard({
 
       {showChain ? (
         <CheckoutChain
+          key={lifted ? "lifted" : "resting"}
           bookingId={booking.id}
           amountDue={amountDue}
           tone={tone}
@@ -336,7 +394,7 @@ export function StackCard({
         </Button>
       )}
 
-      {groups.more.length > 0 || (onOpenInvoice && payment?.kind !== "other" && !noShow) ? (
+      {groups.more.length > 0 || showInvoiceLink ? (
         <div data-stack-more>
           <GroupLabel>More</GroupLabel>
           <StackActions
@@ -352,7 +410,7 @@ export function StackCard({
             moment there is an add-on to add, a split to record or a discount
             to give, staff need the real invoice.
           */}
-          {onOpenInvoice && payment?.kind !== "other" && !noShow ? (
+          {showInvoiceLink ? (
             <button
               type="button"
               data-open-invoice
@@ -395,6 +453,18 @@ export function StackCard({
 
   if (detailsOnly) return details;
 
+  const mark = cardMark({
+    toneKey: tone.key,
+    actions: allActions,
+    dogName,
+    time: row.time,
+    canCheckOut: showChain,
+    busy,
+    lifted,
+    onRun: (action) => onAction?.(token, action),
+    onOpen: onToggle,
+  });
+
   return (
     <DayCard
       id={row.id}
@@ -426,6 +496,7 @@ export function StackCard({
       onClose={onClose}
       headRef={headRef}
       detailsRef={detailsRef}
+      mark={mark}
     >
       {details}
     </DayCard>

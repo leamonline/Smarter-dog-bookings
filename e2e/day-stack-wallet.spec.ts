@@ -149,13 +149,11 @@ for (const { width, height, topInset } of [
     await settled(page);
     const contact = max.locator("[data-stack-contact]");
     const owner = (await contact.getByText("Owner", { exact: true }).boundingBox())!;
-    const phone = (await contact.getByText("Phone", { exact: true }).boundingBox())!;
-    if (width === 390) {
-      expect(phone.y).toBeGreaterThan(owner.y);
-    } else {
-      expect(phone.y).toBeCloseTo(owner.y, 0);
-      expect(phone.x).toBeGreaterThan(owner.x);
-    }
+    // The phone number shares the Owner row rather than repeating a label.
+    await expect(contact.getByText("Phone", { exact: true })).toHaveCount(0);
+    const phone = (await contact.getByText("07700 900112").boundingBox())!;
+    expect(phone.x).toBeGreaterThan(owner.x + owner.width);
+    expect(phone.y).toBeGreaterThanOrEqual(owner.y - 1);
     await expect(contact.getByText("07700 900112")).not.toHaveAttribute("href");
     const beforeDrawerScroll = await pile.boundingBox();
     await max.locator(".wallet-details-scroll").evaluate((node) => { node.scrollTop = node.scrollHeight; });

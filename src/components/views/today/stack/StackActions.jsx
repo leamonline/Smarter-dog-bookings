@@ -20,7 +20,7 @@ const BASE =
 const KIND_CLASS = {
   primary: "border-[1.5px]",
   default: "border-[1.5px]",
-  quiet: "border border-dashed px-3 text-[13.5px]",
+  quiet: "border px-3 text-[13.5px]",
 };
 
 // A two-column grid rather than free wrapping (#1001): free wrapping put five

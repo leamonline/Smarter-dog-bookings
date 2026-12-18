@@ -538,7 +538,7 @@ export function TodayView({
         />
       </div>
 
-      <div className="today-queue mx-auto flex w-full max-w-5xl flex-col gap-5 pb-10">
+      <div className="today-queue mx-auto flex w-full max-w-5xl flex-col gap-3 pb-10 sm:gap-4">
         <p className="sr-only" aria-live="polite" aria-atomic="true">{boardAnnouncement}</p>
 
         {isRefreshing ? (

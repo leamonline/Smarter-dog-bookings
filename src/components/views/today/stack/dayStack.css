@@ -42,6 +42,10 @@ main:has(.day-wallet-frame[data-lifted="true"]) [data-wallet-background] { visib
 .day-wallet-stack[data-split="true"] {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr);
+  /* One row per card, sized to the card, then one row that takes whatever
+     height the tall details panel needs. Without it the grid shared that
+     height out between the card rows and opened gaps under the strips. */
+  grid-template-rows: repeat(var(--queue-rows), min-content) 1fr;
   gap: 0.375rem 0.875rem;
   align-items: start;
   & .wallet-appointment {
@@ -62,7 +66,7 @@ main:has(.day-wallet-frame[data-lifted="true"]) [data-wallet-background] { visib
     }
     & .wallet-drawer {
       grid-column: 2;
-      grid-row: 1 / span var(--queue-rows);
+      grid-row: 1 / -1;
       position: sticky;
       top: 0.5rem;
       background: white;
