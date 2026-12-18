@@ -211,7 +211,7 @@ export function AccessibleModal({
       <div
         ref={overlayRef}
         aria-hidden={hiddenBySiblingModal || undefined}
-        className={`fixed inset-0 ${modal ? backdropClass : "pointer-events-none"} ${overlayClassName}`}
+        className={`app-dialog-overlay fixed inset-0 ${modal ? backdropClass : "pointer-events-none"} ${overlayClassName}`}
         style={{ zIndex }}
         onClick={modal ? onClose : undefined}
       >

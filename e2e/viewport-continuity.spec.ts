@@ -621,6 +621,82 @@ test("Inbox failure chip stays inside its row and timestamps line up", async ({ 
 test.describe("Wide touch inbox", () => {
   test.use({ hasTouch: true });
 
+  test("installed landscape Inbox uses the space beside and below the status corner", async ({ page }) => {
+    await page.setViewportSize({ width: 1124, height: 790 });
+    const composer = await openSarahsThread(page);
+    await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]'))
+      .toHaveAttribute("content", "black-translucent");
+    await composer.fill(DRAFT);
+    await composer.blur();
+    // Playwright has no iOS Home Screen mode. Supply synthetic CSS insets
+    // and the same flag the standalone media query sets on the root.
+    const insets = async (top: number, right: number, installed = true) => {
+      await page.evaluate(({ top, right, installed }) => {
+        const style = document.documentElement.style;
+        style.setProperty("--staff-installed", installed ? "1" : "0");
+        style.setProperty("--staff-safe-top", top + "px");
+        style.setProperty("--staff-safe-right", right + "px");
+      }, { top, right, installed });
+    };
+    const toolbar = page.locator(".staff-toolbar");
+    const rail = page.locator(".staff-header-nav");
+    const account = page.getByRole("button", { name: "Account menu" });
+    const more = page.getByRole("button", { name: /^More actions/ });
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    const topEdge = (item: typeof toolbar) => item.evaluate(el => el.getBoundingClientRect().top);
+    const rightEdge = (item: typeof toolbar) => item.evaluate(el => el.getBoundingClientRect().right);
+    await insets(96, 84, false);
+    const oldTop = await topEdge(toolbar);
+    const oldRight = await rightEdge(send);
+    await insets(96, 84);
+    expect(await topEdge(toolbar)).toBeLessThan(oldTop - 48);
+    expect(await topEdge(rail)).toBeGreaterThanOrEqual(await toolbar.evaluate(el => el.getBoundingClientRect().bottom));
+    expect(await rightEdge(send)).toBeGreaterThan(oldRight + 64);
+    expect(await topEdge(send)).toBeGreaterThan(150);
+    for (const control of [account, more]) {
+      expect(await rightEdge(control)).toBeLessThanOrEqual(1040);
+      await expect(control).toBeVisible();
+    }
+    await account.click();
+    expect(await rightEdge(page.locator(".staff-account-panel"))).toBeLessThanOrEqual(1040);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "New message", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => rightEdge(dialog)).toBeLessThanOrEqual(1040);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await page.getByRole("button", { name: "New", exact: true }).click();
+    await page.getByRole("button", { name: "New booking", exact: true }).click();
+    const booking = page.getByRole("dialog", { name: "New booking" });
+    await expect(booking).toBeVisible();
+    await expect.poll(() => rightEdge(booking)).toBeLessThanOrEqual(1040);
+    expect(await topEdge(booking)).toBeGreaterThanOrEqual(96);
+    await page.keyboard.press("Escape");
+    await expect(booking).toBeHidden();
+
+    await composer.focus();
+    const keyboard = (height: number) => page.evaluate(value => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, "height", { configurable: true, value });
+      viewport.dispatchEvent(new Event("resize"));
+    }, height);
+    await keyboard(390);
+    await expect(page.locator("html")).toHaveAttribute("data-keyboard-open", "");
+    await expect.poll(() => rightEdge(send)).toBeLessThanOrEqual(1040);
+    await expect.poll(() => send.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(390);
+    await keyboard(790);
+    await composer.blur();
+    await expect(page.locator("html")).not.toHaveAttribute("data-keyboard-open", "");
+    await insets(0, 84);
+    expect(await rightEdge(send)).toBeLessThanOrEqual(1040);
+    await insets(59, 0);
+    expect(await topEdge(toolbar)).toBeGreaterThanOrEqual(59);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(composer).toHaveValue(DRAFT);
+    expect(await topEdge(toolbar)).toBeGreaterThanOrEqual(59);
+  });
+
   test("keeps messages and actions in reach when only the visual viewport shrinks", async ({ page }) => {
     await page.setViewportSize({ width: 1030, height: 786 });
     const composer = await openSarahsThread(page);
