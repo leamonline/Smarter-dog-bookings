@@ -22,6 +22,17 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/stop-changed-files.sh\"",
+            "timeout": 180
+          }
+        ]
+      }
     ]
   }
 }

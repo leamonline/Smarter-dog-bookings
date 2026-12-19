@@ -53,6 +53,10 @@ head needs fresh validation. A failed migration must follow its own release proc
 - [Release review](../.agents/skills/smarter-dog-release-review/SKILL.md) gathers read-only evidence for an exact candidate and target (excludes merges, migrations, deploys and implementation).
 - [Codebase memory](../.agents/skills/smarter-dog-codebase-memory/SKILL.md) recalls existing implementations, decisions, overlapping work and stale documentation before work starts, read-only (excludes implementation, release review and hosted access). Claude Code also exposes it as the `codebase-memory` subagent in `.claude/agents/`, which defers to the skill file.
 
+- [Work package](../.claude/skills/work-package/SKILL.md), Claude Code only and started by the owner as `/work-package <issue>`, fills the [implementation prompt](agents/implementation-agent.md) from an issue, waits for approval, then implements on a branch (excludes pushing, pull requests, migrations and hosted access).
+
+Claude Code loads skills only from `.claude/skills/`, so the three shared skills are symlinked there; edit them in `.agents/skills/`. Claude Code also has two subagents in `.claude/agents/`: `change-reviewer`, which defers to the [review prompt](agents/review-agent.md), and `ci-triage`, which follows the [push and retry guidance](../AGENTS.md#before-pushing-or-retrying-ci) read-only. Work package, change reviewer and CI triage are at version 1 (added 19 December 2026, not yet evaluated).
+
 Booking change and release review are at version 2 (refined trigger boundaries and optional-tool fallbacks, 28 November 2026). Record material revisions here with their
 evaluation evidence. Codebase memory is at version 1 (added 14 December 2026, not yet evaluated). Use the [cross-agent workflow evaluation](evals/codex-workflows.md)
 when changing any skill.

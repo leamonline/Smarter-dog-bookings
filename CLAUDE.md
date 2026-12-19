@@ -391,5 +391,14 @@ dive: [docs/capacity-engine.md](docs/capacity-engine.md).
   these; a silent break can overbook or expose data.
 - **The bar is "lint + check:docs + typecheck + check:migrations + test + build all pass"** (what CI runs), not
   "looks done." Run `npm run test` (not just `npm run build`) for UI/logic changes.
+- **Automations in `.claude/`:** a `Stop` hook ([stop-changed-files.sh](.claude/hooks/stop-changed-files.sh))
+  lints and runs `vitest related` on changed `src/` files before a turn ends, with one retry. It is
+  a fast early warning, not the bar above. Claude Code loads skills only from `.claude/skills/`, so
+  the three shared skills are symlinked there from `.agents/skills/` (edit the `.agents` copy);
+  `/work-package <issue>` fills the [implementation prompt](prompts/agents/implementation-agent.md)
+  and waits for approval. Subagents: `@codebase-memory`, `@change-reviewer` (independent review via
+  the [review prompt](prompts/agents/review-agent.md)) and `@ci-triage` (read-only diagnosis of a
+  failed run). `.mcp.json` adds a headless Playwright server: point it only at `npm run dev` or
+  `npm run preview` (sample data), never at `dev:live`.
 - Treat `README.md` and `docs/` (capacity-engine, migrations, whatsapp-agent, whatsapp-flows) as
   canonical for deep dives rather than re-deriving.
