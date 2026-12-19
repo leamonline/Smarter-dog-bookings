@@ -2,8 +2,12 @@ import { describe, it, expect } from "vitest";
 import {
   buildCollectedRows,
   buildDayStack,
+  adjustCheckoutAmount,
+  checkoutAmount,
+  checkoutAmountNote,
   checkoutChain,
   nextCheckoutStep,
+  parseCheckoutAmount,
   ownerSurname,
   selectCollected,
   stackConfirmation,
@@ -354,64 +358,79 @@ describe("selectCollected", () => {
 // ---- The check-out chain ------------------------------------------------------
 
 describe("checkoutChain", () => {
-  const owing = { amountDue: 42, method: null } as const;
-
-  it("starts as a single press", () => {
-    expect(checkoutChain({ step: null, ...owing }).map((b) => b.label)).toEqual(["Check out"]);
+  it("pays and hands back in one press, at the balance owed", () => {
+    expect(checkoutChain({ step: null, amountDue: 42 }).map((b) => b.label))
+      .toEqual(["Cash £42", "Card £42", "Change amount"]);
   });
 
-  it("offers the balance by method, with a way back", () => {
-    expect(checkoutChain({ step: "method", ...owing }).map((b) => b.label))
-      .toEqual(["Cash £42", "Card £42", "Back"]);
+  it("writes a genuine 50p balance in full", () => {
+    expect(checkoutChain({ step: null, amountDue: 42.5 })[0].label).toBe("Cash £42.50");
   });
 
-  it("names the method and the figure on the confirming press", () => {
-    expect(checkoutChain({ step: "confirm", amountDue: 42, method: "cash" })[0].label)
-      .toBe("Collected · £42 cash");
+  it("is a bare handover when nothing is owed, or the balance is unknown", () => {
+    expect(checkoutChain({ step: null, amountDue: 0 }).map((b) => b.label)).toEqual(["Collected"]);
+    expect(checkoutChain({ step: null, amountDue: null }).map((b) => b.label)).toEqual(["Collected"]);
   });
 
-  it("prints pence when a balance has them, so it matches the card machine", () => {
-    expect(checkoutChain({ step: "method", amountDue: 42.5, method: null })[0].label)
-      .toBe("Cash £42.50");
+  it("ignores an edited figure until the editor is open", () => {
+    expect(checkoutChain({ step: null, amountDue: 42, amount: 50 })[0].label).toBe("Cash £42");
   });
 
-  it("has no payment step at all when nothing is owed", () => {
-    expect(checkoutChain({ step: "confirm", amountDue: 0, method: null }).map((b) => b.label))
-      .toEqual(["Collected", "Back"]);
+  it("follows the edited figure, with a way back to the balance", () => {
+    expect(checkoutChain({ step: "adjust", amountDue: 42, amount: 47 }).map((b) => b.label))
+      .toEqual(["Cash £47", "Card £47", "Back to £42"]);
   });
 
-  it("treats a null balance as nothing to take", () => {
-    expect(checkoutChain({ step: "confirm", amountDue: null, method: null })[0].label)
-      .toBe("Collected");
+  it("disables the pay buttons on a figure that cannot be taken", () => {
+    for (const amount of [0, -3, 1200, NaN]) {
+      const [cash, card] = checkoutChain({ step: "adjust", amountDue: 42, amount });
+      expect(cash).toMatchObject({ label: "Cash", disabled: true });
+      expect(card).toMatchObject({ label: "Card", disabled: true });
+    }
   });
 });
 
 describe("nextCheckoutStep", () => {
-  it("goes through the method choice when there is money to take", () => {
-    expect(nextCheckoutStep("start", { step: null, amountDue: 42 })).toBe("method");
+  it("writes on any pay press", () => {
+    expect(nextCheckoutStep("cash")).toBe("done");
+    expect(nextCheckoutStep("card")).toBe("done");
+    expect(nextCheckoutStep("collect")).toBe("done");
   });
 
-  it("skips straight to confirming when there is not", () => {
-    expect(nextCheckoutStep("start", { step: null, amountDue: 0 })).toBe("confirm");
+  it("opens and closes the amount editor", () => {
+    expect(nextCheckoutStep("adjust")).toBe("adjust");
+    expect(nextCheckoutStep("reset")).toBeNull();
+  });
+});
+
+describe("check-out amount", () => {
+  it("takes the edited figure, else the balance", () => {
+    expect(checkoutAmount({ amountDue: 42, amount: null })).toBe(42);
+    expect(checkoutAmount({ amountDue: 42, amount: 47.5 })).toBe(47.5);
+    expect(checkoutAmount({ amountDue: 0, amount: 10 })).toBeNull();
+    expect(checkoutAmount({ amountDue: 42, amount: 1000 })).toBeNull();
   });
 
-  it("moves from either method to confirming", () => {
-    expect(nextCheckoutStep("cash", { step: "method", amountDue: 42 })).toBe("confirm");
-    expect(nextCheckoutStep("card", { step: "method", amountDue: 42 })).toBe("confirm");
+  it("nudges in whole pence and never below zero", () => {
+    expect(adjustCheckoutAmount(42, 5)).toBe(47);
+    expect(adjustCheckoutAmount(0.5, -1)).toBe(0);
+    expect(adjustCheckoutAmount(0.1, 0.2)).toBe(0.3);
   });
 
-  it("only writes on the final press", () => {
-    expect(nextCheckoutStep("collect", { step: "confirm", amountDue: 42 })).toBe("done");
+  it("reads what staff type", () => {
+    expect(parseCheckoutAmount("£47.50")).toBe(47.5);
+    expect(parseCheckoutAmount(" 42 ")).toBe(42);
+    expect(parseCheckoutAmount(".5")).toBe(0.5);
+    for (const bad of ["", "abc", "-5", "4.567", "42."]) {
+      expect(parseCheckoutAmount(bad)).toBeNull();
+    }
   });
 
-  it("steps back one place rather than abandoning a chain mid-way", () => {
-    // The mistake this exists to fix is usually "wrong method", not "wrong dog".
-    expect(nextCheckoutStep("back", { step: "confirm", amountDue: 42 })).toBe("method");
-    expect(nextCheckoutStep("back", { step: "method", amountDue: 42 })).toBeNull();
-  });
-
-  it("backs all the way out of a two-step chain, which has nowhere in between", () => {
-    expect(nextCheckoutStep("back", { step: "confirm", amountDue: 0 })).toBeNull();
+  it("says plainly how the figure compares with the usual", () => {
+    expect(checkoutAmountNote(42, 47)).toBe("£5 more than the usual £42");
+    expect(checkoutAmountNote(42, 40)).toBe("£2 less than the usual £42");
+    expect(checkoutAmountNote(42, 42)).toBeNull();
+    expect(checkoutAmountNote(42, 0)).toBeNull();
   });
 });
 

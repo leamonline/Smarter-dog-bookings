@@ -87,6 +87,11 @@ struct StaffDayRow: Identifiable, Equatable, Sendable {
     let safety: [String]
     /// Balance still owed (£) for this visit (0 when Paid in Full).
     var amountDue: Double = 0
+    /// What this visit costs (£): the visit's agreed price, else the dog's usual
+    /// price, else the price list, plus add-ons. 0 when it cannot be worked out.
+    var usualPrice: Double = 0
+    /// Deposit already taken (£), when the booking is on Deposit Paid.
+    var depositPaid: Double = 0
 }
 
 enum StaffDayStack {
