@@ -133,8 +133,15 @@ final class StaffTodayModel {
     private(set) var lastFeedback: StaffFeedbackEvent?
 
     let client: StaffDayClient?
+    /// The counter card Terminal, when this screen may use it. Nil keeps "Card" a manual record.
+    let terminal: StaffTerminalClient?
+    /// True once the server says the Terminal is switched on and paired.
+    private(set) var terminalEnabled = false
+    /// Card payments sent to the Terminal, by booking id.
+    private(set) var terminalAttempts: [String: StaffTerminalAttempt] = [:]
     let collectionAttempts = StaffCollectionAttempts()
     private let clock: @Sendable () -> Date
+    @ObservationIgnored private let sleep: @Sendable (Duration) async -> Void
     /// The last successful read, so timing lines tick and persisted rows patch in place.
     @ObservationIgnored private var lastRead: (date: String, read: StaffDayRead)?
     /// Bumped on every load, so a slow reply for a day staff have left is dropped.
@@ -145,9 +152,16 @@ final class StaffTodayModel {
     /// Told about every fresh read of a day, for the same reason.
     @ObservationIgnored var onDayRead: ((String, StaffDayRead) -> Void)?
 
-    init(client: StaffDayClient?, clock: @escaping @Sendable () -> Date = { Date() }) {
+    init(
+        client: StaffDayClient?,
+        terminal: StaffTerminalClient? = nil,
+        clock: @escaping @Sendable () -> Date = { Date() },
+        sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+    ) {
         self.client = client
+        self.terminal = terminal
         self.clock = clock
+        self.sleep = sleep
         self.date = StaffDayStack.londonDate(clock())
     }
 
@@ -342,6 +356,106 @@ final class StaffTodayModel {
             let retryAction = StaffRetryAction(plan: plan, before: before)
             showError(friendly, retry: retryAction)
             return false
+        }
+    }
+
+    // MARK: - Card Terminal
+
+    /// Whether "Card" sends the amount to the counter Terminal on this screen.
+    var usesTerminal: Bool { canWrite && terminal != nil && terminalEnabled }
+
+    func terminalAttempt(for bookingId: String) -> StaffTerminalAttempt? {
+        terminalAttempts[bookingId]
+    }
+
+    /// Ask the server once whether the Terminal is switched on and paired.
+    func checkTerminal() async {
+        guard let terminal, canWrite else {
+            terminalEnabled = false
+            return
+        }
+        terminalEnabled = await terminal.isEnabled()
+    }
+
+    /// Send `amount` to the Terminal for this ready dog, then wait for the card.
+    /// The server settles the booking; this only shows the wait and the result.
+    func sendToTerminal(_ row: StaffDayRow, amount: Double) async {
+        guard let terminal, usesTerminal else { return }
+        let bookingId = row.booking.id
+        guard !busyBookingIDs.contains(bookingId), terminalAttempts[bookingId]?.isOpen != true else { return }
+        guard StaffCheckout.isTakeable(amount) else { return }
+
+        busyBookingIDs.insert(bookingId)
+        terminalAttempts[bookingId] = StaffTerminalAttempt(
+            checkoutId: nil, bookingId: bookingId, amount: amount, phase: .waiting, taken: nil
+        )
+        let reply = await terminal.start(bookingId: bookingId, amountPence: StaffTerminal.pence(amount))
+        busyBookingIDs.remove(bookingId)
+        await absorb(reply, bookingId: bookingId)
+        await pollTerminal(bookingId)
+    }
+
+    /// Take the amount off the Terminal. Square may answer that the card already went through.
+    func cancelTerminal(bookingId: String) async {
+        guard let terminal, let attempt = terminalAttempts[bookingId], attempt.isOpen else { return }
+        guard let checkoutId = attempt.checkoutId else {
+            terminalAttempts[bookingId]?.phase = .notTaken("Cancelled. Nothing was taken.")
+            return
+        }
+        terminalAttempts[bookingId]?.phase = .cancelling
+        await absorb(await terminal.cancel(checkoutId: checkoutId), bookingId: bookingId)
+        await pollTerminal(bookingId)
+    }
+
+    /// Ask again after an answer we could not read.
+    func checkTerminalAgain(bookingId: String) async {
+        guard let terminal, let checkoutId = terminalAttempts[bookingId]?.checkoutId else { return }
+        await absorb(await terminal.status(checkoutId: checkoutId), bookingId: bookingId)
+        await pollTerminal(bookingId)
+    }
+
+    /// Clear a finished attempt so the pay buttons show again.
+    func dismissTerminal(bookingId: String) {
+        guard terminalAttempts[bookingId]?.isOpen == false else { return }
+        terminalAttempts[bookingId] = nil
+    }
+
+    private func pollTerminal(_ bookingId: String) async {
+        guard let terminal else { return }
+        var polls = 0
+        while polls < StaffTerminal.maxPolls, !Task.isCancelled,
+              let attempt = terminalAttempts[bookingId],
+              attempt.phase == .waiting || attempt.phase == .cancelling,
+              let checkoutId = attempt.checkoutId {
+            polls += 1
+            await sleep(StaffTerminal.pollInterval)
+            guard !Task.isCancelled else { return }
+            await absorb(await terminal.status(checkoutId: checkoutId), bookingId: bookingId)
+        }
+        if polls >= StaffTerminal.maxPolls, terminalAttempts[bookingId]?.isOpen == true {
+            terminalAttempts[bookingId]?.phase = .unknown
+        }
+    }
+
+    private func absorb(_ reply: StaffTerminalReply, bookingId: String) async {
+        guard let current = terminalAttempts[bookingId] else { return }
+        let next = StaffTerminal.apply(reply, to: current)
+        terminalAttempts[bookingId] = next
+        guard current.phase != next.phase else { return }
+        switch next.phase {
+        case .paid:
+            banner = StaffBanner(message: next.headline, tone: .success)
+            lastFeedback = StaffFeedbackEvent(kind: .success, announcement: next.headline)
+            await refreshQuietly()
+        case .paidTwice:
+            showError(next.headline, retry: nil)
+            await refreshQuietly()
+        case .notTaken:
+            lastFeedback = StaffFeedbackEvent(kind: .warning, announcement: next.headline)
+        case .unknown:
+            lastFeedback = StaffFeedbackEvent(kind: .warning, announcement: next.headline)
+        case .waiting, .cancelling:
+            break
         }
     }
 

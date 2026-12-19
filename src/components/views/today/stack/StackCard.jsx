@@ -356,6 +356,7 @@ export function StackCard({
       {showChain ? (
         <CheckoutChain
           key={lifted ? "lifted" : "resting"}
+          bookingId={booking.id}
           amountDue={amountDue}
           tone={tone}
           dogName={dogName}

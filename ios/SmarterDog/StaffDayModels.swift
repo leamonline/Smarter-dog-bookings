@@ -219,7 +219,10 @@ enum StaffDaySelector {
         let countable = bookings.filter(StaffDayStack.isCountable)
         let rows = StaffDayStack.build(bookings: bookings, date: date, now: now).map { row -> StaffDayRow in
             var copy = row
-            copy.amountDue = StaffCheckout.computePricing(for: row.booking, configPricing: read.configPricing).amountDue
+            let pricing = StaffCheckout.computePricing(for: copy.booking, configPricing: read.configPricing)
+            copy.amountDue = pricing.amountDue
+            copy.usualPrice = pricing.subtotal
+            copy.depositPaid = pricing.depositPaid
             return copy
         }
         let takings = StaffCheckout.buildTakings(bookings: bookings, configPricing: read.configPricing)

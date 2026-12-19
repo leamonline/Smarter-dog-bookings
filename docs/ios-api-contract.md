@@ -109,6 +109,7 @@ embedded `notification_log(trigger_type,status,sent_at,created_at,human_id)` (th
 |---|---|---|
 | Sign in | Auth email + password, then `staff_profiles` | `is_staff()` on anything sensitive |
 | Today | read `bookings`, `dogs`, `humans`, `day_settings` for the London date | Status changes are updates to `bookings`. Legal moves are the same set the website uses |
+| Card on the counter Terminal | `POST /functions/v1/square-terminal` | Body `{ action: config }`, `{ action: start, bookingId, amountPence }`, `{ action: status | cancel, checkoutId }`. Staff JWT. The server, not the app, settles the booking once Square confirms. Switched off until `SQUARE_TERMINAL_ENABLED=true`; sandbox unless `SQUARE_ENVIRONMENT=production`. See [square-terminal.md](square-terminal.md) |
 | Diary | read `bookings`, `dogs`, `humans`, `day_settings`, `salon_config` for one Monday-to-Sunday week | Read only, apart from the Today moves in its appointment sheet. Seat layout is the website's `getSeatStatesForSlot`; the database stays the authority |
 | Bookings calendar | `bookings`, `day_settings`, `get_open_days`, `get_slot_occupancy`, `get_blocked_seats` | Extra slots live on `day_settings.extra_slots`. Closures are written with the seat blocks in one update |
 | New booking | `create_staff_booking_group` where the website uses it; some staff saves still insert `bookings` directly | Do not add a third write path |
@@ -342,6 +343,7 @@ filters or writes. An embedded `notification_log(...)` select is written
 | `register-device-token` | `ios/SmarterDog/SupabasePushClient.swift` | `apns_token`, `bundle_id`, `environment`, `notifications_enabled` |
 | `sms-send` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `booking_id`, `human_id`, `mode`, `template_name`, `text`, `to` |
 | `square-deposit-charge` | `ios/SmarterDog/SupabaseDepositClient.swift` | `bookingId`, `sourceId` |
+| `square-terminal` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `action`, `amountPence`, `bookingId`, `checkoutId` |
 | `whatsapp-send` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `booking_id`, `human_id`, `language`, `mode`, `params`, `template_name`, `to` |
 
 ### Known gaps

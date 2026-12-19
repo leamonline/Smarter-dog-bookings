@@ -43,9 +43,10 @@ struct StaffTodayView: View {
     /// day reads like a working morning whenever it is opened.
     init(
         client: StaffDayClient? = SupabaseStaffDayClient.shared,
+        terminal: StaffTerminalClient? = nil,
         clock: @escaping @Sendable () -> Date = { Date() }
     ) {
-        _model = State(initialValue: StaffTodayModel(client: client, clock: clock))
+        _model = State(initialValue: StaffTodayModel(client: client, terminal: terminal, clock: clock))
     }
 
     var body: some View {
@@ -142,6 +143,8 @@ struct StaffTodayView: View {
         }
         // ST-10: a colleague's change on another till appears without manual refresh.
         .task { await model.listenForRealtimeUpdates() }
+        // Is the counter card Terminal switched on? Until it answers, Card is a manual record.
+        .task { await model.checkTerminal() }
         // Coming back to the app: the salon may have moved on.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.load() } }
@@ -973,18 +976,12 @@ struct StaffRowDetail: View {
     let detentHeight: CGFloat?
     let onClose: () -> Void
 
-    @State private var checkoutStep: StaffCheckoutStep = .start
-    @State private var selectedMethod: StaffPaymentMethod? = nil
+    @State private var checkoutStep: StaffCheckoutStep = .pay
+    /// What staff typed into "Change amount"; read only while the editor is open.
+    @State private var amountText: String = ""
     @State private var confirmingDidntShow = false
     @State private var confirmingLeave = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    /// Part-way through check-out with nothing saved yet. Closing then asks first, so a
-    /// stray swipe cannot throw away a chosen payment. Every other move saves at once
-    /// and offers Undo, so it needs no such check.
-    var hasUnsavedCheckout: Bool {
-        checkoutStep != .start
-    }
 
     private func requestClose() {
         if hasUnsavedCheckout {
@@ -1000,6 +997,24 @@ struct StaffRowDetail: View {
 
     private var showsCheckout: Bool {
         model.canWrite && row.stage == .ready
+    }
+
+    /// Part-way through check-out with nothing saved yet: the amount editor is
+    /// open, or a card is on the Terminal. Closing then asks first, so a stray
+    /// swipe cannot throw away the figure staff set. Every other move saves at
+    /// once and offers Undo, so it needs no such check.
+    var hasUnsavedCheckout: Bool {
+        checkoutStep == .adjust || terminalAttempt?.isOpen == true
+    }
+
+    /// A card payment sent to the counter Terminal for this dog, if any.
+    private var terminalAttempt: StaffTerminalAttempt? {
+        model.terminalAttempt(for: row.id)
+    }
+
+    /// The figure typed into the editor, or nil when the editor is closed.
+    private var editedAmount: Double? {
+        checkoutStep == .adjust ? StaffCheckout.parseAmount(amountText) : nil
     }
 
     private var isBusy: Bool {
@@ -1161,24 +1176,100 @@ struct StaffRowDetail: View {
     }
 
     private var checkoutSection: some View {
+        // An unreadable figure is passed as NaN so the buttons disable rather than
+        // silently fall back to the usual price.
         let buttons = StaffCheckout.chain(
             step: checkoutStep,
             amountDue: row.amountDue,
-            method: selectedMethod
+            amount: checkoutStep == .adjust ? (editedAmount ?? .nan) : nil
         )
         return VStack(alignment: .leading, spacing: AppSpace.s1) {
             SectionLabel(text: "Check out")
+            if let summary = StaffCheckout.priceSummary(
+                usualPrice: row.usualPrice,
+                depositPaid: row.depositPaid
+            ) {
+                Text(summary)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(AppColor.textSecondary)
+            }
             if row.amountDue > 0 {
-                Text("\(StaffCheckout.money(row.amountDue)) due")
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                Text("\(StaffCheckout.money(row.amountDue)) to pay")
+                    .font(.title3.weight(.semibold).monospacedDigit())
                     .foregroundStyle(AppColor.textPrimary)
             } else {
                 Text("Paid in full")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppColor.success)
             }
-            ForEach(buttons) { button in
-                checkoutButton(button)
+            if let attempt = terminalAttempt {
+                StaffTerminalPanel(
+                    attempt: attempt,
+                    onCancel: { Task { await model.cancelTerminal(bookingId: row.id) } },
+                    onCheckAgain: { Task { await model.checkTerminalAgain(bookingId: row.id) } }
+                )
+            }
+            if terminalAttempt?.isOpen != true, checkoutStep == .adjust {
+                StaffCheckoutAmountEditor(
+                    text: $amountText,
+                    amountDue: row.amountDue,
+                    busy: isBusy
+                )
+            }
+            let pay: [StaffCheckoutButton] = terminalAttempt?.isOpen == true ? [] : buttons.filter { $0.emphasis == .primary }
+            if pay.count == 2 {
+                // Side by side when they fit; stacked at large text sizes.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: AppSpace.s1) {
+                        ForEach(pay) { button in
+                            checkoutButton(button)
+                        }
+                    }
+                    VStack(spacing: AppSpace.s1) {
+                        ForEach(pay) { button in
+                            checkoutButton(button)
+                        }
+                    }
+                }
+            } else {
+                ForEach(pay) { button in
+                    checkoutButton(button)
+                }
+            }
+            if terminalAttempt?.isOpen != true {
+                ForEach(buttons.filter { $0.emphasis != .primary }) { button in
+                    checkoutButton(button)
+                }
+                if model.usesTerminal, case .notTaken(_)? = terminalAttempt?.phase, row.amountDue > 0 {
+                    // The Terminal is out of action: record a card taken on another reader.
+                    Button {
+                        recordCardByHand()
+                    } label: {
+                        Text("Card taken another way")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppColor.accentBlueDeep)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isBusy)
+                    .accessibilityHint("Records a card payment without the Terminal and marks the dog as collected")
+                }
+            }
+        }
+    }
+
+    private func recordCardByHand() {
+        let amount = StaffCheckout.takeAmount(
+            amountDue: row.amountDue,
+            amount: checkoutStep == .adjust ? (editedAmount ?? .nan) : nil
+        )
+        guard let amount else { return }
+        Task {
+            let saved = await model.performCheckout(on: row, method: .card, amountTaken: amount)
+            if saved {
+                model.dismissTerminal(bookingId: row.id)
+                checkoutStep = .pay
+                onClose()
             }
         }
     }
@@ -1190,6 +1281,13 @@ struct StaffRowDetail: View {
             PrimaryButton(title: button.label, busy: isBusy, busyTitle: "Saving…") {
                 handleCheckoutTap(button)
             }
+            .disabled(button.disabled)
+            .opacity(button.disabled ? 0.5 : 1)
+            .accessibilityHint(button.method == nil
+                ? "Marks the dog as collected"
+                : button.method == .card && model.usesTerminal
+                    ? "Sends the amount to the card Terminal"
+                    : "Records the payment and marks the dog as collected")
         case .secondary:
             Button {
                 handleCheckoutTap(button)
@@ -1220,21 +1318,40 @@ struct StaffRowDetail: View {
     }
 
     private func handleCheckoutTap(_ button: StaffCheckoutButton) {
-        if let method = button.method {
-            selectedMethod = method
-        }
-        switch StaffCheckout.nextStep(buttonId: button.id, step: checkoutStep, amountDue: row.amountDue) {
+        guard !button.disabled else { return }
+        switch StaffCheckout.nextStep(buttonId: button.id) {
         case .step(let next):
-            if next == .start || next == .method {
-                selectedMethod = nil
+            if next == .adjust {
+                amountText = StaffCheckoutAmountEditor.fieldText(row.amountDue)
             }
             checkoutStep = next
         case .done:
-            let amount: Double? = row.amountDue > 0 ? row.amountDue : nil
-            let method: StaffPaymentMethod? = amount != nil ? selectedMethod : nil
+            let method = button.method
+            let amount: Double? = method == nil
+                ? nil
+                : StaffCheckout.takeAmount(
+                    amountDue: row.amountDue,
+                    amount: checkoutStep == .adjust ? (editedAmount ?? .nan) : nil
+                )
+            // A pay press with no figure to take never writes (the button is disabled anyway).
+            if method != nil && amount == nil { return }
+            if method == .card, model.usesTerminal, let amount {
+                // The server settles the booking once Square confirms the card.
+                model.dismissTerminal(bookingId: row.id)
+                Task {
+                    await model.sendToTerminal(row, amount: amount)
+                    if model.terminalAttempt(for: row.id)?.phase == .paid {
+                        model.dismissTerminal(bookingId: row.id)
+                        checkoutStep = .pay
+                        onClose()
+                    }
+                }
+                return
+            }
             Task {
                 let saved = await model.performCheckout(on: row, method: method, amountTaken: amount)
                 if saved {
+                    checkoutStep = .pay
                     onClose()
                 }
             }
@@ -1288,6 +1405,144 @@ struct StaffRowDetail: View {
             let saved = await model.perform(kind, on: row)
             if saved {
                 onClose()
+            }
+        }
+    }
+}
+
+/// "Change amount": a figure field and three nudges. The pay buttons above
+/// follow whatever is here; a tip is simply added to the total (owner's call,
+/// Dec 2026), so there is no separate tip field.
+/// What staff see while a card payment is on the counter Terminal, and how it ended.
+private struct StaffTerminalPanel: View {
+    let attempt: StaffTerminalAttempt
+    let onCancel: () -> Void
+    let onCheckAgain: () -> Void
+
+    private var tint: Color {
+        switch attempt.phase {
+        case .paid: AppColor.success
+        case .paidTwice: AppColor.destructive
+        default: AppColor.textPrimary
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpace.s1) {
+            HStack(alignment: .firstTextBaseline, spacing: AppSpace.s1) {
+                if attempt.phase == .waiting || attempt.phase == .cancelling {
+                    ProgressView()
+                        .accessibilityHidden(true)
+                }
+                Text(attempt.headline)
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(tint)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            switch attempt.phase {
+            case .waiting:
+                Text("Ask the customer to tap, insert or swipe their card on the Terminal.")
+                    .font(.footnote)
+                    .foregroundStyle(AppColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                quietButton("Cancel card payment", action: onCancel)
+            case .unknown:
+                quietButton("Check again", action: onCheckAgain)
+                quietButton("Cancel card payment", action: onCancel)
+            default:
+                EmptyView()
+            }
+        }
+        .padding(AppSpace.s1_5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppColor.surfaceRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func quietButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppColor.accentBlueDeep)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct StaffCheckoutAmountEditor: View {
+    @Binding var text: String
+    let amountDue: Double
+    let busy: Bool
+    @FocusState private var focused: Bool
+
+    /// Plain text for the field: 42 → "42", 42.5 → "42.50".
+    static func fieldText(_ amount: Double) -> String {
+        let rounded = StaffCheckout.toPence(amount)
+        return rounded.truncatingRemainder(dividingBy: 1) == 0
+            ? String(Int(rounded))
+            : String(format: "%.2f", rounded)
+    }
+
+    private static func nudgeLabel(_ delta: Double) -> String {
+        "\(delta < 0 ? "−" : "+")\(StaffCheckout.money(abs(delta)))"
+    }
+
+    private var current: Double {
+        StaffCheckout.parseAmount(text) ?? amountDue
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpace.s1) {
+            HStack(spacing: AppSpace.s1) {
+                HStack(spacing: AppSpace.half) {
+                    Text("£")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(AppColor.textPrimary)
+                    TextField("Amount", text: $text)
+                        .keyboardType(.decimalPad)
+                        .font(.title3.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(AppColor.textPrimary)
+                        .focused($focused)
+                        .accessibilityLabel("Amount to take, in pounds")
+                }
+                .padding(.horizontal, AppSpace.s1)
+                .frame(minHeight: 44)
+                .background(AppColor.surfaceRaised, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(AppColor.separator, lineWidth: 1))
+
+                ForEach(StaffCheckout.amountSteps, id: \.self) { delta in
+                    Button {
+                        text = Self.fieldText(StaffCheckout.adjust(current, by: delta))
+                    } label: {
+                        Text(Self.nudgeLabel(delta))
+                            .font(.body.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(AppColor.textPrimary)
+                            .frame(minWidth: 52, minHeight: 44)
+                            .background(AppColor.surfaceRaised, in: Capsule())
+                            .overlay(Capsule().strokeBorder(AppColor.separator, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(busy)
+                    .accessibilityLabel(delta < 0
+                        ? "Take \(StaffCheckout.money(abs(delta))) off"
+                        : "Add \(StaffCheckout.money(delta))")
+                }
+            }
+            if let note = StaffCheckout.amountNote(amountDue: amountDue, amount: StaffCheckout.parseAmount(text)) {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundStyle(AppColor.textSecondary)
+            } else if StaffCheckout.takeAmount(amountDue: amountDue, amount: StaffCheckout.parseAmount(text) ?? .nan) == nil {
+                Text("Enter an amount between £0.01 and \(StaffCheckout.money(StaffCheckout.maxAmount)).")
+                    .font(.footnote)
+                    .foregroundStyle(AppColor.destructive)
+            }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { focused = false }
             }
         }
     }

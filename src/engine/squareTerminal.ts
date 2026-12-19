@@ -1,0 +1,183 @@
+// Staff card payment on the counter Square Terminal — the website's half
+// (Dec 2026, sandbox first). Mirrors ios/SmarterDog/StaffTerminal.swift.
+//
+// When the Terminal is switched on, "Card £47" sends £47 to the Terminal via
+// the `square-terminal` Edge Function instead of writing the booking from the
+// browser. The server settles the booking (Paid in Full, card, the figure
+// Square took, Ready -> Completed) in ONE write once Square says the card went
+// through, whichever of the browser's status read or Square's webhook arrives
+// first. The browser only shows the wait and reads the result; Realtime then
+// moves the card to Collected.
+//
+// Pure: no React, no Supabase, so every state is unit-tested.
+import { money } from "./dayStack";
+
+export type TerminalPhase =
+  /** On the Terminal, waiting for the card. Cancel is offered. */
+  | { kind: "waiting" }
+  /** Asked Square to take it off the Terminal; waiting for it to confirm. */
+  | { kind: "cancelling" }
+  /** Square took the money and the booking is paid. */
+  | { kind: "paid" }
+  /** Square took the money, but the booking had already been paid another way. */
+  | { kind: "paidTwice" }
+  /** Not taken (cancelled, timed out, declined or refused). The pay buttons return. */
+  | { kind: "notTaken"; reason: string }
+  /** We could not find out. Staff check the Terminal and press "Check again". */
+  | { kind: "unknown" };
+
+/** One card payment sent to the Terminal, as the page shows it. */
+export interface TerminalAttempt {
+  checkoutId: string | null;
+  bookingId: string;
+  /** What was sent, in pounds. */
+  amount: number;
+  phase: TerminalPhase;
+  /** What Square took, in pounds, once paid. */
+  taken: number | null;
+}
+
+/** What one call to `square-terminal` answered. */
+export type TerminalReply =
+  /** The attempt as the server now records it. */
+  | {
+      kind: "attempt";
+      checkoutId: string;
+      status: string;
+      outcome: string | null;
+      amountPence: number | null;
+      takenPence: number | null;
+    }
+  /** Refused before anything reached the Terminal (switched off, not ready, already paid…). */
+  | { kind: "refused"; message: string }
+  /** Offline, timed out or the server failed: the Terminal may or may not have it. */
+  | { kind: "unknown" };
+
+/** How often the page asks while the card is on the Terminal, in ms. */
+export const TERMINAL_POLL_MS = 2000;
+/** Square times a Terminal checkout out after five minutes; stop asking a little after. */
+export const TERMINAL_MAX_POLLS = 160;
+
+export function newTerminalAttempt(bookingId: string, amount: number): TerminalAttempt {
+  return { checkoutId: null, bookingId, amount, phase: { kind: "waiting" }, taken: null };
+}
+
+export function isTerminalAttemptOpen(attempt: TerminalAttempt | null | undefined): boolean {
+  if (!attempt) return false;
+  const { kind } = attempt.phase;
+  return kind === "waiting" || kind === "cancelling" || kind === "unknown";
+}
+
+/** Whether the page should keep asking Square about this attempt. */
+export function shouldPollTerminal(attempt: TerminalAttempt | null | undefined): boolean {
+  if (!attempt?.checkoutId) return false;
+  return attempt.phase.kind === "waiting" || attempt.phase.kind === "cancelling";
+}
+
+/** The one line on the card while this attempt is on screen. */
+export function terminalHeadline(attempt: TerminalAttempt): string {
+  const phase = attempt.phase;
+  switch (phase.kind) {
+    case "waiting":
+      return `Waiting for card on the Terminal… ${money(attempt.amount)}`;
+    case "cancelling":
+      return "Taking it off the Terminal…";
+    case "paid":
+      return `Paid ${money(attempt.taken ?? attempt.amount)} by card on the Terminal`;
+    case "paidTwice":
+      return `The Terminal took ${money(attempt.taken ?? attempt.amount)}, but this booking was already paid. Refund one of them in Square.`;
+    case "notTaken":
+      return phase.reason;
+    case "unknown":
+      return "We can't tell whether the Terminal took the card. Check the Terminal, then check again.";
+  }
+}
+
+export function terminalRefusalText(reason: string | null | undefined, status: number | null | undefined): string {
+  switch (reason) {
+    case "the card Terminal is switched off":
+    case "the card Terminal is not set up":
+      return "The card Terminal isn't set up. Take the card another way.";
+    case "this booking is already paid":
+      return "This booking is already paid.";
+    case "this booking is already waiting on the Terminal":
+      return "This booking is already waiting on the Terminal.";
+    case "only a dog that is ready to go home can be checked out":
+      return "Only a dog that's ready to go home can be checked out.";
+    case "that amount cannot be taken":
+      return "That amount can't be taken.";
+    default:
+      return status === 401 ? "Sign in again to take a card payment." : "The card Terminal couldn't take this payment.";
+  }
+}
+
+const REFUSAL_STATUSES = new Set([400, 401, 403, 404, 409, 503]);
+
+function stringOrNull(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function intOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? Math.round(value) : null;
+}
+
+/**
+ * Read one answer from `square-terminal`. `status` is the HTTP status, or
+ * null when the request never got an answer (offline, timed out).
+ */
+export function readTerminalReply(status: number | null, body: unknown): TerminalReply {
+  const record = body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  const checkoutId = stringOrNull(record?.checkoutId);
+  const state = stringOrNull(record?.status);
+  if (checkoutId && state) {
+    // 200, or 502 when Square refused: either way the server recorded it.
+    return {
+      kind: "attempt",
+      checkoutId,
+      status: state,
+      outcome: stringOrNull(record?.outcome),
+      amountPence: intOrNull(record?.amountPence),
+      takenPence: intOrNull(record?.takenPence),
+    };
+  }
+  if (status != null && REFUSAL_STATUSES.has(status)) {
+    return { kind: "refused", message: terminalRefusalText(stringOrNull(record?.reason), status) };
+  }
+  return { kind: "unknown" };
+}
+
+export function toPence(pounds: number): number {
+  return Math.round(pounds * 100);
+}
+
+/** Fold a server reply into the attempt on screen. */
+export function applyTerminalReply(attempt: TerminalAttempt, reply: TerminalReply): TerminalAttempt {
+  switch (reply.kind) {
+    case "refused":
+      return { ...attempt, phase: { kind: "notTaken", reason: reply.message } };
+    case "unknown":
+      return attempt.phase.kind === "cancelling" ? attempt : { ...attempt, phase: { kind: "unknown" } };
+    case "attempt": {
+      const next: TerminalAttempt = {
+        ...attempt,
+        checkoutId: reply.checkoutId,
+        taken: reply.takenPence != null ? reply.takenPence / 100 : attempt.taken,
+      };
+      switch (reply.status) {
+        case "COMPLETED":
+          return { ...next, phase: { kind: reply.outcome === "already_paid" ? "paidTwice" : "paid" } };
+        case "CANCELED":
+          return { ...next, phase: { kind: "notTaken", reason: "Cancelled. Nothing was taken." } };
+        case "FAILED":
+          return {
+            ...next,
+            phase: { kind: "notTaken", reason: "The Terminal didn't take the card. Nothing was taken." },
+          };
+        case "CANCEL_REQUESTED":
+          return { ...next, phase: { kind: "cancelling" } };
+        default:
+          return attempt.phase.kind === "cancelling" ? next : { ...next, phase: { kind: "waiting" } };
+      }
+    }
+  }
+}

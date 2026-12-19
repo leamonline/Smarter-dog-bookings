@@ -235,16 +235,33 @@ Tapping the strip shows the ordered list without repeating it in the header.
 
 ### Check out
 
-Handing a dog back is one gesture, three presses when there is money to take and
-two when there is not:
+Handing a dog back is **one press** (owner's request, December 2026: the old
+Check out → method → confirm chain was three presses for the commonest thing at
+the counter):
 
-    Check out  →  Cash £32 | Card £32  →  Collected · £32 cash
-    Check out  →  Collected
+    Cash £32 | Card £32        Change amount
+    Collected                  (nothing owed)
 
-Each step replaces the last in the same place, so the button under the thumb does
-not move. Only the last press writes. "Back" steps one place rather than
-abandoning the chain, because the mistake it exists to fix is usually "wrong
-method", not "wrong dog".
+The figure on the button is what gets recorded, so the press is the
+confirmation; Undo on the toast is the way back. **Change amount** opens a small
+editor (a figure field plus −£1, +£1 and +£5) for when the customer hands over
+more or less than the balance. A tip is simply added to the total: the owner
+chose not to track tips separately, so there is no tip column and the edited
+figure is what `paid_amount` records. The Cash/Card buttons follow the edited
+figure, a note says how it compares with the usual ("£5 more than the usual
+£42"), and a figure that cannot be taken (empty, £0, over £999) disables them.
+**Back to £42** closes the editor. The rules are `checkoutChain`,
+`checkoutAmount`, `adjustCheckoutAmount`, `parseCheckoutAmount` and
+`checkoutAmountNote` in `engine/dayStack.ts`; the iPhone copies them and the
+parity file proves it.
+
+When the counter Square Terminal is switched on, **Card** sends the figure to
+the Terminal instead of recording it, on the website and the iPhone alike. The
+card shows "Waiting for card on the Terminal… £42" with **Cancel card
+payment** in place of the buttons; the server settles the booking once Square
+confirms, and Realtime moves the dog to Collected. If the Terminal does not
+take it, the buttons come back with **Card taken another way**. See
+[square-terminal.md](square-terminal.md).
 
 The chain **presents** two of the engine's actions rather than replacing them: it
 appears exactly when `tokenActions` says `collected` is legal, and the `payment`
@@ -261,7 +278,7 @@ deposit-paid visit those differ and the till only saw the balance. (The
 mini-invoice path still writes the gross — that is issue #874, deliberately not
 changed here.)
 
-**Price is editable before payment** and writes `price_override` in **pounds**,
+**Price is editable before payment** (and while the amount editor is closed) and writes `price_override` in **pounds**,
 rounded to 2dp. Pounds because that is what the column holds and what
 `computeBookingPricing` expects back; its only constraint is `> 0`, so a figure
 in pence would pass validation and overcharge by a hundred times. The editable
