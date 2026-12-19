@@ -10,6 +10,8 @@ export function CalendarTabs({
   bookingsByDate,
   dayOpenState,
   calendarMode,
+  /** "YYYY-MM-DD" → people on the waitlist that day. */
+  waitlistCounts = {},
   // When embedded inside a parent card (mobile: pills + view-switcher share one
   // card), drop the pills' own card chrome so they don't read as a second card.
   bare = false,
@@ -77,6 +79,7 @@ export function CalendarTabs({
               id={`day-tab-${d.dateStr}`}
               dateObj={d.dateObj}
               dogCount={dogCount}
+              waitlistCount={waitlistCounts[d.dateStr] ?? 0}
               isOpen={isOpen}
               isActive={isActive}
               onClick={() => onSelectDay(i)}

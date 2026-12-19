@@ -25,13 +25,32 @@ export function dayCircleStyle({ isPast, dogCount, isOpen }) {
   return "bg-emerald-500 text-white";
 }
 
+/** The small count of people waiting, pinned to a day's date circle. */
+// The number is drawn by CSS from data-count, not as a text node. The day
+// buttons carry an aria-label that starts with the date, and axe's
+// label-content-name-mismatch rule reads every visible text node — a "2" here
+// would turn the visible "26" into "262" and fail it. The waitlist count is
+// already in each button's aria-label, so nothing is lost for screen readers.
+export function WaitlistCountBadge({ count }) {
+  if (!(count > 0)) return null;
+  return (
+    <span
+      data-testid="day-tab-waitlist"
+      data-count={count > 9 ? "9+" : String(count)}
+      aria-hidden="true"
+      title={`${count} on the waitlist`}
+      className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-mustard text-brand-ink text-micro font-black leading-[18px] text-center ring-2 ring-white after:content-[attr(data-count)]"
+    />
+  );
+}
+
 export function startOfDay(d) {
   const out = new Date(d);
   out.setHours(0, 0, 0, 0);
   return out;
 }
 
-export function DayTab({ dateObj, dogCount, isOpen, isActive, onClick, id, compact = false }) {
+export function DayTab({ dateObj, dogCount, isOpen, isActive, onClick, id, compact = false, waitlistCount = 0 }) {
   const dayName = DAY_NAMES[dateObj.getDay()];
   const dateNum = dateObj.getDate();
 
@@ -40,6 +59,8 @@ export function DayTab({ dateObj, dogCount, isOpen, isActive, onClick, id, compa
   const isToday = thisDay.getTime() === today.getTime();
   const isPast = thisDay.getTime() < today.getTime();
   const isLoading = dogCount == null;
+  // People waiting for a space. Past days drop it: nobody can be fitted in.
+  const waiting = !isPast && waitlistCount > 0 ? waitlistCount : 0;
 
   // DayTab always renders on a white card — CalendarTabs (the week pills at
   // the top of the page on tablet/mobile) and WeekOverviewCard (the desktop
@@ -58,7 +79,7 @@ export function DayTab({ dateObj, dogCount, isOpen, isActive, onClick, id, compa
             : isPast
               ? `completed, ${dogCount} dogs`
               : `${isToday ? "today, " : ""}${dogCount >= DAY_CAPACITY ? "full" : "open"}, ${dogCount} dogs`
-      }`}
+      }${waiting ? `, ${waiting} on the waitlist` : ""}`}
       tabIndex={isActive ? 0 : -1}
       id={id}
       onClick={onClick}
@@ -95,6 +116,7 @@ export function DayTab({ dateObj, dogCount, isOpen, isActive, onClick, id, compa
         ].join(" ")}
       >
         {dateNum}
+        <WaitlistCountBadge count={waiting} />
       </span>
 
       {/* Dog count or closed — neutral label. */}
