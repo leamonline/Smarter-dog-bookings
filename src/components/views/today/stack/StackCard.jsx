@@ -239,17 +239,23 @@ export function StackCard({
       progress: shown.filter((action) => PROGRESS.has(action.id) && !(inlineCheckIn && action.id === "checkIn")),
       // "Take £42 payment" before Ready; "View payment" whenever nothing is
       // owed, Ready included. Only money still to take goes through the chain.
-      payment: shown.filter((action) => action.id === "payment" && !(showChain && owes)),
-      more: shown.filter((action) => !CONTACT.has(action.id)
-        && !PROGRESS.has(action.id)
-        && !CHAINED.has(action.id)
-        && !(detailsOnly && (action.id === "dogFile" || action.id === "humanFile"))),
+      // Money to take is a button; "View payment" (nothing owed) is only
+      // reference, so it joins the line of links under More.
+      payment: shown.filter((action) => action.id === "payment" && action.kind !== "quiet" && !(showChain && owes)),
+      more: [
+        ...shown.filter((action) => action.id === "payment" && action.kind === "quiet" && !(showChain && owes)),
+        ...shown.filter((action) => !CONTACT.has(action.id)
+          && !PROGRESS.has(action.id)
+          && !CHAINED.has(action.id)
+          && !(detailsOnly && (action.id === "dogFile" || action.id === "humanFile"))),
+      ],
     };
   }, [allActions, showChain, owes, detailsOnly, inlineCheckIn]);
 
   // "Take £42 payment" and "View payment" open this same invoice, so the
   // link only shows when no payment button is on the card.
-  const showInvoiceLink = !!onOpenInvoice && payment?.kind !== "other" && !noShow && groups.payment.length === 0;
+  const showInvoiceLink = !!onOpenInvoice && payment?.kind !== "other" && !noShow
+    && groups.payment.length === 0 && !groups.more.some((action) => action.id === "payment");
 
   const balance = hasBalance
     ? { kind: "due", text: money(amountDue) }
@@ -398,6 +404,7 @@ export function StackCard({
           <GroupLabel>More</GroupLabel>
           <StackActions
             group="more"
+            layout="links"
             actions={groups.more}
             onSelect={(action) => onAction?.(token, action)}
             tone={tone}

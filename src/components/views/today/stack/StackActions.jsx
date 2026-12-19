@@ -71,9 +71,41 @@ function styleFor(kind, tone) {
  * @param {string} props.dogName  disambiguates the accessible name across cards
  * @param {boolean} [props.busy]  a write is in flight for this booking
  * @param {string} [props.group]  which group this is, for tests and styling
+ * @param {"buttons"|"links"} [props.layout]  links: one quiet line of text links
  */
-export function StackActions({ actions, onSelect, tone, dogName, busy = false, group = "actions" }) {
+export function StackActions({ actions, onSelect, tone, dogName, busy = false, group = "actions", layout = "buttons" }) {
   if (actions.length === 0) return null;
+  // Reference items (booking details, the dog's and owner's files) are not
+  // jobs to do, so they read as one line of links rather than more buttons.
+  // Each is still a 44px-tall target.
+  if (layout === "links") {
+    return (
+      <div data-stack-actions={group} className="mt-1.5 flex flex-wrap items-center gap-x-4">
+        {actions.map((action) => {
+          const linkClass =
+            "inline-flex min-h-11 items-center text-sm font-medium underline decoration-black/25 " +
+            "underline-offset-[3px] outline-none hover:decoration-current disabled:opacity-50 " +
+            "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2";
+          const style = { color: tone.ink, outlineColor: tone.ink };
+          const select = (e) => {
+            e.stopPropagation();
+            onSelect(action);
+          };
+          return action.href ? (
+            <a key={action.id} href={action.href} aria-label={`${action.label} about ${dogName}`}
+              onClick={select} className={linkClass} style={style}>
+              {action.label}
+            </a>
+          ) : (
+            <button key={action.id} type="button" aria-label={`${action.label} — ${dogName}`}
+              disabled={busy} aria-busy={busy || undefined} onClick={select} className={linkClass} style={style}>
+              {action.label}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
   const ordered = primaryFirst(actions);
 
   return (
