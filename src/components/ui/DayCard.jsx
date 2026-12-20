@@ -355,7 +355,7 @@ export function DayCard({
             {/* The strip above already says the time, the dog and its status,
                 and the page header says the date, so the open card repeats
                 none of them: only Close. Beside the queue (no onClose) the
-                selected strip stays in view, so there is no header at all. */}
+                drawer names the dog instead of offering Close. */}
             {onClose ? (
               <div
                 className="wallet-details-head flex shrink-0 items-center justify-end gap-2 px-3.5 pt-2"
@@ -379,7 +379,19 @@ export function DayCard({
                   Close
                 </button>
               </div>
-            ) : <div className="h-3.5 shrink-0" aria-hidden="true" />}
+            ) : (
+              // Beside the queue every card is tinted by its status, so the
+              // tint cannot also say which one is open. Name it here, as one
+              // string so it never duplicates the strip's own text nodes.
+              <p
+                data-stack-details-title
+                aria-hidden="true"
+                className="m-0 shrink-0 px-3.5 pt-3 text-[17px] font-bold tabular-nums"
+                style={{ color: "var(--card-ink)" }}
+              >
+                {`${time || "--:--"} · ${dogName}`}
+              </p>
+            )}
             <div className="wallet-details-scroll px-3.5 pb-3.5">{children}</div>
           </section>
         </div>

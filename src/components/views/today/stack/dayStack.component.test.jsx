@@ -850,7 +850,9 @@ describe("the actions a card offers", () => {
       onAction: vi.fn(),
       paymentOf: () => ({ kind: "paid", amountDue: 0, subtotal: 42, basePrice: 42, addonsTotal: 0 }),
     });
-    expect(actionsIn("waiting", "payment")).toEqual(["View payment"]);
+    // Nothing is owed, so it is a reference link under More, not a button.
+    expect(actionsIn("waiting", "payment")).toEqual([]);
+    expect(actionsIn("waiting", "more")[0]).toBe("View payment");
     expect(card("waiting").querySelector("[data-checkout-chain]")).toBeTruthy();
   });
 
