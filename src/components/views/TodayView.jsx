@@ -50,6 +50,8 @@ import { CollectedSummary } from "./today/stack/CollectedSummary.jsx";
 import { SquareTerminalContext } from "./today/stack/terminalContext.js";
 import { useSquareTerminal } from "../../supabase/hooks/useSquareTerminal";
 import { UnknownStatusRecovery } from "./today/UnknownStatusRecovery.jsx";
+import { WaitlistStrip } from "./today/WaitlistStrip.jsx";
+import { requestDiaryWaitlist } from "../../hooks/waitlistIntents";
 
 // Mirrors the stack: a few collapsed card ghosts, time on the left.
 function StackSkeleton() {
@@ -452,6 +454,12 @@ export function TodayView({
   const goToPreviousDay = useCallback(() => goToDate(addDaysStr(dateStr, -1)), [goToDate, dateStr]);
   const goToNextDay = useCallback(() => goToDate(addDaysStr(dateStr, 1)), [goToDate, dateStr]);
   const goToToday = useCallback(() => goToDate(realTodayStr), [goToDate, realTodayStr]);
+  // The diary owns the waitlist modal: move there on this date and open it.
+  const manageWaitlist = useCallback((targetStr) => {
+    requestDiaryWaitlist();
+    goToDate(targetStr);
+    navigate("/");
+  }, [goToDate, navigate]);
 
   // Dogs in this week's diary whose RECORD has no size. Anchored to the REAL
   // today, not the browsed date, so navigating the calendar doesn't change
@@ -557,6 +565,17 @@ export function TodayView({
             />
           </div>
         ) : null}
+
+        <div data-wallet-background className="contents">
+          <WaitlistStrip
+            dateStr={dateStr}
+            realTodayStr={realTodayStr}
+            isToday={isToday}
+            onOpenHuman={onOpenHuman}
+            onGoToDate={onSelectDate ? goToDate : undefined}
+            onManage={onSelectDate ? manageWaitlist : undefined}
+          />
+        </div>
 
         {attentionReason ? (
           <p data-wallet-background role="status" className="-mb-2 px-1 text-xs font-semibold text-brand-ink">

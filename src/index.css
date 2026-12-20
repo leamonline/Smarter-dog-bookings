@@ -1646,10 +1646,20 @@ button.human-empty-pack:hover {
   .service-mascot--bounce { animation: none; }
 }
 
-/* The compact workspace is a layout state, not a different route or tree. */
-.staff-responsive-frame {
+/* Portalled dialogs and the staff frame share the same device insets. */
+:root {
+  --staff-safe-top: env(safe-area-inset-top, 0px);
   --staff-safe-left: env(safe-area-inset-left, 0px);
   --staff-safe-right: env(safe-area-inset-right, 0px);
+}
+@media (display-mode: standalone) {
+  :root { --staff-installed: 1; }
+  /* iOS uses light status icons with black-translucent. */
+  .staff-responsive-frame {
+    background-image: linear-gradient(var(--color-brand-ink) var(--staff-safe-top), transparent var(--staff-safe-top));
+  }
+}
+.staff-responsive-frame {
   padding-left: var(--staff-safe-left);
   padding-right: var(--staff-safe-right);
 }
@@ -1767,6 +1777,21 @@ button.human-empty-pack:hover {
   .inbox-list-controls { padding-block: .25rem; }
 }
 
+/* The installed staff app draws behind system UI. Keep drawer headers
+   and dialog buttons inside the safe rectangle, including after a fold.
+   Search and compact New message handle their own visual viewport below. */
+body:has(.staff-responsive-frame) .app-dialog-overlay:where(:not(.staff-search-overlay, .compose-new-overlay)) {
+  padding: var(--staff-safe-top) var(--staff-safe-right) 0 var(--staff-safe-left);
+}
+@media (width >= 48rem) {
+  .compose-new-overlay {
+    padding: var(--staff-safe-top) var(--staff-safe-right) 0 var(--staff-safe-left);
+  }
+}
+@media (display-mode: standalone) and (width < 40rem) {
+  body:has(.staff-responsive-frame) .app-dialog-overlay > [role="dialog"] { max-height: 100%; }
+}
+
 /* Portalled dialogs need their own keyboard bounds outside the staff frame. */
 .staff-search-overlay {
   top: var(--dialog-visible-top, 0px);
@@ -1816,7 +1841,7 @@ button.human-empty-pack:hover {
 }
 
 .staff-app-chrome {
-  padding-top: var(--staff-safe-top, env(safe-area-inset-top, 0px));
+  padding-top: var(--staff-safe-top);
 }
 
 /* The Inbox pins the frame to the visual viewport on touch devices

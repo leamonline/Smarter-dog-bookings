@@ -418,3 +418,46 @@
     & [data-review-open] { flex: 1; max-height: none; }
   }
 }
+
+/* An unfolded landscape web app can report the status cluster as two
+   large insets. Keep the upper controls inside both edges, then let the
+   conversation fill the width below them. A single inset may represent
+   a full system bar and is never reclaimed. */
+@media (orientation: landscape) and (width >= 48rem) {
+  @supports (width: calc(1px * sign(1px))) {
+    :root:not([data-keyboard-open]) .staff-unfolded:has([data-inbox-layout="split"]) {
+      --corner: clamp(0, sign(min(var(--staff-safe-top), var(--staff-safe-right)) - 3rem), var(--staff-installed, 0));
+      --corner-width: calc(var(--corner) * var(--staff-safe-right));
+      --corner-height: calc(var(--corner) * var(--staff-safe-top));
+      padding-right: calc(var(--staff-safe-right) - var(--corner-width));
+
+      & .staff-app-chrome {
+        padding-top: calc(var(--staff-safe-top) - var(--corner-height));
+        padding-right: calc(var(--app-gutter) + var(--corner-width));
+      }
+      /* Extend the contrast behind the status icons through the first
+         row. The thread's buttons stay to the left of this area. */
+      &::after {
+        content: "";
+        pointer-events: none;
+        position: absolute;
+        top: 0;
+        right: 0;
+        z-index: 11;
+        width: var(--corner-width);
+        height: calc(var(--corner-height) + 3.25rem);
+        background: var(--color-brand-ink);
+        border-bottom-left-radius: 1.25rem;
+      }
+      & .staff-toolbar { min-height: var(--corner-height); }
+      & .thread-header { padding-right: calc(1rem + var(--corner-width)); }
+    }
+  }
+
+  /* Anchor the rail to the toolbar even when a banner changes its position. */
+  .staff-unfolded:has([data-inbox-layout="split"]) .staff-header-nav {
+    position: absolute;
+    top: calc(100% + .5rem);
+    left: 0;
+  }
+}

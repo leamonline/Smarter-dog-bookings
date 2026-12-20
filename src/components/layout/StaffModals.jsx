@@ -57,6 +57,11 @@ const NewClientWizard = lazy(() =>
     default: module.NewClientWizard,
   })),
 );
+const FreedSpaceWaitlistPrompt = lazy(() =>
+  import("../modals/FreedSpaceWaitlistPrompt.jsx").then((module) => ({
+    default: module.FreedSpaceWaitlistPrompt,
+  })),
+);
 const CollectionNoticeModal = lazy(() =>
   import("../modals/collection-notice/CollectionNoticeModal.jsx").then((module) => ({
     default: module.CollectionNoticeModal,
@@ -398,6 +403,15 @@ export function StaffModals({ data, nav, modals, session, ui }) {
           </Suspense>
         </ErrorBoundary>
       )}
+      {/* Shows who is waiting after staff free a space; renders nothing otherwise. */}
+      <Suspense fallback={null}>
+        <FreedSpaceWaitlistPrompt
+          onOpenHuman={onOpenHuman}
+          onBookPerson={({ humanId, dateStr, slot }) =>
+            requestNewBooking({ dateStr, slot, initialHumanId: humanId })
+          }
+        />
+      </Suspense>
     </>
   );
 }

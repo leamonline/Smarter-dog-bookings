@@ -5,7 +5,8 @@ import { getDefaultOpenForDate } from "../../engine/utils";
 import { useMonthBookings } from "../../supabase/hooks/useMonthBookings";
 import { useMonthDaySettings } from "../../supabase/hooks/useMonthDaySettings";
 import { DAY_CAPACITY } from "../../engine/utilisation";
-import { dayCircleStyle, startOfDay } from "../layout/DayTab.jsx";
+import { dayCircleStyle, startOfDay, WaitlistCountBadge } from "../layout/DayTab.jsx";
+import { useWaitlistCountsByDate } from "../../supabase/hooks/useWaitlistUpcoming";
 import { IconButton, Select } from "../ui";
 
 export function MiniCalendarCard({ currentDateObj, onSelectDate, bare = false }) {
@@ -26,6 +27,7 @@ export function MiniCalendarCard({ currentDateObj, onSelectDate, bare = false })
   // calculation so the grid doesn't claim "all days empty, all green"
   // before the bookings arrive.
   const monthLoading = monthBookingsLoading || monthDaySettingsLoading;
+  const waitlistCounts = useWaitlistCountsByDate();
 
   // Keep adjacent years within reach even at the December/January boundary.
   const monthOptions = useMemo(() => {
@@ -112,6 +114,7 @@ export function MiniCalendarCard({ currentDateObj, onSelectDate, bare = false })
             const isSelected = dateStr === selectedStr;
             const isFull = isOpen && count >= DAY_CAPACITY;
             const isPast = startOfDay(date) < startOfDay(new Date());
+            const waiting = isPast ? 0 : waitlistCounts[dateStr] ?? 0;
 
             const ariaLabel = `${date.toLocaleDateString("en-GB", {
               weekday: "long",
@@ -127,7 +130,7 @@ export function MiniCalendarCard({ currentDateObj, onSelectDate, bare = false })
                     : count > 0
                       ? `, ${count} ${count === 1 ? "booking" : "bookings"}, availability`
                       : ", availability"
-            }`;
+            }${waiting > 0 ? `, ${waiting} on the waitlist` : ""}`;
 
             // Match the week-strip dots: the date sits in a circle whose
             // colour answers "can I book this day?" — closed → muted grey,
@@ -147,11 +150,12 @@ export function MiniCalendarCard({ currentDateObj, onSelectDate, bare = false })
                 className="w-full aspect-square min-h-[40px] flex items-center justify-center rounded-full border-none cursor-pointer bg-transparent transition-all hover:bg-slate-50"
               >
                 <span
-                  className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black font-display leading-none transition-all ${circleStyle} ${
+                  className={`relative w-8 h-8 rounded-full flex items-center justify-center text-xs font-black font-display leading-none transition-all ${circleStyle} ${
                     isToday && !isSelected ? "ring-2 ring-brand-yellow ring-offset-1" : ""
                   }`}
                 >
                   {date.getDate()}
+                  <WaitlistCountBadge count={waiting} />
                 </span>
               </button>
             );
@@ -179,6 +183,12 @@ export function MiniCalendarCard({ currentDateObj, onSelectDate, bare = false })
             <span className="w-2.5 h-2.5 rounded-full bg-slate-200 inline-block" />
             Closed
           </span>
+          {Object.keys(waitlistCounts).length > 0 && (
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-brand-mustard inline-block" />
+              Waitlist
+            </span>
+          )}
         </div>
 
       </div>

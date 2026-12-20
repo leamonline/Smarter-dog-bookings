@@ -9,6 +9,7 @@ export function WeekOverviewCard({
   bookingsByDate,
   dayOpenState,
   loading = false,
+  waitlistCounts = {},
 }) {
   const activeRef = useRef(null);
 
@@ -49,6 +50,7 @@ export function WeekOverviewCard({
                 id={`week-overview-${d.dateStr}`}
                 dateObj={d.dateObj}
                 dogCount={dogCount}
+                waitlistCount={waitlistCounts[d.dateStr] ?? 0}
                 isOpen={isOpen}
                 isActive={isActive}
                 onClick={() => onSelectDay(i)}

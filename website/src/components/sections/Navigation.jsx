@@ -64,12 +64,12 @@ const Navigation = ({ isLoaded }) => {
     return (
         <nav
             className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled
-                ? 'bg-white/80 backdrop-blur-md shadow-sm pt-5 pb-3'
-                : 'bg-transparent py-6'
+                ? 'bg-white/80 backdrop-blur-md shadow-sm pt-6 pb-3'
+                : 'bg-transparent pt-7 pb-5'
                 } ${isLoaded && !prefersReducedMotion ? 'animate-fade-in' : ''}`}
         >
-            {/* The flyer's stripe on a strip of white paper, inside the nav's top padding */}
-            <div className="absolute top-0 inset-x-0 bg-white px-2 pt-1.5 pb-1">
+            {/* Align the flyer stripe with the logo and booking button. */}
+            <div className="absolute top-0 inset-x-0 max-w-6xl mx-auto px-6 lg:px-8 pt-2">
                 <BrandStripe />
             </div>
             <a
@@ -78,7 +78,7 @@ const Navigation = ({ isLoaded }) => {
             >
                 Skip to main content
             </a>
-            <div className="max-w-6xl mx-auto px-6 flex items-center justify-between">
+            <div className="max-w-6xl mx-auto px-6 lg:px-8 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                     <Link to="/" className="block relative group">
                         <img
@@ -93,7 +93,7 @@ const Navigation = ({ isLoaded }) => {
                 </div>
 
                 {/* Desktop Navigation */}
-                <div className="hidden md:flex items-center gap-2">
+                <div className="hidden lg:flex ml-auto items-center gap-2 whitespace-nowrap">
                     <Link
                         to="/services"
                         className="font-medium text-sm transition-colors relative group px-3 py-1 hover-wiggle"
@@ -140,24 +140,22 @@ const Navigation = ({ isLoaded }) => {
                         FAQ
                         <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-current transition-all duration-300 group-hover:w-full" />
                     </Link>
-
-                    <div className="ml-3">
-                        <a
-                            href={BOOKING_URL}
-                            className="inline-block px-6 py-3 rounded-full font-bold text-sm transition-all duration-300 hover:scale-105 hover:shadow-lg active-squish"
-                            style={{
-                                backgroundColor: colors.yellow,
-                                color: colors.plum
-                            }}
-                        >
-                            Book online
-                        </a>
-                    </div>
                 </div>
+
+                <a
+                    href={BOOKING_URL}
+                    className={`hidden ${isMenuOpen ? 'lg:block' : 'md:block'} ml-auto lg:ml-1 whitespace-nowrap px-6 py-3 rounded-full font-bold text-sm transition-all duration-300 hover:scale-105 hover:shadow-lg active-squish`}
+                    style={{
+                        backgroundColor: colors.yellow,
+                        color: colors.plum
+                    }}
+                >
+                    Book online
+                </a>
 
                 {/* Mobile Menu Toggle */}
                 <button
-                    className="md:hidden text-2xl min-w-[44px] min-h-[44px] focus:outline-none"
+                    className="lg:hidden text-2xl min-w-[44px] min-h-[44px] focus:outline-none"
                     onClick={toggleMenu}
                     style={{ color: navLinkColor }}
                     aria-label={isMenuOpen ? 'Close menu' : 'Open menu'}
@@ -171,7 +169,7 @@ const Navigation = ({ isLoaded }) => {
             {isMenuOpen && (
                 <div
                     ref={menuRef}
-                    className="md:hidden absolute top-full left-0 right-0 bg-white backdrop-blur-md shadow-xl p-6 rounded-b-3xl flex flex-col gap-4 animate-fade-in-up border-t border-gray-100"
+                    className="lg:hidden absolute top-full left-0 right-0 bg-white backdrop-blur-md shadow-xl p-6 rounded-b-3xl flex flex-col gap-4 animate-fade-in-up border-t border-gray-100"
                     role="menu"
                 >
                     <Link

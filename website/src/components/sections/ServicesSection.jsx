@@ -138,10 +138,10 @@ const ServicesSection = () => {
                         </p>
                     </div>
                     {/* Additional services row */}
-                    <div className="max-w-7xl mx-auto grid md:grid-cols-3 gap-8 mt-6 relative z-10">
+                    <div className="max-w-7xl mx-auto grid md:grid-cols-3 gap-4 lg:gap-8 mt-6 relative z-10">
                         <FadeIn delay={1000} className="h-full">
                             <div
-                                className="p-8 rounded-3xl flex items-center gap-6 transition-all duration-300 hover:shadow-lg h-full hover-lift"
+                                className="p-5 lg:p-8 rounded-3xl flex flex-col items-start gap-4 [overflow-wrap:anywhere] transition-all duration-300 hover:shadow-lg h-full hover-lift"
                                 style={{ backgroundColor: 'white' }}
                             >
                                 <div
@@ -171,7 +171,7 @@ const ServicesSection = () => {
 
                         <FadeIn delay={1200} className="h-full">
                             <div
-                                className="p-8 rounded-3xl flex items-center gap-6 transition-all duration-300 hover:shadow-lg h-full hover-lift"
+                                className="p-5 lg:p-8 rounded-3xl flex flex-col items-start gap-4 [overflow-wrap:anywhere] transition-all duration-300 hover:shadow-lg h-full hover-lift"
                                 style={{ backgroundColor: 'white' }}
                             >
                                 <div
@@ -201,7 +201,7 @@ const ServicesSection = () => {
 
                         <FadeIn delay={1400} className="h-full">
                             <div
-                                className="p-8 rounded-3xl flex items-center gap-6 transition-all duration-300 hover:shadow-lg h-full hover-lift"
+                                className="p-5 lg:p-8 rounded-3xl flex flex-col items-start gap-4 [overflow-wrap:anywhere] transition-all duration-300 hover:shadow-lg h-full hover-lift"
                                 style={{ backgroundColor: 'white' }}
                             >
                                 <div
