@@ -973,18 +973,12 @@ struct StaffRowDetail: View {
     let detentHeight: CGFloat?
     let onClose: () -> Void
 
-    @State private var checkoutStep: StaffCheckoutStep = .start
-    @State private var selectedMethod: StaffPaymentMethod? = nil
+    @State private var checkoutStep: StaffCheckoutStep = .pay
+    /// What staff typed into "Change amount"; read only while the editor is open.
+    @State private var amountText: String = ""
     @State private var confirmingDidntShow = false
     @State private var confirmingLeave = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    /// Part-way through check-out with nothing saved yet. Closing then asks first, so a
-    /// stray swipe cannot throw away a chosen payment. Every other move saves at once
-    /// and offers Undo, so it needs no such check.
-    var hasUnsavedCheckout: Bool {
-        checkoutStep != .start
-    }
 
     private func requestClose() {
         if hasUnsavedCheckout {
@@ -1000,6 +994,18 @@ struct StaffRowDetail: View {
 
     private var showsCheckout: Bool {
         model.canWrite && row.stage == .ready
+    }
+
+    /// True while the amount editor is open: closing the sheet now would lose
+    /// the figure staff set, so it asks first. Every other move saves at once
+    /// and offers Undo, so it needs no such check.
+    var hasUnsavedCheckout: Bool {
+        checkoutStep == .adjust
+    }
+
+    /// The figure typed into the editor, or nil when the editor is closed.
+    private var editedAmount: Double? {
+        checkoutStep == .adjust ? StaffCheckout.parseAmount(amountText) : nil
     }
 
     private var isBusy: Bool {
@@ -1161,23 +1167,60 @@ struct StaffRowDetail: View {
     }
 
     private var checkoutSection: some View {
+        // An unreadable figure is passed as NaN so the buttons disable rather than
+        // silently fall back to the usual price.
         let buttons = StaffCheckout.chain(
             step: checkoutStep,
             amountDue: row.amountDue,
-            method: selectedMethod
+            amount: checkoutStep == .adjust ? (editedAmount ?? .nan) : nil
         )
         return VStack(alignment: .leading, spacing: AppSpace.s1) {
             SectionLabel(text: "Check out")
+            if let summary = StaffCheckout.priceSummary(
+                usualPrice: row.usualPrice,
+                depositPaid: row.depositPaid
+            ) {
+                Text(summary)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(AppColor.textSecondary)
+            }
             if row.amountDue > 0 {
-                Text("\(StaffCheckout.money(row.amountDue)) due")
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                Text("\(StaffCheckout.money(row.amountDue)) to pay")
+                    .font(.title3.weight(.semibold).monospacedDigit())
                     .foregroundStyle(AppColor.textPrimary)
             } else {
                 Text("Paid in full")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppColor.success)
             }
-            ForEach(buttons) { button in
+            if checkoutStep == .adjust {
+                StaffCheckoutAmountEditor(
+                    text: $amountText,
+                    amountDue: row.amountDue,
+                    busy: isBusy
+                )
+            }
+            let pay = buttons.filter { $0.emphasis == .primary }
+            if pay.count == 2 {
+                // Side by side when they fit; stacked at large text sizes.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: AppSpace.s1) {
+                        ForEach(pay) { button in
+                            checkoutButton(button)
+                        }
+                    }
+                    VStack(spacing: AppSpace.s1) {
+                        ForEach(pay) { button in
+                            checkoutButton(button)
+                        }
+                    }
+                }
+            } else {
+                ForEach(pay) { button in
+                    checkoutButton(button)
+                }
+            }
+            ForEach(buttons.filter { $0.emphasis != .primary }) { button in
                 checkoutButton(button)
             }
         }
@@ -1190,6 +1233,11 @@ struct StaffRowDetail: View {
             PrimaryButton(title: button.label, busy: isBusy, busyTitle: "Saving…") {
                 handleCheckoutTap(button)
             }
+            .disabled(button.disabled)
+            .opacity(button.disabled ? 0.5 : 1)
+            .accessibilityHint(button.method == nil
+                ? "Marks the dog as collected"
+                : "Records the payment and marks the dog as collected")
         case .secondary:
             Button {
                 handleCheckoutTap(button)
@@ -1220,21 +1268,27 @@ struct StaffRowDetail: View {
     }
 
     private func handleCheckoutTap(_ button: StaffCheckoutButton) {
-        if let method = button.method {
-            selectedMethod = method
-        }
-        switch StaffCheckout.nextStep(buttonId: button.id, step: checkoutStep, amountDue: row.amountDue) {
+        guard !button.disabled else { return }
+        switch StaffCheckout.nextStep(buttonId: button.id) {
         case .step(let next):
-            if next == .start || next == .method {
-                selectedMethod = nil
+            if next == .adjust {
+                amountText = StaffCheckoutAmountEditor.fieldText(row.amountDue)
             }
             checkoutStep = next
         case .done:
-            let amount: Double? = row.amountDue > 0 ? row.amountDue : nil
-            let method: StaffPaymentMethod? = amount != nil ? selectedMethod : nil
+            let method = button.method
+            let amount: Double? = method == nil
+                ? nil
+                : StaffCheckout.takeAmount(
+                    amountDue: row.amountDue,
+                    amount: checkoutStep == .adjust ? (editedAmount ?? .nan) : nil
+                )
+            // A pay press with no figure to take never writes (the button is disabled anyway).
+            if method != nil && amount == nil { return }
             Task {
                 let saved = await model.performCheckout(on: row, method: method, amountTaken: amount)
                 if saved {
+                    checkoutStep = .pay
                     onClose()
                 }
             }
@@ -1288,6 +1342,87 @@ struct StaffRowDetail: View {
             let saved = await model.perform(kind, on: row)
             if saved {
                 onClose()
+            }
+        }
+    }
+}
+
+/// "Change amount": a figure field and three nudges. The pay buttons above
+/// follow whatever is here; a tip is simply added to the total (owner's call,
+/// Dec 2026), so there is no separate tip field.
+private struct StaffCheckoutAmountEditor: View {
+    @Binding var text: String
+    let amountDue: Double
+    let busy: Bool
+    @FocusState private var focused: Bool
+
+    /// Plain text for the field: 42 → "42", 42.5 → "42.50".
+    static func fieldText(_ amount: Double) -> String {
+        let rounded = StaffCheckout.toPence(amount)
+        return rounded.truncatingRemainder(dividingBy: 1) == 0
+            ? String(Int(rounded))
+            : String(format: "%.2f", rounded)
+    }
+
+    private static func nudgeLabel(_ delta: Double) -> String {
+        "\(delta < 0 ? "−" : "+")\(StaffCheckout.money(abs(delta)))"
+    }
+
+    private var current: Double {
+        StaffCheckout.parseAmount(text) ?? amountDue
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpace.s1) {
+            HStack(spacing: AppSpace.s1) {
+                HStack(spacing: AppSpace.half) {
+                    Text("£")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(AppColor.textPrimary)
+                    TextField("Amount", text: $text)
+                        .keyboardType(.decimalPad)
+                        .font(.title3.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(AppColor.textPrimary)
+                        .focused($focused)
+                        .accessibilityLabel("Amount to take, in pounds")
+                }
+                .padding(.horizontal, AppSpace.s1)
+                .frame(minHeight: 44)
+                .background(AppColor.surfaceRaised, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(AppColor.separator, lineWidth: 1))
+
+                ForEach(StaffCheckout.amountSteps, id: \.self) { delta in
+                    Button {
+                        text = Self.fieldText(StaffCheckout.adjust(current, by: delta))
+                    } label: {
+                        Text(Self.nudgeLabel(delta))
+                            .font(.body.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(AppColor.textPrimary)
+                            .frame(minWidth: 52, minHeight: 44)
+                            .background(AppColor.surfaceRaised, in: Capsule())
+                            .overlay(Capsule().strokeBorder(AppColor.separator, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(busy)
+                    .accessibilityLabel(delta < 0
+                        ? "Take \(StaffCheckout.money(abs(delta))) off"
+                        : "Add \(StaffCheckout.money(delta))")
+                }
+            }
+            if let note = StaffCheckout.amountNote(amountDue: amountDue, amount: StaffCheckout.parseAmount(text)) {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundStyle(AppColor.textSecondary)
+            } else if StaffCheckout.takeAmount(amountDue: amountDue, amount: StaffCheckout.parseAmount(text) ?? .nan) == nil {
+                Text("Enter an amount between £0.01 and \(StaffCheckout.money(StaffCheckout.maxAmount)).")
+                    .font(.footnote)
+                    .foregroundStyle(AppColor.destructive)
+            }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { focused = false }
             }
         }
     }

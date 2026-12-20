@@ -25,14 +25,18 @@ import { collectionNoticeReadiness, collectionNoticeRoute, releasesHeldNotice } 
 import {
   buildCollectedRows,
   buildDayStack,
+  adjustCheckoutAmount,
+  CHECKOUT_AMOUNT_STEPS,
+  checkoutAmount,
+  checkoutAmountNote,
   checkoutChain,
   money,
+  parseCheckoutAmount,
   nextCheckoutStep,
   ownerSurname,
   READY_OVERDUE_MINUTES,
   selectCollected,
   stackConfirmation,
-  type CheckoutButton,
   type CheckoutStep,
 } from "./dayStack";
 import { applyReminderFailures } from "./reminderFailure";
@@ -373,53 +377,66 @@ function buildCheckoutFixtures() {
   const chainInputs: Array<{
     step: CheckoutStep;
     amountDue: number | null;
-    method: "cash" | "card" | null;
+    amount: number | null;
   }> = [
-    { step: null, amountDue: 42, method: null },
-    { step: null, amountDue: 0, method: null },
-    { step: "method", amountDue: 42, method: null },
-    { step: "method", amountDue: 32.5, method: null },
-    { step: "method", amountDue: 0, method: null },
-    { step: "confirm", amountDue: 42, method: "cash" },
-    { step: "confirm", amountDue: 32.5, method: "card" },
-    { step: "confirm", amountDue: 0, method: null },
+    { step: null, amountDue: 42, amount: null },
+    { step: null, amountDue: 32.5, amount: null },
+    { step: null, amountDue: 0, amount: null },
+    { step: null, amountDue: null, amount: null },
+    { step: null, amountDue: 42, amount: 50 },
+    { step: "adjust", amountDue: 42, amount: null },
+    { step: "adjust", amountDue: 42, amount: 47 },
+    { step: "adjust", amountDue: 32.5, amount: 35.25 },
+    { step: "adjust", amountDue: 42, amount: 0 },
+    { step: "adjust", amountDue: 42, amount: 1200 },
+    { step: "adjust", amountDue: 0, amount: 5 },
   ];
   const chains = chainInputs.map((input) => ({
-    step: input.step ?? "start",
+    step: input.step ?? "pay",
     amountDue: input.amountDue,
-    method: input.method,
+    amount: input.amount,
     buttons: checkoutChain(input).map((b) => ({
       id: b.id,
       label: b.label,
       kind: b.kind,
       method: b.method ?? null,
+      disabled: b.disabled ?? false,
     })),
   }));
 
-  const transitionInputs: Array<{
-    buttonId: CheckoutButton["id"];
-    step: CheckoutStep;
-    amountDue: number | null;
-  }> = [
-    { buttonId: "start", step: null, amountDue: 42 },
-    { buttonId: "start", step: null, amountDue: 0 },
-    { buttonId: "cash", step: "method", amountDue: 42 },
-    { buttonId: "card", step: "method", amountDue: 42 },
-    { buttonId: "collect", step: "confirm", amountDue: 42 },
-    { buttonId: "collect", step: "confirm", amountDue: 0 },
-    { buttonId: "back", step: "confirm", amountDue: 42 },
-    { buttonId: "back", step: "confirm", amountDue: 0 },
-    { buttonId: "back", step: "method", amountDue: 42 },
-  ];
-  const transitions = transitionInputs.map((input) => {
-    const next = nextCheckoutStep(input.buttonId, { step: input.step, amountDue: input.amountDue });
-    return {
-      buttonId: input.buttonId,
-      step: input.step ?? "start",
-      amountDue: input.amountDue,
-      next: next === null ? "start" : next,
-    };
+  const transitions = (["cash", "card", "collect", "adjust", "reset"] as const).map((buttonId) => {
+    const next = nextCheckoutStep(buttonId);
+    return { buttonId, next: next === null ? "pay" : next };
   });
+
+  const amountCases = [
+    { amountDue: 42, amount: null },
+    { amountDue: 42, amount: 47 },
+    { amountDue: 42, amount: 40 },
+    { amountDue: 32.5, amount: 35.25 },
+    { amountDue: 42, amount: 42 },
+    { amountDue: 42, amount: 0 },
+    { amountDue: 42, amount: 1000 },
+    { amountDue: 0, amount: 10 },
+  ].map((c) => ({
+    ...c,
+    take: checkoutAmount(c),
+    note: checkoutAmountNote(c.amountDue, c.amount),
+  }));
+
+  const adjustCases = [
+    { current: 42, delta: 1 },
+    { current: 42, delta: 5 },
+    { current: 42, delta: -1 },
+    { current: 0.5, delta: -1 },
+    { current: 32.5, delta: 1 },
+    { current: 0.1, delta: 0.2 },
+  ].map((c) => ({ ...c, result: adjustCheckoutAmount(c.current, c.delta) }));
+
+  const parseCases = ["47", "47.5", "£47.50", " 42 ", "1,000", ".5", "", "abc", "-5", "4.567", "42."].map((text) => ({
+    text,
+    result: parseCheckoutAmount(text),
+  }));
 
   const pricingCases = [
     { id: "small-full-due", service: "full-groom", size: "small", addons: [], payment: "Due at Pick-up", depositAmount: null, priceOverride: null, customPrice: null },
@@ -461,6 +478,10 @@ function buildCheckoutFixtures() {
     money: moneyCases,
     chains,
     transitions,
+    amounts: amountCases,
+    adjusts: adjustCases,
+    parses: parseCases,
+    amountSteps: [...CHECKOUT_AMOUNT_STEPS],
     pricing: pricingCases,
     takingsTotal: takings.total,
     collectedRows,

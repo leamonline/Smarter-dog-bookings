@@ -8,6 +8,23 @@ final class StaffCheckoutTests: XCTestCase {
         ISO8601DateFormatter().date(from: "2026-11-24T14:00:00Z")!
     }
 
+    // MARK: - Price line
+
+    func testPriceSummaryShowsUsualPriceAndDeposit() async {
+        XCTAssertEqual(StaffCheckout.priceSummary(usualPrice: 42, depositPaid: 0), "Usual price £42")
+        XCTAssertEqual(StaffCheckout.priceSummary(usualPrice: 56, depositPaid: 10), "Usual price £56 · £10 deposit paid")
+        XCTAssertNil(StaffCheckout.priceSummary(usualPrice: 0, depositPaid: 0))
+    }
+
+    func testCheckoutWritesTheEditedAmount() async {
+        let booking = makeBooking(id: "tip", slot: "09:00", status: StaffDayStack.ready, service: "full-groom", size: "small")
+        let take = StaffCheckout.takeAmount(amountDue: 42, amount: StaffCheckout.parseAmount("47"))
+        let plan = StaffCheckout.checkoutPlan(for: booking, method: .card, amountTaken: take)
+        XCTAssertTrue(plan.takingPayment)
+        XCTAssertEqual(plan.request.patch.paidAmount, .value(47))
+        XCTAssertEqual(plan.request.patch.paymentMethod, .value("card"))
+    }
+
     // MARK: - Website parity
 
     func testCheckoutRulesMatchWebsiteParityFixture() async throws {
@@ -22,28 +39,42 @@ final class StaffCheckoutTests: XCTestCase {
             XCTAssertEqual(StaffCheckout.money(item.amount), item.text, "money(\(item.amount))")
         }
 
+        XCTAssertEqual(StaffCheckout.amountSteps, checkout.amountSteps)
+
         for item in checkout.chains {
             let step = StaffCheckoutStep(rawValue: item.step)!
-            let method = item.method.flatMap(StaffPaymentMethod.init(rawValue:))
-            let actual = StaffCheckout.chain(step: step, amountDue: item.amountDue, method: method)
-            XCTAssertEqual(actual.count, item.buttons.count, "chain \(item.step)/\(String(describing: item.amountDue))")
+            let actual = StaffCheckout.chain(step: step, amountDue: item.amountDue, amount: item.amount)
+            let context = "chain \(item.step)/\(String(describing: item.amountDue))/\(String(describing: item.amount))"
+            XCTAssertEqual(actual.count, item.buttons.count, context)
             for (got, want) in zip(actual, item.buttons) {
-                XCTAssertEqual(got.id.rawValue, want.id)
-                XCTAssertEqual(got.label, want.label)
-                XCTAssertEqual(got.method?.rawValue, want.method)
+                XCTAssertEqual(got.id.rawValue, want.id, context)
+                XCTAssertEqual(got.label, want.label, context)
+                XCTAssertEqual(got.method?.rawValue, want.method, context)
+                XCTAssertEqual(got.disabled, want.disabled, context)
             }
         }
 
         for item in checkout.transitions {
             let button = StaffCheckoutButton.ButtonID(rawValue: item.buttonId)!
-            let step = StaffCheckoutStep(rawValue: item.step)!
-            let actual = StaffCheckout.nextStep(buttonId: button, step: step, amountDue: item.amountDue)
             let actualStr: String
-            switch actual {
+            switch StaffCheckout.nextStep(buttonId: button) {
             case .done: actualStr = "done"
             case .step(let s): actualStr = s.rawValue
             }
-            XCTAssertEqual(actualStr, item.next, "transition \(item.buttonId) from \(item.step)")
+            XCTAssertEqual(actualStr, item.next, "transition \(item.buttonId)")
+        }
+
+        for item in checkout.amounts {
+            XCTAssertEqual(StaffCheckout.takeAmount(amountDue: item.amountDue, amount: item.amount), item.take, "take \(item)")
+            XCTAssertEqual(StaffCheckout.amountNote(amountDue: item.amountDue, amount: item.amount), item.note, "note \(item)")
+        }
+
+        for item in checkout.adjusts {
+            XCTAssertEqual(StaffCheckout.adjust(item.current, by: item.delta), item.result, "adjust \(item)")
+        }
+
+        for item in checkout.parses {
+            XCTAssertEqual(StaffCheckout.parseAmount(item.text), item.result, "parse '\(item.text)'")
         }
 
         for item in checkout.pricing {
@@ -344,9 +375,12 @@ private struct ParityRoot: Decodable {
 
 private struct CheckoutParity: Decodable {
     struct MoneyCase: Decodable { let amount: Double; let text: String }
-    struct ChainButton: Decodable { let id: String; let label: String; let kind: String; let method: String? }
-    struct ChainCase: Decodable { let step: String; let amountDue: Double?; let method: String?; let buttons: [ChainButton] }
-    struct TransitionCase: Decodable { let buttonId: String; let step: String; let amountDue: Double?; let next: String }
+    struct ChainButton: Decodable { let id: String; let label: String; let kind: String; let method: String?; let disabled: Bool }
+    struct ChainCase: Decodable { let step: String; let amountDue: Double?; let amount: Double?; let buttons: [ChainButton] }
+    struct TransitionCase: Decodable { let buttonId: String; let next: String }
+    struct AmountCase: Decodable { let amountDue: Double; let amount: Double?; let take: Double?; let note: String? }
+    struct AdjustCase: Decodable { let current: Double; let delta: Double; let result: Double }
+    struct ParseCase: Decodable { let text: String; let result: Double? }
     struct PricingCase: Decodable {
         let id: String; let service: String; let size: String; let addons: [String]
         let payment: String?; let depositAmount: Double?; let priceOverride: Double?; let customPrice: Double?
@@ -358,6 +392,10 @@ private struct CheckoutParity: Decodable {
     let money: [MoneyCase]
     let chains: [ChainCase]
     let transitions: [TransitionCase]
+    let amounts: [AmountCase]
+    let adjusts: [AdjustCase]
+    let parses: [ParseCase]
+    let amountSteps: [Double]
     let pricing: [PricingCase]
     let takingsTotal: Double
     let collectedRows: [CollectedRowCase]

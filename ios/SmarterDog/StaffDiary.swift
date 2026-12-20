@@ -331,7 +331,10 @@ enum StaffDiarySelector {
         }
         for id in rows.keys {
             guard var row = rows[id] else { continue }
-            row.amountDue = StaffCheckout.computePricing(for: row.booking, configPricing: read.configPricing).amountDue
+            let pricing = StaffCheckout.computePricing(for: row.booking, configPricing: read.configPricing)
+            row.amountDue = pricing.amountDue
+            row.usualPrice = pricing.subtotal
+            row.depositPaid = pricing.depositPaid
             rows[id] = row
         }
 

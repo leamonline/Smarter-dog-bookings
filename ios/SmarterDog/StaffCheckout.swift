@@ -1,6 +1,7 @@
 import Foundation
 
-// Staff Phase S3: check-out with payment, pricing precedence, day takings and
+// Staff Phase S3: check-out with payment (one press since Dec 2026: "Cash £42" /
+// "Card £42", with "Change amount" for a tip or a different figure), pricing precedence, day takings and
 // collected rows. Pure Foundation so Linux CI tests every rule against the
 // website's parity fixtures (`src/engine/staffDayParity.ios.test.ts`).
 //
@@ -85,25 +86,27 @@ struct StaffBookingPricing: Equatable, Sendable {
     let isDepositPaid: Bool
 }
 
+/// Where a dog's check-out has got to: the pay buttons, or the amount editor open.
 enum StaffCheckoutStep: String, Equatable, Sendable {
-    case start
-    case method
-    case confirm
+    case pay
+    case adjust
 }
 
 struct StaffCheckoutButton: Identifiable, Equatable, Sendable {
     enum ButtonID: String, Equatable, Sendable {
-        case start
         case cash
         case card
         case collect
-        case back
+        case adjust
+        case reset
     }
 
     let id: ButtonID
     let label: String
     let emphasis: StaffBookingAction.Emphasis
     let method: StaffPaymentMethod?
+    /// True when the amount being edited is not a figure that can be taken.
+    var disabled: Bool = false
 }
 
 enum StaffCheckoutTransition: Equatable, Sendable {
@@ -250,58 +253,114 @@ enum StaffCheckout {
         )
     }
 
-    /// Mirrors `checkoutChain` in `src/engine/dayStack.ts`.
+    /// The quick nudges the amount editor offers, in pounds (`CHECKOUT_AMOUNT_STEPS`).
+    static let amountSteps: [Double] = [-1, 1, 5]
+
+    /// A figure larger than this is almost certainly a typing slip (`CHECKOUT_MAX_AMOUNT`).
+    static let maxAmount: Double = 999
+
+    /// Rounds to whole pence (`toPence` in `src/engine/dayStack.ts`).
+    static func toPence(_ amount: Double) -> Double {
+        (amount * 100).rounded() / 100
+    }
+
+    /// Mirrors `isTakeableAmount` in `src/engine/dayStack.ts`.
+    static func isTakeable(_ amount: Double?) -> Bool {
+        guard let amount, amount.isFinite else { return false }
+        return amount > 0 && amount <= maxAmount
+    }
+
+    /// Mirrors `checkoutAmount`: the edited figure when set, else the balance owed;
+    /// nil when nothing is owed or the edited figure cannot be taken.
+    static func takeAmount(amountDue: Double?, amount: Double?) -> Double? {
+        guard let amountDue, amountDue > 0 else { return nil }
+        guard let amount else { return toPence(amountDue) }
+        return isTakeable(amount) ? toPence(amount) : nil
+    }
+
+    /// Mirrors `adjustCheckoutAmount`: one nudge, never below zero, whole pence.
+    static func adjust(_ current: Double, by delta: Double) -> Double {
+        max(0, toPence(current + delta))
+    }
+
+    /// Mirrors `parseCheckoutAmount`: "47", "47.5", "£47.50", ".5"; nil otherwise.
+    static func parseAmount(_ text: String) -> Double? {
+        let cleaned = text
+            .replacingOccurrences(of: "£", with: "")
+            .replacingOccurrences(of: ",", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = cleaned.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 1 || parts.count == 2 else { return nil }
+        let whole = parts[0]
+        let digits = CharacterSet(charactersIn: "0123456789")
+        func allDigits(_ part: Substring) -> Bool {
+            part.unicodeScalars.allSatisfy { digits.contains($0) }
+        }
+        guard allDigits(whole) else { return nil }
+        if parts.count == 1 {
+            guard !whole.isEmpty else { return nil }
+        } else {
+            let fraction = parts[1]
+            guard (1...2).contains(fraction.count), allDigits(fraction) else { return nil }
+        }
+        guard let value = Double(cleaned.hasPrefix(".") ? "0" + cleaned : cleaned), value.isFinite else { return nil }
+        return toPence(value)
+    }
+
+    /// Mirrors `checkoutAmountNote`: "£5 more than the usual £42", or nil when they match.
+    static func amountNote(amountDue: Double?, amount: Double?) -> String? {
+        guard let amountDue, amountDue > 0, isTakeable(amount), let amount else { return nil }
+        let diff = toPence(amount - amountDue)
+        if diff == 0 { return nil }
+        let usual = money(toPence(amountDue))
+        return diff > 0
+            ? "\(money(diff)) more than the usual \(usual)"
+            : "\(money(-diff)) less than the usual \(usual)"
+    }
+
+    /// The price line on a ready dog's sheet: what the visit usually costs, and
+    /// any deposit already taken, so the figure on the pay buttons explains itself.
+    /// iPhone only (the website card shows the same facts in its Price row).
+    static func priceSummary(usualPrice: Double, depositPaid: Double) -> String? {
+        guard usualPrice > 0 else { return nil }
+        var parts = ["Usual price \(money(usualPrice))"]
+        if depositPaid > 0 {
+            parts.append("\(money(depositPaid)) deposit paid")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Mirrors `checkoutChain` in `src/engine/dayStack.ts`: one press pays and hands
+    /// the dog back; "Change amount" is the quiet second path.
     static func chain(
         step: StaffCheckoutStep,
         amountDue: Double?,
-        method: StaffPaymentMethod?
+        amount: Double? = nil
     ) -> [StaffCheckoutButton] {
-        let owed = (amountDue ?? 0) > 0
-
-        if step == .start {
-            return [StaffCheckoutButton(id: .start, label: "Check out", emphasis: .primary, method: nil)]
+        guard let amountDue, amountDue > 0 else {
+            return [StaffCheckoutButton(id: .collect, label: "Collected", emphasis: .primary, method: nil)]
         }
-
-        if step == .method && owed, let dueAmount = amountDue {
-            let due = money(dueAmount)
-            return [
-                StaffCheckoutButton(id: .cash, label: "Cash \(due)", emphasis: .primary, method: .cash),
-                StaffCheckoutButton(id: .card, label: "Card \(due)", emphasis: .primary, method: .card),
-                StaffCheckoutButton(id: .back, label: "Back", emphasis: .quiet, method: nil),
-            ]
-        }
-
-        let label: String
-        if owed, let method, let dueAmount = amountDue {
-            label = "Collected · \(money(dueAmount)) \(method.lowerLabel)"
-        } else {
-            label = "Collected"
-        }
-        return [
-            StaffCheckoutButton(id: .collect, label: label, emphasis: .primary, method: nil),
-            StaffCheckoutButton(id: .back, label: "Back", emphasis: .quiet, method: nil),
+        let take = takeAmount(amountDue: amountDue, amount: step == .adjust ? amount : nil)
+        let figure = take.map { " \(money($0))" } ?? ""
+        let disabled = take == nil
+        var buttons = [
+            StaffCheckoutButton(id: .cash, label: "Cash\(figure)", emphasis: .primary, method: .cash, disabled: disabled),
+            StaffCheckoutButton(id: .card, label: "Card\(figure)", emphasis: .primary, method: .card, disabled: disabled),
         ]
+        if step == .adjust {
+            buttons.append(StaffCheckoutButton(id: .reset, label: "Back to \(money(toPence(amountDue)))", emphasis: .quiet, method: nil))
+        } else {
+            buttons.append(StaffCheckoutButton(id: .adjust, label: "Change amount", emphasis: .quiet, method: nil))
+        }
+        return buttons
     }
 
     /// Mirrors `nextCheckoutStep` in `src/engine/dayStack.ts`.
-    static func nextStep(
-        buttonId: StaffCheckoutButton.ButtonID,
-        step: StaffCheckoutStep,
-        amountDue: Double?
-    ) -> StaffCheckoutTransition {
-        let owed = (amountDue ?? 0) > 0
+    static func nextStep(buttonId: StaffCheckoutButton.ButtonID) -> StaffCheckoutTransition {
         switch buttonId {
-        case .start:
-            return .step(owed ? .method : .confirm)
-        case .cash, .card:
-            return .step(.confirm)
-        case .collect:
-            return .done
-        case .back:
-            if step == .confirm && owed {
-                return .step(.method)
-            }
-            return .step(.start)
+        case .cash, .card, .collect: .done
+        case .adjust: .step(.adjust)
+        case .reset: .step(.pay)
         }
     }
 
