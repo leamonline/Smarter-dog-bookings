@@ -10,11 +10,11 @@ describe('useOpenDays', () => {
     vi.doUnmock('../lib/supabaseClient');
   });
 
-  it('stays empty when no Supabase client is configured', async () => {
+  it('reports unavailable when no Supabase client is configured', async () => {
     vi.doMock('../lib/supabaseClient', () => ({ supabase: null }));
     const { useOpenDays } = await import('./useOpenDays');
     const { result } = renderHook(() => useOpenDays());
-    expect(result.current).toEqual({});
+    await waitFor(() => expect(result.current).toBeNull());
   });
 
   it('builds an overrides map from the RPC rows once resolved', async () => {
@@ -29,30 +29,36 @@ describe('useOpenDays', () => {
     const { useOpenDays } = await import('./useOpenDays');
     const { result } = renderHook(() => useOpenDays());
 
-    expect(result.current).toEqual({});
+    expect(result.current).toBeUndefined();
     await waitFor(() =>
       expect(result.current).toEqual({ '2026-08-06': true, '2026-08-05': false }),
     );
     expect(rpc).toHaveBeenCalledWith('get_public_open_days');
   });
 
-  it('stays empty when the RPC returns an error', async () => {
+  it('confirms normal hours for a successful empty response', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: [], error: null });
+    vi.doMock('../lib/supabaseClient', () => ({ supabase: { rpc } }));
+    const { useOpenDays } = await import('./useOpenDays');
+    const { result } = renderHook(() => useOpenDays());
+    await waitFor(() => expect(result.current).toEqual({}));
+  });
+
+  it('reports unavailable when the RPC returns an error', async () => {
     const rpc = vi.fn().mockResolvedValue({ data: null, error: { message: 'boom' } });
     vi.doMock('../lib/supabaseClient', () => ({ supabase: { rpc } }));
     const { useOpenDays } = await import('./useOpenDays');
     const { result } = renderHook(() => useOpenDays());
 
-    await waitFor(() => expect(rpc).toHaveBeenCalled());
-    expect(result.current).toEqual({});
+    await waitFor(() => expect(result.current).toBeNull());
   });
 
-  it('stays empty when the RPC call throws', async () => {
+  it('reports unavailable when the RPC call throws', async () => {
     const rpc = vi.fn().mockRejectedValue(new Error('network down'));
     vi.doMock('../lib/supabaseClient', () => ({ supabase: { rpc } }));
     const { useOpenDays } = await import('./useOpenDays');
     const { result } = renderHook(() => useOpenDays());
 
-    await waitFor(() => expect(rpc).toHaveBeenCalled());
-    expect(result.current).toEqual({});
+    await waitFor(() => expect(result.current).toBeNull());
   });
 });

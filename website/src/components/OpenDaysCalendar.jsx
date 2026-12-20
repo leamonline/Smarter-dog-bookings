@@ -25,6 +25,16 @@ const STATE_STYLE = {
 const OpenDaysCalendar = ({ days = 14 }) => {
     const overrides = useOpenDays();
     const holidays = useHolidayNotices();
+    if (!overrides) {
+        return (
+            <p role="status" className="mt-6 body-font text-white">
+                {overrides === undefined
+                    ? 'Checking opening days…'
+                    : 'Opening days are currently unavailable. Please try again later.'}
+            </p>
+        );
+    }
+
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const plan = planOpenDaysStrip({ today, count: days, overrides, holidays });
