@@ -381,7 +381,7 @@ export function adjustCheckoutAmount(current: number, delta: number): number {
  * Returns null for anything that is not a plain positive figure.
  */
 export function parseCheckoutAmount(text: string): number | null {
-  const cleaned = text.replace(/£/g, "").replace(/,/g, "").trim();
+  const cleaned = text.replace(/£/g, "").trim();
   if (!/^\d+(\.\d{1,2})?$/.test(cleaned) && !/^\.\d{1,2}$/.test(cleaned)) return null;
   const value = Number(cleaned);
   return Number.isFinite(value) ? toPence(value) : null;

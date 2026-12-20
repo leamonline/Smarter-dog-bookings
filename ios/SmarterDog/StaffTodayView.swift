@@ -1409,7 +1409,11 @@ private struct StaffCheckoutAmountEditor: View {
                         : "Add \(StaffCheckout.money(delta))")
                 }
             }
-            if let note = StaffCheckout.amountNote(amountDue: amountDue, amount: StaffCheckout.parseAmount(text)) {
+            if text.contains(",") {
+                Text("Use a full stop for pence, for example 4.25.")
+                    .font(.footnote)
+                    .foregroundStyle(AppColor.destructive)
+            } else if let note = StaffCheckout.amountNote(amountDue: amountDue, amount: StaffCheckout.parseAmount(text)) {
                 Text(note)
                     .font(.footnote)
                     .foregroundStyle(AppColor.textSecondary)
