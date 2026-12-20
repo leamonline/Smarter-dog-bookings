@@ -130,8 +130,7 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
   return (
     <div data-checkout-chain data-checkout-step={onTerminal ? "terminal" : step ?? "pay"} className="mt-3.5">
       {attempt ? (
-        <div data-terminal-panel={attemptKind} className="mb-2 rounded-md px-3 py-2.5"
-          style={{ backgroundColor: "rgba(255,255,255,0.55)" }}>
+        <div data-terminal-panel={attemptKind} className="mb-2 rounded-md bg-white/55 px-3 py-2.5">
           <p role="status"
             className={`m-0 text-[15px] font-semibold tabular-nums${attemptKind === "paidTwice" ? " text-brand-coral-text" : ""}`}
             style={attemptKind === "paidTwice" ? undefined : { color: tone.ink }}>
