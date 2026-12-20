@@ -235,6 +235,10 @@ test("a changed amount is what the takings record", async ({ page }) => {
 
   const chain = charlie.locator("[data-checkout-chain]");
   await chain.getByRole("button", { name: /^Change amount/ }).click();
+  await chain.getByLabel(/^Amount to take/).fill("4,25");
+  await expect(chain.getByRole("button", { name: "Cash — Charlie" })).toBeDisabled();
+  await expect(chain.getByRole("button", { name: "Card — Charlie" })).toBeDisabled();
+  await expect(charlie).not.toHaveAttribute("data-status-key", "collected");
   await chain.getByLabel(/^Amount to take/).fill("50");
   await expect(chain.locator("[data-checkout-note]")).toContainText("more than the usual");
   await chain.getByRole("button", { name: /^Card £50/ }).click();

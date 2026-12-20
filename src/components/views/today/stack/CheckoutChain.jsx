@@ -10,7 +10,7 @@
 //
 // The rules live in engine/dayStack.ts; this renders them and remembers
 // whether the editor is open and what is in it.
-import { useState, useCallback } from "react";
+import { useState, useCallback, useId } from "react";
 import { Input } from "../../../ui/Input.jsx";
 import {
   CHECKOUT_AMOUNT_STEPS,
@@ -63,12 +63,14 @@ export function CheckoutChain({ amountDue, tone, dogName, busy = false, onCollec
   const [step, setStep] = useState(null);
   const [text, setText] = useState("");
   const amount = step === "adjust" ? parseCheckoutAmount(text) : null;
+  const formatHintId = useId();
+  const hasComma = step === "adjust" && text.includes(",");
 
   const press = useCallback((button) => {
     const target = nextCheckoutStep(button.id);
     if (target === "done") {
       const taken = button.method
-        ? checkoutAmount({ amountDue, amount: step === "adjust" ? amount : null })
+        ? checkoutAmount({ amountDue, amount: step === "adjust" ? amount ?? NaN : null })
         : null;
       if (button.method && taken == null) return;
       onCollect({ method: button.method ?? null, amountDue: taken ?? 0 });
@@ -91,6 +93,7 @@ export function CheckoutChain({ amountDue, tone, dogName, busy = false, onCollec
             <span>£</span>
             <Input
               aria-label={`Amount to take — ${dogName}`}
+              aria-describedby={hasComma ? formatHintId : undefined}
               inputMode="decimal"
               value={text}
               invalid={!isTakeableAmount(amount)}
@@ -115,7 +118,11 @@ export function CheckoutChain({ amountDue, tone, dogName, busy = false, onCollec
               {nudgeLabel(delta)}
             </button>
           ))}
-          {note ? (
+          {hasComma ? (
+            <p id={formatHintId} className="m-0 w-full text-[13.5px]" style={{ color: tone.meta }}>
+              Use a full stop for pence, for example 4.25.
+            </p>
+          ) : note ? (
             <p data-checkout-note className="m-0 w-full text-[13.5px]" style={{ color: tone.meta }}>{note}</p>
           ) : null}
         </div>

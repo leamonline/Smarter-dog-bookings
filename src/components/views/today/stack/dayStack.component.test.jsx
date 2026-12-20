@@ -1024,6 +1024,22 @@ describe("the check-out chain", () => {
     expect(onCollectWithPayment).not.toHaveBeenCalled();
   });
 
+  it("refuses a comma amount without taking payment until the amount is corrected", () => {
+    const { onCollectWithPayment } = renderCheckout();
+    pressChain("waiting", "Change amount");
+    fireEvent.change(amountField("waiting"), { target: { value: "4,25" } });
+    expect(chainLabels("waiting")).toEqual(["Cash", "Card", "Back to £42"]);
+    expect(amountField("waiting")).toHaveAccessibleDescription("Use a full stop for pence, for example 4.25.");
+    pressChain("waiting", "Cash");
+    pressChain("waiting", "Card");
+    expect(onCollectWithPayment).not.toHaveBeenCalled();
+
+    fireEvent.change(amountField("waiting"), { target: { value: "4.25" } });
+    pressChain("waiting", "Card £4.25");
+    expect(onCollectWithPayment).toHaveBeenCalledTimes(1);
+    expect(onCollectWithPayment.mock.calls[0][1]).toEqual({ method: "card", amountTaken: 4.25 });
+  });
+
   it("goes back to the balance owed", () => {
     renderCheckout();
     pressChain("waiting", "Change amount");
