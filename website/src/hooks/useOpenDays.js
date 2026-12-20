@@ -4,29 +4,30 @@ import { buildOverridesMap } from '../utils/openDays';
 
 // Module-level cache, same reasoning as useSalonFacts: one request per page
 // session shared across every component that asks.
-let cachedOverrides = null;
+// undefined while loading, null when unavailable, {} for confirmed normal hours.
+let cachedOverrides;
 let fetchPromise = null;
 
 function fetchOpenDays() {
-    if (!supabase) return Promise.resolve({});
+    if (!supabase) return Promise.resolve(null);
     if (!fetchPromise) {
         fetchPromise = supabase
             .rpc('get_public_open_days')
-            .then(({ data, error }) => (error ? {} : buildOverridesMap(data)))
-            .catch(() => ({}));
+            .then(({ data, error }) => (error || !Array.isArray(data) ? null : buildOverridesMap(data)))
+            .catch(() => null);
     }
     return fetchPromise;
 }
 
 export function useOpenDays() {
-    const [overrides, setOverrides] = useState(cachedOverrides || {});
+    const [overrides, setOverrides] = useState(cachedOverrides);
 
     useEffect(() => {
-        if (cachedOverrides) return;
         let cancelled = false;
         fetchOpenDays().then((result) => {
             if (cancelled) return;
-            cachedOverrides = result;
+            if (result) cachedOverrides = result;
+            else fetchPromise = null;
             setOverrides(result);
         });
         return () => {
