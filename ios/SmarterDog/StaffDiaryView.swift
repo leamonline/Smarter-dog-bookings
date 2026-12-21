@@ -58,6 +58,7 @@ struct StaffDiaryView: View {
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
+            .contentMargins(.bottom, isPaired ? 72 : 0, for: .scrollContent)
             .refreshable { await model.load() }
             .simultaneousGesture(daySwipe)
             .onChange(of: model.state) { _, _ in scrollToNowIfNeeded(proxy) }

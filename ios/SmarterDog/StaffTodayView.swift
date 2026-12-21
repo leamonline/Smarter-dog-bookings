@@ -57,10 +57,13 @@ struct StaffTodayView: View {
                 .padding(.top, AppSpace.s1)
             ScreenPairReader { paired in
                 MasterDetailPair {
+                    UpperPaneReader { separated in
                     ReadingScroll {
                         VStack(alignment: .leading, spacing: AppSpace.s1_5) {
-                            header
-                                .padding(.horizontal, AppSpace.s2)
+                            if !separated {
+                                header
+                                    .padding(.horizontal, AppSpace.s2)
+                            }
                             LazyVStack(alignment: .leading, spacing: AppSpace.s1_5) {
                                 content
                             }
@@ -68,8 +71,11 @@ struct StaffTodayView: View {
                         }
                         .padding(.vertical, AppSpace.s2)
                     }
+                    // The floating tab bar sits over the bottom of a split screen.
+                    .contentMargins(.bottom, paired ? 72 : 0, for: .scrollContent)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { availableHeight = $0 }
                     .refreshable { await model.load() }
+                    }
                 } detail: {
                     detailPane
                 }
@@ -105,7 +111,13 @@ struct StaffTodayView: View {
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.banner?.id)
-        .adaptiveScreen(paired: true)
+        .adaptiveScreen(paired: true) {
+            ReadingScroll {
+                header
+                    .padding(.horizontal, AppSpace.s2)
+                    .padding(.vertical, AppSpace.s2)
+            }
+        }
         .sheet(item: $presentedPrompt, onDismiss: presentQueuedCollectionPromptIfReady) { prompt in
             StaffCollectionNoticeSheet(prompt: prompt, client: model.client, attempts: model.collectionAttempts)
         }
@@ -824,7 +836,7 @@ struct StaffTodayRowView: View {
                         Text(detail)
                             .font(.footnote)
                             .foregroundStyle(AppColor.textSecondary)
-                            .lineLimit(large ? nil : 1)
+                            .lineLimit(large ? nil : 2)
                     }
                     if !quiet, let status = StaffTodayLayout.statusLine(row) {
                         HStack(spacing: 2) {
@@ -1192,6 +1204,8 @@ struct StaffRowDetail: View {
                 .padding(AppSpace.s2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // Keep the last line of a sheet clear of the screen edge when half-folded.
+            .contentMargins(.bottom, presentation == .sheet ? 32 : 0, for: .scrollContent)
     }
 
     @ViewBuilder
