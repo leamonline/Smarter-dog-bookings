@@ -1,18 +1,18 @@
 import { NavLink } from "react-router-dom";
-import { useWhatsAppUnread } from "../../supabase/hooks/useWhatsAppUnread";
+import { useAwaitingReply } from "../../supabase/hooks/useAwaitingReply";
 import { usePendingSignupsCount } from "../../supabase/hooks/usePendingSignupsCount";
 import { navLabelFor, navTargetFor, PRIMARY_NAV } from "./navConfig.jsx";
 
 export function PrimaryNavigation({ currentDateStr, mobile = false }) {
-  const { unread } = useWhatsAppUnread();
+  const { count: awaiting } = useAwaitingReply();
   const { count: pending } = usePendingSignupsCount();
   return (
     <nav aria-label="Primary" className={mobile ? "staff-mobile-nav" : "staff-header-nav"}>
       {PRIMARY_NAV.map(item => {
-        const count = item.key === "humans" ? pending : item.key === "inbox" ? unread : 0;
+        const count = item.key === "humans" ? pending : item.key === "inbox" ? awaiting : 0;
         return (
           <NavLink key={item.key} to={navTargetFor(item, currentDateStr)} end={item.to === "/"}
-            aria-label={navLabelFor(item, unread, pending)}
+            aria-label={navLabelFor(item, awaiting, pending)}
             className={({ isActive }) => isActive
               ? "bg-sd-sky-tint text-brand-cyan font-bold"
               : "text-slate-600 hover:bg-slate-100 font-semibold"}>

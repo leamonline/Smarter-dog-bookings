@@ -403,7 +403,7 @@ this date":
 - **Open today with free slots:** a real **Manage availability** button, by the
   name of the dialog it opens. Not on other dates or once today's slots have
   passed, because the dialog sets same-day online slots.
-- **Every empty day:** **Needs you** links unread messages (`/inbox?filter=unread`) and new
+- **Every empty day:** **Needs you** links chats awaiting reply (`/inbox?filter=awaiting`) and new
   customers awaiting approval (`/humans`) — the two counts already badged in the
   navigation.
 

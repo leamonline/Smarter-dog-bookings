@@ -8,7 +8,7 @@
 //     is "what's Monday looking like?", not "is today empty?";
 //   • an open today offers the one thing that can fill it, Manage availability,
 //     as a real button with the same name as the dialog it opens;
-//   • every empty day surfaces what needs a person anyway — unread messages and
+//   • every empty day surfaces what needs a person anyway — chats awaiting a reply and
 //     customers awaiting approval.
 //
 // Read-only. The next-open-day lookup is useNextOpenDayBrief: it reads
@@ -17,7 +17,7 @@
 import { ChevronRight, Clock3, MessageCircle, UserCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useNextOpenDayBrief } from "../../../hooks/useNextOpenDayBrief";
-import { useWhatsAppUnread } from "../../../supabase/hooks/useWhatsAppUnread";
+import { useAwaitingReply } from "../../../supabase/hooks/useAwaitingReply";
 import { usePendingSignupsCount } from "../../../supabase/hooks/usePendingSignupsCount";
 import { ClosingChecklist } from "./ClosingChecklist.jsx";
 import { Button } from "../../ui/Button.jsx";
@@ -127,11 +127,11 @@ function NeedsYouRow({ to, icon, children }) {
   );
 }
 
-/** Unread conversations and customers awaiting approval: work that waits for nobody's diary. */
+/** Conversations awaiting a reply and customers awaiting approval: work that waits for nobody's diary. */
 function NeedsYou({ isToday, onOpenClosureVisit }) {
-  const { unread, loading: loadingUnread } = useWhatsAppUnread();
+  const { count: awaiting, loading: loadingAwaiting } = useAwaitingReply();
   const { count: pendingSignups, loading: loadingSignups } = usePendingSignupsCount();
-  const otherWork = unread > 0 || pendingSignups > 0;
+  const otherWork = awaiting > 0 || pendingSignups > 0;
 
   return (
     <>
@@ -139,9 +139,9 @@ function NeedsYou({ isToday, onOpenClosureVisit }) {
         <section aria-labelledby="today-needs-you" className="rounded-card border border-brand-paper-line bg-white px-1 py-1">
           <h2 id="today-needs-you" className="px-3 pt-2 text-label text-ink-muted">Needs you</h2>
           <ul className="flex flex-col">
-            {unread > 0 ? (
-              <NeedsYouRow to="/inbox?filter=unread" icon={<MessageCircle size={18} />}>
-                {unread} unread {unread === 1 ? "conversation" : "conversations"}
+            {awaiting > 0 ? (
+              <NeedsYouRow to="/inbox?filter=awaiting" icon={<MessageCircle size={18} />}>
+                {awaiting} {awaiting === 1 ? "conversation" : "conversations"} awaiting reply
               </NeedsYouRow>
             ) : null}
             {pendingSignups > 0 ? (
@@ -155,7 +155,7 @@ function NeedsYou({ isToday, onOpenClosureVisit }) {
       {isToday && (
         <ClosingChecklist
           onOpenClosureVisit={onOpenClosureVisit}
-          otherWork={otherWork || loadingUnread || loadingSignups}
+          otherWork={otherWork || loadingAwaiting || loadingSignups}
         />
       )}
     </>
