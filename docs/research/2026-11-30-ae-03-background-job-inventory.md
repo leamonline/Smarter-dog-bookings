@@ -5,6 +5,58 @@
 **Read against:** branch base `96c0fe0` (AE-00 PR #1355 head), `main@76505a0`
 **Production verified:** **No.** Nothing here was read from the live database. See [Verification still needed](#verification-still-needed).
 
+## December dispatch paths
+
+This supplement covers four paths added after the original inventory. It
+uses committed source at `e49abbe2` on 21 December 2026. The November counts
+and classifications below describe the earlier revision. No live scheduler,
+provider account or production row was inspected.
+
+### Two-minute recovery jobs
+
+Both [staff rescheduling](../../supabase/migrations/20261211102200_staff_reschedule_notification_transport.sql#L444)
+and [emergency invitations](../../supabase/migrations/20261215120000_emergency_rebooking_invitation_recipients.sql#L156)
+schedule a check every two minutes. Each checks its own private table for
+pending work or reserved and sending attempts older than two minutes. The
+[authenticated dispatcher](../../supabase/functions/notify-booking-confirmed/index.ts#L54)
+selects the worker by payload. A wake-up asks the worker to look for work.
+It does not authorise a second provider send.
+
+| Worker | Delivery and recovery |
+|---|---|
+| [Staff reschedule](../../supabase/functions/whatsapp-send/staffReschedule.ts) | The operation and attempt identify the claim. The sender captures a Meta or Twilio receipt. A confirmed unsent WhatsApp attempt may switch to eligible SMS through the database fallback action. Uncertain delivery goes to review. |
+| [Emergency rebooking](../../supabase/functions/emergency-rebooking-notify/dispatch.ts) | Recovery checks the feature switch. The delivery RPC reserves the invitation, marks provider work started and records acceptance. Confirmed non-delivery can use the eligible SMS fallback once. Staff reconcile ambiguous attempts. |
+
+### Waitlist offers
+
+The [waitlist schedule](../../supabase/migrations/20261216100000_customer_waitlist.sql#L207)
+looks every two minutes for future entries with requested services and no
+offer deadline. The [worker](../../supabase/functions/waitlist-offers/index.ts#L173)
+claims through `offer_waitlist_entry` before choosing WhatsApp, email or SMS.
+The final update matches only a pending delivery. Rejection or missing
+configuration expires the hold immediately. An ambiguous send keeps the
+hold. A crash after claim can leave the delivery pending with a non-null
+deadline, outside the schedule's selection. Reconcile the receipt before
+considering a resend.
+
+### Square deposit refunds
+
+The [refund trigger](../../supabase/migrations/20261212153400_square_deposit_payments.sql#L431)
+queues `square-deposit-refund` when a completed, forfeited or pending payment
+becomes refund due. A dispatch error raises a warning and preserves the booking
+change. The [refund worker](../../supabase/functions/_shared/squareDepositRefund.ts)
+uses the key returned by the database. A network failure keeps that key.
+A confirmed failure or rejection permits a new key. Returning from refund
+pending to refund due does not fire the trigger again. Check outstanding
+refunds against Square before recovery. This path is independent of staff
+Terminal checkout.
+
+Before changing retries, exercise a crash between claim and provider call,
+a lost response after acceptance and a failed receipt write. For each path
+check the persisted state, whether a second worker can claim it and whether
+staff can reconcile the result. Use synthetic fixtures and capture no customer
+or provider identifiers.
+
 ## Why this exists
 
 AE-00 found that side effects leave the database through `pg_net` with no
