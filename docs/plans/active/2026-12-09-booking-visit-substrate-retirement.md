@@ -3,7 +3,7 @@ Issue: [#1347](https://github.com/leamonline/Smarter-dog-bookings/issues/1347), 
 Base: `main@67d48ae77047463e37960311d7af8b0937f720f7`
 Last verified: 2026-12-10
 Owners: Leam for direction and approval; Sparky for database ownership; application and function owners to be identified before execution
-Dependencies: #1347 review; preserve #604 as an open customer-notification requirement; #620 remains STOP and is not reopened
+Dependencies: #1347 review and preservation of the released #604 notification path. #620 remains STOP.
 Related requirements: [Booking-policy authority and activation boundary](../../specifications/booking-policy.md); [product requirements](../../product/requirements.md)
 Related ADRs: [ADR 002](../../architecture/decisions/002-separate-visit-authority-from-policy-activation.md), [ADR 003](../../architecture/decisions/003-separate-operation-success-from-notification-delivery.md), [ADR 004](../../architecture/decisions/004-serial-schema-convergence-and-runtime-capabilities.md), [ADR 006](../../architecture/decisions/006-manual-target-verified-database-rollout.md), [ADR 016](../../architecture/decisions/016-architecture-evolution-programme.md)
 
@@ -107,10 +107,10 @@ repository and recorded release facts, not a fresh production catalog read.
 - Customer and staff visit-policy mutation commands remain inactive under
   `previous_day_1500_v1`. This plan does not activate them or treat retirement
   as authorization to change the signed customer policy.
-- **#604 remains open.** Staff rescheduling currently requires manual customer
-  contact under the #620 STOP; visit retirement neither implements nor
-  satisfies the issue's requirement for one durable, observable
-  appointment-level customer notification.
+- **#604 shipped separately.** The [14 December release record](https://github.com/leamonline/Smarter-dog-bookings/issues/604#issuecomment-7683838069)
+  confirms staff reschedule notifications through #1468 and #1481. Preserve
+  the immediate sender, recovery worker, staff review and duplicate protection.
+  This release did not activate wider booking policy.
 
 No production data query or record inspection was performed for this plan.
 
@@ -126,9 +126,8 @@ No production data query or record inspection was performed for this plan.
 - Financial, audit, customer-contact and legally retained data remains
   available in an approved live schema or a verified, access-controlled
   archive.
-- #604 remains visible and unresolved until separately implemented or changed
-  by an explicit owner decision. Until then, the current manual-contact process
-  remains the customer-notification path.
+- Staff rescheduling preserves the released #604 delivery and review path
+  for both individual moves and grouped approvals.
 
 ## Scope
 
@@ -144,7 +143,7 @@ No production data query or record inspection was performed for this plan.
 
 ## Non-goals
 
-- Reopening #620 or starting Tranche B (#607/#610/#604/#609).
+- Reopening #620 or resuming stopped Tranche B work (#607/#610/#609).
 - Moving live authority from booking rows to visits, or performing a
   visit-authority convergence.
 - Activating `previous_day_1500_v1`, changing customer deadlines, or changing
@@ -413,11 +412,9 @@ unavailable state before the supporting schema is contracted.
 - **#1347:** the 2 December plan-to-retire direction authorizes this plan only.
   Leam's review is required before implementation. Sparky owns the database
   objects per the issue comment.
-- **#604:** remains open and deferred. Retirement does not meet its notification
-  acceptance criteria. The current manual-contact procedure remains; any
-  future automated notification must be separately scoped without assuming a
-  visit table, and preserve the accepted operation/delivery separation and
-  `delivery_unknown` handling in ADR 003.
+- **#604:** preserve the [staff notification RPC](../../../supabase/migrations/20261211102200_staff_reschedule_notification_transport.sql#L121),
+  the distinction between a successful move and its delivery outcome, and
+  staff review for ambiguous delivery under ADR 003.
 - **#620 / #603:** the STOP remains closed. This retirement work neither
   authorizes nor depends on the B1–B4 live-convergence sequence. Do not treat
   B1/B2/B4 issue closure as completion; their work packages were closed as not
@@ -439,7 +436,7 @@ unavailable state before the supporting schema is contracted.
 | iOS reminder confirmation or reschedule approval loses grouped semantics | Confirm release status and approved behaviour first; preserve or explicitly retire the caller before schema removal |
 | Financial, refund, credit or incident history is deleted or becomes untraceable | Data classification, archive integrity and restore rehearsal; retain records in a suitable successor where required |
 | Account merge or booking triggers fail after visit objects are removed | Replace latest effective function/trigger definitions first; pgTAP the merge and all booking write paths |
-| #604 is silently treated as satisfied or abandoned | Keep it open and manual-contact behaviour visible; require a separate owner decision and design |
+| Retirement loses or duplicates a #604 notification | Test grouped moves, recovery, staff review and retry protection before removing any dependency |
 | Old code is rolled back against a contracted schema | Enforce a minimum compatible application/function version and a rollback cut line before drop; after drop, recover forward |
 | Migration is applied to the wrong project or in the wrong order | Exact named target, reviewed migration, staging rehearsal and the manual approval-gated production workflow |
 
@@ -519,8 +516,8 @@ It is based on repository source, migrations and tests at
 `main@67d48ae77047463e37960311d7af8b0937f720f7`, plus the recorded 7 December
 iOS migration evidence. It does not establish live row counts, deployed Edge
 versions or installed-client use. No production query, export or other
-production operation is in scope. #604 remains open and unsatisfied; the #620
-STOP and inactive-policy boundary remain unchanged.
+production operation is in scope. The separate #604 release leaves the #620
+STOP and inactive-policy boundary unchanged.
 
 | Workflow | Current behaviour | Preserve | Proposed retirement/replacement approach | Dependencies and acceptance evidence | Owner decision(s) needed |
 |---|---|---|---|---|---|
@@ -528,7 +525,7 @@ STOP and inactive-policy boundary remain unchanged.
 | Customer rescheduling | The customer RPC locks the selected source and delegates to the existing atomic reschedule command. Its wrapper resolves included visit rows when `visit_id` exists, otherwise falls back to `group_id` or the selected booking; a staff-capacity override returns `SDR01` rather than moving directly. The ordinary wizard sends an override request when approval is required. | Preserve source ownership, status/deadline rules, complete-group mutation, exact replay, no partial move, existing receipts/error codes and the rule that an override cannot use the ordinary direct path. Keep current legacy policy semantics; do not activate v1. | Keep `reschedule_customer_booking` as the supported booking-oriented API, but decouple its group resolution from visits only after an approved identity rule exists. Maintain the old API for supported clients through a compatible migration window. | [Current iOS/reschedule migration](../../../supabase/migrations/20261201160000_ios_customer_confirm_payment_reschedule.sql), [atomic reschedule test](../../../supabase/tests/117_customer_reschedule.test.sql), [iOS/reschedule pgTAP](../../../supabase/tests/275_ios_customer_confirm_payment_reschedule.test.sql), [lock-order test](../../../supabase/tests/277_ios_confirm_reschedule_lock_order.test.sql), [web wizard test](../../../src/components/customer/booking/BookingWizard.partialReschedule.component.test.tsx). Acceptance: assert the rows actually changed, atomicity and replay; test stale source, denied status, deadline and override refusal. | Approve which booking-row set constitutes one reschedulable appointment when a visit ID is absent, malformed or spans more than one `group_id`; ambiguous membership must remain fail-closed. Confirm supported web/iOS RPC compatibility window. |
 | Pending staff approvals | On the override path, `BookingWizard` calls `request_customer_override_reschedule`; the request is bound to the source visit, human and source revision and does not move bookings. Staff approve or deny from the todo; approval moves the included rows atomically and reapplies the override, while denial leaves the diary unchanged. A linked todo and request history are retained. | Preserve the human decision, request ID, immutable source identity, proposed dog/date/slot set, revision check, reason, decision/audit state and linked todo. Never auto-approve, auto-deny or discard open work during retirement. | Keep the existing manual-approval behaviour only if the owner accepts it as a retained feature. Before removing visit commands, drain open requests using the current path or port them with equivalent identity, revision and staff/customer handling. This is not authorization for B1–B4 automation. | [Request/decision migration](../../../supabase/migrations/20261205120000_ios_confirm_visit_and_approval_dates.sql), [pgTAP approvals](../../../supabase/tests/175_customer_override_reschedule_approval.test.sql), [wizard test](../../../src/components/customer/booking/BookingWizard.partialReschedule.component.test.tsx), [staff todo tests](../../../src/components/modals/TodoModal.rescheduleRequest.component.test.jsx). Acceptance: pending requests make no booking change; approve/deny, stale revision, replay and linked-todo outcomes are asserted against persisted rows. | Decide whether this manually reviewed override feature remains supported after visit retirement; choose disposition for pending and waiting requests and linked todos/reservations. No live counts were read. |
 | Multi-dog appointments | Booking lines store one dog/service each; customer group creation assigns `group_id`, while the compatibility visit is also used as an appointment aggregate. Rescheduling can use visit membership. Reminder fan-in is different: it combines all eligible bookings for one human and date, even if they came from separate booking sessions. | Preserve all-or-none group writes and moves, the 1–4 customer limit, dog/service/add-on/price/payment values, per-dog operational status, stable receipt identity and distinction between separate appointments and a customer’s same-day reminder set. | Keep booking lines and existing group contracts. Do not treat `group_id`, same-day aggregation and `booking_visits` as interchangeable. Before dual-write stops, approve and test a booking-row identity/selection rule for each whole-appointment operation; fail closed when it cannot reconstruct current membership. | [Customer write and capacity tests](../../../supabase/tests/100_customer_write_permissions.test.sql), [customer reschedule tests](../../../supabase/tests/117_customer_reschedule.test.sql), [iOS group/reschedule tests](../../../supabase/tests/275_ios_customer_confirm_payment_reschedule.test.sql), [reminder grouping source](../../../supabase/functions/notify-booking-reminder/index.ts). Acceptance: single/multi-dog create, reschedule and replay preserve the exact affected rows; separate appointments on one date are not accidentally moved or confirmed together. | Approve the definition of “one appointment” independent of visit IDs, including treatment of legacy rows with null or conflicting group IDs and multiple appointments on the same customer/date. |
-| Reminders | `notify-booking-reminder` sends one combined reminder per human/date and filters the booking rows for each intended recipient. `reminder-send` expands a selected booking to the customer’s active bookings that day, refuses cancelled/no-show or whole-day-closed bookings, and follows the current channel/push rules. Visit IDs are used to decide whether an iOS Confirm action can safely target one visit. Partial-day closures keep existing bookings and do not suppress their reminders. | Preserve reminder eligibility, per-customer/day fan-in, recipient/trusted-contact filtering, accurate dog/time content, deduplication, channel policy, opt-outs and the distinction between provider acceptance and delivery. Ambiguous send outcomes must not cause blind fallback/retry. Reminders must not be presented as satisfying #604’s post-reschedule notification requirement. | Remove visit reads from reminder grouping while retaining the existing booking/human/date algorithm. Port the Confirm action to a proven booking-row group contract or retire it through the supported-client process before removing its RPC; do not add a new reschedule-intent system under this retirement plan. | [Reminder Edge source](../../../supabase/functions/notify-booking-reminder/index.ts), [staff reminder source](../../../supabase/functions/reminder-send/index.ts), [push grouping tests](../../../supabase/functions/_shared/reminderPush.test.ts), [send contract](../../../src/security/reminderSendContract.test.ts), [delivery contract](../../specifications/notification-delivery.md). Acceptance: same-date fan-in, separately booked appointments, recipient filtering, closed/no-show suppression and Confirm eligibility are tested; channel outcomes remain truthful. | Decide whether iOS Confirm remains supported and the exact behavior when one customer has multiple appointments on the same date. Keep the #604 manual-contact requirement visible until #604 is separately met or changed. |
+| Reminders | `notify-booking-reminder` sends one combined reminder per human/date and filters the booking rows for each intended recipient. `reminder-send` expands a selected booking to the customer’s active bookings that day, refuses cancelled/no-show or whole-day-closed bookings, and follows the current channel/push rules. Visit IDs are used to decide whether an iOS Confirm action can safely target one visit. Partial-day closures keep existing bookings and do not suppress their reminders. | Preserve reminder eligibility, per-customer/day fan-in, recipient/trusted-contact filtering, accurate dog/time content, deduplication, channel policy, opt-outs and the distinction between provider acceptance and delivery. Ambiguous send outcomes must not cause blind fallback/retry. Reminders must not be presented as satisfying #604’s post-reschedule notification requirement. | Remove visit reads from reminder grouping while retaining the existing booking/human/date algorithm. Port the Confirm action to a proven booking-row group contract or retire it through the supported-client process before removing its RPC; do not add a new reschedule-intent system under this retirement plan. | [Reminder Edge source](../../../supabase/functions/notify-booking-reminder/index.ts), [staff reminder source](../../../supabase/functions/reminder-send/index.ts), [push grouping tests](../../../supabase/functions/_shared/reminderPush.test.ts), [send contract](../../../src/security/reminderSendContract.test.ts), [delivery contract](../../specifications/notification-delivery.md). Acceptance: same-date fan-in, separately booked appointments, recipient filtering, closed/no-show suppression and Confirm eligibility are tested; channel outcomes remain truthful. | Decide whether iOS Confirm remains supported and the exact behavior when one customer has multiple appointments on the same date. Preserve the separate #604 reschedule notification path. |
 | Salon-closure tasks | Whole-day close creates immutable `closure_rearrangement` todos linked to `booking_visit_id` and date. The staff completion RPC takes the date lock and refuses completion while an active booking remains on that closed date, unless staff reopened the day. Partial-day closures instead use seat blocks, keep existing bookings visible as NEEDS ATTENTION and do not move/cancel them or change reminders. | Preserve task existence and history, the task-to-appointment association, race-safe completion check, closed-day enforcement and the partial-day closure/seat-block behavior. Never complete or delete an open task just to remove its FK. | Keep closure behavior unchanged while replacing the visit reference with an approved stable booking-row/group reference or a carefully specified immutable booking snapshot. Retain the guarded completion RPC semantics; do not auto-move or cancel bookings. Leave partial-day closure enforcement on existing seat blocks. | [Closure integrity migration](../../../supabase/migrations/20260728214151_closure_integrity.sql), [legacy task repair](../../../supabase/migrations/20260729062815_closure_legacy_active_task_repair.sql), [partial-day closures](../../partial-day-closures.md), [closure tests](../../../supabase/tests/177_closure_integrity.test.sql) and [178](../../../supabase/tests/178_closure_legacy_task_repair.test.sql). Acceptance: task remains open while any covered active booking remains; completion and reopening races are covered; partial closures still block both seats and retain NEEDS ATTENTION display. | Decide what immutable appointment membership a closure task tracks after a group changes, and whether task history should retain original booking IDs when a booking is moved, cancelled or merged. |
 | iOS compatibility | The native app uses the same booking create and reschedule RPCs, and its reminder action calls `confirm_customer_booking`. The current SQL confirms every Booked row in a visit and updates visit revision/request state; push Confirm is only eligible when one visit is proven. The 7 December workflow records both relevant iOS migrations in the production migration ledger, while the API contract/README still say the RPC is not deployed. This is historical migration evidence, not proof of installed-client use. | Keep supported iOS builds on a compatible create/reschedule contract; never let schema removal produce an unexplained RPC failure. Preserve confirmation responses and safe failure behavior if the action remains supported. | Keep booking-oriented create/reschedule RPCs. Either make Confirm visit-independent with an approved group contract and compatibility tests, or retire the action in a versioned client path with a backend compatibility/tombstone window. Reconcile stale docs only after owner decision and evidence; do not infer client inactivity from source or a Debug/Release note. | [iOS contract](../../ios-api-contract.md), [iOS API source](../../../ios/SmarterDog/SupabaseBookingClient.swift), [reminder action](../../../ios/SmarterDog/BookingReminder.swift), [Swift tests](../../../ios/AuthCoreTests/BookingReminderTests.swift), [pgTAP 275](../../../supabase/tests/275_ios_customer_confirm_payment_reschedule.test.sql), [276](../../../supabase/tests/276_ios_confirm_visit_and_approval_dates.test.sql), [277](../../../supabase/tests/277_ios_confirm_reschedule_lock_order.test.sql). Acceptance: supported app build passes API-contract tests and backend command tests; old supported build has a safe, explicit outcome. | Name the supported iOS release/build window, determine whether reminder Confirm is retained, and approve a compatibility retirement path. Production telemetry/client inventory is explicitly deferred to separately authorized checks. |
 | Customer-account merges | Staff-only `merge_humans` locks both accounts, reassigns dogs/bookings and operational references, re-homes legacy visits and deletes empty visits/lineages; it refuses v1 visits. It merges conversations, contacts, cancellation history and deposit-required flags. It does not rehome visit-linked requests, visit deposits or transfer reservations; those children can block visit deletion through non-cascading FKs. | Preserve staff authorization, deterministic lock order, all customer/booking/conversation/contact history, STOP/opt-out provenance, deposit requirement state and atomic failure. Never delete or orphan request, reservation, deposit or audit evidence. | Keep merges available only after separately replacing visit creation/re-homing. Explicitly preserve or safely block any merge with unresolved visit-linked child records; do not silently loosen the v1/manual-review refusal or rewrite immutable request identity. | [Latest merge migration](../../../supabase/migrations/20261129120500_merge_humans_visits_app_conversations_deposits.sql), [merge tests](../../../supabase/tests/271_merge_humans_visits_and_app_conversations.test.sql), [STOP merge provenance](../../../supabase/tests/247_whatsapp_merge_stop_provenance.test.sql). Acceptance: legacy merge succeeds with preserved references; pending/closed requests, todos, deposits and reservations are either safely retained/ported or leave both accounts unchanged; v1 refusal and opt-out tests remain green. | Decide how winner/loser identity applies to pending requests, audit and financial history; whether unresolved child rows keep the merge blocked; who can resolve them. No production occurrence/count is known. |
@@ -559,8 +556,7 @@ Review the matrix above and record accepted preservation, retirement or
 replacement choices, together with the named owner and acceptance tests.
 Resolve its explicit questions for appointment identity, manual approvals,
 iOS support, closure-task identity, account merges and financial retention.
-Keep #604's manual-contact requirement and open status visible; decide
-separately whether it remains future work or needs a replacement design.
+Map the released #604 operation identity and delivery evidence before proposing any contract change.
 
 **Exit:** owner-approved behaviour matrix and retention schedule; no unresolved
 policy or customer-promise choice is hidden in implementation. This exit is
@@ -586,13 +582,13 @@ booking, Edge, iOS, account-merge and support-tool dependency. Replace/gate
 `merge_humans`'s visit creation/re-homing before stopping the compatibility
 dual-write. Drain or safely port pending/waiting change requests, linked staff
 to-dos and held reservations without losing their identities or decisions.
-Preserve existing booking-row behaviour and the current manual customer-contact
-process. Do not introduce a visit-authority command or activate v1 policy. Keep
+Preserve booking-row behaviour and the #604 sender, recovery and staff
+review paths. Do not introduce a visit-authority command or activate v1 policy. Keep
 all visit schema and ordinary compatibility writes during this stage.
 
 **Exit:** tests and source inventory show no supported runtime consumer
-requires the retiring contract; deployed-version evidence agrees; #604 is
-still explicitly unresolved or has a separately approved replacement plan.
+requires the retiring contract. Deployed-version evidence agrees and tests
+confirm the #604 recovery and review paths still work.
 
 ### Stage 4 — Stop compatibility dual-write and observe
 
@@ -628,8 +624,7 @@ no dependent application or function is merged against a missing contract.
 Run post-removal smoke checks for booking creation, edit, reschedule, cancel,
 reminders, customer access, account merge, capacity and retained financial
 history. Confirm no policy activation. Record release evidence, archive
-retention and restore ownership. Keep #604 open unless its own acceptance
-criteria are met or the owner explicitly changes the requirement.
+retention and restore ownership. Verify the #604 path after rollout.
 
 ## Testing
 
@@ -697,9 +692,8 @@ dual-write paths have been removed or retained with a documented reason;
 current booking, customer, iOS, Edge, financial and account-merge behaviour is
 verified at the exact release SHA; archived data has passed a restore check;
 the rollback/forward-recovery boundary is exercised; no customer data or
-financial evidence is lost; `previous_day_1500_v1` remains inactive; and #604
-is still open unless its own requirement is met or explicitly changed by the
-owner.
+financial evidence is lost, `previous_day_1500_v1` remains inactive and #604
+continues to work for individual and grouped moves.
 
 ## Open questions
 
@@ -717,10 +711,8 @@ owner.
    request, deposit, transfer reservation or non-legacy visit? The current
    function does not rehome those dependent request/financial rows and refuses
    non-legacy visits.
-5. Does #604 remain a future customer-notification requirement using a
-   separately approved booking-operation identity, or does the owner intend
-   to change that requirement? Until decided, manual contact remains and #604
-   is not satisfied by retirement.
+5. Which operation identifiers and delivery records must survive retirement
+   so #604 recovery and staff review remain safe across retries?
 6. What observation window and low-PII evidence are sufficient before stopping
    the dual-write?
 7. Which separately authorized production catalog, aggregate request/merge,
@@ -728,6 +720,10 @@ owner.
    and what exact project reference and permitted data scope apply?
 
 ## Checkpoint
+
+The following records the original 10 December handoff. The 14 December
+release above supersedes its statement about #604. The draft and approval
+boundaries remain unchanged.
 
 - **Revision and ownership:** Draft Stage 1 proposal on
   `leamonline-visit-convergence-readiness`, based on
