@@ -116,3 +116,43 @@ The production migration check is independent.
    Payments, and verify staff config again. Restore the previous webhook build,
    subscription and settings only after reconciliation. Preserve the ledger
    and attempt history. Record synthetic results and release identifiers only.
+
+### Staging results, 21 December 2026 (22:13 to 22:16 UTC)
+
+Run against `square-terminal` v11 and `square-deposit-webhook` v27, both built
+from `1a62a90`, with both migrations applied. Square sandbox, a temporary staff
+sign-in and six made-up bookings, called over HTTPS as the website calls it.
+The screens themselves were not driven. All test records were deleted afterwards.
+
+| Case | Result |
+|---|---|
+| Paid £1, status polled | Settled once: Paid in Full, card, £1.00, Completed, Payment ID stored |
+| Paid £1, never polled | Settled by Square's webhook alone, about 2 seconds after the attempt opened |
+| Start answer lost, then paid | Attempt stayed open, a cancel did not close it, two simultaneous status reads resent it, one settlement |
+| Customer cancels / times out | Attempt `CANCELED` (`BUYER_CANCELED` / `TIMED_OUT`), booking still unpaid |
+| Staff cancel from a second session | Attempt `CANCELED` (`SELLER_CANCELED`), booking still unpaid |
+| Second session presses Card | Refused with 409, nothing sent |
+| Second session records **cash** while the card is on the Terminal | **Accepted, and Square also took the card.** Cash record kept, attempt `already_paid` |
+
+The never-polled case settles `terminal.checkout.updated` delivery: only that
+branch of the webhook, or a status read, can settle an attempt, and there was no
+status read. Every Square delivery seen in the log answered 200.
+
+The customer-cancel, timeout and lost-answer attempts were opened with
+`begin_square_terminal_checkout` directly, naming the sandbox device, so the
+staging device secret was not changed.
+
+Not covered: a Payment total that differs from the amount asked for. The sandbox
+always takes the amount sent, so that rule rests on the automated tests and the
+rolled-back database check in [migrations.md](migrations.md). The existing
+deposit flow was not re-run.
+
+Open before going live:
+
+1. **Double payment from a second screen.** The wait is held only in the page or
+   phone that started it. Another screen, or the same page after a reload, still
+   offers Cash, and the database accepts it. The "refund one of them" warning
+   reaches only a screen that is still waiting on that attempt.
+2. **"Cancelled. Nothing was taken." can be untrue.** If the answer to `start` is
+   lost, pressing Cancel shows that line on the website and the iPhone without
+   asking the server, although the Terminal may still be able to take the card.

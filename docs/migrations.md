@@ -38,8 +38,9 @@ File SHA-256 `a3244ea0aab0c5a574c595251b289249f38973be8f07ae7d137e76da5ec71eaf`
 one ledger statement with the trimmed SHA-256 above, `SECURITY DEFINER`, an empty
 `search_path` and execute for `service_role` alone. A transaction that was always rolled
 back then confirmed each refusal, a verified £48 settlement, a harmless repeat and a late
-completion after a local cancel. It called the database function directly: no Square
-sandbox payment has been taken through the Edge Functions since this guard was applied.
+completion after a local cancel. Sandbox payments were then taken through the Edge
+Functions with this guard in place on the same day; see the
+[staging results](square-terminal.md#staging-results-21-december-2026-2213-to-2216-utc).
 
 ## Inbox read marker permissions — pending release
 
