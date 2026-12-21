@@ -77,11 +77,39 @@ test.describe("Responsive directories", () => {
 
     const dogCard = dogCards.first();
     await expect(
-      dogCard.getByText(/^(Small|Medium|Large|Size unknown)$/),
+      dogCard.getByText(/^(Small|Medium|Large|No size)$/),
     ).toBeVisible();
     await expect(
       dogCard.getByRole("button", { name: /View profile for/i }),
     ).toBeVisible();
     await expectBalancedDirectory(dogCards, testInfo.project.name);
+
+    const heights = await dogCards.evaluateAll((cards) =>
+      cards.map((card) => Math.round(card.getBoundingClientRect().height)),
+    );
+    expect(new Set(heights).size).toBe(1);
+  });
+
+  test("a dog card opens the profile, but its alert triangle does not", async ({ page }) => {
+    await page.goto("/dogs");
+    const card = page.getByRole("article", { name: "Max", exact: true });
+    const alert = card.getByRole("button", { name: "High-risk alert: Bites / Nips" });
+
+    await alert.focus();
+    await page.keyboard.press("Enter");
+    await expect(card.getByText("Bites / Nips")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(card.getByText("Bites / Nips")).toBeHidden();
+    await page.keyboard.press("Enter");
+    await expect(card.getByText("Bites / Nips")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(card.getByText("Bites / Nips")).toBeHidden();
+
+    await alert.click();
+    await expect(card.getByText("Bites / Nips")).toBeVisible();
+    await expect(page).not.toHaveURL(/\/dogs\/d2/);
+
+    await card.getByText("Owner", { exact: true }).click();
+    await expect(page).toHaveURL(/\/dogs\/d2/);
   });
 });

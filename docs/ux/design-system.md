@@ -242,8 +242,18 @@ A filled 14px flag in `text-brand-coral-text` marks the warning. Keep the
 words in the card ink for contrast. The decorative flag has no interaction
 or tooltip. Every warning is in the strip's accessible name. Lifting the
 card reveals a coral Safety bubble with an ordered sequence of list items,
-one per warning. Grouped visits name the dog in each heading. Directory cards
-still use `SafetyAlertChip`.
+one per warning. Grouped visits name the dog in each heading. Customer directory
+cards still use `SafetyAlertChip`.
+
+Dogs Directory cards (`DogDirectoryCard`) split into the dog on the left and the
+owner on the right. Every line truncates, so all cards share one height. A press
+anywhere opens the profile, but the dog's name is the only profile button: the
+card is never itself a button or link, because it holds a phone link, Message and
+the alert triangle. That triangle (`SafetyAlertPopover`) is solid coral for
+"High-risk alert" and outlined mustard for "Take care", from `safetyLevel`
+(`src/engine/safetyOrder.ts`): `behaviour` warnings and free text are high risk,
+`caution` and `information` are take care. Hover, focus, click or tap lists every
+warning in words. Columns follow the grid's own width, not the screen's.
 
 `ToggleChip` is the on/off pill (a filter, an add-on, a channel): a real button with
 `aria-pressed`, a tick when pressed so colour is never the only signal, and the

@@ -20,16 +20,21 @@ export function SkeletonBlock({ className = "", style }) {
 // Internal alias so existing callers inside this file don't change.
 const Block = SkeletonBlock;
 
-export function CardGridSkeleton({ rows = 3, cols = 3 }) {
+export function CardGridSkeleton({
+  rows = 3,
+  cols = 3,
+  className = "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4",
+  cardClassName = "h-[140px]",
+}) {
   const cells = rows * cols;
   return (
     <div
       role="status"
       aria-label="Loading directory"
-      className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
+      className={className}
     >
       {Array.from({ length: cells }).map((_, i) => (
-        <div key={i} className="bg-white rounded-tile border border-slate-200 overflow-hidden h-[140px] flex flex-col">
+        <div key={i} className={`bg-white rounded-tile border border-slate-200 overflow-hidden flex flex-col ${cardClassName}`}>
           <Block className="h-[3px] rounded-none" />
           <div className="p-3.5 px-4 flex-1 flex flex-col gap-2">
             <Block className="h-4 w-2/3" />
