@@ -130,7 +130,7 @@ export function buildLine(
     const e = opts.err;
     // PostgREST errors are plain objects with a message, not Error instances.
     const obj = e !== null && typeof e === "object" ? (e as { name?: unknown; message?: unknown }) : null;
-    line.error_name = e instanceof Error ? e.name : typeof obj?.name === "string" ? redact(obj.name).slice(0, 60) : typeof e;
+    line.error_name = typeof obj?.name === "string" ? redact(obj.name).slice(0, 60) : typeof e;
     const msg = e instanceof Error ? e.message : typeof e === "string" ? e : typeof obj?.message === "string" ? obj.message : "";
     if (msg) line.error_message = redact(msg).slice(0, MAX_ERROR_MESSAGE);
   }
