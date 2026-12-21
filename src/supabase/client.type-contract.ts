@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "./client";
 import { customerSupabase } from "./customerClient";
+import type { getImmediateSlots } from "./rpc";
 import type { Database } from "./database.types";
 
 type Equal<Left, Right> =
@@ -32,6 +33,19 @@ staffClient.from("not_a_real_table");
 // @ts-expect-error Made-up RPCs are rejected by the generated schema.
 customerClient.rpc("not_a_real_rpc");
 
+// All three callers depend on the server supplying the London date.
+type ImmediateSlots = Database["public"]["Functions"]["get_immediate_slots"];
+type ImmediateSlotsNoArguments = Assert<Equal<ImmediateSlots["Args"], never>>;
+type ImmediateSlotsShape = Assert<
+  Equal<ImmediateSlots["Returns"], Array<{ setting_date: string; slot: string }>>
+>;
+type ImmediateSlotsInferred = Assert<
+  Equal<Awaited<ReturnType<typeof getImmediateSlots>>["data"], ImmediateSlots["Returns"] | null>
+>;
+
 export type ClientTypeContract =
+  | ImmediateSlotsNoArguments
+  | ImmediateSlotsShape
+  | ImmediateSlotsInferred
   | StaffClientIsGenerated
   | CustomerClientIsGenerated;
