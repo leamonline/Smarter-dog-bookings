@@ -9,6 +9,8 @@
 // Tiers, not decoration. The primary action is the filled one, ordinary
 // operations are outlined, reference and reversal items are quiet. That is what
 // makes "the next thing to do" obvious without giving every row a colour.
+import { Button } from "../../../ui/Button.jsx";
+
 const BASE =
   "flex min-h-11 items-center justify-center rounded-md px-4 text-[15px] font-medium " +
   "outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-50 " +
@@ -82,25 +84,25 @@ export function StackActions({ actions, onSelect, tone, dogName, busy = false, g
     return (
       <div data-stack-actions={group} className="mt-1.5 flex flex-wrap items-center gap-x-4">
         {actions.map((action) => {
-          const linkClass =
-            "inline-flex min-h-11 items-center text-sm font-medium underline decoration-black/25 " +
-            "underline-offset-[3px] outline-none hover:decoration-current disabled:opacity-50 " +
-            "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2";
-          const style = { color: tone.ink, outlineColor: tone.ink };
+          // Button's link variant gives the underline and focus ring; the
+          // card's tone colours the text, and min-h-11 keeps the 44px target.
+          const linkClass = "min-h-11 decoration-black/25 underline-offset-[3px] hover:decoration-current";
+          const style = { color: tone.ink };
           const select = (e) => {
             e.stopPropagation();
             onSelect(action);
           };
           return action.href ? (
-            <a key={action.id} href={action.href} aria-label={`${action.label} about ${dogName}`}
+            <Button key={action.id} as="a" variant="link" href={action.href}
+              aria-label={`${action.label} about ${dogName}`}
               onClick={select} className={linkClass} style={style}>
               {action.label}
-            </a>
+            </Button>
           ) : (
-            <button key={action.id} type="button" aria-label={`${action.label} — ${dogName}`}
-              disabled={busy} aria-busy={busy || undefined} onClick={select} className={linkClass} style={style}>
+            <Button key={action.id} variant="link" aria-label={`${action.label} — ${dogName}`}
+              disabled={busy} onClick={select} className={linkClass} style={style}>
               {action.label}
-            </button>
+            </Button>
           );
         })}
       </div>
