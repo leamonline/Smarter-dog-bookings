@@ -22,6 +22,25 @@ RLS on, one `SELECT` policy (`staff_read_terminal_checkouts`) and the unique one
 index; `authenticated` holds `SELECT` only and `anon` nothing; both functions are
 `SECURITY DEFINER` with `search_path` empty and executable by `service_role` alone.
 
+### Settlement guard — staging applied 21 December 2026, production pending
+
+`20261221210000_square_terminal_settlement_guard.sql` replaces
+`record_square_terminal_checkout` with the same signature and grants. It ignores a
+message for a different Square checkout, refuses `COMPLETED` without a Payment ID and a
+positive amount, and keeps the first Payment and amount once completed. Apply it straight
+after `20261218120000`.
+
+File SHA-256 `a3244ea0aab0c5a574c595251b289249f38973be8f07ae7d137e76da5ec71eaf`
+(trailing whitespace trimmed: `102b8b50bb465afa3512dbeea0e54d551e026f9a83b188752e3687b17f12a9b2`).
+
+**Staging** (`btjnxvgkpdbfrrqxvkfj`): applied through Supabase MCP under name
+`square_terminal_settlement_guard`, ledger version `20261221215937`. Read-back confirmed
+one ledger statement with the trimmed SHA-256 above, `SECURITY DEFINER`, an empty
+`search_path` and execute for `service_role` alone. A transaction that was always rolled
+back then confirmed each refusal, a verified £48 settlement, a harmless repeat and a late
+completion after a local cancel. It called the database function directly: no Square
+sandbox payment has been taken through the Edge Functions since this guard was applied.
+
 ## Inbox read marker permissions — pending release
 
 `20261216220100_restrict_inbox_read_marker.sql` removes the direct anonymous
