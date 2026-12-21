@@ -271,7 +271,10 @@ behaviour. Since November 2026 every DayCard is 128px — a 72px strip and a
 that 72px strip, in its two lines: time, name, balance and status pill; then
 safety, delivery problem, breed · service · surname and the timing ("1 hr 50
 min late", "waiting 25 min", "On the way"). Nothing essential goes in the face,
-which only the last card shows.
+which only the last card shows. The circle at the start is a picture, never a
+button. The dog's next step is a labelled 44px `data-day-step` button on the
+right, filled in the card's ink so it cannot be mistaken for the outlined status
+pill, and its accessible name starts with the words it shows.
 
 ## Security check
 
