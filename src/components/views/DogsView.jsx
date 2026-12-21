@@ -439,7 +439,7 @@ export function DogsView({
 
       {/* Footer */}
       <div className="mt-5 flex items-center justify-between flex-wrap gap-2.5">
-        <div className="text-body text-slate-500">
+        <div className="text-body text-ink-muted">
           {isSearching ? (
             <span className="italic">Searching…</span>
           ) : (
