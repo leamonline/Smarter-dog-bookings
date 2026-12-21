@@ -24,16 +24,16 @@
   },
   "dependencies": {
     "@emailjs/browser": "^4.4.1",
-    "@supabase/supabase-js": "^2.120.0",
+    "@supabase/supabase-js": "^2.120.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-ga4": "^3.0.1",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^6.9.1",
@@ -54,7 +54,7 @@
     "rollup-plugin-visualizer": "^7.3.0",
     "sharp": "^0.35.6",
     "tailwindcss": "^4.1.17",
-    "vite": "^8.4.2",
+    "vite": "^8.4.4",
     "vite-plugin-compression": "^0.5.1",
     "vitest": "^5.0.0",
     "vitest-axe": "^0.1.0",
