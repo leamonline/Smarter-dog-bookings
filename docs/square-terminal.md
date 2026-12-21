@@ -23,7 +23,7 @@ is recorded straight away as before.
 |---|---|
 | `public.square_terminal_checkouts` | One row per attempt. Staff can read it; only the service role writes. One open attempt per booking (unique partial index) |
 | `begin_square_terminal_checkout` | Locks the booking, refuses one that is not Ready for collection, already Paid in Full, or already on the Terminal, and opens the attempt. Stable `DETAIL` codes: `terminal_bad_amount`, `terminal_booking_not_found`, `terminal_not_ready`, `terminal_already_paid`, `terminal_in_progress` |
-| `record_square_terminal_checkout` | Records what Square says and settles the booking the first time it reads `COMPLETED`. Safe to call any number of times, in any order. A finished attempt never reopens, but a late `COMPLETED` always wins, so money Square took always reaches the booking |
+| `record_square_terminal_checkout` | Records what Square says and settles the booking the first time it reads `COMPLETED`. Safe to call any number of times, in any order. A finished attempt never reopens, but a late `COMPLETED` always wins, so money Square took always reaches the booking. Since `20261221210000` it also ignores a message for a different Square checkout, refuses `COMPLETED` without a Payment ID and a positive amount, and keeps the first Payment and amount once completed; the reason comes back as `ignored` |
 | `square-terminal` Edge Function | Staff only. `config`, `start`, `status`, `cancel`. The attempt id is the Square idempotency key and `reference_id`, so a lost answer is resent without charging twice |
 | `square-deposit-webhook` | Also hears `terminal.checkout.updated` and calls the same record function. Whichever of the phone's poll and the webhook arrives first settles the booking; the other changes nothing |
 | iPhone (`StaffTerminal.swift`) | Shows "Waiting for card on the Terminal… £47" with **Cancel card payment**, then the result. Polls every 2 seconds for up to about 5 minutes |
@@ -56,8 +56,8 @@ function's CORS allowlist. The default list covers smarterdog.co.uk; a Vercel
 preview needs `SQUARE_TERMINAL_ALLOWED_ORIGINS` (comma-separated) to include it.
 The iPhone sends no Origin and is allowed by its staff sign-in alone.
 
-The migration `20261218120000_square_terminal_checkouts.sql` must be applied
-first, and the Square webhook subscription needs the
+The migrations `20261218120000_square_terminal_checkouts.sql` and
+`20261221210000_square_terminal_settlement_guard.sql` must be applied first, in that order, and the Square webhook subscription needs the
 `terminal.checkout.updated` event added (same URL as the deposit events).
 
 ### Sandbox
