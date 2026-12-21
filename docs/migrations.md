@@ -1,5 +1,27 @@
 # Migration history
 
+## Square Terminal check-out (#1537) — staging applied 21 December 2026, production pending
+
+`20261218120000_square_terminal_checkouts.sql` adds `public.square_terminal_checkouts`
+(one row per card attempt, staff read-only through RLS) and two service-role-only
+functions, `begin_square_terminal_checkout` and `record_square_terminal_checkout`.
+It is additive: no booking gate, capacity rule or existing policy changes. Nothing
+reaches a Terminal until the Edge Function secrets in [square-terminal.md](square-terminal.md)
+are set. Apply to production before merging the frontend.
+
+File SHA-256 `ba3ac15d306101104806270156a42a0b7acce6f069f436009776e6bfac59547c`
+(trailing whitespace trimmed: `745a836bd8c762e6c8bffca0bcb020f7bbb6060945251d35b758ab078bf3ac94`).
+
+**Staging** (`btjnxvgkpdbfrrqxvkfj`, `ACTIVE_HEALTHY`): applied on 21 December 2026
+through Supabase MCP under name `square_terminal_checkouts`, ledger version
+`20261221162455`, using the exact SQL from the branch head. The staging workflow
+permits only `main`, so this unmerged migration used the explicitly targeted MCP
+route. Independent read-back confirmed: the ledger row holds one statement whose
+trimmed SHA-256 equals the committed file's (above); the table exists with 14 columns,
+RLS on, one `SELECT` policy (`staff_read_terminal_checkouts`) and the unique one-open-attempt
+index; `authenticated` holds `SELECT` only and `anon` nothing; both functions are
+`SECURITY DEFINER` with `search_path` empty and executable by `service_role` alone.
+
 ## Inbox read marker permissions — pending release
 
 `20261216220100_restrict_inbox_read_marker.sql` removes the direct anonymous
