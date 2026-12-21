@@ -327,8 +327,22 @@ It remains a single-dog pre-filter: group placement is the allocator's job
 (`groupAllocations`, which the Flow also uses to drop days with no drop-off
 time), and the trigger stays the final authority.
 `supabase/tests/252_availability_rpc_matches_trigger.test.sql` pins each rule.
-- `get_immediate_slots()` — the customer-safe read (portal "Today — last
-  minute" entry + Flow), returning today's still-bookable flagged slots.
+- `get_immediate_slots()` returns same-day candidates. The current
+  [SQL definition](../supabase/migrations/20261215110000_emergency_rebooking_reservations_and_commands.sql#L188)
+  takes no arguments and returns `setting_date date, slot text` in slot order.
+  Only authenticated and service-role callers have execute grants. The read
+  excludes active emergency reservations, closed days, inactive or unflagged
+  slots, slots with both seats blocked and starts less than 30 minutes away
+  in Europe/London. It does not count existing bookings or allocate dogs.
+
+| Consumer | Result handling on a successful read | Reported RPC error |
+|---|---|---|
+| [Web repository](../src/supabase/repositories/bookingsRepo.ts#L151) via [RPC wrapper](../src/supabase/rpc.ts#L376) | Groups the rows into one date and a list of slots | Null date and empty list |
+| [iPhone booking client](../ios/SmarterDog/SupabaseBookingClient.swift#L60) | Decodes an array of `ImmediateSlotRow` | Empty array |
+| [WhatsApp Flow](../supabase/functions/whatsapp-flow-endpoint/db.ts#L269) | Passes date and slot rows to [allocation checks](../supabase/functions/_shared/flowBooking.ts#L565) | Logs the error and returns an empty array |
+
+All three suppress the same-day offer when the read fails. An empty list
+alone cannot distinguish a failed read from a day without candidates.
 
 Client-side, `IMMEDIATE_CUTOFF_MINUTES` (30) is mirrored in
 `src/constants/salon.ts` + `_shared/salonConstants.ts` (parity-tested), with
