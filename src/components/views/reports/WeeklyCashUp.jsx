@@ -7,7 +7,7 @@ import { buildWeeklyCashUp } from "../../../engine/cashup";
 import { toDateStr } from "../../../supabase/transforms";
 import { fmtSlot } from "../../../hooks/useReportsData";
 import { useDaySettings } from "../../../supabase/hooks/useDaySettings";
-import { Badge, SectionLabel, SkeletonText } from "../../ui/index.js";
+import { Badge, ErrorBanner, SectionLabel, SkeletonText } from "../../ui/index.js";
 import { useWeeklyCashUp } from "./useWeeklyCashUp.js";
 
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -152,7 +152,7 @@ export function WeeklyCashUp() {
   );
 
   const { daySettings } = useDaySettings(weekStart);
-  const { bookingsByDate, dogs, humans, loading } = useWeeklyCashUp(weekStart);
+  const { bookingsByDate, dogs, humans, loading, failed, retry } = useWeeklyCashUp(weekStart);
 
   // The single open-days test, shared with the analytics below:
   // daySettings override wins, else the weekday default (Mon–Wed open).
@@ -242,6 +242,12 @@ export function WeeklyCashUp() {
       <div className="p-4 sm:p-6 flex flex-col gap-3">
         {loading ? (
           <SkeletonText lines={5} />
+        ) : failed ? (
+          <ErrorBanner
+            title="Couldn’t load this week’s cash-up"
+            message="The expected takings are not available right now."
+            retry={retry}
+          />
         ) : openDates.length === 0 ? (
           <div className="text-sm text-ink-muted">
             The salon is closed every day this week — nothing to cash up.
