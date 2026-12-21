@@ -162,7 +162,7 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const WEBHOOK_SECRET = Deno.env.get("WEBHOOK_SECRET");
 // Twilio creds are read inside ../_shared/twilio.ts.
-// SENDGRID_API_KEY / SENDGRID_FROM_EMAIL are read inside ../_shared/email.ts.
+// RESEND_API_KEY / EMAIL_FROM are read inside ../_shared/email.ts.
 // SEND_INTERNAL_SECRET is read per request so a test can set it, and so the
 // WhatsApp call uses the same internal credential as notify-booking-confirmed.
 
@@ -434,7 +434,7 @@ export async function handleBookingCancelled(req: Request): Promise<Response> {
           return true;
         }
         if (email.outcome === "unknown") outcomeUnknown = true;
-        const emailError = email.errorMessage ?? `SendGrid HTTP ${email.status}`;
+        const emailError = email.errorMessage ?? `Email provider HTTP ${email.status}`;
         console.error(`Cancellation email failed: ${emailError}`);
         failures.push(
           failures.length > 0 ? `Email fallback failed: ${emailError}` : emailError,

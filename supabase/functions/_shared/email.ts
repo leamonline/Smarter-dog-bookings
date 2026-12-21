@@ -1,5 +1,9 @@
-// Shared email sender for SendGrid. Used by all notify-* functions.
-// Reads SENDGRID_API_KEY and SENDGRID_FROM_EMAIL at module load.
+// Shared email sender, through Resend (https://resend.com). Used by every
+// function that emails: the notify-* functions, reminder-send and
+// waitlist-offers. Reads RESEND_API_KEY and EMAIL_FROM at module load.
+//
+// EMAIL_FROM is a bare address on a domain verified in Resend, for example
+// bookings@smarterdog.co.uk. The display name is added here.
 //
 // Every email goes as two parts: the plain text, word for word as the caller
 // wrote it, and the same words in the salon's branded HTML (emailHtml.ts).
@@ -8,8 +12,11 @@
 import { portalUrlFrom, renderEmailHtml } from "./emailHtml.ts";
 import { fetchWithTimeout } from "./http.ts";
 
-const SENDGRID_KEY = Deno.env.get("SENDGRID_API_KEY") ?? "";
-const SENDGRID_FROM = Deno.env.get("SENDGRID_FROM_EMAIL") ?? "";
+export const RESEND_ENDPOINT = "https://api.resend.com/emails";
+const SENDER_NAME = "Smarter Dog Grooming";
+
+const RESEND_KEY = Deno.env.get("RESEND_API_KEY")?.trim() ?? "";
+const EMAIL_FROM = Deno.env.get("EMAIL_FROM")?.trim() ?? "";
 const PORTAL_URL = portalUrlFrom(Deno.env.get("CUSTOMER_PORTAL_URL"));
 
 export interface EmailSendOptions {
@@ -20,18 +27,18 @@ export interface EmailSendOptions {
   portalButton?: boolean;
 }
 
-/** The SendGrid `content` array: text/plain must come before text/html. */
-export function emailContent(
+/** The two bodies of one email: the caller's plain text and its branded HTML. */
+export function emailParts(
   subject: string,
   text: string,
   options: EmailSendOptions = {},
   portalUrl: string = PORTAL_URL,
-): Array<{ type: "text/plain" | "text/html"; value: string }> {
+): { text: string; html: string } {
   const showButton = options.portalButton ?? true;
-  return [
-    { type: "text/plain", value: text },
-    { type: "text/html", value: renderEmailHtml(text, { subject, portalUrl: showButton ? portalUrl : null }) },
-  ];
+  return {
+    text,
+    html: renderEmailHtml(text, { subject, portalUrl: showButton ? portalUrl : null }),
+  };
 }
 
 export interface EmailSendResult {
@@ -49,8 +56,10 @@ function boundProviderText(text: string): string {
 
 /**
  * Send one email (plain text plus its branded HTML). `ok` is true only when
- * SendGrid accepts it (HTTP 2xx). A rejection carries SendGrid's message so
- * notification_log can record the real reason rather than a generic failure.
+ * Resend accepts it (HTTP 2xx). A 4xx is a definite rejection and carries
+ * Resend's message, so notification_log records the real reason. A 5xx, a
+ * timeout or a network error is `unknown`: the email may have gone, so callers
+ * must not resend it automatically.
  */
 export async function sendEmailDetailed(
   to: string,
@@ -58,46 +67,48 @@ export async function sendEmailDetailed(
   text: string,
   options: EmailSendOptions = {},
 ): Promise<EmailSendResult> {
-  if (!SENDGRID_KEY || !SENDGRID_FROM) {
+  if (!RESEND_KEY || !EMAIL_FROM) {
     return {
       ok: false,
       status: 0,
-      errorMessage: "SendGrid credentials not configured",
+      errorMessage: "Email provider not configured (RESEND_API_KEY / EMAIL_FROM)",
       outcome: "not_configured",
     };
   }
+  const parts = emailParts(subject, text, options);
   let res: Response;
   try {
-    res = await fetchWithTimeout("https://api.sendgrid.com/v3/mail/send", {
+    res = await fetchWithTimeout(RESEND_ENDPOINT, {
       method: "POST",
       headers: {
-        "Authorization": `Bearer ${SENDGRID_KEY}`,
+        "Authorization": `Bearer ${RESEND_KEY}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        personalizations: [{ to: [{ email: to }] }],
-        from: { email: SENDGRID_FROM, name: "Smarter Dog Grooming" },
+        from: `${SENDER_NAME} <${EMAIL_FROM}>`,
+        to: [to],
         subject,
-        content: emailContent(subject, text, options),
+        text: parts.text,
+        html: parts.html,
       }),
     });
   } catch (err) {
     return {
       ok: false,
       status: 0,
-      errorMessage: boundProviderText(err instanceof Error ? err.message : String(err)) || "SendGrid request timed out or failed",
+      errorMessage: boundProviderText(err instanceof Error ? err.message : String(err)) || "Resend request timed out or failed",
       outcome: "unknown",
     };
   }
   const ok = res.status >= 200 && res.status < 300;
   if (ok) return { ok: true, status: res.status, errorMessage: null, outcome: "accepted" };
 
-  let errorMessage = `SendGrid HTTP ${res.status}`;
+  let errorMessage = `Resend HTTP ${res.status}`;
   try {
     const body = await res.json();
-    const first = body?.errors?.[0]?.message;
-    if (typeof first === "string" && first.trim()) {
-      errorMessage = `SendGrid HTTP ${res.status}: ${boundProviderText(first)}`;
+    const message = body?.message;
+    if (typeof message === "string" && message.trim()) {
+      errorMessage = `Resend HTTP ${res.status}: ${boundProviderText(message)}`;
     }
   } catch {
     // Non-JSON error body — the status line is the error we can record.

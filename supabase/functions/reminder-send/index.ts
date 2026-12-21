@@ -21,7 +21,7 @@
 //      integration + inbox logging path each:
 //        whatsapp -> whatsapp-send (mode:"template", Meta Cloud API)
 //        sms      -> sms-send      (mode:"template", Twilio)
-//        email    -> _shared/email.ts sendEmail (SendGrid) + inbox row
+//        email    -> _shared/email.ts sendEmail (Resend) + inbox row
 //   6. Finalise the notification_log rows (sent / failed). The dashboard
 //      derives Sent/Unsent from notification_log and updates live via its
 //      realtime subscription.
@@ -30,7 +30,7 @@
 //   SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY / SUPABASE_ANON_KEY  (auto)
 //   SEND_INTERNAL_SECRET   shared secret to call whatsapp-send / sms-send
 //   REMINDER_SEND_ALLOWED_ORIGINS  optional CORS allowlist
-//   (Twilio / Meta / SendGrid secrets are read inside the reused modules.)
+//   (Twilio / Meta / Resend secrets are read inside the reused modules.)
 //
 // Deploy with --no-verify-jwt (we verify the staff JWT ourselves; the
 // Supabase gateway rejects ES256 user session JWTs), same as

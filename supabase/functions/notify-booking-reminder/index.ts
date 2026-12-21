@@ -26,7 +26,7 @@ const WEBHOOK_SECRET = Deno.env.get("WEBHOOK_SECRET");
 // SMS reminders go OUT through those functions now (not Twilio direct)
 // so they land in the staff inbox with a delivery status.
 const SEND_INTERNAL_SECRET = Deno.env.get("SEND_INTERNAL_SECRET") ?? "";
-// SENDGRID_API_KEY / SENDGRID_FROM_EMAIL are read inside ../_shared/email.ts.
+// RESEND_API_KEY / EMAIL_FROM are read inside ../_shared/email.ts.
 
 // ── Internal-call helper ────────────────────────────────────────────────────
 // Mirrors reminder-send: POST to another edge function, authenticating with
@@ -452,7 +452,7 @@ serve(async (req) => {
         // 7. Send. WhatsApp via the Meta template (records to the inbox with a
         //    meta_message_id so staff see delivery status, and an undelivered
         //    send can be chased by SMS). SMS via sms-send (also inbox-recorded).
-        //    Email stays direct via SendGrid.
+        //    Email stays direct via Resend (_shared/email.ts).
         let sent = false;
         // A send that may have gone out but was never confirmed. Logged with a
         // marker so the hourly SMS chase does not text a customer whose
