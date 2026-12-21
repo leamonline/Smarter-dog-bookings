@@ -81,3 +81,38 @@ each outcome:
    `device_id`.
 3. Set `SQUARE_TERMINAL_DEVICE_ID` to it, and `SQUARE_ENVIRONMENT=production`
    only once the owner approves taking live payments.
+
+## Staging rehearsal for #1537
+
+See the [verification plan](plans/active/2026-12-21-terminal-rehearsal.md).
+
+The [migration receipt](migrations.md) records the staging SQL under ledger
+version `20261221162455`. Compare the SQL checksum before rehearsal. Do not
+apply the file again just because its filename uses a different timestamp.
+The production migration check is independent.
+
+1. Confirm the staging project `btjnxvgkpdbfrrqxvkfj`, an isolated synthetic
+   staff account, a synthetic Ready for collection visit and a sandbox seller.
+   Obtain approval for the exact function deployments and configuration first.
+   Keep the switch off during deployment. Deploy both `square-terminal` and
+   `square-deposit-webhook` from the same reviewed revision. The latter also
+   handles deposits, so preserve its existing events and signature verification.
+2. Confirm the sandbox API token can read Payments and manage Terminal actions.
+   Set the sandbox device, the exact staging browser origin, and the sandbox
+   webhook URL and signature key. Never point a preview or a test phone at
+   production. Check the staff config is disabled before enabling the switch.
+3. With the switch enabled, use a fresh synthetic visit per case. Take £1 on
+   the success device. Check one attempt, one settled booking and £1 in takings
+   after both polling and webhook delivery. Compare the linked completed GBP
+   Payment total. A missing or unrelated Payment must leave the attempt open
+   and a completed webhook must return 503 for retry.
+4. Repeat with buyer cancellation, timeout and staff cancellation. Check that
+   unpaid visits remain unpaid. If the initial response is lost, keep the
+   attempt open, refresh status with the same attempt ID and cancel once
+   Square identifies the checkout. Never take another tender while uncertain.
+   Test a second staff session and record any alternate-payment exposure
+   before considering production. Verify the existing deposit flow separately.
+5. To stop, disable new attempts, reconcile open attempts against sandbox
+   Payments, and verify staff config again. Restore the previous webhook build,
+   subscription and settings only after reconciliation. Preserve the ledger
+   and attempt history. Record synthetic results and release identifiers only.

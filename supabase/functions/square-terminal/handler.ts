@@ -286,15 +286,9 @@ export function createSquareTerminalHandler(deps: TerminalDeps = defaultDeps) {
     // cancel
     if (!isOpen(row.status)) return json(req, view(row as unknown as Record<string, unknown>, row.id));
     if (!row.square_checkout_id) {
-      // Square never answered the send. Close it here; a send that did land
-      // is still caught by the webhook, which settles a COMPLETED checkout.
-      const recorded = await record(admin, row.id, {
-        status: "CANCELED", id: null, paymentId: null, amountPence: null, error: "cancelled before Square answered",
-      });
-      if (recorded.error || !recorded.data) {
-        return json(req, { ok: false, reason: "could not record the card payment" }, 500);
-      }
-      return json(req, view(recorded.data, row.id));
+      // A timeout may hide a live checkout. Keep the unique open-attempt
+      // lock until a status retry or webhook identifies it for cancellation.
+      return json(req, view(row as unknown as Record<string, unknown>, row.id));
     }
     const cancelled = await deps.cancel(row.square_checkout_id);
     // Square refuses to cancel a checkout the customer has already paid.

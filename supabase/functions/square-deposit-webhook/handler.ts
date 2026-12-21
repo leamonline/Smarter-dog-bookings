@@ -10,6 +10,7 @@
 // SQUARE_TERMINAL_ENABLED says, for the same reason.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { verifiedTerminalPayment } from "../_shared/squareTerminal.ts";
 import { isValidSquareSignature } from "../_shared/squareSignature.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -28,6 +29,7 @@ interface AdminClientLike {
 }
 
 export interface WebhookDeps {
+  fetchImpl?: typeof fetch;
   makeAdminClient(): AdminClientLike;
 }
 
@@ -140,16 +142,19 @@ export function createSquareDepositWebhookHandler(deps: WebhookDeps = defaultDep
       const checkout = asRecord(object?.checkout);
       const attemptId = typeof checkout?.reference_id === "string" ? checkout.reference_id : "";
       if (!UUID.test(attemptId)) return json({ ok: true, ignored: true });
-      const money = asRecord(checkout?.amount_money);
-      const tip = asRecord(checkout?.tip_money);
-      const paymentIds = Array.isArray(checkout?.payment_ids) ? checkout.payment_ids : [];
-      const amount = typeof money?.amount === "number" ? money.amount : null;
+      const id = typeof checkout?.id === "string" ? checkout.id : "";
+      const status = typeof checkout?.status === "string" ? checkout.status.toUpperCase() : "";
+      const paid = status === "COMPLETED"
+        ? await verifiedTerminalPayment(id, checkout?.payment_ids, deps.fetchImpl)
+        : null;
+      // Ask Square to retry if the Payment is not yet available.
+      if (status === "COMPLETED" && !paid) return json({ ok: false, reason: "payment unverified" }, 503);
       const recorded = await admin.rpc("record_square_terminal_checkout", {
         p_checkout_id: attemptId,
-        p_square_checkout_id: typeof checkout?.id === "string" ? checkout.id : "",
-        p_status: typeof checkout?.status === "string" ? checkout.status : "",
-        p_square_payment_id: typeof paymentIds[0] === "string" ? paymentIds[0] : "",
-        p_taken_pence: amount === null ? null : amount + (typeof tip?.amount === "number" ? tip.amount : 0),
+        p_square_checkout_id: id,
+        p_status: status,
+        p_square_payment_id: paid?.paymentId ?? "",
+        p_taken_pence: paid?.amountPence ?? null,
         p_error: typeof checkout?.cancel_reason === "string" ? `cancelled: ${checkout.cancel_reason}` : "",
       });
       if (recorded.error) return json({ ok: false, reason: "could not record the card payment" }, 500);

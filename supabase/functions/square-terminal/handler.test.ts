@@ -213,3 +213,14 @@ Deno.test("status and cancel still work with the switch off, so nothing is stran
     Deno.env.set("SQUARE_TERMINAL_ENABLED", "true");
   }
 });
+
+Deno.test("cancel after a lost create response keeps the attempt open until Square answers", async () => {
+  const world = fakeWorld();
+  const handler = createSquareTerminalHandler(world.deps);
+  world.squareResults.push({ status: null, id: null, paymentId: null, amountPence: null, error: "timeout" });
+  await handler(post({ action: "start", bookingId: BOOKING, amountPence: 4700 }));
+  const body = await (await handler(post({ action: "cancel", checkoutId: ATTEMPT }))).json();
+  assertEquals(body.finished, false);
+  assertEquals(world.rows.get(ATTEMPT)?.status, "PENDING");
+  assertEquals(world.calls.filter(call => call.startsWith("create:")).length, 1);
+});

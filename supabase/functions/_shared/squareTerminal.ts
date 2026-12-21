@@ -21,8 +21,13 @@ export function terminalDeviceId(): string {
   return (Deno.env.get("SQUARE_TERMINAL_DEVICE_ID") ?? "").trim();
 }
 
+function terminalTargetAllowed(): boolean {
+  return Deno.env.get("SQUARE_ENVIRONMENT") !== "production" ||
+    Deno.env.get("SUPABASE_URL") === "https://nlzhllhkigmsvrzduefz.supabase.co";
+}
+
 export function terminalConfigured(): boolean {
-  return Boolean(Deno.env.get("SQUARE_ACCESS_TOKEN") && terminalDeviceId());
+  return terminalTargetAllowed() && Boolean(Deno.env.get("SQUARE_ACCESS_TOKEN") && terminalDeviceId());
 }
 
 export interface TerminalCheckoutResult {
@@ -37,6 +42,12 @@ export interface TerminalCheckoutResult {
 }
 
 interface TerminalBody {
+  payment?: {
+    id?: string;
+    terminal_checkout_id?: string;
+    status?: string;
+    total_money?: { amount?: number; currency?: string };
+  };
   checkout?: {
     id?: string;
     status?: string;
@@ -71,7 +82,7 @@ async function squareRequest(
   fetchImpl: typeof fetch,
 ): Promise<{ response: Response | null; parsed: TerminalBody | null; error: string | null }> {
   const token = Deno.env.get("SQUARE_ACCESS_TOKEN");
-  if (!token) return { response: null, parsed: null, error: "square_not_configured" };
+  if (!terminalTargetAllowed() || !token) return { response: null, parsed: null, error: "square_not_configured" };
 
   try {
     const response = await fetchImpl(`${squareApiBase()}${path}`, {
@@ -90,23 +101,45 @@ async function squareRequest(
   }
 }
 
-function toResult(
+// Checkout amounts are requests. Only the linked Payment proves money was taken.
+export async function verifiedTerminalPayment(
+  checkoutId: string,
+  ids: unknown,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ paymentId: string; amountPence: number } | null> {
+  if (!checkoutId || !Array.isArray(ids) || ids.length !== 1 || typeof ids[0] !== "string" || !ids[0]) return null;
+  const { response, parsed } = await squareRequest("GET", `/v2/payments/${encodeURIComponent(ids[0])}`, null, fetchImpl);
+  const payment = parsed?.payment;
+  const amount = payment?.total_money?.amount;
+  if (!response?.ok || !payment || payment.id !== ids[0] || payment.terminal_checkout_id !== checkoutId ||
+    payment.status !== "COMPLETED" || payment.total_money?.currency !== TERMINAL_CURRENCY ||
+    typeof amount !== "number" || !Number.isSafeInteger(amount) || amount <= 0) return null;
+  return { paymentId: ids[0], amountPence: amount };
+}
+
+async function toResult(
   response: Response | null,
   parsed: TerminalBody | null,
   error: string | null,
-): TerminalCheckoutResult {
-  if (!response) return { status: null, id: null, paymentId: null, amountPence: null, error };
+  fetchImpl: typeof fetch,
+  expectedId?: string,
+): Promise<TerminalCheckoutResult> {
+  const unknown = { status: null, id: null, paymentId: null, amountPence: null, error };
+  if (!response?.ok) {
+    // A failed GET or cancel says nothing about whether a card was charged.
+    return !expectedId && response && isDefinitiveRejection(response.status)
+      ? { ...unknown, status: "FAILED" } : unknown;
+  }
   const checkout = parsed?.checkout;
-  const amount = checkout?.amount_money?.amount;
-  const tip = checkout?.tip_money?.amount ?? 0;
-  return {
-    status: checkout?.status ??
-      (response.ok || !isDefinitiveRejection(response.status) ? null : "FAILED"),
-    id: checkout?.id ?? null,
-    paymentId: checkout?.payment_ids?.[0] ?? null,
-    amountPence: typeof amount === "number" ? amount + (typeof tip === "number" ? tip : 0) : null,
-    error: error ?? (checkout?.cancel_reason ? `cancelled: ${checkout.cancel_reason}`.slice(0, 500) : null),
-  };
+  if (!checkout?.id || (expectedId && checkout.id !== expectedId)) return unknown;
+  const id = checkout.id;
+  const status = checkout.status;
+  if (status === "COMPLETED") {
+    const paid = await verifiedTerminalPayment(id, checkout.payment_ids, fetchImpl);
+    return paid ? { status, id, ...paid, error: null } : { ...unknown, id, error: "payment_unverified" };
+  }
+  if (!status || ![...TERMINAL_OPEN_STATUSES, "CANCELED", "FAILED"].includes(status)) return { ...unknown, id };
+  return { ...unknown, id, status, error: checkout.cancel_reason ? `cancelled: ${checkout.cancel_reason}`.slice(0, 500) : null };
 }
 
 /**
@@ -131,7 +164,7 @@ export async function createTerminalCheckout(
       },
     },
   }, fetchImpl);
-  return toResult(response, parsed, error);
+  return toResult(response, parsed, error, fetchImpl);
 }
 
 export async function getTerminalCheckout(
@@ -144,7 +177,7 @@ export async function getTerminalCheckout(
     null,
     fetchImpl,
   );
-  return toResult(response, parsed, error);
+  return toResult(response, parsed, error, fetchImpl, checkoutId);
 }
 
 export async function cancelTerminalCheckout(
@@ -157,5 +190,5 @@ export async function cancelTerminalCheckout(
     {},
     fetchImpl,
   );
-  return toResult(response, parsed, error);
+  return toResult(response, parsed, error, fetchImpl, checkoutId);
 }

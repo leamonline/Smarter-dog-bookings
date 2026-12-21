@@ -154,6 +154,10 @@ Deno.test("a signed terminal.checkout.updated settles the staff card payment by 
   const signature = await computeSquareSignature(KEY, URL, body);
   const seen: Record<string, unknown>[] = [];
   const deps: WebhookDeps = {
+    fetchImpl: () => Promise.resolve(Response.json({ payment: {
+      id: "pay_1", terminal_checkout_id: "sq_checkout", status: "COMPLETED",
+      total_money: { amount: 4610, currency: "GBP" },
+    } })),
     makeAdminClient: () => ({
       rpc: (fn, args) => {
         if (fn === "record_square_terminal_checkout") {
@@ -164,13 +168,19 @@ Deno.test("a signed terminal.checkout.updated settles the staff card payment by 
       },
     }),
   };
+  Deno.env.set("SQUARE_ACCESS_TOKEN", "sandbox-fixture");
+  const retry = await createSquareDepositWebhookHandler({
+    ...deps, fetchImpl: () => Promise.resolve(new Response(null, { status: 503 })),
+  })(post(body, signature));
+  assertEquals(retry.status, 503);
+  assertEquals(seen.length, 0);
   const res = await createSquareDepositWebhookHandler(deps)(post(body, signature));
   assertEquals(res.status, 200);
   assertEquals(seen.length, 1);
   assertEquals(seen[0].p_checkout_id, attempt);
   assertEquals(seen[0].p_status, "COMPLETED");
   assertEquals(seen[0].p_square_payment_id, "pay_1");
-  assertEquals(seen[0].p_taken_pence, 4700);
+  assertEquals(seen[0].p_taken_pence, 4610);
 });
 
 Deno.test("a terminal checkout that is not ours is acknowledged and ignored", async () => {
