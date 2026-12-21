@@ -58,3 +58,14 @@ export async function isPasswordPwned(password: string): Promise<boolean> {
     return false; // network / API error — fail open
   }
 }
+
+/**
+ * True only when a Supabase weakPassword / weak_password payload explicitly
+ * includes the "pwned" reason (rather than length or character policy rules).
+ */
+export function hasPwnedWeakPasswordReason(
+  payload: { reasons?: unknown } | null | undefined,
+): boolean {
+  return Array.isArray(payload?.reasons) && payload.reasons.includes("pwned");
+}
+

@@ -21,9 +21,13 @@ vi.mock("../../lib/logger.js", () => ({
 
 // The sign-in leaked-password check is a network call to HaveIBeenPwned;
 // stub it and drive the verdict from globalThis so each test can pick one.
-vi.mock("../../utils/pwnedPassword", () => ({
-  isPasswordPwned: vi.fn(async () => globalThis.__pwnedVerdict === true),
-}));
+vi.mock("../../utils/pwnedPassword", async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    isPasswordPwned: vi.fn(async () => globalThis.__pwnedVerdict === true),
+  };
+});
 
 const { useCustomerAuth } = await import("./useCustomerAuth");
 const { isPasswordPwned } = await import("../../utils/pwnedPassword");
@@ -764,7 +768,7 @@ describe("useCustomerAuth", () => {
     expect(result.current.passwordCompromised).toBe(false);
   });
 
-  it("signInWithPassword forces a new password when HaveIBeenPwned knows the one just used", async () => {
+  it("signInWithPassword flags a known-breached password without hard-blocking the dashboard", async () => {
     globalThis.__pwnedVerdict = true;
     const stub = makeStub({ session: null, onFile: true, hasPassword: true });
     setSupabase(stub);
@@ -777,13 +781,36 @@ describe("useCustomerAuth", () => {
     await act(async () => {
       outcome = await result.current.signInWithPassword("password", "captcha-token");
     });
-    // The sign-in itself still succeeds — the gate, not a refusal, does the work.
+    // The sign-in itself still succeeds and leaves mustSetPassword false so
+    // the customer lands on the dashboard with a dismissible warning banner.
     expect(outcome.data?.user?.phone).toBe("+447700900111");
     expect(outcome.passwordCompromised).toBe(true);
+    expect(result.current.mustSetPassword).toBe(false);
+    expect(result.current.passwordCompromised).toBe(true);
+
+    // Opening and cancelling change-password keeps the banner flag intact.
+    await act(async () => {
+      result.current.openChangePassword();
+    });
     expect(result.current.mustSetPassword).toBe(true);
     expect(result.current.passwordCompromised).toBe(true);
 
+    await act(async () => {
+      result.current.cancelChangePassword();
+    });
+    expect(result.current.mustSetPassword).toBe(false);
+    expect(result.current.passwordCompromised).toBe(true);
+
+    // Dismissing the banner clears only the warning flag.
+    await act(async () => {
+      result.current.clearPasswordCompromised();
+    });
+    expect(result.current.passwordCompromised).toBe(false);
+
     // Completing the gate clears both flags together.
+    await act(async () => {
+      result.current.openChangePassword();
+    });
     await act(async () => {
       result.current.clearMustSetPassword();
     });
@@ -791,7 +818,7 @@ describe("useCustomerAuth", () => {
     expect(result.current.passwordCompromised).toBe(false);
   });
 
-  it("signInWithPassword also honours the server's own weakPassword warning", async () => {
+  it("signInWithPassword also honours the server's pwned weakPassword warning without blocking", async () => {
     const stub = makeStub({
       session: null,
       onFile: true,
@@ -810,8 +837,31 @@ describe("useCustomerAuth", () => {
     await act(async () => {
       await result.current.signInWithPassword("server-says-weak", "captcha-token");
     });
-    expect(result.current.mustSetPassword).toBe(true);
+    expect(result.current.mustSetPassword).toBe(false);
     expect(result.current.passwordCompromised).toBe(true);
+  });
+
+  it("signInWithPassword does not treat a non-pwned weakPassword reason as breached", async () => {
+    const stub = makeStub({
+      session: null,
+      onFile: true,
+      hasPassword: true,
+      passwordSignInResult: {
+        data: { user: { phone: "+447700900111" }, weakPassword: { reasons: ["length"] } },
+        error: null,
+      },
+    });
+    setSupabase(stub);
+    const { result } = renderHook(() => useCustomerAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      await result.current.checkPhone("07700 900111");
+    });
+    await act(async () => {
+      await result.current.signInWithPassword("short-but-unleaked", "captcha-token");
+    });
+    expect(result.current.mustSetPassword).toBe(false);
+    expect(result.current.passwordCompromised).toBe(false);
   });
 
   it("signInWithPassword does not consult HaveIBeenPwned when the sign-in itself fails", async () => {
