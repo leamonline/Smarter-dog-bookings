@@ -7,6 +7,8 @@
     "noEmit": true
   },
   "include": [
+    "api/mcp/**/*.ts",
+    "mcp/**/*.ts",
     "src/security/**/*.test.ts",
     "src/engine/capacityTrigger.test.ts",
     "src/supabase/seed.ts",

@@ -71,6 +71,7 @@
   "dependencies": {
     "@fontsource/caveat": "^5.3.1",
     "@marsidev/react-turnstile": "^1.7.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@sentry/react": "^10.78.0",
     "@supabase/supabase-js": "^2.120.0",
     "@tailwindcss/vite": "^4.3.5",
@@ -81,7 +82,8 @@
     "react-aria": "^3.54.0",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
-    "tailwindcss": "^4.2.2"
+    "tailwindcss": "^4.2.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

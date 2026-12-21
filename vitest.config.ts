@@ -39,7 +39,7 @@ export default defineConfig({
           globals: true,
           environment: "node",
           env: offlineEnv,
-          include: ["src/**/*.test.{js,ts}"],
+          include: ["src/**/*.test.{js,ts}", "mcp/**/*.test.ts"],
           // website/** is an independent application with its own Vitest
           // config (ADR 009). ios/** is the SwiftUI skeleton and has no
           // Vitest tests. Never let root discovery reach either.
