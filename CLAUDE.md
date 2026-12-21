@@ -49,7 +49,11 @@ deployment that carries the booking app. A `website/**` change therefore reaches
 publisher, kept warm as a DNS-rollback target after the cutover, was retired on 20 October 2026
 (#999); rolling back now means a Vercel rollback: Vercel → project **smarter-dogs-smart-humans** →
 Deployments → the last good production deployment → **Instant Rollback** (or `vercel rollback <url>`).
-Nameservers and MX records still sit with the old host; that is DNS and email, not publishing.
+DNS and the mailbox have since left Bluehost too. As checked on 21 December 2026, the
+nameservers are **Spaceship** (`launch1/launch2.spaceship.net`) and MX is **Spacemail**
+(`mx1/mx2.spacemail.com`). Add or change records at Spaceship. Don't touch the apex MX unless the
+mailbox moves with it. App email is sent through **Resend**, which uses the subdomain records
+`send` and `resend._domainkey` (see `supabase/functions/_shared/email.ts`).
 
 Do not merge the two apps' CSS, routing, auth or service workers.
 
@@ -114,7 +118,8 @@ Names only — never commit values. Full documented list: [.env.example](.env.ex
   `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `AGENT_CALLBACK_SECRET`, `META_ACCESS_TOKEN`,
   `META_PHONE_NUMBER_ID`, `META_APP_SECRET`, `META_WABA_ID`, `SEND_INTERNAL_SECRET`,
   `AI_ASSISTANT_ENABLED`, `AI_AUTO_SEND_LOW_RISK`, `AI_AUTONOMOUS_BOOKING_ENABLED`,
-  `AI_BOOKING_DAILY_CAP`, `FLOW_PRIVATE_KEY`, `FLOW_PASSPHRASE`, `APITIER_API_KEY`, CORS allowlists.
+  `AI_BOOKING_DAILY_CAP`, `FLOW_PRIVATE_KEY`, `FLOW_PASSPHRASE`, `APITIER_API_KEY`,
+  `RESEND_API_KEY` / `EMAIL_FROM` (email), `SALON_ALERT_EMAIL`, CORS allowlists.
 - **GitHub Actions secret:** `SUPABASE_ACCESS_TOKEN` (edge-function deploys).
 
 ## Architecture map

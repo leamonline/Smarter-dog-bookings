@@ -249,10 +249,11 @@ describe("vercel routing table", () => {
   });
 
   it("does not force HTTPS on subdomains this deployment does not serve", () => {
-    // includeSubDomains covers every *.smarterdog.co.uk, and the salon's
-    // webmail, cpanel and ftp are Bluehost services on plain HTTP. Pinning
-    // them to HTTPS locks staff out of their own email for a year, in any
-    // browser that has loaded the marketing site.
+    // includeSubDomains covers every *.smarterdog.co.uk, including subdomains
+    // this deployment does not serve: the mail host (Spacemail since late 2026)
+    // and any older host names such as the Bluehost webmail, cpanel and ftp,
+    // which were plain HTTP. Pinning those to HTTPS can lock staff out of their
+    // own email for a year, in any browser that has loaded the marketing site.
     const hsts = config.headers
       .flatMap((h: { headers: { key: string; value: string }[] }) => h.headers)
       .filter((h: { key: string }) => h.key === "Strict-Transport-Security");

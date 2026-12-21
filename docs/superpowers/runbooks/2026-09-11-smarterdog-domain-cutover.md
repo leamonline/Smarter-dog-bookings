@@ -5,6 +5,13 @@
 **Plan:** [single-domain routing](../../plans/active/2026-09-10-smarterdog-domain-routing.md)
 **Pull request:** [#825](https://github.com/leamonline/Smarter-dog-bookings/pull/825)
 
+> **Hosting has changed since this runbook (checked 21 December 2026; when the move
+> happened isn't recorded).** The nameservers are now Spaceship (`launch1/launch2.spaceship.net`)
+> and MX is Spacemail (`mx1/mx2.spacemail.com`), not Bluehost. For a future re-cutover, read every
+> "at Bluehost" step as "at Spaceship". The rule about never touching nameservers or MX still
+> holds, because they carry the salon's mailbox. The Bluehost values below are the September 2026
+> state and are kept as history.
+
 Read the completion record first: three things went wrong on the day and are written up
 there. Items that outlived the cutover are under [Still open](#still-open) — the Bluehost
 publisher was retired on 20 October 2026. The steps below are retained as

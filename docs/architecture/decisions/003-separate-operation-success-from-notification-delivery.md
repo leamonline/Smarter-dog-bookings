@@ -8,8 +8,9 @@
 ## Context
 
 A database transaction and a provider request cross different reliability
-boundaries. The appointment may move successfully while Meta, Twilio or
-SendGrid rejects, times out or ambiguously accepts the message. Conversely,
+boundaries. The appointment may move successfully while Meta, Twilio or the
+email provider (SendGrid when this was written, Resend since December 2026)
+rejects, times out or ambiguously accepts the message. Conversely,
 retrying the appointment mutation merely to resend a message risks changing
 the booking twice.
 
