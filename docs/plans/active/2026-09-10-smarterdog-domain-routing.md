@@ -5,9 +5,13 @@ Issue: [#824](https://github.com/leamonline/Smarter-dog-bookings/issues/824)
 Base: `codex/smarterdog-domain-routing` off `origin/main` at `0e1b8541`
 Last verified: 2026-09-10
 Owners: `vercel.json`, `vite.config.js`, `src/index.jsx`, `src/components/layout/StaffRoutes.jsx`, `public/**`, `website/**` (publisher only), `.github/workflows/website.yml`
-Dependencies: None in-repo. External: Vercel project domains, Bluehost DNS, Supabase Auth redirect allowlist, Cloudflare Turnstile hostname allowlist.
+Dependencies: None in-repo. External: Vercel project domains, Bluehost DNS (since moved to Spaceship; see the note below), Supabase Auth redirect allowlist, Cloudflare Turnstile hostname allowlist.
 Related requirements: None recorded
 Related ADRs: [ADR 009](../../architecture/decisions/009-independent-applications-in-one-repository.md) — the two applications stay independent; this plan changes only where they are *published*, not how they are built.
+
+> **21 December 2026:** DNS and mail have since moved off Bluehost. The nameservers are now Spaceship
+> (`launch1/launch2.spaceship.net`) and MX is Spacemail (`mx1/mx2.spacemail.com`); when the move
+> happened isn't recorded. The Bluehost observations and steps below describe September 2026.
 
 ## Goal
 

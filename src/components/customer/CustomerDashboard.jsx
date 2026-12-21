@@ -199,7 +199,8 @@ export function CustomerDashboard({ humanRecord, onSignOut }) {
   const today = toDateStr(new Date());
 
   const upcomingBookings = useMemo(() =>
-    bookings.filter(b => b.bookingDate >= today && b.status !== BOOKING_STATUS.CANCELLED)
+    bookings.filter(b => b.bookingDate >= today &&
+      b.status !== BOOKING_STATUS.CANCELLED && b.status !== BOOKING_STATUS.NO_SHOW)
       .sort((a, b) => a.bookingDate.localeCompare(b.bookingDate) || a.slot.localeCompare(b.slot)),
     [bookings, today]
   );

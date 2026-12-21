@@ -793,7 +793,10 @@ test("Customer panel keeps contact and inline notes usable at phone and tablet w
 });
 
 test("Inbox keeps the same thread through split, context, safe insets and a fold", async ({ page }) => {
-  await page.setViewportSize({ width: 600, height: 844 });
+  // Narrow touch portrait is intentionally stacked. Keep the narrow split
+  // assertions on landscape for touch, and on portrait for desktop.
+  const compactHeight = await page.evaluate(() => matchMedia("(any-pointer: coarse)").matches) ? 580 : 844;
+  await page.setViewportSize({ width: 600, height: compactHeight });
   const composer = await openSarahsThread(page);
   const original = await composer.elementHandle();
   const list = page.getByRole("region", { name: "Conversations", exact: true });
@@ -806,7 +809,7 @@ test("Inbox keeps the same thread through split, context, safe insets and a fold
   const history = await page.evaluate(() => window.history.length);
   await composer.fill(DRAFT);
   for (const width of [600, 626, 1280, 1439, 1440, 626]) {
-    await page.setViewportSize({ width, height: width >= 1280 ? 900 : 844 });
+    await page.setViewportSize({ width, height: width >= 1280 ? 900 : compactHeight });
     await expect(list).toBeInViewport({ ratio: 1 });
     await expect(thread).toBeInViewport({ ratio: 1 });
     await expect(selectedRow(page)).toBeVisible();
@@ -972,7 +975,7 @@ test.describe("Short touch cover", () => {
 test("Inbox Back preserves a filter changed after unfolding and search restores that queue", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await openSarahsThread(page);
-  await page.setViewportSize({ width: 626, height: 844 });
+  await page.setViewportSize({ width: 626, height: 580 });
   await page.getByRole("button", { name: "Unread 2" }).click();
   await expect(page).toHaveURL(/filter=unread/);
   const search = page.getByRole("searchbox", { name: "Search all messages" });

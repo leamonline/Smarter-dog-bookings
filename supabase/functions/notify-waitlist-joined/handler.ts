@@ -7,7 +7,7 @@ import { sanitise, formatDateLong as formatDate } from "../_shared/format.ts";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const WEBHOOK_SECRET = Deno.env.get("WEBHOOK_SECRET");
-// SENDGRID_API_KEY / SENDGRID_FROM_EMAIL are read inside ../_shared/email.ts.
+// RESEND_API_KEY / EMAIL_FROM are read inside ../_shared/email.ts.
 
 // The salon's own alert destination. Read per request so a missing address
 // is a skip, not a Twilio WhatsApp send to SALON_ALERT_WHATSAPP.
@@ -93,7 +93,7 @@ export async function handleWaitlistJoined(req: Request): Promise<Response> {
       console.error(`notify-waitlist-joined email failed: ${email.errorMessage ?? email.status}`);
     }
 
-    // 5. Log the result in notification_log. 'sent' only if SendGrid accepted it.
+    // 5. Log the result in notification_log. 'sent' only if Resend accepted it.
     await supabase.from("notification_log").insert({
       booking_id: null,
       group_id: null,

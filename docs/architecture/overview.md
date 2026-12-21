@@ -65,7 +65,7 @@ flowchart LR
   end
 
   subgraph providers["External service boundaries"]
-    Messaging["Meta / Twilio / SendGrid"]
+    Messaging["Meta / Twilio / Resend"]
     AI["Anthropic"]
     Utility["APITier / Sentry / Turnstile"]
   end
@@ -204,7 +204,7 @@ The current code integrates with:
 
 - Meta WhatsApp Cloud API and encrypted WhatsApp Flows;
 - Twilio Verify for customer OTP and Twilio messaging where configured;
-- SendGrid for email;
+- Resend for email;
 - Anthropic for the staff-reviewed WhatsApp assistant and summaries;
 - Geoapify for UK address suggestions through the existing `postcode-lookup`
   Edge proxy ([setup and recovery](../address-search.md));

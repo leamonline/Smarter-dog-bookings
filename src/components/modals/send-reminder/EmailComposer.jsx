@@ -1,6 +1,6 @@
 // Editable email reminder composer. Pre-filled subject + plain-text
 // body from the email template; staff can edit, then one-click send via
-// reminder-send -> SendGrid (server-side). On success the reminder is
+// reminder-send -> Resend (server-side). On success the reminder is
 // logged to the customer's inbox thread.
 
 import { useState } from "react";

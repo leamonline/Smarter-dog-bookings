@@ -15,11 +15,49 @@ async function setVisibleArea(page: Page, height: number, offsetTop = 0) {
   }, { height, offsetTop });
 }
 
+test("an unfolded portrait reply gets the full pane without sacrificing landscape split", async ({ page }) => {
+  await page.goto("/staff/inbox");
+  const list = page.getByRole("region", { name: "Conversations", exact: true });
+  const row = list.getByRole("button", { name: /Sarah Jones/ });
+  const thread = page.getByRole("region", { name: "Message thread", exact: true });
+  const field = page.getByRole("textbox", { name: "Write a reply" });
+  const back = page.getByRole("button", { name: "Back to inbox" });
+  const listWidth = (await list.boundingBox())!.width;
+  const draft = "I can check what is available next week.";
+
+  await row.click();
+  await expect(list).toBeHidden();
+  await expect(back).toBeVisible();
+  expect((await thread.boundingBox())!.width).toBeCloseTo(listWidth, 0);
+  await field.fill(draft);
+  await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(15, 15));
+  const original = await field.elementHandle();
+
+  await page.setViewportSize(landscape);
+  await expect(list).toBeInViewport({ ratio: 1 });
+  await expect(thread).toBeInViewport({ ratio: 1 });
+  await expect(back).toBeHidden();
+
+  await page.setViewportSize(portrait);
+  await expect(list).toBeHidden();
+  await expect(back).toBeVisible();
+  await expect(field).toHaveValue(draft);
+  await expect(field).toBeFocused();
+  expect(await field.evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(15);
+  expect(await original!.evaluate(node => node.isConnected)).toBe(true);
+
+  await back.click();
+  await expect(list).toBeVisible();
+  await expect(thread).toBeHidden();
+  await row.click();
+  await expect(field).toHaveValue(draft);
+});
+
 test("a long reply stays above the keyboard through rotation and review", async ({ page }) => {
   await page.goto("/staff/inbox");
   const list = page.getByRole("region", { name: "Conversations", exact: true });
   await list.getByRole("button", { name: /Sarah Jones/ }).click();
-  await expect(list).toBeInViewport({ ratio: 1 });
+  await expect(list).toBeHidden();
   const field = page.getByRole("textbox", { name: "Write a reply" });
   const send = page.getByRole("button", { name: "Send", exact: true });
   const draft = "Wednesday at nine works well. ".repeat(19);
@@ -57,7 +95,8 @@ test("a long reply stays above the keyboard through rotation and review", async 
   await page.getByRole("button", { name: "Cancel edit" }).click();
   await page.setViewportSize(portrait);
   await setVisibleArea(page, portrait.height);
-  await expect(list).toBeInViewport({ ratio: 1 });
+  await expect(list).toBeHidden();
+  await expect(page.getByRole("button", { name: "Back to inbox" })).toBeVisible();
   await expect(field).toHaveValue(draft);
 });
 

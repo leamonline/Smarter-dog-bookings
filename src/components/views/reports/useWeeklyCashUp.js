@@ -44,24 +44,27 @@ const EMPTY = { bookingsByDate: {}, dogs: {}, humans: {} };
  */
 export function useWeeklyCashUp(weekStart) {
   const weekSnapshot = useStaffWeekSnapshot();
-  const [data, setData] = useState(EMPTY);
-  const [loading, setLoading] = useState(true);
+  const connected = weekSnapshot.connected;
+  const [result, setResult] = useState(null);
+  const [request, setRequest] = useState(0);
+  const retry = () => setRequest((id) => id + 1);
 
   useEffect(() => {
+    function finish(data, failed = false) {
+      setResult({ weekStart, request, connected, data, failed });
+    }
     if (!weekStart) {
-      setData(EMPTY);
-      setLoading(false);
+      finish(EMPTY);
       return;
     }
 
     // Offline / sample mode.
-    if (!weekSnapshot.connected) {
-      setData({
+    if (!connected) {
+      finish({
         bookingsByDate: buildOfflineWeek(weekStart),
         dogs: SAMPLE_DOGS,
         humans: SAMPLE_HUMANS,
       });
-      setLoading(false);
       return;
     }
 
@@ -72,7 +75,6 @@ export function useWeeklyCashUp(weekStart) {
     const endStr = toDateStr(weekEnd);
 
     async function load() {
-      setLoading(true);
       try {
         const [bk, dg, hm] = await weekSnapshot.loadWeekSnapshot(
           startStr,
@@ -101,7 +103,7 @@ export function useWeeklyCashUp(weekStart) {
           (bookingsByDate[key] ??= []).push(booking);
         }
 
-        setData({
+        finish({
           bookingsByDate,
           dogs: dbDogsToMap(dg.data || [], humansById),
           humans: dbHumansToMap(hm.data || [], {}),
@@ -111,15 +113,24 @@ export function useWeeklyCashUp(weekStart) {
           logger.error("WeeklyCashUp: failed to load week", err, {
             tags: { hook: "useWeeklyCashUp", op: "fetch" },
           });
-          setData(EMPTY);
+          finish(EMPTY, true);
         }
       }
-      if (!controller.signal.aborted) setLoading(false);
     }
 
     load();
     return () => controller.abort();
-  }, [weekStart, weekSnapshot]);
+  }, [weekStart, weekSnapshot, connected, request]);
 
-  return { ...data, loading };
+  // A new week or retry is pending from its first render. Do not show
+  // another week's totals (or its error) under the new week heading.
+  const current = result && result.weekStart === weekStart
+    && result.request === request
+    && result.connected === connected ? result : null;
+  return {
+    ...(current?.data ?? EMPTY),
+    loading: current === null,
+    failed: current?.failed ?? false,
+    retry,
+  };
 }

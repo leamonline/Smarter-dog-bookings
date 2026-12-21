@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — email through Resend
+
+- Email now goes through Resend instead of SendGrid (#1554). No email the app tried to send had ever been accepted: the SendGrid key was dead, and SendGrid no longer has a free plan. Messages, the order channels are tried in, and how outcomes are recorded are all unchanged. The Edge Function secrets are now `RESEND_API_KEY` and `EMAIL_FROM`.
+- The repository notes now say that DNS is at Spaceship and the mailbox is on Spacemail, not Bluehost (checked 21 December 2026).
+
 ## Unreleased — staff Diary on the iPhone (phase D1)
 
 - A new **Diary** tab in the iPhone app shows one day by slot and seat, laid out by the website's own seat rule, with a strip of the week's days, swipe and jump to any date, a now line on today, closed days, staff blocks, closures and extra slots. Tapping a dog opens the same sheet as Today, with the same moves, check-out and Undo. It reads one week at a time and writes nothing of its own ([plan](docs/plans/active/2026-12-15-iphone-staff-diary.md), [#1511](https://github.com/leamonline/Smarter-dog-bookings/issues/1511)).

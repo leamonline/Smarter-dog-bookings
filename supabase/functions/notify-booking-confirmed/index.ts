@@ -26,7 +26,7 @@ const WEBHOOK_SECRET = Deno.env.get("WEBHOOK_SECRET");
 // inbox with a delivery status — instead of free-text via Twilio, which
 // never recorded to /inbox and wouldn't deliver outside the 24h window.
 const SEND_INTERNAL_SECRET = Deno.env.get("SEND_INTERNAL_SECRET") ?? "";
-// SENDGRID_API_KEY / SENDGRID_FROM_EMAIL are read inside ../_shared/email.ts.
+// RESEND_API_KEY / EMAIL_FROM are read inside ../_shared/email.ts.
 
 const invokeInternal = createInternalInvoker({
   supabaseUrl: SUPABASE_URL,
@@ -210,7 +210,7 @@ serve(async (req) => {
 
       // Send. WhatsApp via the approved Meta template booking_confirmed_v1 and
       // SMS via sms-send — both record to the staff inbox with a delivery
-      // status. Email stays direct via SendGrid.
+      // status. Email stays direct via Resend (_shared/email.ts).
       let sent = false;
       // May have gone out but was never confirmed: logged with a marker so the
       // hourly SMS chase leaves it alone (_shared/sendOutcome.ts).
