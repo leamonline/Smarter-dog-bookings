@@ -1,14 +1,14 @@
 // A waitlist join alerts the salon by email. Twilio WhatsApp is not used,
-// even when SALON_ALERT_WHATSAPP is set. The log is 'sent' only when SendGrid
-// accepts the message.
+// even when SALON_ALERT_WHATSAPP is set. The log is 'sent' only when the email
+// provider (Resend) accepts the message.
 import { assert, assertEquals, assertStringIncludes } from "https://deno.land/std@0.168.0/testing/asserts.ts";
 
 for (const [key, value] of Object.entries({
   SUPABASE_URL: "http://supabase.test",
   SUPABASE_SERVICE_ROLE_KEY: "test-key",
   WEBHOOK_SECRET: "test-webhook",
-  SENDGRID_API_KEY: "SG.test",
-  SENDGRID_FROM_EMAIL: "salon@example.test",
+  RESEND_API_KEY: "re_test",
+  EMAIL_FROM: "salon@example.test",
   SALON_ALERT_EMAIL: "alerts@smarterdog.test",
   SALON_ALERT_WHATSAPP: "+447700900000",
 })) Deno.env.set(key, value);
@@ -34,7 +34,7 @@ async function joined(email: { status: number; body?: unknown } | null) {
     calls.push({ method, host: url.hostname, path: url.pathname, body });
     const reply = (value: unknown, status = 200) => Response.json(value, { status });
     if (url.hostname === "api.twilio.com") return reply({ sid: "SM-should-not-send" }, 201);
-    if (url.hostname === "api.sendgrid.com") {
+    if (url.hostname === "api.resend.com") {
       if (!email) return reply({ errors: [{ message: "unexpected" }] }, 500);
       return email.body === undefined
         ? new Response(null, { status: email.status })
@@ -70,25 +70,21 @@ const logInserts = (calls: Call[]) =>
 
 Deno.test("a waitlist join emails the salon and logs sent on the email channel", async () => {
   Deno.env.set("SALON_ALERT_EMAIL", "alerts@smarterdog.test");
-  const { json, calls } = await joined({ status: 202 });
+  const { json, calls } = await joined({ status: 200, body: { id: "email-1" } });
   assertEquals(calls.filter((c) => c.host === "api.twilio.com").length, 0);
-  const mailCalls = calls.filter((c) => c.host === "api.sendgrid.com");
+  const mailCalls = calls.filter((c) => c.host === "api.resend.com");
   assertEquals(mailCalls.length, 1);
-  const mail = mailCalls[0].body as {
-    personalizations: Array<{ to: Array<{ email: string }> }>;
-    subject: string;
-    content: Array<{ type: string; value: string }>;
-  };
-  assertEquals(mail.personalizations[0].to[0].email, "alerts@smarterdog.test");
-  // Plain text first, then the branded HTML of the same words; a staff alert
+  assertEquals(mailCalls[0].path, "/emails");
+  const mail = mailCalls[0].body as { to: string[]; subject: string; text: string; html: string };
+  assertEquals(mail.to, ["alerts@smarterdog.test"]);
+  // The plain text and the branded HTML of the same words; a staff alert
   // carries no customer booking button.
-  assertEquals(mail.content.map((part) => part.type), ["text/plain", "text/html"]);
-  assertStringIncludes(mail.content[1].value, "has joined the waitlist");
-  assert(!mail.content[1].value.includes("Book or manage online"), "no customer button on a staff alert");
+  assertStringIncludes(mail.html, "has joined the waitlist");
+  assert(!mail.html.includes("Book or manage online"), "no customer button on a staff alert");
   assertStringIncludes(mail.subject, "Waitlist joined");
   assertStringIncludes(mail.subject, "Synthetic Person");
-  assertStringIncludes(mail.content[0].value, "Bella, Max");
-  assertStringIncludes(mail.content[0].value, "has joined the waitlist");
+  assertStringIncludes(mail.text, "Bella, Max");
+  assertStringIncludes(mail.text, "has joined the waitlist");
 
   const [row] = logInserts(calls);
   assert(row, "a notification_log row was written");
@@ -103,11 +99,11 @@ Deno.test("a waitlist join emails the salon and logs sent on the email channel",
   assertEquals(json.channel, "email");
 });
 
-Deno.test("SendGrid rejecting the waitlist alert is logged failed with the error", async () => {
+Deno.test("the email provider rejecting the waitlist alert is logged failed with the error", async () => {
   Deno.env.set("SALON_ALERT_EMAIL", "alerts@smarterdog.test");
   const { json, calls } = await joined({
-    status: 400,
-    body: { errors: [{ message: "Does not contain a valid address." }] },
+    status: 422,
+    body: { name: "validation_error", statusCode: 422, message: "Does not contain a valid address." },
   });
   assertEquals(calls.filter((c) => c.host === "api.twilio.com").length, 0);
   const [row] = logInserts(calls);
@@ -117,7 +113,7 @@ Deno.test("SendGrid rejecting the waitlist alert is logged failed with the error
   assertEquals(logged.status, "failed");
   assertEquals(logged.sent_at, null);
   assertStringIncludes(String(logged.error_message), "Does not contain a valid address");
-  assertStringIncludes(String(logged.error_message), "400");
+  assertStringIncludes(String(logged.error_message), "Resend HTTP 422");
   assertEquals(json.success, false);
   assertEquals(json.channel, "email");
 });
@@ -128,7 +124,7 @@ Deno.test("with no salon email the alert is skipped and Twilio WhatsApp is not u
     const { json, calls } = await joined(null);
     assertEquals(json.skipped, true);
     assertEquals(calls.filter((c) => c.host === "api.twilio.com").length, 0);
-    assertEquals(calls.filter((c) => c.host === "api.sendgrid.com").length, 0);
+    assertEquals(calls.filter((c) => c.host === "api.resend.com").length, 0);
     assertEquals(logInserts(calls).length, 0);
   } finally {
     Deno.env.set("SALON_ALERT_EMAIL", "alerts@smarterdog.test");

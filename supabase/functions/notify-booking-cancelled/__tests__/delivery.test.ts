@@ -16,8 +16,8 @@ for (const [key, value] of Object.entries({
   TWILIO_ACCOUNT_SID: "ACtest",
   TWILIO_AUTH_TOKEN: "test-token",
   TWILIO_SMS_FROM: "+15550002222",
-  SENDGRID_API_KEY: "SG.test",
-  SENDGRID_FROM_EMAIL: "salon@example.test",
+  RESEND_API_KEY: "re_test",
+  EMAIL_FROM: "salon@example.test",
 })) Deno.env.set(key, value);
 const {
   handleBookingCancelled,
@@ -84,7 +84,7 @@ async function cancel(
   if (flag === undefined) Deno.env.delete("CANCELLATION_WHATSAPP_ENABLED");
   else Deno.env.set("CANCELLATION_WHATSAPP_ENABLED", flag);
   const twilio = providers.twilio ?? { status: 201, body: { sid: "SM-sms", status: "queued" } };
-  const email = providers.email ?? { status: 202 };
+  const email = providers.email ?? { status: 200, body: { id: "email-1" } };
   const whatsapp = providers.whatsapp ?? {
     status: 200,
     body: { ok: true, meta_message_id: "wamid.CANCELLED" },
@@ -115,7 +115,7 @@ async function cancel(
       if (providers.twilioThrows) throw new TypeError("connection reset");
       return reply(twilio.body, twilio.status);
     }
-    if (url.hostname === "api.sendgrid.com") {
+    if (url.hostname === "api.resend.com") {
       return email.body === undefined
         ? new Response(null, { status: email.status })
         : reply(email.body, email.status);
@@ -171,7 +171,7 @@ async function cancel(
 
 const logWrites = (calls: Call[]) => calls.filter((c) => c.path === "/rest/v1/notification_log");
 const twilioCalls = (calls: Call[]) => calls.filter((c) => c.host === "api.twilio.com");
-const emailCalls = (calls: Call[]) => calls.filter((c) => c.host === "api.sendgrid.com");
+const emailCalls = (calls: Call[]) => calls.filter((c) => c.host === "api.resend.com");
 const whatsappCalls = (calls: Call[]) => calls.filter((c) => c.path === "/functions/v1/whatsapp-send");
 
 function finalPatch(calls: Call[]): Record<string, unknown> {
@@ -219,25 +219,20 @@ Deno.test("an SMS the provider accepts is logged sent on the sms channel, with n
 Deno.test("a rejected SMS falls back to email and the log records that email was accepted", async () => {
   const { calls } = await cancel(HUMAN, {
     twilio: { status: 400, body: { code: 21614, message: "To number is not a valid mobile number" } },
-    email: { status: 202 },
+    email: { status: 200, body: { id: "email-1" } },
   });
   assertEquals(twilioCalls(calls).length, 1);
   assertEquals(String(twilioCalls(calls)[0].body).includes("whatsapp"), false);
   assertEquals(emailCalls(calls).length, 1);
-  const mail = emailCalls(calls)[0].body as {
-    personalizations: Array<{ to: Array<{ email: string }> }>;
-    subject: string;
-    content: Array<{ type: string; value: string }>;
-  };
-  assertEquals(mail.personalizations[0].to[0].email, HUMAN.email);
+  const mail = emailCalls(calls)[0].body as { to: string[]; subject: string; text: string; html: string };
+  assertEquals(mail.to, [HUMAN.email]);
   assertStringIncludes(mail.subject, "Bella");
   assertStringIncludes(mail.subject, "cancelled");
-  assertStringIncludes(mail.content[0].value, "has been cancelled");
+  assertStringIncludes(mail.text, "has been cancelled");
   // The same words in the salon's branded HTML, with the customer portal button.
-  assertEquals(mail.content.map((part) => part.type), ["text/plain", "text/html"]);
-  assertStringIncludes(mail.content[1].value, "has been cancelled");
-  assertStringIncludes(mail.content[1].value, "Book or manage online");
-  assertStringIncludes(mail.content[1].value, 'href="https://smarterdog.co.uk/book/login"');
+  assertStringIncludes(mail.html, "has been cancelled");
+  assertStringIncludes(mail.html, "Book or manage online");
+  assertStringIncludes(mail.html, 'href="https://smarterdog.co.uk/book/login"');
 
   const patch = finalPatch(calls);
   assertEquals(patch.status, "sent");
@@ -287,14 +282,14 @@ Deno.test("SMS rejected with no email address is logged failed on sms with Twili
 Deno.test("SMS and email both rejected is logged failed on email with both reasons", async () => {
   const { calls } = await cancel(HUMAN, {
     twilio: { status: 400, body: { code: 21211, message: "Invalid 'To' Phone Number" } },
-    email: { status: 403, body: { errors: [{ message: "The from address does not match a verified Sender Identity." }] } },
+    email: { status: 403, body: { name: "validation_error", statusCode: 403, message: "The example.test domain is not verified." } },
   });
   const patch = finalPatch(calls);
   assertEquals(patch.status, "failed");
   assertEquals(patch.channel, "email");
   assertEquals(patch.sent_at, null);
   assertStringIncludes(String(patch.error_message), "Twilio 21211");
-  assertStringIncludes(String(patch.error_message), "verified Sender Identity");
+  assertStringIncludes(String(patch.error_message), "domain is not verified");
 });
 
 Deno.test("SMS opted out still uses email, and does not try WhatsApp, when a mobile is on file", async () => {
@@ -678,7 +673,7 @@ Deno.test("flag on: Meta, SMS and email all rejected is logged failed on email w
   const { calls } = await cancel(HUMAN, {
     whatsapp: { status: 502, body: { ok: false, outcome: "not_sent", code: "provider_rejected", error: "Meta send failed" } },
     twilio: { status: 400, body: { code: 21211, message: "Invalid 'To' Phone Number" } },
-    email: { status: 403, body: { errors: [{ message: "The from address does not match a verified Sender Identity." }] } },
+    email: { status: 403, body: { name: "validation_error", statusCode: 403, message: "The example.test domain is not verified." } },
   }, "true", "10:00", "salon");
   assertEquals(whatsappCalls(calls).length, 1);
   assertEquals(twilioCalls(calls).length, 1);
@@ -691,7 +686,7 @@ Deno.test("flag on: Meta, SMS and email all rejected is logged failed on email w
   assertEquals(patch.provider_message_id, null);
   assertStringIncludes(String(patch.error_message), "Meta send failed");
   assertStringIncludes(String(patch.error_message), "Twilio 21211");
-  assertStringIncludes(String(patch.error_message), "verified Sender Identity");
+  assertStringIncludes(String(patch.error_message), "domain is not verified");
 });
 
 Deno.test("flag on: Meta rejection with SMS opted out and no email is logged failed on whatsapp and nothing else is sent", async () => {
@@ -785,7 +780,7 @@ Deno.test("a WhatsApp refusal followed by an SMS that may have gone: still no em
   assertMarkedUnknown(calls, "sms");
 });
 
-Deno.test("an ambiguous SendGrid result keeps the cancellation reserved", async () => {
+Deno.test("an ambiguous email provider result keeps the cancellation reserved", async () => {
   const { calls, json } = await cancel({ ...HUMAN, phone: null }, { email: { status: 503 } });
   assertStringIncludes(String(finalPatch(calls).error_message), "outcome unknown:");
   assertEquals(json.recipients[0].uncertain, true);

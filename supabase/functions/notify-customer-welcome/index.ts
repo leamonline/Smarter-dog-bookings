@@ -29,7 +29,7 @@
 //   WEBHOOK_SECRET          Bearer secret for the pg_net path
 //   SEND_INTERNAL_SECRET    shared secret to call whatsapp-send + the
 //                           x-internal-secret accepted on this function
-//   (Twilio / Meta / SendGrid secrets are read inside the reused modules.)
+//   (Twilio / Meta / Resend secrets are read inside the reused modules.)
 // ============================================================
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";

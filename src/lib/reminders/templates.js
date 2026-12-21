@@ -103,7 +103,7 @@ export function renderSmsCollectionNotice({ dogNames, minutes }) {
   return collectionSmsText(joinNames(dogNames), minutes);
 }
 
-/** Email reminder subject + plain-text body (the SendGrid sender is text/plain). */
+/** Email reminder subject + plain-text body (the shared email sender adds a branded HTML copy). */
 export function renderEmailReminder({ firstName, dogNames, date, slot, service }) {
   const name = firstName || "there";
   const dogs = joinNames(dogNames);
