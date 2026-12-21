@@ -55,6 +55,7 @@ let package = Package(
                 "StaffRootView.swift",
                 "StaffTodayView.swift",
                 "StaffDiaryView.swift",
+                "StaffDaySummaryPane.swift",
                 "SupabaseStaffDiaryClient.swift",
                 "StaffCollectionNoticeSheet.swift",
                 "SupabaseDepositClient.swift",

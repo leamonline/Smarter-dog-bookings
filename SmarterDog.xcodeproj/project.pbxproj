@@ -18,6 +18,7 @@
 		5DA100000000000000000014 /* StaffTodayModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000004 /* StaffTodayModel.swift */; };
 		5DA100000000000000000015 /* SupabaseStaffDayClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000005 /* SupabaseStaffDayClient.swift */; };
 		5DA100000000000000000016 /* StaffRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000006 /* StaffRootView.swift */; };
+		5DA100000000000000000031 /* StaffDaySummaryPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000021 /* StaffDaySummaryPane.swift */; };
 		5DA100000000000000000017 /* StaffTodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000007 /* StaffTodayView.swift */; };
 		7DA700000000000000000011 /* StaffTodayLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DA700000000000000000001 /* StaffTodayLayout.swift */; };
 		D1A700000000000000000011 /* StaffDiary.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A700000000000000000001 /* StaffDiary.swift */; };
@@ -109,6 +110,7 @@
 		5DA100000000000000000004 /* StaffTodayModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffTodayModel.swift; sourceTree = "<group>"; };
 		5DA100000000000000000005 /* SupabaseStaffDayClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseStaffDayClient.swift; sourceTree = "<group>"; };
 		5DA100000000000000000006 /* StaffRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffRootView.swift; sourceTree = "<group>"; };
+		5DA100000000000000000021 /* StaffDaySummaryPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffDaySummaryPane.swift; sourceTree = "<group>"; };
 		5DA100000000000000000007 /* StaffTodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffTodayView.swift; sourceTree = "<group>"; };
 		7DA700000000000000000001 /* StaffTodayLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffTodayLayout.swift; sourceTree = "<group>"; };
 		D1A700000000000000000001 /* StaffDiary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffDiary.swift; sourceTree = "<group>"; };
@@ -290,6 +292,7 @@
 				5DA100000000000000000005 /* SupabaseStaffDayClient.swift */,
 				5DA100000000000000000006 /* StaffRootView.swift */,
 				5DA100000000000000000007 /* StaffTodayView.swift */,
+				5DA100000000000000000021 /* StaffDaySummaryPane.swift */,
 				7DA700000000000000000001 /* StaffTodayLayout.swift */,
 				D1A700000000000000000001 /* StaffDiary.swift */,
 				D1A700000000000000000002 /* StaffDiaryModel.swift */,
@@ -482,6 +485,7 @@
 				5DA100000000000000000015 /* SupabaseStaffDayClient.swift in Sources */,
 				5DA100000000000000000016 /* StaffRootView.swift in Sources */,
 				5DA100000000000000000017 /* StaffTodayView.swift in Sources */,
+				5DA100000000000000000031 /* StaffDaySummaryPane.swift in Sources */,
 				7DA700000000000000000011 /* StaffTodayLayout.swift in Sources */,
 				D1A700000000000000000011 /* StaffDiary.swift in Sources */,
 				D1A700000000000000000012 /* StaffDiaryModel.swift in Sources */,
