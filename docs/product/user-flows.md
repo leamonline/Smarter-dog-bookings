@@ -279,14 +279,23 @@ with append-only attempts, and staff reschedule does not create that intent.
 
 ### Inbox triage
 
-**Open N** is the default and shows every open chat. **Unread N** shows
-the open chats with unread messages. **Done** shows closed chats. Counts
-are conversations and stay fixed during filtering and search. Today’s
-unread link still opens Unread. Old filter links fall back to Open.
+**Awaiting reply** has one meaning everywhere: the customer wrote last, staff
+have not replied (whether or not the message was read), and that message is no
+more than 14 days old. A chat marked Done or a number that said STOP is not
+awaiting. The rule is `isAwaitingReply` in
+`supabase/functions/_shared/awaitingReply.ts`. The navigation badge, Today, the
+Bookings inbox panel and the Inbox all show that one count. An older chat
+leaves the count but stays under Open. Only the Inbox shows how long a chat has
+waited.
 
-**Filters** offers one open queue at a time, even from Unread or Done.
-**All open** resets it. **Awaiting reply** uses the latest inbound and outbound
-times. **AI review** includes pending drafts, booking proposals and human
+**Open N** is the default and shows every open chat. **Awaiting reply N** shows
+the open chats in that count. **Done** shows closed chats. Counts are
+conversations and stay fixed during filtering and search. Today’s link opens
+Awaiting reply. Old filter links, including Unread, fall back to Open.
+
+**Filters** offers one open queue at a time, even from Awaiting reply or Done.
+**All open** resets it. **Unread** lists chats with unread messages of any age.
+**AI review** includes pending drafts, booking proposals and human
 review flags. **Not sent** lists chats with unresolved delivery failures.
 **Needs you** combines those queues and unread chats, with failures first,
 then human review, then the oldest likely unanswered requests. The request
@@ -300,9 +309,6 @@ with failures, including stopped numbers. It remains available during search,
 selection and other views. It clears the search and selection and shows Open
 with Not sent selected. It performs no conversation action. Closed chats
 retain their own failure cue. STOP stays in the thread banner.
-
-The navigation badge counts open WhatsApp and SMS conversations with unread
-messages.
 
 Opening a row with a failed send focuses the failed message. When WhatsApp
 requires a template, staff can open the approved template picker. A stopped

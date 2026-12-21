@@ -499,7 +499,7 @@ test("compact Inbox keeps five fixture rows in reach and all list actions availa
 
   await expect(list.getByRole("button", { name: /David Miller.*Not sent/ })).toBeVisible();
   const views = page.getByRole("group", { name: "Inbox views" });
-  await views.getByRole("button", { name: "Unread 2", exact: true }).click();
+  await views.getByRole("button", { name: "Awaiting reply 2", exact: true }).click();
   await expect(rows).toHaveCount(2);
   await views.getByRole("button", { name: "Done", exact: true }).click();
   await views.getByRole("button", { name: /^Open \d+$/ }).click();
@@ -976,16 +976,16 @@ test("Inbox Back preserves a filter changed after unfolding and search restores 
   await page.setViewportSize(PHONE);
   await openSarahsThread(page);
   await page.setViewportSize({ width: 626, height: 580 });
-  await page.getByRole("button", { name: "Unread 2" }).click();
-  await expect(page).toHaveURL(/filter=unread/);
+  await page.getByRole("button", { name: "Awaiting reply 2" }).click();
+  await expect(page).toHaveURL(/filter=awaiting/);
   const search = page.getByRole("searchbox", { name: "Search all messages" });
   await search.fill("Alexandria");
   await expect(page.getByRole("button", { name: /Worthington-Smith/ })).toBeVisible();
   await page.setViewportSize({ width: 599, height: 844 });
   await page.getByRole("button", { name: "Back to inbox" }).click();
   await expect(search).toHaveValue("Alexandria");
-  await expect(page).toHaveURL(/filter=unread/);
+  await expect(page).toHaveURL(/filter=awaiting/);
   await page.getByRole("button", { name: "Clear search", exact: true }).click();
   await expect(page.locator(".inbox-conversation-row")).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "Unread 2" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Awaiting reply 2" })).toHaveAttribute("aria-pressed", "true");
 });

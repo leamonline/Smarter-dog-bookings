@@ -10,8 +10,9 @@ import {
   INBOX_LIST_FILTERS,
 } from "./inboxListModel";
 
-// isAwaitingReply(conv) (inbox/helpers.js) is true when the last inbound
-// message is newer than the last outbound one; these rows exercise both sides.
+const NOW = Date.parse("2026-08-12T12:00:00Z");
+
+// "a" is awaiting a reply, "b" has been answered and "c" is closed.
 const rows = [
   { id: "a", last_inbound_at: "2026-08-10T10:00:00Z", last_outbound_at: null, unread_count: 2, has_failed_message: false, has_pending_draft: false, phone_e164: "+447700900001", last_customer_text: "Can Rex come Monday?", notes: "", humans: { name: "Sarah", surname: "Jones" } },
   { id: "b", last_inbound_at: "2026-08-10T09:00:00Z", last_outbound_at: "2026-08-10T09:30:00Z", unread_count: 0, has_failed_message: true, has_pending_draft: true, phone_e164: "+447700900002", last_customer_text: "Thanks", notes: "prefers mornings", humans: { name: "Dave", surname: "Smith" } },
@@ -32,18 +33,18 @@ describe("splitByClosed + countInboxFilters", () => {
     const { active, closed } = splitByClosed(rows);
     expect(active.map((r) => r.id)).toEqual(["a", "b"]);
     expect(closed.map((r) => r.id)).toEqual(["c"]);
-    expect(countInboxFilters(active, closed)).toEqual({ all: 2, unread: 1, done: 1 });
+    expect(countInboxFilters(active, closed, NOW)).toEqual({ all: 2, awaiting: 1, done: 1 });
   });
 });
 
 describe("filterInboxConversations", () => {
   const { active, closed } = splitByClosed(rows);
   it("returns every open chat for Inbox (including what Needs you held) and closed chats for Done", () => {
-    expect(filterInboxConversations("all", active, closed).map((r) => r.id)).toEqual(["a", "b"]);
-    expect(filterInboxConversations("done", active, closed).map((r) => r.id)).toEqual(["c"]);
+    expect(filterInboxConversations("all", active, closed, NOW).map((r) => r.id)).toEqual(["a", "b"]);
+    expect(filterInboxConversations("done", active, closed, NOW).map((r) => r.id)).toEqual(["c"]);
   });
 
-  it("counts each unread open conversation once, excluding read and closed chats", () => {
+  it("keeps unread separate from awaiting reply, excluding closed chats from both", () => {
     const { active, closed } = splitByClosed([
       ...rows,
       { id: "missing" },
@@ -51,13 +52,13 @@ describe("filterInboxConversations", () => {
       { id: "done", unread_count: 1, closed_at: "2026-08-12T10:00:00Z" },
       { id: "new", unread_count: 1, last_message_at: "2026-08-12T10:00:00Z" },
     ]);
-    expect(countInboxFilters(active, closed).unread).toBe(2);
-    expect(filterInboxConversations("unread", active, closed).map((r) => r.id)).toEqual(["new", "a"]);
+    expect(countInboxFilters(active, closed, NOW).awaiting).toBe(1);
+    expect(filterInboxConversations("all", active, closed, NOW, "unread").map((r) => r.id)).toEqual(["new", "a"]);
   });
 
   it("keeps a stopped chat in Inbox", () => {
     const stopped = { ...rows[0], whatsapp_opted_out_at: "2026-08-10T09:00:00Z", has_failed_message: true };
-    expect(filterInboxConversations("all", [stopped], [])).toEqual([stopped]);
+    expect(filterInboxConversations("all", [stopped], [], NOW)).toEqual([stopped]);
   });
 });
 
@@ -104,9 +105,9 @@ it("orders Inbox and Done by the last message, in or out", () => {
     { id: "review", needs_human_review: true },
     { id: "fail", has_failed_message: true },
   ];
-  expect(filterInboxConversations("all", rows, []).map(({ id }) => id))
+  expect(filterInboxConversations("all", rows, [], NOW).map(({ id }) => id))
     .toEqual(["recent", "wait-new", "older", "wait-old", "review", "fail"]);
-  expect(filterInboxConversations("done", [], rows).map(({ id }) => id))
+  expect(filterInboxConversations("done", [], rows, NOW).map(({ id }) => id))
     .toEqual(["recent", "wait-new", "older", "wait-old", "review", "fail"]);
 });
 
@@ -118,10 +119,10 @@ it("counts overlapping open queues once and keeps STOP out of reply queues only"
     { id: "proposal", has_pending_booking_action: true, has_pending_draft: true },
     { id: "review", needs_human_review: true },
   ]);
-  expect(countOpenModes(active)).toEqual({ all: 5, awaiting: 1, failed: 2, review: 3, needs: 4 });
-  expect(countInboxFilters(active, closed)).toEqual({ all: 5, unread: 2, done: 2 });
-  expect(filterInboxConversations("all", active, closed, "failed").map(c => c.id)).toEqual(["stop", "b"]);
-  expect(filterInboxConversations("all", active, closed, "awaiting").map(c => c.id)).toEqual(["a"]);
+  expect(countOpenModes(active, NOW)).toEqual({ all: 5, unread: 2, failed: 2, review: 3, needs: 4 });
+  expect(countInboxFilters(active, closed, NOW)).toEqual({ all: 5, awaiting: 1, done: 2 });
+  expect(filterInboxConversations("all", active, closed, NOW, "failed").map(c => c.id)).toEqual(["stop", "b"]);
+  expect(filterInboxConversations("awaiting", active, closed, NOW).map(c => c.id)).toEqual(["a"]);
 });
 
 it("prioritises failure, review, then oldest likely request across days, with stable ties", () => {
@@ -133,6 +134,6 @@ it("prioritises failure, review, then oldest likely request across days, with st
     { ...rows[1], id: "failure", last_message_at: "2026-08-01T09:00:00Z" },
     { ...rows[0], id: "tie" },
   ];
-  expect(filterInboxConversations("all", active, [], "needs").map(c => c.id))
+  expect(filterInboxConversations("all", active, [], NOW, "needs").map(c => c.id))
     .toEqual(["failure", "review", "old", "a", "tie", "thanks"]);
 });

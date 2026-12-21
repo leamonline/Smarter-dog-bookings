@@ -35,17 +35,17 @@ describe("resolveInboxTone", () => {
     expect(r.tone).toBe("active");
     expect(r.primaryNumber).toBe(3);
     expect(r.pillLabel).toBe("Open");
-    expect(r.subtitle).toBe("messages waiting");
+    expect(r.subtitle).toBe("awaiting reply");
   });
 
-  it("singularises 'message waiting' when count is 1", () => {
+  it("names the count in the accessible summary", () => {
     const r = resolveInboxTone({
       awaitingReply: 1,
       oldestUnansweredAt: "2026-05-22T11:30:00Z",
       now: NOW,
     });
-    expect(r.subtitle).toBe("message waiting");
-    expect(r.ariaSummary).toBe("WhatsApp inbox, 1 message waiting");
+    expect(r.subtitle).toBe("awaiting reply");
+    expect(r.ariaSummary).toBe("WhatsApp inbox, 1 awaiting reply");
   });
 
   it("escalates to attention at exactly the 2h boundary", () => {
@@ -56,20 +56,18 @@ describe("resolveInboxTone", () => {
     });
     expect(r.tone).toBe("attention");
     expect(r.pillLabel).toBe("Needs reply");
-    expect(r.subtitle).toBe("oldest 2 hours ago");
+    expect(r.subtitle).toBe("awaiting reply");
   });
 
-  it("is attention with hour-style age when oldest is multiple hours old", () => {
+  it("never says how long the oldest has waited, only raises its urgency", () => {
     const r = resolveInboxTone({
       awaitingReply: 5,
       oldestUnansweredAt: "2026-05-22T08:00:00Z",
       now: NOW,
     });
     expect(r.tone).toBe("attention");
-    expect(r.subtitle).toBe("oldest 4 hours ago");
-    expect(r.ariaSummary).toBe(
-      "WhatsApp inbox, 5 messages need reply, oldest 4 hours ago",
-    );
+    expect(r.subtitle).toBe("awaiting reply");
+    expect(r.ariaSummary).toBe("WhatsApp inbox, 5 awaiting reply");
     expect(r.urgency).toBeGreaterThan(3);
   });
 
@@ -80,6 +78,6 @@ describe("resolveInboxTone", () => {
       now: NOW,
     });
     expect(r.tone).toBe("active");
-    expect(r.subtitle).toBe("messages waiting");
+    expect(r.subtitle).toBe("awaiting reply");
   });
 });

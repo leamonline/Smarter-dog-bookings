@@ -8,7 +8,7 @@
 // (WeekCalendarView AND the RightWorkflowSidebar it renders, plus the
 // TodoModal when open) share ONE fetch and ONE subscription instead of
 // each issuing its own salon_todos query. Same shape as
-// useWhatsAppUnread / useWhatsAppSummary.
+// useAwaitingReply / useWhatsAppSummary.
 //
 // Shared mutation surface:
 //   { todos, loading, error, addTodo, toggleTodo, removeTodo,

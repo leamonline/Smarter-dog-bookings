@@ -139,6 +139,8 @@ vi.mock("../../../engine/utils", () => ({
   isDateOpen: () => true,
 }));
 
+const hoursAgo = (hours) => new Date(Date.now() - hours * 3600000).toISOString();
+
 describe("InboxView", () => {
   beforeEach(() => {
     setInboxState(baseState());
@@ -392,10 +394,10 @@ describe("InboxView", () => {
     ).toBeInTheDocument();
   });
 
-  it("defaults to Open and offers Unread, Done and Filters", () => {
+  it("defaults to Open and offers Awaiting reply, Done and Filters", () => {
     renderInbox(baseState(), "/inbox");
     const views = screen.getByRole("group", { name: "Inbox views" });
-    expect(within(views).getAllByRole("button").map((b) => b.textContent)).toEqual(["Open 0", "Unread 0", "Done"]);
+    expect(within(views).getAllByRole("button").map((b) => b.textContent)).toEqual(["Open 0", "Awaiting reply 0", "Done"]);
     expect(within(views).getByRole("button", { name: /^Open/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Filter conversations" })).toBeNull();
@@ -408,16 +410,16 @@ describe("InboxView", () => {
     expect(screen.getByRole("button", { name: /^Open/ })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("shows open unread chats and restores the filter after searching all messages", () => {
+  it("shows open chats awaiting a reply, read or not, and restores the filter after searching all messages", () => {
     renderInbox(baseState({
       conversations: [
-        { id: "a", humans: { name: "Sarah" }, unread_count: 3 },
-        { id: "b", humans: { name: "Mina" }, unread_count: 0 },
-        { id: "c", humans: { name: "Gemma" }, unread_count: 1, closed_at: "2026-06-12T09:00:00Z" },
+        { id: "a", humans: { name: "Sarah" }, unread_count: 0, last_inbound_at: hoursAgo(2) },
+        { id: "b", humans: { name: "Mina" }, unread_count: 1, last_inbound_at: hoursAgo(15 * 24) },
+        { id: "c", humans: { name: "Gemma" }, unread_count: 1, last_inbound_at: hoursAgo(2), closed_at: "2026-06-12T09:00:00Z" },
       ],
     }));
-    fireEvent.click(screen.getByRole("button", { name: "Unread 1" }));
-    expect(screen.getByText("1 unread conversation")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Awaiting reply 1" }));
+    expect(screen.getByText("1 conversation awaiting reply")).toBeInTheDocument();
     expect(screen.getByText("Sarah")).toBeInTheDocument();
     expect(screen.queryByText("Mina")).toBeNull();
     expect(screen.queryByText("Gemma")).toBeNull();
@@ -426,15 +428,15 @@ describe("InboxView", () => {
     expect(screen.getByText("Gemma")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
     expect(screen.queryByText("Gemma")).toBeNull();
-    expect(screen.getByRole("button", { name: "Unread 1" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Awaiting reply 1" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("opens an empty unread link and lets staff return to all open chats", () => {
+  it("opens an empty awaiting-reply link and lets staff return to all open chats", () => {
     renderInbox(baseState({
       conversations: [{ id: "a", humans: { name: "Sarah" }, unread_count: 0 }],
-    }), "/inbox?filter=unread");
-    expect(screen.getByRole("button", { name: "Unread 0" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("unread conversations")).toBeInTheDocument();
+    }), "/inbox?filter=awaiting");
+    expect(screen.getByRole("button", { name: "Awaiting reply 0" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("conversations awaiting reply")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show all open conversations" }));
     expect(screen.getByText("Sarah")).toBeInTheDocument();
   });
@@ -1165,17 +1167,17 @@ describe("InboxView select several chats", () => {
     expect(state.selectConversation).not.toHaveBeenCalled();
   });
 
-  it("drops a picked chat that becomes read while selecting in Unread", () => {
-    const conversations = chats.map((chat) => ({ ...chat, unread_count: 1 }));
+  it("drops a picked chat that is answered while selecting in Awaiting reply", () => {
+    const conversations = chats.map((chat) => ({ ...chat, last_inbound_at: hoursAgo(2) }));
     const state = baseState({ conversations });
-    const { rerender } = renderInbox(state, "/inbox?filter=unread");
+    const { rerender } = renderInbox(state, "/inbox?filter=awaiting");
     longPress(row("Gemma Hirst"));
     fireEvent.click(row("Ian Bradley"));
     expect(row("Mark 2 as done")).toBeEnabled();
 
     setInboxState({ ...state, conversations: [chats[0], ...conversations.slice(1)] });
     rerender(
-      <MemoryRouter initialEntries={["/inbox?filter=unread"]}>
+      <MemoryRouter initialEntries={["/inbox?filter=awaiting"]}>
         <ToastProvider>
           <InboxView />
         </ToastProvider>
