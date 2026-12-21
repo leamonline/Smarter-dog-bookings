@@ -19,9 +19,13 @@ vi.mock("../bootPrefetch.js", () => ({
   _resetBootPrefetchForTests: vi.fn(),
 }));
 
-vi.mock("../../utils/pwnedPassword", () => ({
-  isPasswordPwned: vi.fn(async () => globalThis.__pwnedVerdictStaff === true),
-}));
+vi.mock("../../utils/pwnedPassword", async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    isPasswordPwned: vi.fn(async () => globalThis.__pwnedVerdictStaff === true),
+  };
+});
 
 const { primeBootPrefetch } = await import("../bootPrefetch.js");
 const { useAuth } = await import("./useAuth");
@@ -275,5 +279,19 @@ describe("useAuth leaked-password check at sign-in", () => {
       await result.current.signIn("bleep@smarterdog.test", "server-says-weak");
     });
     expect(result.current.passwordCompromised).toBe(true);
+  });
+
+  it("ignores non-pwned weakPassword reasons when the local check is clear", async () => {
+    const stub = withPasswordSignIn(makeSupabaseStub(), {
+      data: { user: SESSION.user, session: SESSION, weakPassword: { reasons: ["length"] } },
+      error: null,
+    });
+    setSupabase(stub);
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      await result.current.signIn("bleep@smarterdog.test", "short-but-unleaked");
+    });
+    expect(result.current.passwordCompromised).toBe(false);
   });
 });

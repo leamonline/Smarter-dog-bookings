@@ -96,6 +96,9 @@ function CustomerRoutes({ auth }) {
     refreshHumanRecord,
     createPendingHuman,
     clearMustSetPassword,
+    clearPasswordCompromised,
+    openChangePassword,
+    cancelChangePassword,
   } = auth;
 
   // Profile-completion gate. Called unconditionally (rules of hooks); it
@@ -208,6 +211,7 @@ function CustomerRoutes({ auth }) {
         mode={mustSetPassword ? "reset" : "set"}
         reason={passwordCompromised ? "breach" : undefined}
         username={user?.phone ?? phone}
+        onCancel={hasPassword && passwordCompromised ? cancelChangePassword : undefined}
         onSignOut={signOut}
         onComplete={async () => {
           clearMustSetPassword();
@@ -301,7 +305,13 @@ function CustomerRoutes({ auth }) {
           />
         } />
         <Route path="*" element={
-          <CustomerDashboard humanRecord={humanRecord} onSignOut={signOut} />
+          <CustomerDashboard
+            humanRecord={humanRecord}
+            onSignOut={signOut}
+            passwordCompromised={passwordCompromised}
+            onChangePassword={openChangePassword}
+            onDismissPasswordWarning={clearPasswordCompromised}
+          />
         } />
       </Routes>
     </ErrorBoundary>

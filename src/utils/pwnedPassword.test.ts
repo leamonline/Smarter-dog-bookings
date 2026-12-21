@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { webcrypto } from "node:crypto";
-import { isPasswordPwned } from "./pwnedPassword";
+import { isPasswordPwned, hasPwnedWeakPasswordReason } from "./pwnedPassword";
 
 // SHA-1("password") = 5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8
 const PW = "password";
@@ -56,5 +56,20 @@ describe("isPasswordPwned", () => {
     vi.stubGlobal("fetch", f);
     expect(await isPasswordPwned("")).toBe(false);
     expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe("hasPwnedWeakPasswordReason", () => {
+  it("returns true when reasons contains pwned", () => {
+    expect(hasPwnedWeakPasswordReason({ reasons: ["pwned"] })).toBe(true);
+    expect(hasPwnedWeakPasswordReason({ reasons: ["length", "pwned"] })).toBe(true);
+  });
+
+  it("returns false for non-pwned or missing reasons", () => {
+    expect(hasPwnedWeakPasswordReason({ reasons: ["length"] })).toBe(false);
+    expect(hasPwnedWeakPasswordReason({ reasons: ["characters"] })).toBe(false);
+    expect(hasPwnedWeakPasswordReason({})).toBe(false);
+    expect(hasPwnedWeakPasswordReason(null)).toBe(false);
+    expect(hasPwnedWeakPasswordReason(undefined)).toBe(false);
   });
 });

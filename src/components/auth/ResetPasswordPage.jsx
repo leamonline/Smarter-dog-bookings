@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle.js";
 import { useStaffAuthActions } from "../../supabase/hooks/useStaffAuthActions";
 import { CenteredScreen, PortalCard } from "../ui/PageShell.jsx";
-import { isPasswordPwned } from "../../utils/pwnedPassword";
+import { isPasswordPwned, hasPwnedWeakPasswordReason } from "../../utils/pwnedPassword";
 
 /**
  * Handles the Supabase password recovery flow.
@@ -81,11 +81,13 @@ export function ResetPasswordPage() {
     setSaving(false);
 
     if (err) {
-      // Server-side leaked-password protection (if ever enabled) rejects a
-      // breached password with code "weak_password"; match our own copy.
+      // weak_password also covers length/character rules; only a confirmed
+      // pwned reason establishes a data breach.
       setError(
         err.code === "weak_password"
-          ? "That password isn't safe — it's been in a data breach. Pick a different one."
+          ? hasPwnedWeakPasswordReason(err)
+            ? "That password isn't safe — it's been in a data breach. Pick a different one."
+            : "That password doesn't meet our security requirements. Please choose a stronger one."
           : err.message || "Something went wrong updating your password — the link might've expired. Give it another go or ask for a new one.",
       );
       return;

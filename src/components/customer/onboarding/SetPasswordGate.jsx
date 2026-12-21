@@ -2,8 +2,9 @@ import { useState } from "react";
 import { useCustomerOnboardingActions } from "../../../supabase/hooks/useCustomerOnboardingActions";
 import { useToast } from "../../../contexts/ToastContext.jsx";
 import { CenteredScreen } from "../../ui/PageShell.jsx";
-import { isPasswordPwned } from "../../../utils/pwnedPassword";
-import { PawPrint, Eye, EyeOff, KeyRound } from "lucide-react";
+import { isPasswordPwned, hasPwnedWeakPasswordReason } from "../../../utils/pwnedPassword";
+import { generatePassphrase } from "../../../utils/passphrase";
+import { PawPrint, Eye, EyeOff, KeyRound, Sparkles } from "lucide-react";
 import { Input } from "../../ui/index.js";
 
 // Minimum we ask customers for. Kept gentle for a non-technical, mostly
@@ -14,14 +15,15 @@ import { Input } from "../../ui/index.js";
 const MIN_PASSWORD_LENGTH = 8;
 
 const BREACHED_PASSWORD_ERROR =
-  "That password has appeared in a known data breach, so it isn't safe to use. Please choose a different one. This doesn't mean Smarter Dog has had a data breach.";
+  "That password appears on a public list of leaked passwords from other websites (common words, names and numbers often do), so it isn't safe to use. This doesn't mean Smarter Dog has had a data breach. Try three random words together — like muddy-paws-tuesday — or tap Suggest a password below.";
 const PASSWORD_POLICY_ERROR =
   "That password doesn't meet our security requirements. Please choose a stronger one.";
 
 /**
  * Blocking screen that requires a customer to set a password before they
  * reach the dashboard. Shown by CustomerApp when the account has no
- * password yet (first login) or after a forgot-password code sign-in.
+ * password yet (first login), after a forgot-password code sign-in, or when
+ * the customer chooses to change a flagged password from the dashboard banner.
  *
  * This is what lets returning customers sign in with phone + password
  * instead of a paid SMS code every time. It mirrors ProfileGate: it
@@ -30,17 +32,20 @@ const PASSWORD_POLICY_ERROR =
  * clears the transient reset flag).
  *
  * mode: "set"   → first time ("Set a password")
- *       "reset" → after forgot-password ("Set a new password")
- * reason: "breach" → the reset was forced because the password the customer
- *         just signed in with is known to be compromised; the copy says so.
+ *       "reset" → after forgot-password or banner click ("Set a new password")
+ * reason: "breach" → opened because the password the customer signed in with
+ *         is known to be compromised; the copy says so.
+ * onCancel: optional callback when opened voluntarily from the breach banner,
+ *         letting the customer return to booking without changing it yet.
  */
-export function SetPasswordGate({ mode = "set", reason, username, onComplete, onSignOut }) {
+export function SetPasswordGate({ mode = "set", reason, username, onComplete, onCancel, onSignOut }) {
   const toast = useToast();
   const onboarding = useCustomerOnboardingActions();
 
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [show, setShow] = useState(false);
+  const [suggested, setSuggested] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
@@ -48,13 +53,22 @@ export function SetPasswordGate({ mode = "set", reason, username, onComplete, on
   const isBreach = reason === "breach";
   const heading = isReset ? "Set a new password" : "Set a password";
   const subtitle = isBreach
-    ? "The password you just used has appeared in a known data breach, so it isn't safe to keep. This doesn't mean Smarter Dog has had a data breach. Please choose a new one before carrying on."
+    ? "The password you signed in with appears on a public list of leaked passwords from other websites, so it isn't safe to keep. This doesn't mean Smarter Dog has had a data breach. Choose a new one below."
     : isReset
       ? "Choose a new password — you'll use it with your mobile number to sign in from now on."
       : "Set a password so next time you can sign in with just your mobile number and password — no waiting for a text.";
 
   const canSubmit =
     password.length >= MIN_PASSWORD_LENGTH && password === confirm && !saving;
+
+  function handleSuggestPassword() {
+    const passphrase = generatePassphrase();
+    setPassword(passphrase);
+    setConfirm(passphrase);
+    setShow(true);
+    setSuggested(true);
+    setError(null);
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -94,7 +108,7 @@ export function SetPasswordGate({ mode = "set", reason, username, onComplete, on
       // policy than our client check expects can never silently disagree.
       setError(
         err.code === "weak_password"
-          ? (err.reasons?.includes("pwned") ? BREACHED_PASSWORD_ERROR : PASSWORD_POLICY_ERROR)
+          ? (hasPwnedWeakPasswordReason(err) ? BREACHED_PASSWORD_ERROR : PASSWORD_POLICY_ERROR)
           : err.message || "We couldn't save your password. Please try again.",
       );
       return;
@@ -164,6 +178,7 @@ export function SetPasswordGate({ mode = "set", reason, username, onComplete, on
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value);
+                setSuggested(false);
                 setError(null);
               }}
               placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
@@ -187,11 +202,31 @@ export function SetPasswordGate({ mode = "set", reason, username, onComplete, on
             value={confirm}
             onChange={(e) => {
               setConfirm(e.target.value);
+              setSuggested(false);
               setError(null);
             }}
             placeholder="Type it again"
             surface="paper" size="portal" className="w-full mt-2"
           />
+
+          <p className="text-body text-slate-500 mt-2 leading-relaxed">
+            At least {MIN_PASSWORD_LENGTH} characters. Tip: three random words (like sunny-biscuit-park) are easy to remember and won&apos;t match common leaked passwords.
+          </p>
+
+          <button
+            type="button"
+            onClick={handleSuggestPassword}
+            className="portal-btn portal-btn--secondary mt-3 w-full inline-flex items-center justify-center gap-2"
+          >
+            <Sparkles size={16} aria-hidden="true" />
+            {suggested ? "Suggest another password" : "Suggest a password"}
+          </button>
+
+          {suggested && (
+            <p role="status" className="text-body text-slate-600 mt-1.5 leading-relaxed">
+              Suggested password filled in — use this one, tap again for another, or type your own.
+            </p>
+          )}
         </fieldset>
 
         {error && (
@@ -208,6 +243,16 @@ export function SetPasswordGate({ mode = "set", reason, username, onComplete, on
           <KeyRound size={16} aria-hidden="true" />
           {saving ? "Saving…" : isReset ? "Save new password" : "Set password and continue"}
         </button>
+
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="portal-btn portal-btn--secondary w-full mt-2.5"
+          >
+            Not now, back to booking
+          </button>
+        )}
 
         <button
           type="button"
