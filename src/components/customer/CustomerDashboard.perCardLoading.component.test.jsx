@@ -18,6 +18,7 @@ vi.mock("./AddToCalendarButton.tsx", () => ({
 
 import { CustomerDashboard } from "./CustomerDashboard.jsx";
 import { ToastProvider } from "../../contexts/ToastContext.jsx";
+import { BOOKING_STATUS } from "../../constants/salon";
 
 /**
  * Each region of the dashboard owns its loading and failure. The page-level
@@ -132,4 +133,35 @@ it("offers calendar sync for a first booking without opening history", () => {
 it("omits calendar sync without upcoming appointments", () => {
   renderDashboard({});
   expect(screen.queryByRole("button", { name: /Sync all appointments/ })).not.toBeInTheDocument();
+});
+
+it("keeps same-day no-shows out of upcoming appointments without changing history or active cards", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date(2026, 11, 20, 12));
+    const booking = (id, bookingDate, status, name) => ({
+      id, bookingDate, slot: "09:00", status,
+      service: "full-groom", dog: { name }, depositRequired: false,
+    });
+
+    renderDashboard({ bookings: [
+      booking("no-show-today", "2026-12-20", BOOKING_STATUS.NO_SHOW, "Milo"),
+      booking("booked-today", "2026-12-20", BOOKING_STATUS.BOOKED, "Alfie"),
+      booking("reconfirmed-tomorrow", "2026-12-21", BOOKING_STATUS.RECONFIRMED, "Pippin"),
+      booking("cancelled", "2026-12-22", BOOKING_STATUS.CANCELLED, "Rex"),
+      booking("no-show-history", "2026-12-19", BOOKING_STATUS.NO_SHOW, "Bramble"),
+    ] });
+
+    expect(screen.queryByText("Milo")).not.toBeInTheDocument();
+    expect(screen.queryByText("Rex")).not.toBeInTheDocument();
+    expect(screen.getByText("Alfie")).toBeInTheDocument();
+    expect(screen.getByText("Pippin")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("button", { name: /Past appointments/ }));
+    expect(screen.getByText(/Bramble/)).toBeInTheDocument();
+    expect(screen.queryByText("Milo")).not.toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
 });
