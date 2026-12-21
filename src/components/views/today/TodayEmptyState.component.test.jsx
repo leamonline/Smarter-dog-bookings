@@ -13,13 +13,13 @@ const nextOpen = {
   bookings: [],
   noOpenDay: false,
 };
-const badges = { unread: 0, pendingSignups: 0 };
+const badges = { awaiting: 0, pendingSignups: 0 };
 
 vi.mock("../../../hooks/useNextOpenDayBrief", () => ({
   useNextOpenDayBrief: () => nextOpen,
 }));
-vi.mock("../../../supabase/hooks/useWhatsAppUnread", () => ({
-  useWhatsAppUnread: () => ({ unread: badges.unread, loading: false }),
+vi.mock("../../../supabase/hooks/useAwaitingReply", () => ({
+  useAwaitingReply: () => ({ count: badges.awaiting, loading: false }),
 }));
 vi.mock("../../../supabase/hooks/usePendingSignupsCount", () => ({
   usePendingSignupsCount: () => ({ count: badges.pendingSignups, loading: false }),
@@ -27,7 +27,7 @@ vi.mock("../../../supabase/hooks/usePendingSignupsCount", () => ({
 
 afterEach(() => {
   Object.assign(nextOpen, { loading: false, available: true, dateStr: "2026-11-16", bookings: [], noOpenDay: false });
-  badges.unread = 0;
+  badges.awaiting = 0;
   badges.pendingSignups = 0;
 });
 
@@ -104,13 +104,13 @@ describe("TodayEmptyState — closed day", () => {
 });
 
 describe("TodayEmptyState — what needs you", () => {
-  it("lists unread conversations and approvals as links to where they are dealt with", () => {
-    badges.unread = 19;
+  it("lists conversations awaiting a reply and approvals as links to where they are dealt with", () => {
+    badges.awaiting = 19;
     badges.pendingSignups = 1;
     renderEmpty();
 
     const needsYou = screen.getByRole("region", { name: "Needs you" });
-    expect(within(needsYou).getByRole("link", { name: "19 unread conversations" })).toHaveAttribute("href", "/inbox?filter=unread");
+    expect(within(needsYou).getByRole("link", { name: "19 conversations awaiting reply" })).toHaveAttribute("href", "/inbox?filter=awaiting");
     expect(
       within(needsYou).getByRole("link", { name: "1 new customer awaiting approval" }),
     ).toHaveAttribute("href", "/humans");

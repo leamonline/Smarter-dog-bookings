@@ -7,11 +7,11 @@ import { PRIMARY_NAV } from "./navConfig.jsx";
 
 // Both nav surfaces read live badge counts; hold them in mutable state so
 // individual tests can vary them without re-mocking the modules.
-const unreadState = { unread: 0 };
+const awaitingState = { count: 0 };
 const signupState = { count: 0 };
 
-vi.mock("../../supabase/hooks/useWhatsAppUnread", () => ({
-  useWhatsAppUnread: () => unreadState,
+vi.mock("../../supabase/hooks/useAwaitingReply", () => ({
+  useAwaitingReply: () => awaitingState,
 }));
 
 vi.mock("../../supabase/hooks/usePendingSignupsCount", () => ({
@@ -19,7 +19,7 @@ vi.mock("../../supabase/hooks/usePendingSignupsCount", () => ({
 }));
 
 beforeEach(() => {
-  unreadState.unread = 0;
+  awaitingState.count = 0;
   signupState.count = 0;
 });
 
@@ -125,12 +125,12 @@ describe("AppToolbar", () => {
   });
 
   it("keeps the badge counts in the Inbox and Customers accessible names", () => {
-    unreadState.unread = 12;
+    awaitingState.count = 12;
     signupState.count = 2;
     renderToolbar();
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(
-      within(nav).getByRole("link", { name: "Inbox — 12 unread conversations" }),
+      within(nav).getByRole("link", { name: "Inbox — 12 awaiting reply" }),
     ).toBeInTheDocument();
     expect(
       within(nav).getByRole("link", {
@@ -143,13 +143,13 @@ describe("AppToolbar", () => {
 describe("Shared staff navigation", () => {
   it("shows all five phone tabs and keeps full counts accessible", () => {
     signupState.count = 102;
-    unreadState.unread = 4;
+    awaitingState.count = 4;
     renderStrip({ route: "/humans" });
     expect(screen.getAllByRole("link").map(link => link.textContent.trim())).toEqual([
       "Today", "Bookings", "Dogs", "Customers 99+", "Inbox 4",
     ]);
     expect(screen.getByRole("link", { name: /Customers — 102 sign-ups/ })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: /Inbox — 4 unread conversations/ })).toBeVisible();
+    expect(screen.getByRole("link", { name: /Inbox — 4 awaiting reply/ })).toBeVisible();
   });
 
   it("groups reports, tools and online account actions and restores focus", () => {

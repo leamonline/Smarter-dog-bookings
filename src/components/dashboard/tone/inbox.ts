@@ -31,8 +31,10 @@ export function resolveInboxTone({
     ? new Date(oldestUnansweredAt).getTime()
     : Number.NaN;
   const ageMs = Number.isFinite(oldestMs) ? Math.max(0, nowMs - oldestMs) : 0;
-  const hoursOld = ageMs / 3600000;
-  const ageLabel = formatAge(ageMs);
+  // How long the oldest has waited is shown in the Inbox only. Here it picks
+  // the tone and the running order.
+  const urgency = ageMs / 3600000;
+  const ariaSummary = `WhatsApp inbox, ${awaitingReply} awaiting reply`;
 
   if (ageMs >= TWO_HOURS_MS) {
     return {
@@ -40,11 +42,9 @@ export function resolveInboxTone({
       pillLabel: "Needs reply",
       primaryNumber: awaitingReply,
       primaryLine: null,
-      subtitle: oldestUnansweredAt ? `oldest ${ageLabel} ago` : null,
-      ariaSummary: `WhatsApp inbox, ${awaitingReply} ${
-        awaitingReply === 1 ? "message needs" : "messages need"
-      } reply${oldestUnansweredAt ? `, oldest ${ageLabel} ago` : ""}`,
-      urgency: hoursOld,
+      subtitle: "awaiting reply",
+      ariaSummary,
+      urgency,
       progress: null,
     };
   }
@@ -54,20 +54,9 @@ export function resolveInboxTone({
     pillLabel: "Open",
     primaryNumber: awaitingReply,
     primaryLine: null,
-    subtitle: awaitingReply === 1 ? "message waiting" : "messages waiting",
-    ariaSummary: `WhatsApp inbox, ${awaitingReply} ${
-      awaitingReply === 1 ? "message" : "messages"
-    } waiting`,
-    urgency: hoursOld,
+    subtitle: "awaiting reply",
+    ariaSummary,
+    urgency,
     progress: null,
   };
-}
-
-function formatAge(ms: number): string {
-  if (ms < 60 * 60 * 1000) {
-    const mins = Math.max(1, Math.round(ms / 60000));
-    return `${mins} ${mins === 1 ? "minute" : "minutes"}`;
-  }
-  const hours = Math.round(ms / 3600000);
-  return `${hours} ${hours === 1 ? "hour" : "hours"}`;
 }

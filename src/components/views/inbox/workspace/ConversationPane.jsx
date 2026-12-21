@@ -118,7 +118,7 @@ export function ConversationPane({
                 onChange={onFilterChange}
                 options={[
                   { value: "all", label: countKnown ? `Open ${filterCounts.all ?? 0}` : "Open" },
-                  { value: "unread", label: countKnown ? `Unread ${filterCounts.unread ?? 0}` : "Unread" },
+                  { value: "awaiting", label: countKnown ? `Awaiting reply ${filterCounts.awaiting ?? 0}` : "Awaiting reply" },
                   { value: "done", label: "Done" },
                 ]}
               />
