@@ -51,6 +51,7 @@ page is wrong.
 | Collection notice (by preferred method of contact; SMS too where WhatsApp can't reach them) | [`src/engine/collectionNotice.ts`](../src/engine/collectionNotice.ts) |
 | Automatic SMS when a WhatsApp collection notice fails | [`_shared/collectionFallback.ts`](../supabase/functions/_shared/collectionFallback.ts), called from `whatsapp-agent`'s delivery-status handler |
 | Staff reminder modal's channel pills | `src/components/modals/send-reminder/channelAvailability.js` |
+| Signup decline text (staff write and send it; SMS only, through `sms-send`) | [`src/engine/signupDecline.ts`](../src/engine/signupDecline.ts) |
 | STOP on texts: record it and flag staff | [`_shared/smsStop.ts`](../supabase/functions/_shared/smsStop.ts), called by `sms-send` |
 | STOP on WhatsApp: record it | `whatsapp-agent` (`recordOptOut`) and [`whatsapp-agent.md`](whatsapp-agent.md#customer-opt-out) |
 | The staff to-do raised by either STOP | [`_shared/staffFollowUp.ts`](../supabase/functions/_shared/staffFollowUp.ts) |

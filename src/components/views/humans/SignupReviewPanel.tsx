@@ -1,47 +1,82 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Check, X, PawPrint } from "lucide-react";
+import { Button } from "../../ui";
 import { DrawerShell } from "../../shared/DrawerShell";
 import { DOG_SIZES } from "../../../constants/salon";
 import { useSignupReview, type ApproveSignup } from "../../../supabase/hooks/humans/useSignupReview";
+import { useSignupDecline, type DeclineSignup } from "../../../supabase/hooks/humans/useSignupDecline";
+import { DeclineConfirm, DeclineOutcome } from "./SignupDecline";
 
 export interface SignupReviewPanelProps {
   humanId: string;
   onApprove: ApproveSignup;
+  onDecline?: DeclineSignup;
   onClose: () => void;
   enabled: boolean;
 }
 const button = "min-h-11 rounded-tile px-4 py-2 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-50 disabled:cursor-not-allowed";
 
-export function SignupReviewPanel({ humanId, onApprove, onClose, enabled }: SignupReviewPanelProps) {
+type ReviewState = ReturnType<typeof useSignupReview>;
+
+/** Why "Save for later" can't be pressed right now, or null when it can. */
+function saveForLaterNote(state: ReviewState, enabled: boolean): string | null {
+  if (state.busy || state.dirty) return null;
+  if (!enabled) return "Reconnect to save or approve.";
+  if (state.loading) return "You can save or approve once the details have loaded.";
+  if (state.needsReload || !state.review) return "Reload the review to save or approve.";
+  if (!state.review.activeDogs.length) return "There are no dogs to size, so there's nothing to save for later.";
+  return state.missing.length
+    ? "Set a size to save for later."
+    : "These sizes are already saved, so there's nothing to save for later.";
+}
+
+export function SignupReviewPanel({ humanId, onApprove, onDecline, onClose, enabled }: SignupReviewPanelProps) {
   const titleId = useId();
   const missingId = useId();
+  const saveNoteId = useId();
   const state = useSignupReview(humanId, onApprove, enabled);
+  const decline = useSignupDecline(state.review, onDecline);
   const [confirmClose, setConfirmClose] = useState(false);
+  const busy = state.busy || decline.busy !== null;
+  const deciding = decline.step !== "review";
   const close = () => {
-    if (state.busy) return;
-    if (state.dirty && !state.outcome) { setConfirmClose(true); return; }
+    if (busy) return;
+    if (decline.step !== "declined" && !state.outcome && (state.dirty || decline.edited)) { setConfirmClose(true); return; }
     onClose();
   };
+  // Moving between review and decline swaps the whole panel, so take keyboard
+  // and screen-reader users with it.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const lastStep = useRef(decline.step);
+  useEffect(() => {
+    if (lastStep.current === decline.step) return;
+    lastStep.current = decline.step;
+    headingRef.current?.focus();
+  }, [decline.step]);
+  const saveNote = saveForLaterNote(state, enabled);
+  const title = decline.step === "declined" ? "Signup declined"
+    : decline.step === "confirm" ? "Decline signup"
+    : state.outcome?.ok ? "Customer approved" : "Review signup";
   const welcome = state.outcome?.ok ? state.outcome.welcomeStatus : undefined;
   return (
-    <DrawerShell onClose={close} titleId={titleId} widthClass="max-w-xl" dismissOnEscape={!state.busy}>
+    <DrawerShell onClose={close} titleId={titleId} widthClass="max-w-xl" dismissOnEscape={!busy}>
       <header className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 p-5 sm:p-6">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-brand-teal">New customer</p>
-          <h2 id={titleId} className="mt-1 text-xl font-bold text-brand-ink">{state.outcome?.ok ? "Customer approved" : "Review signup"}</h2>
+          <h2 id={titleId} ref={headingRef} tabIndex={-1} className="mt-1 text-xl font-bold text-brand-ink">{title}</h2>
         </div>
-        <button type="button" onClick={close} disabled={state.busy} className={`${button} px-3`} aria-label="Close review"><X size={20} /></button>
+        <button type="button" onClick={close} disabled={busy} className={`${button} px-3`} aria-label="Close review"><X size={20} /></button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
         {confirmClose && <div className="mb-5 rounded-tile border border-brand-mustard-tint bg-feedback-warning-tint p-4" role="alert">
-          <p className="text-sm font-semibold">Discard your unsaved size choices?</p>
-          <p className="mt-1 text-sm">Sizes already saved will be kept.</p>
+          <p className="text-sm font-semibold">{decline.edited ? "Discard what you've written and close?" : "Discard your unsaved size choices?"}</p>
+          <p className="mt-1 text-sm">{decline.edited ? "Nobody has been declined and nothing has been sent." : "Sizes already saved will be kept."}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button className={`${button} bg-white border border-slate-200`} onClick={() => setConfirmClose(false)}>Keep reviewing</button>
-            <button className={button} disabled={state.busy} onClick={() => { if (!state.busy) onClose(); }}>Discard and close</button>
+            <button className={button} disabled={busy} onClick={() => { if (!busy) onClose(); }}>Discard and close</button>
           </div>
         </div>}
-        {state.loading ? <p role="status">Loading customer and dogs…</p> : state.outcome?.ok ? (
+        {decline.step === "declined" ? <DeclineOutcome decline={decline} /> : decline.step === "confirm" ? <DeclineConfirm decline={decline} /> : state.loading ? <p role="status">Loading customer and dogs…</p> : state.outcome?.ok ? (
           <div role="status" className="rounded-card border border-brand-teal/30 bg-white p-5">
             <Check className="mb-3 text-brand-teal" size={28} aria-hidden="true" />
             <h3 className="font-bold text-brand-ink">{state.review?.name} is approved</h3>
@@ -80,20 +115,38 @@ export function SignupReviewPanel({ humanId, onApprove, onClose, enabled }: Sign
             {state.review.activeDogs.length === 0 && <p className="rounded-tile bg-white p-4 text-sm text-slate-600">No active dogs linked to this signup.</p>}
           </>
         ) : null}
-        {state.error && <div role="alert" className="mt-4 rounded-tile border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+        {!deciding && state.error && <div role="alert" className="mt-4 rounded-tile border border-red-200 bg-red-50 p-4 text-sm text-red-900">
           <p>{state.error}</p>
           <button className={`${button} mt-2 bg-white`} disabled={state.busy || !enabled} onClick={() => { setConfirmClose(false); void state.reload(); }}>Reload review</button>
           {state.dirty && <p className="mt-2 text-xs">Reloading replaces unsaved choices with the latest saved sizes.</p>}
         </div>}
-        {state.saved && !state.error && <p role="status" className="mt-4 text-sm font-semibold text-brand-teal">Sizes saved. This customer is still awaiting approval.</p>}
-        {!enabled && <p role="alert" className="mt-4 text-sm">Reconnect before saving or approving.</p>}
+        {!deciding && state.saved && !state.error && <p role="status" className="mt-4 text-sm font-semibold text-brand-teal">Sizes saved. This customer is still awaiting approval.</p>}
+        {!enabled && <p role="alert" className="mt-4 text-sm">{deciding ? "Reconnect before declining." : "Reconnect before saving or approving."}</p>}
       </div>
       <footer className="shrink-0 border-t border-slate-200 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6">
-        {state.outcome?.ok ? <button className={`${button} w-full bg-brand-ink text-white`} onClick={onClose}>Back to approvals</button> : <>
-          <p id={missingId} className="mb-3 text-sm text-slate-600">{state.missing.length ? `Choose a size for ${state.missing.map(dog => dog.name).join(", ")} to approve.` : "Save the sizes and approve when you're ready."}</p>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <button className={`${button} flex-1 border border-slate-200 bg-white text-brand-ink`} disabled={state.busy || state.loading || state.needsReload || !enabled || !state.dirty} onClick={() => void state.save(false)}>Save for later</button>
-            <button className={`${button} flex-1 bg-brand-ink text-white`} aria-describedby={missingId} disabled={state.busy || state.loading || state.needsReload || !enabled || !state.review || state.missing.length > 0} onClick={() => void state.save(true)}>{state.busy ? "Saving…" : "Save sizes and approve"}</button>
+        {decline.step === "declined" ? (
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="ghost" className="min-h-11" disabled={busy || !enabled} onClick={() => void decline.undo().then(ok => { if (ok) void state.reload(); })}>
+              {decline.busy === "undo" ? "Undoing…" : "Undo decline"}
+            </Button>
+            <Button variant="strong" className="min-h-11" disabled={busy} onClick={onClose}>Back to approvals</Button>
+          </div>
+        ) : decline.step === "confirm" ? (
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="ghost" className="min-h-11" disabled={busy || !enabled} onClick={() => void decline.confirm(false)}>Decline, no text</Button>
+            <Button variant="danger" className="min-h-11" disabled={busy || !enabled || !decline.canSend} onClick={() => void decline.confirm(true)}>
+              {decline.busy === "decline" ? "Declining…" : "Decline and send"}
+            </Button>
+          </div>
+        ) : state.outcome?.ok ? <button className={`${button} w-full bg-brand-ink text-white`} onClick={onClose}>Back to approvals</button> : <>
+          <div className="mb-3 space-y-1 text-sm text-slate-600">
+            {state.review && <p id={missingId}>{state.missing.length ? `Choose a size for ${state.missing.map(dog => dog.name).join(", ")} to approve.` : "Save the sizes and approve when you're ready."}</p>}
+            {saveNote && <p id={saveNoteId}>{saveNote}</p>}
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-[auto_auto_1fr]">
+            {onDecline && <Button variant="ghost" className="min-h-11" disabled={busy || state.loading || state.needsReload || !enabled || !state.review} onClick={() => { setConfirmClose(false); decline.start(); }}>Decline</Button>}
+            <Button variant="ghost" className="min-h-11" aria-describedby={saveNote ? saveNoteId : undefined} disabled={busy || state.loading || state.needsReload || !enabled || !state.dirty} onClick={() => void state.save(false)}>Save for later</Button>
+            <Button variant="strong" className="col-span-2 min-h-11 sm:col-span-1" aria-describedby={missingId} disabled={busy || state.loading || state.needsReload || !enabled || !state.review || state.missing.length > 0} onClick={() => void state.save(true)}>{state.busy ? "Saving…" : "Save sizes and approve"}</Button>
           </div>
         </>}
       </footer>

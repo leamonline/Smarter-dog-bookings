@@ -429,6 +429,18 @@ Implemented for issue #782, verified against synthetic data and merged on
 5. The receipt distinguishes customer approval from the welcome-message
    outcome. Provider acceptance is not delivery confirmation. Unknown outcomes
    require checking messaging before retrying; the panel does not resend.
+6. Decline opens a confirmation in the same panel with a suggested text that
+   staff can rewrite, and an optional private reason. Nothing is sent until
+   staff press Decline and send; Decline, no text sends nothing. The panel
+   checks they are still waiting, calls `reject_customer_signup`, reads the row
+   back, and only then hands the text to `sms-send`. A number that has texted
+   STOP, a landline or a missing number gets no text, and the panel says why.
+   "Try the text again" appears only after a clear refusal, never when the
+   outcome is unknown. Undo puts them back in the queue; it cannot take back a
+   text, and the "Signup rejected" note stays on their history. The customer
+   portal still shows a declined customer the "we're reviewing you" screen.
+7. Whenever Save for later is unavailable, the panel says why. There is nothing
+   to save until a size is chosen: sizes are the only thing this step stores.
 
 Existing profile approval, rejection and duplicate-linking paths remain
 available. No booking policy, database schema or notification delivery semantics

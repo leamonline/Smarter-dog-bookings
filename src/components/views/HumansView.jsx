@@ -358,6 +358,7 @@ const VIEW_OPTIONS = [
 export function HumansView({
   onNewClient,
   onApproveSignup,
+  onDeclineSignup,
   fetchArchivedHumans,
   hasMore,
   totalCount,
@@ -617,7 +618,7 @@ export function HumansView({
         )}
       </section>
 
-      {onApproveSignup && <SignupApprovalQueue enabled={isOnline} onApprove={onApproveSignup} />}
+      {onApproveSignup && <SignupApprovalQueue enabled={isOnline} onApprove={onApproveSignup} onDecline={onDeclineSignup} />}
 
       {/* Mobile A–Z strip */}
       {showRailAndSort && (
