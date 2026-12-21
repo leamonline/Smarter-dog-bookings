@@ -121,3 +121,50 @@ struct ReadingScroll<Content: View>: View {
             }
     }
 }
+
+/// Tells its content whether the screen is currently split into two columns.
+struct ScreenPairReader<Content: View>: View {
+    @Environment(\.screenColumns) private var columns
+    @ViewBuilder var content: (_ isPaired: Bool) -> Content
+
+    var body: some View {
+        content(columns.count == 2)
+    }
+}
+
+/// A list on the left and the selected item's detail on the right when the screen is split
+/// into two columns. In one column only the list shows, and the caller presents the detail
+/// another way (a sheet). The list is always the first child of the same layout, so its
+/// scroll position and state survive moving between one and two columns.
+struct MasterDetailPair<Master: View, Detail: View>: View {
+    @Environment(\.screenColumns) private var columns
+    @ViewBuilder var master: () -> Master
+    @ViewBuilder var detail: () -> Detail
+
+    var body: some View {
+        let split = columns.count == 2
+        let layout = split
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: columns[1].minX - columns[0].maxX))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+        layout {
+            master()
+                .frame(width: split ? columns[0].width : nil)
+                .frame(maxHeight: .infinity)
+            if split {
+                detail()
+                    .frame(width: columns[1].width)
+                    .frame(maxHeight: .infinity)
+            }
+        }
+    }
+}
+
+/// Tells its content whether the screen has a separate upper pane (a half-folded seated phone).
+struct UpperPaneReader<Content: View>: View {
+    @Environment(\.hasUpperPane) private var separated
+    @ViewBuilder var content: (_ hasUpperPane: Bool) -> Content
+
+    var body: some View {
+        content(separated)
+    }
+}

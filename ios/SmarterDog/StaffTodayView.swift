@@ -26,6 +26,8 @@ struct StaffTodayView: View {
     @State private var presentedPrompt: StaffCollectionPrompt?
     @State private var showingCalendar = false
     @State private var selectedCollectedID: String?
+    /// True while the screen is split into two columns, with the open booking on the right.
+    @State private var isPaired = false
     /// Set when staff ask for "Didn't show" from a card's menu or VoiceOver action.
     /// The move waits for the alert, because Undo cannot switch a deposit tag back off.
     @State private var pendingDidntShow: StaffDayRow?
@@ -53,30 +55,43 @@ struct StaffTodayView: View {
             StaffBrandBar()
                 .padding(.horizontal, AppSpace.s2)
                 .padding(.top, AppSpace.s1)
-            ReadingScroll {
-                AdaptivePair(spacing: AppSpace.s1_5) {
-                    header
-                        .padding(.horizontal, AppSpace.s2)
-                } second: {
-                    LazyVStack(alignment: .leading, spacing: AppSpace.s1_5) {
-                        content
+            ScreenPairReader { paired in
+                MasterDetailPair {
+                    UpperPaneReader { separated in
+                    ReadingScroll {
+                        VStack(alignment: .leading, spacing: AppSpace.s1_5) {
+                            if !separated {
+                                header
+                                    .padding(.horizontal, AppSpace.s2)
+                            }
+                            LazyVStack(alignment: .leading, spacing: AppSpace.s1_5) {
+                                content
+                            }
+                            .padding(.horizontal, AppSpace.s2)
+                        }
+                        .padding(.vertical, AppSpace.s2)
                     }
-                    .padding(.horizontal, AppSpace.s2)
+                    // The floating tab bar sits over the bottom of a split screen.
+                    .contentMargins(.bottom, paired ? 72 : 0, for: .scrollContent)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { availableHeight = $0 }
+                    .refreshable { await model.load() }
+                    }
+                } detail: {
+                    detailPane
                 }
-                .padding(.vertical, AppSpace.s2)
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { availableHeight = $0 }
-            .refreshable { await model.load() }
-            .sheet(
-                isPresented: Binding(
-                    get: { selectedID != nil },
-                    set: { if !$0 { selectedID = nil } }
-                ),
-                onDismiss: { presentQueuedCollectionPromptIfReady() }
-            ) {
-                if let id = selectedID, let row = model.row(id: id) {
-                    StaffRowDetail(row: row, model: model, detentHeight: sheetDetentHeight) {
-                        selectedID = nil
+                .onChange(of: paired, initial: true) { _, now in isPaired = now }
+                // One column: the open booking is a sheet. Two columns: it is the right pane.
+                .sheet(
+                    isPresented: Binding(
+                        get: { openRow != nil && !paired },
+                        set: { if !$0 { selectedID = nil } }
+                    ),
+                    onDismiss: { presentQueuedCollectionPromptIfReady() }
+                ) {
+                    if let row = openRow {
+                        StaffRowDetail(row: row, model: model, detentHeight: sheetDetentHeight) {
+                            selectedID = nil
+                        }
                     }
                 }
             }
@@ -96,7 +111,13 @@ struct StaffTodayView: View {
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.banner?.id)
-        .adaptiveScreen(paired: true)
+        .adaptiveScreen(paired: true) {
+            ReadingScroll {
+                header
+                    .padding(.horizontal, AppSpace.s2)
+                    .padding(.vertical, AppSpace.s2)
+            }
+        }
         .sheet(item: $presentedPrompt, onDismiss: presentQueuedCollectionPromptIfReady) { prompt in
             StaffCollectionNoticeSheet(prompt: prompt, client: model.client, attempts: model.collectionAttempts)
         }
@@ -193,8 +214,34 @@ struct StaffTodayView: View {
         }
     }
 
+    /// The booking staff have open, while it is still on the day's stack.
+    private var openRow: StaffDayRow? {
+        selectedID.flatMap { model.row(id: $0) }
+    }
+
+    /// The right-hand pane: the open booking, or the day when none is open.
+    @ViewBuilder
+    private var detailPane: some View {
+        if let row = openRow {
+            StaffRowDetail(row: row, model: model, detentHeight: nil, presentation: .pane) {
+                selectedID = nil
+            }
+            .id(row.id)
+        } else {
+            StaffDaySummaryPane(
+                title: StaffTodayLayout.title(model.date, isToday: model.isShowingToday),
+                snapshot: loadedSnapshot
+            )
+        }
+    }
+
+    private var loadedSnapshot: StaffDaySnapshot? {
+        if case .loaded(let snapshot) = model.state { snapshot } else { nil }
+    }
+
     private func presentQueuedCollectionPromptIfReady() {
-        guard selectedID == nil, presentedPrompt == nil else { return }
+        // With a pane there is no detail sheet to wait for.
+        guard selectedID == nil || isPaired, presentedPrompt == nil else { return }
         presentedPrompt = model.takeCollectionPrompt()
     }
 
@@ -390,6 +437,12 @@ struct StaffTodayView: View {
                 selectedID = row.id
             } label: {
                 StaffTodayRowView(row: row, quiet: quiet)
+                    .overlay {
+                        if isPaired && selectedID == row.id {
+                            RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous)
+                                .strokeBorder(AppColor.accentBlueDeep, lineWidth: 3)
+                        }
+                    }
             }
             .buttonStyle(StaffRowPressStyle())
             .contextMenu {
@@ -783,7 +836,7 @@ struct StaffTodayRowView: View {
                         Text(detail)
                             .font(.footnote)
                             .foregroundStyle(AppColor.textSecondary)
-                            .lineLimit(large ? nil : 1)
+                            .lineLimit(large ? nil : 2)
                     }
                     if !quiet, let status = StaffTodayLayout.statusLine(row) {
                         HStack(spacing: 2) {
@@ -965,12 +1018,19 @@ struct StaffStatusPill: View {
 
 // MARK: - The details and legal moves
 
+/// A sheet closes itself once a move is saved. A pane stays on the same booking, so staff
+/// see its next step and can undo.
+enum StaffDetailPresentation: Equatable {
+    case sheet, pane
+}
+
 /// One dog's visit details and its legal Phase S2/S3 status and check-out moves.
 struct StaffRowDetail: View {
     let row: StaffDayRow
     var model: StaffTodayModel
     /// Puts the sheet's top edge just under the calendar button; nil falls back to half height.
     let detentHeight: CGFloat?
+    var presentation: StaffDetailPresentation = .sheet
     let onClose: () -> Void
 
     @State private var checkoutStep: StaffCheckoutStep = .pay
@@ -1013,7 +1073,33 @@ struct StaffRowDetail: View {
     }
 
     var body: some View {
-        NavigationStack {
+        switch presentation {
+        case .sheet:
+            NavigationStack {
+                detailScroll
+                    .adaptiveScreen()
+                    .background(AppColor.surface.ignoresSafeArea())
+                    // Close lives in the sheet's own top row, so there is no bar (and no second copy
+                    // of the dog's name) taking height from the visit's details.
+                    .toolbar(.hidden, for: .navigationBar)
+                    .didntShowAlert(for: row, isPresented: $confirmingDidntShow) { run(.didntShow) }
+            }
+            // A swipe down closes the sheet, unless check-out is part-way: then the swipe
+            // stops and the same question as the close button appears.
+            .interactiveDismissDisabled(hasUnsavedCheckout)
+            .background(StaffDismissAttempt(isBlocked: hasUnsavedCheckout) { confirmingLeave = true })
+            .leaveCheckoutAlert(for: row, isPresented: $confirmingLeave, leave: onClose)
+            .presentationDetents(staffSheetDetents(detentHeight))
+            .presentationDragIndicator(.visible)
+        case .pane:
+            detailScroll
+                .background(AppColor.surface)
+                .didntShowAlert(for: row, isPresented: $confirmingDidntShow) { run(.didntShow) }
+                .leaveCheckoutAlert(for: row, isPresented: $confirmingLeave, leave: onClose)
+        }
+    }
+
+    private var detailScroll: some View {
             ReadingScroll {
                 VStack(alignment: .leading, spacing: AppSpace.s2) {
                     // The dog first, with the round close button beside it. Swiping the
@@ -1118,33 +1204,8 @@ struct StaffRowDetail: View {
                 .padding(AppSpace.s2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .adaptiveScreen()
-            .background(AppColor.surface.ignoresSafeArea())
-            // Close lives in the sheet's own top row, so there is no bar (and no second copy
-            // of the dog's name) taking height from the visit's details.
-            .toolbar(.hidden, for: .navigationBar)
-            .alert(
-                "Mark \(StaffDaySelector.dogName(row.booking)) as didn't show?",
-                isPresented: $confirmingDidntShow
-            ) {
-                Button("Didn't show", role: .destructive) { run(.didntShow) }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(StaffDidntShowWarning.message)
-            }
-        }
-        // A swipe down closes the sheet, unless check-out is part-way: then the swipe
-        // stops and the same question as the close button appears.
-        .interactiveDismissDisabled(hasUnsavedCheckout)
-        .background(StaffDismissAttempt(isBlocked: hasUnsavedCheckout) { confirmingLeave = true })
-        .alert("Leave check-out?", isPresented: $confirmingLeave) {
-            Button("Keep checking out", role: .cancel) {}
-            Button("Leave", role: .destructive) { onClose() }
-        } message: {
-            Text("You haven't taken payment for \(StaffDaySelector.dogName(row.booking)) yet. Nothing has been saved.")
-        }
-        .presentationDetents(staffSheetDetents(detentHeight))
-        .presentationDragIndicator(.visible)
+            // Keep the last line of a sheet clear of the screen edge when half-folded.
+            .contentMargins(.bottom, presentation == .sheet ? 32 : 0, for: .scrollContent)
     }
 
     @ViewBuilder
@@ -1289,7 +1350,7 @@ struct StaffRowDetail: View {
                 let saved = await model.performCheckout(on: row, method: method, amountTaken: amount)
                 if saved {
                     checkoutStep = .pay
-                    onClose()
+                    if presentation == .sheet { onClose() }
                 }
             }
         }
@@ -1340,7 +1401,7 @@ struct StaffRowDetail: View {
     private func run(_ kind: StaffBookingActionKind) {
         Task {
             let saved = await model.perform(kind, on: row)
-            if saved {
+            if saved && presentation == .sheet {
                 onClose()
             }
         }
@@ -1350,6 +1411,29 @@ struct StaffRowDetail: View {
 /// "Change amount": a figure field and three nudges. The pay buttons above
 /// follow whatever is here; a tip is simply added to the total (owner's call,
 /// Dec 2026), so there is no separate tip field.
+private extension View {
+    func didntShowAlert(for row: StaffDayRow, isPresented: Binding<Bool>, confirm: @escaping () -> Void) -> some View {
+        alert(
+            "Mark \(StaffDaySelector.dogName(row.booking)) as didn't show?",
+            isPresented: isPresented
+        ) {
+            Button("Didn't show", role: .destructive, action: confirm)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(StaffDidntShowWarning.message)
+        }
+    }
+
+    func leaveCheckoutAlert(for row: StaffDayRow, isPresented: Binding<Bool>, leave: @escaping () -> Void) -> some View {
+        alert("Leave check-out?", isPresented: isPresented) {
+            Button("Keep checking out", role: .cancel) {}
+            Button("Leave", role: .destructive, action: leave)
+        } message: {
+            Text("You haven't taken payment for \(StaffDaySelector.dogName(row.booking)) yet. Nothing has been saved.")
+        }
+    }
+}
+
 private struct StaffCheckoutAmountEditor: View {
     @Binding var text: String
     let amountDue: Double
