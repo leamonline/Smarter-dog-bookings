@@ -1,0 +1,94 @@
+name: Rehearse Square Terminal on staging
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging_ref:
+        description: Staging project ref for the two functions reviewed in PR 1537
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: staging-square-terminal
+  cancel-in-progress: false
+
+jobs:
+  rehearse:
+    if: github.ref == 'refs/heads/main' && github.repository == 'leamonline/Smarter-dog-bookings'
+    runs-on: ubuntu-24.04
+    environment: staging
+    timeout-minutes: 15
+    env:
+      TARGET: btjnxvgkpdbfrrqxvkfj
+      CANDIDATE: c73da60273cc7dee2f10a645a61e9a54b175fa35
+    steps:
+      - name: Check protected staging and the reviewed PR head
+        env:
+          CONFIRM: ${{ inputs.confirm_staging_ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$CONFIRM" = "$TARGET"
+          test "$TARGET" = btjnxvgkpdbfrrqxvkfj
+          envpath="repos/$GITHUB_REPOSITORY/environments/staging"
+          gh api "$envpath" | jq -e '.deployment_branch_policy.custom_branch_policies and any(.protection_rules[]; .type=="required_reviewers" and (.reviewers|length)>0)' >/dev/null
+          gh api "$envpath/deployment-branch-policies" | jq -e '.total_count==1 and .branch_policies[0].name=="main" and .branch_policies[0].type=="branch"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/1537" | jq -e --arg sha "$CANDIDATE" '.state=="open" and .base.ref=="main" and .head.sha==$sha and .head.repo.full_name==.base.repo.full_name' >/dev/null
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: c73da60273cc7dee2f10a645a61e9a54b175fa35
+          path: candidate
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.109.1
+      - name: Deploy the reviewed pair with new attempts disabled
+        working-directory: candidate
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test -n "$SUPABASE_ACCESS_TOKEN"
+          echo 'ba3ac15d306101104806270156a42a0b7acce6f069f436009776e6bfac59547c  supabase/migrations/20261218120000_square_terminal_checkouts.sql' | sha256sum --check
+          # Never overwrite a configured switch or disclose any secret values.
+          supabase secrets list --project-ref "$TARGET" -o json | jq -e '
+            type=="array" and all(.[]; (.name|type)=="string") and
+            all(.[]; .name!="SQUARE_TERMINAL_ENABLED") and
+            any(.[]; .name=="SQUARE_WEBHOOK_SIGNATURE_KEY") and
+            any(.[]; .name=="SQUARE_WEBHOOK_NOTIFICATION_URL")' >/dev/null
+          for fn in square-terminal square-deposit-webhook; do
+            supabase functions deploy "$fn" --project-ref "$TARGET" --use-api --no-verify-jwt
+          done
+          supabase functions list --project-ref "$TARGET" -o json | jq -e '
+            [.[] | select(.status=="ACTIVE" and (.slug=="square-terminal" or .slug=="square-deposit-webhook"))] | length==2' >/dev/null
+      - name: Confirm both handlers reject unauthorised requests
+        run: |
+          set -euo pipefail
+          base="https://$TARGET.supabase.co/functions/v1"
+          test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -d '{}' "$base/square-terminal")" = 401
+          test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -d '{}' "$base/square-deposit-webhook")" = 403
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Test the reviewed adapter against Square sandbox only
+        env:
+          SQUARE_ACCESS_TOKEN: ${{ secrets.SQUARE_SANDBOX_ACCESS_TOKEN }}
+          SQUARE_ENVIRONMENT: sandbox
+          SUPABASE_URL: https://btjnxvgkpdbfrrqxvkfj.supabase.co
+        run: |
+          set -euo pipefail
+          if [ -z "$SQUARE_ACCESS_TOKEN" ]; then
+            echo "::error::Staging deployment finished but SQUARE_SANDBOX_ACCESS_TOKEN is missing. No Square tests ran."
+            exit 1
+          fi
+          cp scripts/square-terminal-sandbox.mjs candidate/rehearse.mjs
+          cd candidate
+          deno run --no-config --no-lock --allow-env=SQUARE_ACCESS_TOKEN,SQUARE_ENVIRONMENT,SUPABASE_URL --allow-net=connect.squareupsandbox.com rehearse.mjs
