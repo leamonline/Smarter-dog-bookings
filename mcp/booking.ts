@@ -10,7 +10,7 @@ const calendar = z.array(z.object({
   is_open: z.boolean(),
   is_fully_booked: z.boolean(),
 })).min(1);
-const notice = "Open days below the daily cap only. No time or place for a particular dog is guaranteed. Check in the booking system.";
+const notice = (process.env.VERCEL_ENV === "preview" ? "SYNTHETIC PREVIEW. Dates are fictional. Links lead to the live site. " : "") + "Open days below the daily cap only. No time or place for a particular dog is guaranteed. Check in the booking system.";
 
 async function readCalendar(request: typeof fetch) {
   const url = process.env.VITE_SUPABASE_URL;
