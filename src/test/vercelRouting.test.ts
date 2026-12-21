@@ -155,6 +155,8 @@ describe("vercel routing table", () => {
     // /dogs/:id is a real staff URL people share with each other.
     expect(redirectFor("/dogs/:path*").destination).toBe("/staff/dogs/:path*");
     expect(redirectFor("/humans/:path*").destination).toBe("/staff/humans/:path*");
+    // Each Settings section has its own address too.
+    expect(redirectFor("/settings/:path*").destination).toBe("/staff/settings/:path*");
   });
 
   it("never redirects a marketing page to the staff app", () => {
@@ -172,7 +174,7 @@ describe("vercel routing table", () => {
   });
 
   it("mounts every rewritten path in the app the rewrite implies", () => {
-    for (const path of ["/book", "/book/new", "/staff", "/staff/today", "/reset-password", "/reset-password/"]) {
+    for (const path of ["/book", "/book/new", "/staff", "/staff/today", "/staff/settings/notifications", "/reset-password", "/reset-password/"]) {
       expect(resolveMount(path), path).not.toBeNull();
     }
   });
