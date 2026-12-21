@@ -391,9 +391,15 @@ needs customer confirmation. Geoapify and OpenStreetMap attribution is shown.
 Missing premises, search failures and provider quota problems remain recoverable
 through manual entry; they do not mean the customer's postcode is invalid.
 
-A confirmed breached-password warning explains that the chosen password has
-appeared in a breach; it does not mean the salon has had a breach. Other password
-policy failures ask for a stronger password without making that claim.
+Returning customers who sign in with a password found on a public list of leaked
+passwords can proceed straight to booking. The dashboard shows a dismissible
+warning banner explaining that this does not mean the salon has had a breach,
+with an option to change the password whenever they are ready. Setting or
+changing a password still rejects confirmed breached passwords, explains why
+common passwords trigger the check without implying a salon breach, gives
+guidance on choosing three random words and offers a suggested passphrase. Other
+password policy failures ask for a stronger password without making a breach
+claim.
 
 Implementation and release evidence:
 [signup recovery plan](../plans/completed/2026-10-05-signup-recovery.md), issue #942.

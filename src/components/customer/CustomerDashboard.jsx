@@ -14,7 +14,7 @@ import { Button } from "../ui/Button.jsx";
 import { ConfirmDialog } from "../shared/ConfirmDialog.jsx";
 import { useToast } from "../../contexts/ToastContext.jsx";
 import { friendlySaveError } from "../../utils/friendlyError";
-import { CalendarDays, PawPrint, MessageCircle, Mail } from "lucide-react";
+import { CalendarDays, PawPrint, MessageCircle, Mail, ShieldAlert } from "lucide-react";
 import { BOOKING_STATUS } from "../../constants/salon";
 import { lastVisitEntries } from "../../engine/repeatBooking";
 import { isOnlineBookableDog } from "../../engine/nextAvailableSlot";
@@ -52,7 +52,13 @@ function detailsFrom(profile) {
   };
 }
 
-export function CustomerDashboard({ humanRecord, onSignOut }) {
+export function CustomerDashboard({
+  humanRecord,
+  onSignOut,
+  passwordCompromised = false,
+  onChangePassword,
+  onDismissPasswordWarning,
+}) {
   const navigate = useNavigate();
   const toast = useToast();
   const {
@@ -356,6 +362,40 @@ export function CustomerDashboard({ humanRecord, onSignOut }) {
               >
                 {retrying ? "Trying again…" : "Try again"}
               </button>
+            </div>
+          )}
+
+          {passwordCompromised && (
+            <div
+              role="region"
+              aria-label="Password security notice"
+              className="portal-section--full portal-alert portal-alert--warning"
+            >
+              <ShieldAlert size={18} aria-hidden="true" className="shrink-0 mt-0.5" />
+              <div className="portal-alert-body">
+                <p className="portal-alert-title">
+                  Your password has appeared in a known data breach
+                </p>
+                <p className="portal-alert-text">
+                  The password you signed in with is on a public list of leaked passwords from other websites, so it isn&apos;t safe to keep. This doesn&apos;t mean Smarter Dog has had a data breach — you can still book as normal and update it whenever you&apos;re ready.
+                </p>
+                <div className="portal-alert-actions">
+                  <button
+                    type="button"
+                    className="portal-btn portal-btn--secondary"
+                    onClick={onChangePassword}
+                  >
+                    Change password
+                  </button>
+                  <button
+                    type="button"
+                    className="portal-btn portal-btn--secondary"
+                    onClick={onDismissPasswordWarning}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
             </div>
           )}
 

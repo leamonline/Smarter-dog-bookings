@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import type { AuthError, Session, User } from "@supabase/supabase-js";
-import { isPasswordPwned } from "../../utils/pwnedPassword";
+import { isPasswordPwned, hasPwnedWeakPasswordReason } from "../../utils/pwnedPassword";
 import { customerSession } from "../customerSession";
 import { customerSupabase as supabase } from "../customerClient";
 import { linkCustomerToHuman, createPendingCustomer } from "../rpc";
@@ -464,17 +464,18 @@ export function useCustomerAuth() {
     // Leaked-password check at sign-in. Supabase's own protection (a Pro
     // feature) would return data.weakPassword here; on any plan we also run
     // the same k-anonymity HaveIBeenPwned check the set-password gate uses.
-    // A hit forces a new password before the dashboard, with copy that says
-    // why. Fails open: a network blip never blocks a sign-in.
+    // A hit raises a non-blocking dashboard warning rather than hard-blocking
+    // the customer from booking. Fails open: a network blip never blocks sign-in.
     const compromised =
-      Boolean(data?.weakPassword) || (await isPasswordPwned(password));
+      hasPwnedWeakPasswordReason(
+        (data as { weakPassword?: { reasons?: unknown } } | null)?.weakPassword,
+      ) || (await isPasswordPwned(password));
     if (request !== loginRun.current) return { error: { message: "Login changed" } };
     if (compromised) {
-      logger.warn("Customer signed in with a known-breached password; requiring a new one", {
+      logger.warn("Customer signed in with a known-breached password", {
         tags: { hook: "useCustomerAuth", op: "signInWithPassword" },
       });
       setPasswordCompromised(true);
-      setMustSetPassword(true);
     }
 
     return { data, passwordCompromised: compromised };
@@ -562,6 +563,20 @@ export function useCustomerAuth() {
     setPasswordCompromised(false);
   }, []);
 
+  const clearPasswordCompromised = useCallback(() => {
+    setPasswordCompromised(false);
+  }, []);
+
+  const openChangePassword = useCallback(() => {
+    setMustSetPassword(true);
+  }, []);
+
+  // Intentionally preserves passwordCompromised so backing out keeps the
+  // dashboard banner visible until the customer dismisses or updates it.
+  const cancelChangePassword = useCallback(() => {
+    setMustSetPassword(false);
+  }, []);
+
   // Sign out
   const signOut = useCallback(async () => {
     if (!supabase) return;
@@ -622,5 +637,8 @@ export function useCustomerAuth() {
     refreshHumanRecord,
     createPendingHuman,
     clearMustSetPassword,
+    clearPasswordCompromised,
+    openChangePassword,
+    cancelChangePassword,
   };
 }

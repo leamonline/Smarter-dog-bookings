@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import type { AuthError, Session, User } from "@supabase/supabase-js";
-import { isPasswordPwned } from "../../utils/pwnedPassword";
+import { isPasswordPwned, hasPwnedWeakPasswordReason } from "../../utils/pwnedPassword";
 import { supabase } from "../client";
 import { primeBootPrefetch } from "../bootPrefetch.js";
 import { logger } from "../../lib/logger";
@@ -228,7 +228,9 @@ export function useAuth() {
       // (Pro-plan protection) or the same k-anonymity HaveIBeenPwned check
       // the reset page runs. Fails open; never blocks the sign-in itself.
       const compromised =
-        Boolean(data?.weakPassword) || (await isPasswordPwned(password));
+        hasPwnedWeakPasswordReason(
+          (data as { weakPassword?: { reasons?: unknown } } | null)?.weakPassword,
+        ) || (await isPasswordPwned(password));
       if (compromised) {
         logger.warn("Staff signed in with a known-breached password", {
           tags: { hook: "useAuth", op: "signIn" },

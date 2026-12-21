@@ -657,10 +657,37 @@
   color: var(--color-brand-cyan-dark);
   border: 1px solid rgba(0, 122, 171, 0.22);
 }
+.portal-alert--warning {
+  background: var(--color-sd-buttercup-tint);
+  color: var(--color-ink);
+  border: 1px solid rgba(254, 204, 19, 0.55);
+}
 .portal-alert--success {
   background: var(--color-sd-mint-tint);
   color: #0F6B3A;
   border: 1px solid rgba(0, 194, 71, 0.30);
+}
+.portal-alert-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.portal-alert-title {
+  font-weight: 700;
+  margin: 0;
+}
+.portal-alert-text {
+  font-weight: 500;
+  margin: 0;
+}
+.portal-alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
 }
 
 /* --- Skeleton shimmer --- */
