@@ -1,6 +1,6 @@
 import { AlphabetRail } from "./directory/AlphabetRail.jsx";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
-import { MessageCircle, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { FloatingDecor } from "../decor/index.jsx";
 import { AddDogModal } from "../modals/AddDogModal.jsx";
 import { useToast } from "../../contexts/ToastContext.jsx";
@@ -12,7 +12,6 @@ import { CardGridSkeleton, SkeletonBlock } from "../ui/Skeleton.jsx";
 import { ErrorBanner } from "../ui/ErrorBanner.jsx";
 import { SizeDot } from "../ui/SizeDot.jsx";
 import {
-  Badge,
   Button,
   EmptyState,
   PageHeader,
@@ -20,28 +19,10 @@ import {
   PageHeaderPill,
   PageHeaderSearch,
   PageHeaderSegmented,
-  SafetyAlertChip,
 } from "../ui/index.js";
-import { telLink, waLink } from "../modals/dog-card/helpers.js";
-import { DogSizeMark, ProfileArrow } from "./directory/IdentityMarker.jsx";
+import { DogDirectoryCard } from "./directory/DogDirectoryCard.jsx";
 import { DirectoryHeaderKey } from "./directory/DirectoryHeaderKey.jsx";
 import { useSalon } from "../../contexts/SalonContext";
-
-function computeAge(dog) {
-  if (dog.dob) {
-    const [y, m] = dog.dob.split("-").map(Number);
-    if (y && m) {
-      const now = new Date();
-      let yrs = now.getFullYear() - y;
-      let mos = now.getMonth() + 1 - m;
-      if (mos < 0) { yrs--; mos += 12; }
-      return yrs >= 1 ? `${yrs} ${yrs === 1 ? "yr" : "yrs"}` : `${mos} ${mos === 1 ? "month" : "months"}`;
-    }
-  }
-  const raw = dog.age || "";
-  if (/^\d+$/.test(raw.trim())) return `${raw.trim()} yrs`;
-  return raw || "";
-}
 
 /**
  * A dog has an "incomplete profile" when any of the three core
@@ -56,152 +37,17 @@ export function isIncompleteDogProfile(dog, humans) {
   return owner.missing;
 }
 
-function UnarchiveButton({ onUnarchive, inline = false }) {
-  return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onUnarchive();
-      }}
-      title="Unarchive this dog"
-      className={inline
-        ? "min-h-11 min-w-11 px-3 py-2 rounded-full text-xs font-bold text-brand-ink bg-white border border-brand-ink/30 cursor-pointer hover:bg-brand-ink/10 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow-dark"
-        : "absolute top-2 right-2 z-[1] min-h-11 min-w-11 text-caption font-bold text-brand-ink bg-brand-ink/10 border border-brand-ink/30 px-2 py-0.5 rounded-md cursor-pointer hover:bg-brand-ink/20 transition-colors"}
-    >
-      Unarchive
-    </button>
-  );
-}
-
-// Resolve an owner for display. Directory entries from the RPC carry server-
-// resolved owner fields (ownerFullName/ownerPhone); the offline fallback
-// resolves against the loaded humans map via formatOwnerLabel.
-function resolveOwner(dog, humans) {
-  if (dog.ownerFullName !== undefined) {
-    const name = (dog.ownerFullName || "").trim();
-    return { label: name || "Unknown owner", phone: dog.ownerPhone || "", missing: !name, server: true };
-  }
-  const fb = formatOwnerLabel(dog, humans);
-  return { label: fb.label, phone: fb.phone, missing: fb.missing, server: false };
-}
-
-// Owner phone + WhatsApp links mirror the contact links on the Humans cards.
-function OwnerContact({ phone, className = "" }) {
-  if (!phone) return null;
-  return (
-    <span className={`inline-flex items-center gap-2 ${className}`}>
-      <a href={telLink(phone)} className="inline-flex min-h-11 min-w-11 items-center truncate font-medium no-underline hover:text-brand-ink">
-        {phone}
-      </a>
-      <a
-        href={waLink(phone)}
-        target="_blank"
-        rel="noopener noreferrer"
-        title="Open in WhatsApp"
-        aria-label="Open in WhatsApp"
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-600 no-underline hover:bg-emerald-100"
-      >
-        <MessageCircle size={18} aria-hidden="true" />
-      </a>
-    </span>
-  );
-}
-
-function OwnerLine({ owner, skeleton }) {
-  return (
-    <div
-      data-testid="dog-card-contact"
-      className="mt-auto flex min-h-11 w-full min-w-0 items-center gap-2 border-t border-slate-100 pt-2 text-xs font-semibold text-ink-muted"
-    >
-      {skeleton ? (
-        <SkeletonBlock className="h-3 w-24" />
-      ) : owner.missing ? (
-        <span className="truncate italic">{owner.label}</span>
-      ) : (
-        <>
-          <span className="min-w-0 flex-1 truncate">{titleCase(owner.label)}</span>
-          <OwnerContact phone={owner.phone} className="ml-auto" />
-        </>
-      )}
-    </div>
-  );
-}
-
-// One directory entry, rendered as a grid card or a dense list row. Owner
-// contacts and the profile action remain separate, explicit controls.
-function DirectoryItem({ dog, mode, humans, showArchived, onOpenDog, onUnarchive }) {
-  const owner = resolveOwner(dog, humans);
-  const ownerSkeleton = owner.missing && !owner.server && Object.keys(humans || {}).length === 0;
-  // Incomplete = missing size or blank breed (matches the RPC's incomplete
-  // filter). We deliberately don't flag "owner not in the humans map" here: a
-  // dog always has a NOT NULL owner FK and directory entries resolve the owner
-  // via the server join, so the old humans-map check was a pagination false
-  // positive (the very thing the server query fixes).
-  const incomplete = !dog.size || !(dog.breed && dog.breed.trim());
-  const age = computeAge(dog);
-  const open = () => onOpenDog(dog.id || dog.name);
-
-  const gridCardClass =
-    "group relative flex min-h-[154px] flex-col items-start gap-2 rounded-tile border border-brand-paper-line bg-white p-4 shadow-card-resting transition-colors hover:border-brand-ink/30 hover:shadow-card-hover";
-  const listCardClass =
-    "group relative flex flex-col items-start gap-2 rounded-tile border border-brand-paper-line bg-white px-4 py-3 transition-colors hover:border-brand-ink/30";
-
-  return (
-    <article
-      aria-label={titleCase(dog.name)}
-      className={mode === "list" ? listCardClass : gridCardClass}
-    >
-      <div data-testid="dog-card-primary" className="flex w-full min-w-0 items-start gap-3">
-        <DogSizeMark size={dog.size} decorative />
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-title font-extrabold text-brand-ink">
-              {titleCase(dog.name)}
-            </span>
-            {incomplete && (
-              <Badge tone="warning" size="xs" uppercase title="Missing size, breed or owner">
-                Incomplete
-              </Badge>
-            )}
-          </div>
-
-          <p className="truncate text-body font-semibold text-slate-600">
-            {titleCase(dog.breed) || <span className="italic text-ink-muted">No breed</span>}{age ? ` · ${age}` : ""}
-          </p>
-          <p className="mt-1 inline-flex items-center gap-1.5 text-caption font-semibold text-ink-muted">
-            <SizeDot size={dog.size} dim={16} />
-            <span data-testid="dog-size-label">
-              {dog.size ? titleCase(dog.size) : "Size unknown"}
-            </span>
-          </p>
-          {dog.alerts?.length > 0 && (
-            <SafetyAlertChip items={dog.alerts} className="mt-1 min-h-11 min-w-11 max-w-full" />
-          )}
-        </div>
-        <ProfileArrow
-          data-profile-dog-id={dog.id || dog.name}
-          label={`View profile for ${titleCase(dog.name)}`}
-          onClick={open}
-          visibleLabel
-        />
-      </div>
-      <OwnerLine owner={owner} skeleton={ownerSkeleton} />
-      {showArchived && (
-        <div data-testid="dog-card-secondary-actions" className="flex w-full justify-end">
-          <UnarchiveButton inline onUnarchive={() => onUnarchive(dog.id)} />
-        </div>
-      )}
-    </article>
-  );
-}
-
 const SIZE_FILTERS = [
   { value: "small", label: "Small" },
   { value: "medium", label: "Medium" },
   { value: "large", label: "Large" },
   { value: "unset", label: "Unset" },
 ];
+
+// Columns follow the width the cards really get (the A–Z rail takes some of it),
+// so each card's two halves stay readable: about 330px a card at the tightest.
+const DOG_GRID =
+  "grid grid-cols-1 @min-[42rem]:grid-cols-2 @min-[68rem]:grid-cols-3 gap-4 items-stretch";
 
 const VIEW_OPTIONS = [
   { value: "grid", label: "Grid" },
@@ -385,7 +231,7 @@ export function DogsView({
               </PageHeaderPill>
             </div>
             <div className="flex-1" />
-            <DirectoryHeaderKey />
+            <DirectoryHeaderKey cards="dogs" />
             <PageHeaderAction
               variant="primary"
               icon={Plus}
@@ -509,10 +355,10 @@ export function DogsView({
       )}
 
       <div className="flex gap-3 items-start">
-        <div className="flex-1 min-w-0">
+        <div className="@container flex-1 min-w-0">
           {/* Card grid — skeleton during the initial fetch. */}
           {!showArchived && isInitialLoading && displayList.length === 0 ? (
-            <CardGridSkeleton rows={3} cols={3} />
+            <CardGridSkeleton rows={3} cols={3} className={DOG_GRID} cardClassName="h-34" />
           ) : showArchived && archivedList === null ? (
             <div className="py-12 text-center text-body text-slate-500 italic">
               Loading archived dogs…
@@ -522,11 +368,11 @@ export function DogsView({
               className={
                 viewMode === "list"
                   ? "flex flex-col gap-1.5"
-                  : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-start"
+                  : DOG_GRID
               }
             >
               {displayList.map((dog) => (
-                <DirectoryItem
+                <DogDirectoryCard
                   key={dog.id}
                   dog={dog}
                   mode={viewMode}
@@ -593,7 +439,7 @@ export function DogsView({
 
       {/* Footer */}
       <div className="mt-5 flex items-center justify-between flex-wrap gap-2.5">
-        <div className="text-body text-slate-500">
+        <div className="text-body text-ink-muted">
           {isSearching ? (
             <span className="italic">Searching…</span>
           ) : (

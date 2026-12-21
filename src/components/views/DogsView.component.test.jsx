@@ -128,17 +128,35 @@ describe("DogsView directory", () => {
     expect(loadMore).toHaveBeenCalled();
   });
 
-  it("renders articles with independent owner contacts and a profile action", () => {
-    const { onOpenDog } = renderView({ directoryDogs: [rex] });
-    const article = screen.getByRole("article", { name: "Rex" });
-    const profile = within(article).getByRole("button", { name: "View profile for Rex" });
-    const phone = within(article).getByRole("link", { name: "07700900111" });
+  it("opens the profile from anywhere on the card except its own controls", () => {
+    const { onOpenDog } = renderView({ directoryDogs: [bella] });
+    const article = screen.getByRole("article", { name: "Bella" });
+    const phone = within(article).getByRole("link", { name: "07700900112" });
+    const message = within(article).getByRole("link", { name: "Message Dave Smith on WhatsApp" });
+    const alert = within(article).getByRole("button", { name: "High-risk alert: Nervous of clippers" });
 
-    phone.addEventListener("click", (event) => event.preventDefault());
+    for (const link of [phone, message]) link.addEventListener("click", (event) => event.preventDefault());
     fireEvent.click(phone);
+    fireEvent.click(message);
+    fireEvent.click(alert);
+    fireEvent.click(within(article).getByText("Nervous of clippers"));
     expect(onOpenDog).not.toHaveBeenCalled();
+
+    fireEvent.click(within(article).getByText("Dave Smith"));
+    expect(onOpenDog).toHaveBeenCalledTimes(1);
+    fireEvent.click(article);
+    expect(onOpenDog).toHaveBeenCalledTimes(2);
+    expect(onOpenDog).toHaveBeenLastCalledWith("d2");
+  });
+
+  it("opens the profile once from the name, the card's one profile button", () => {
+    const { onOpenDog } = renderView({ directoryDogs: [rex] });
+    const profile = screen.getByRole("button", { name: "View profile for Rex" });
+    expect(profile).toHaveTextContent(/^Rex$/);
+    expect(profile).toHaveAttribute("data-profile-dog-id", "d1");
+    expect(screen.queryByText("View profile")).not.toBeInTheDocument();
     fireEvent.click(profile);
-    expect(onOpenDog).toHaveBeenCalledWith("d1");
+    expect(onOpenDog).toHaveBeenCalledTimes(1);
   });
 
   it("presents the page heading and controls as one directory shell", () => {
@@ -152,25 +170,22 @@ describe("DogsView directory", () => {
     expect(within(shell).getByRole("group", { name: "Directory view" })).toBeInTheDocument();
   });
 
-  it("uses a visible profile label rather than an unexplained chevron", () => {
-    renderView({ directoryDogs: [rex] });
-    const profile = within(screen.getByRole("article", { name: "Rex" })).getByRole(
-      "button",
-      { name: "View profile for Rex" },
-    );
-
-    expect(profile).toHaveTextContent("View profile");
-    expect(profile).not.toHaveTextContent("›");
+  it("keeps every control out of the profile button, so each is reachable", () => {
+    renderView({ directoryDogs: [bella] });
+    const card = screen.getByRole("article", { name: "Bella" });
+    expect(card.querySelector("button a, button button, a a, a button")).toBeNull();
+    expect(card.closest("a, button")).toBeNull();
   });
 
-  it("keeps owner contact actions in a consistent card footer", () => {
+  it("puts the owner and their contact actions in the right-hand column", () => {
     renderView({ directoryDogs: [rex] });
     const card = screen.getByRole("article", { name: "Rex" });
     const contact = within(card).getByTestId("dog-card-contact");
 
+    expect(within(contact).getByText("Owner")).toBeInTheDocument();
     expect(within(contact).getByText("Sarah Jones")).toBeInTheDocument();
     expect(within(contact).getByRole("link", { name: "07700900111" })).toBeInTheDocument();
-    expect(within(contact).getByRole("link", { name: "Open in WhatsApp" })).toBeInTheDocument();
+    expect(within(contact).getByRole("link", { name: "Message Sarah Jones on WhatsApp" })).toHaveTextContent("Message");
   });
 
   it("uses a neutral identity mark while preserving the written size", () => {
@@ -178,8 +193,8 @@ describe("DogsView directory", () => {
     const card = screen.getByRole("article", { name: "Rex" });
 
     expect(within(card).getByTestId("dog-size-mark")).toHaveClass("bg-brand-ink/5");
-    expect(within(card).getByTestId("dog-size-label")).toHaveTextContent(/^Large$/);
-    expect(within(card).getByRole("img", { name: "Large dog" })).toBeInTheDocument();
+    expect(within(card).getByTestId("dog-size-label")).toHaveTextContent(/^LLarge$/);
+    expect(within(card).getByTestId("dog-size-label")).toHaveAttribute("title", "Large");
   });
 
   it("footer shows loaded-of-total", () => {
@@ -190,15 +205,56 @@ describe("DogsView directory", () => {
   it("shows the owner's phone and WhatsApp links on a card", () => {
     renderView({ directoryDogs: [rex] });
     expect(screen.getByRole("link", { name: "07700900111" })).toHaveAttribute("href", "tel:+447700900111");
-    expect(screen.getByRole("link", { name: "Open in WhatsApp" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Message Sarah Jones on WhatsApp" })).toHaveAttribute(
       "href",
       "https://wa.me/447700900111",
     );
   });
 
-  it("renders the alert reason as visible text, not just an emoji", () => {
-    renderView({ directoryDogs: [bella] });
-    expect(screen.getByText("Nervous of clippers")).toBeInTheDocument();
+  it("opens the full alert list from the triangle and closes it again", () => {
+    renderView({ directoryDogs: [{ ...bella, alerts: ["Sensitive paws", "Bites / Nips"] }] });
+    const alert = screen.getByRole("button", { name: "High-risk alert: Bites / Nips, Sensitive paws" });
+    expect(alert).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(alert);
+    expect(alert).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(
+      expect.arrayContaining(["Bites / Nips", "Sensitive paws"]),
+    );
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByText("Sensitive paws")).not.toBeInTheDocument();
+
+    fireEvent.click(alert);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByText("Sensitive paws")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [["Bites / Nips"], "high", "High-risk alert: Bites / Nips"],
+    [["Sensitive paws"], "care", "Take care: Sensitive paws"],
+  ])("marks %s as %s in words as well as colour", (alerts, level, name) => {
+    renderView({ directoryDogs: [{ ...bella, alerts }] });
+    const alert = screen.getByRole("button", { name });
+    expect(within(alert).getByTestId("dog-alert-badge")).toHaveAttribute("data-level", level);
+  });
+
+  it("shows no triangle for a dog without alerts", () => {
+    renderView({ directoryDogs: [rex] });
+    expect(screen.queryByTestId("dog-alert-badge")).not.toBeInTheDocument();
+  });
+
+  it("carries the full text of a truncated line in its title", () => {
+    const breed = "Cavalier King Charles Spaniel";
+    renderView({ directoryDogs: [{ ...rex, breed, ownerFullName: "Alexandria Featherstonehaugh" }] });
+    expect(screen.getByText(breed)).toHaveAttribute("title", breed);
+    expect(screen.getByText(breed)).toHaveClass("truncate");
+    expect(screen.getByText("Alexandria Featherstonehaugh")).toHaveAttribute("title", "Alexandria Featherstonehaugh");
+  });
+
+  it("says so when an owner has no phone, and offers no message button", () => {
+    renderView({ directoryDogs: [{ ...rex, ownerPhone: "" }] });
+    expect(screen.getByText("No phone")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Message/ })).not.toBeInTheDocument();
   });
 
   it.each([
@@ -218,7 +274,7 @@ describe("DogsView directory", () => {
     const { onOpenDog } = renderView({ directoryDogs: [{ ...bella, size: null }] });
     const card = screen.getByRole("article", { name: "Bella" });
     expect(within(card).getByText("Incomplete")).toBeInTheDocument();
-    expect(within(card).getByText("Nervous of clippers")).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "High-risk alert: Nervous of clippers" })).toBeInTheDocument();
     expect(within(card).getByRole("link", { name: "07700900112" })).toBeInTheDocument();
     fireEvent.click(within(card).getByRole("button", { name: "View profile for Bella" }));
     expect(onOpenDog).toHaveBeenCalledWith("d2");
@@ -227,7 +283,8 @@ describe("DogsView directory", () => {
   it("preserves breed, age and the resolved owner label", () => {
     renderView({ directoryDogs: [rex] });
     const card = screen.getByRole("article", { name: "Rex" });
-    expect(within(card).getByText("Boxer · 3 yrs")).toBeInTheDocument();
+    expect(within(card).getByText("Boxer")).toBeInTheDocument();
+    expect(within(card).getByText("3 yrs")).toBeInTheDocument();
     expect(within(card).getByText("Sarah Jones")).toBeInTheDocument();
   });
 
@@ -251,22 +308,21 @@ describe("DogsView directory", () => {
   it("gives every direct dog-card action a 44px touch target", () => {
     renderView({ directoryDogs: [bella] });
     const card = screen.getByRole("article", { name: "Bella" });
-    expect(within(card).getByRole("link", { name: "07700900112" })).toHaveClass("min-h-11");
-    expect(within(card).getByRole("link", { name: "Open in WhatsApp" })).toHaveClass("size-11");
-    expect(within(card).getByRole("button", { name: "Safety alert: Nervous of clippers" })).toHaveClass("min-h-11");
-    expect(within(card).getByRole("button", { name: "View profile for Bella" })).toHaveClass("size-11");
+    expect(within(card).getByRole("link", { name: "07700900112" })).toHaveClass("pointer-coarse:before:-top-3.5", "pointer-coarse:before:-bottom-3");
+    expect(within(card).getByRole("link", { name: "Message Dave Smith on WhatsApp" })).toHaveClass("pointer-coarse:min-h-11");
+    expect(within(card).getByRole("button", { name: "High-risk alert: Nervous of clippers" })).toHaveClass("size-11");
   });
 
   it("flags a dog missing size or breed as Incomplete (and a complete dog isn't)", () => {
     renderView({
       directoryDogs: [{ id: "d3", name: "Patch", breed: "", size: null, alerts: [], ownerFullName: "Sam Lee", ownerPhone: "" }],
     });
-    expect(screen.getByText("Incomplete")).toBeInTheDocument();
+    expect(within(screen.getByRole("article", { name: "Patch" })).getByText("Incomplete")).toBeInTheDocument();
   });
 
   it("a complete dog shows no Incomplete badge", () => {
     renderView({ directoryDogs: [rex] });
-    expect(screen.queryByText("Incomplete")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("article", { name: "Rex" })).queryByText("Incomplete")).not.toBeInTheDocument();
   });
 
   it("the grid/list view toggle switches mode and persists it", () => {
@@ -313,12 +369,12 @@ describe("DogsView directory", () => {
     const primary = within(article).getByTestId("dog-card-primary");
     const secondary = within(article).getByTestId("dog-card-secondary-actions");
 
-    expect(primary).toHaveClass("w-full");
     expect(within(primary).getByTestId("dog-size-mark")).toHaveAttribute("data-size-tone", "large");
     expect(within(primary).getByText("Max")).toBeInTheDocument();
-    expect(within(primary).getByText("Lab · 4 yrs")).toBeInTheDocument();
+    expect(within(primary).getByText("Lab")).toBeInTheDocument();
+    expect(within(primary).getByText("4 yrs")).toBeInTheDocument();
     expect(within(primary).getByText("Large")).toBeInTheDocument();
-    expect(within(primary).getByRole("button", { name: "View profile for Max" })).toHaveClass("size-11");
+    expect(within(primary).getByRole("button", { name: "View profile for Max" })).toBeInTheDocument();
     expect(within(primary).queryByRole("button", { name: "Unarchive" })).not.toBeInTheDocument();
 
     expect(secondary).toHaveClass("w-full");
