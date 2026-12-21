@@ -225,7 +225,7 @@ export function StaffRoutes({ data, nav, ui }) {
 
   return (
     <Routes>
-      <Route path="/settings" element={
+      <Route path="/settings/:section?" element={
         <SettingsView
           config={salonConfig}
           onUpdateConfig={updateConfig}

@@ -4,7 +4,7 @@ import { createDefaultBookingRules } from "../src/constants/salonSettings";
 
 // Regression guard for UX-AUDIT-REPORT Top 5 #2: the Settings page used to
 // render blank below the first two sections (long-scroll layout painting
-// bug). It was rebuilt with one responsive, horizontally scrollable tablist;
+// bug). It was rebuilt as tabs (a list down the side, or a picker on phones);
 // these tests walk every section and assert each panel actually
 // surfaces content, so a blank panel can never quietly ship again.
 //
@@ -88,6 +88,13 @@ async function installBookingPolicyRpc(page: Page) {
 }
 
 async function openSettingsSection(page: Page, label: string) {
+  // Below 768px the list of tabs is swapped for a native picker.
+  if ((page.viewportSize()?.width ?? 1280) < 768) {
+    const picker = page.getByRole("combobox", { name: "Settings section" });
+    await picker.selectOption({ label });
+    await expect(picker.locator("option:checked")).toHaveText(label);
+    return;
+  }
   const tab = page.getByRole("tab", { name: label, exact: true });
   await tab.click();
   await expect(tab).toHaveAttribute("aria-selected", "true");
@@ -316,6 +323,61 @@ test.describe("Settings tabs", () => {
     await expect(
       panel.getByRole("switch", { name: "Allow rescheduling" }),
     ).toHaveAttribute("aria-checked", "false");
+  });
+});
+
+test.describe("Settings addresses and layout", () => {
+  // Folded and unfolded iPhone Duo, an ordinary phone, iPad, laptop, desktop.
+  const SIZES = [
+    [466, 678], [626, 890], [890, 626], [390, 844], [768, 1024], [1280, 800], [1920, 913],
+  ] as const;
+
+  for (const [width, height] of SIZES) {
+    test(`every section is reachable without sideways scrolling at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/staff/settings");
+      // By label, not role: from 768px up the picker is in the page but hidden.
+      const picker = page.getByLabel("Settings section", { exact: true });
+      await expect(picker).toBeAttached();
+      const labels = await picker.locator("option").allTextContents();
+      expect(labels.length).toBeGreaterThanOrEqual(11);
+
+      for (const label of labels) {
+        await openSettingsSection(page, label);
+        await expect(page.locator("#settings-panel")).toBeVisible();
+        expect(await page.evaluate(() =>
+          document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        )).toBeLessThanOrEqual(0);
+      }
+
+      const targets = width < 768 ? picker : page.getByRole("tab");
+      for (const target of await targets.all()) {
+        const box = await target.boundingBox();
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+      }
+    });
+  }
+
+  test("refreshing a section's address stays on that section", async ({ page }) => {
+    await page.goto("/staff/settings");
+    await openSettingsSection(page, "Notifications");
+    await expect(page).toHaveURL(/\/staff\/settings\/notifications(\?|$)/);
+    await page.reload();
+    await expect(page.getByText("What we send and when")).toBeVisible();
+    await expect(page).toHaveURL(/\/staff\/settings\/notifications(\?|$)/);
+  });
+
+  test("folding and unfolding keeps what was typed", async ({ page }) => {
+    await page.setViewportSize({ width: 890, height: 626 });
+    await page.goto("/staff/settings/business");
+    const name = page.locator("#settings-panel input").first();
+    await name.fill("Half-typed name");
+    for (const [width, height] of [[466, 678], [626, 890], [890, 626]]) {
+      await page.setViewportSize({ width, height });
+      await expect(name).toHaveValue("Half-typed name");
+    }
   });
 });
 

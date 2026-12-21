@@ -57,9 +57,19 @@ Opening a third card closes the one that has been open longest. Long lists
 scroll inside their card, leaving the header in place. WhatsApp Inbox, Reminders,
 Waitlist and To-do List stay visible even when their counts are zero.
 
+## Settings sections
+
+Each Settings section has its own address, such as `/staff/settings/notifications`,
+so it can be bookmarked, refreshed and shared. Plain `/staff/settings` opens Your
+Business, and an unknown address (or Team, for anyone but an owner) goes there too.
+From 768px the sections are a list down the side; below that they are a picker.
+Leaving a section with unsaved edits asks first, including with the browser's Back.
+
 ## Staff calendar subscription
 
-Staff can subscribe to the appointment feed from Settings. Each event is titled
+Staff can subscribe to the appointment feed from Settings. The link works without
+signing in, so it stays hidden until someone presses Reveal link; Copy link works
+while it is hidden. Each event is titled
 `Dog | Breed | Service - Owner`; missing breed or owner details are omitted
 without leaving empty separators. The event includes the salon name, address
 and map coordinates, a link to [smarterdog.co.uk](https://smarterdog.co.uk), and
