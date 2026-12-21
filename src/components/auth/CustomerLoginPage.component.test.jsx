@@ -113,7 +113,7 @@ describe("CustomerLoginPage visual viewport changes (#1525)", () => {
         fireEvent.click(screen.getByRole("button", { name: "Continue" }));
       }
       const field = await screen.findByLabelText(label);
-      expect(field).toHaveFocus();
+      await waitFor(() => expect(field).toHaveFocus());
       fireEvent.change(field, { target: { value } });
       field.setSelectionRange(2, 2);
       field.scrollIntoView = vi.fn();
