@@ -10,6 +10,12 @@ final class StaffCheckoutTests: XCTestCase {
 
     // MARK: - Price line
 
+    func testEditedAmountRejectsCommaInsteadOfChangingTheAmount() async {
+        XCTAssertNil(StaffCheckout.parseAmount("4,25"))
+        XCTAssertNil(StaffCheckout.parseAmount("£4,250.00"))
+        XCTAssertEqual(StaffCheckout.parseAmount("4.25"), 4.25)
+    }
+
     func testPriceSummaryShowsUsualPriceAndDeposit() async {
         XCTAssertEqual(StaffCheckout.priceSummary(usualPrice: 42, depositPaid: 0), "Usual price £42")
         XCTAssertEqual(StaffCheckout.priceSummary(usualPrice: 56, depositPaid: 10), "Usual price £56 · £10 deposit paid")

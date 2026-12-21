@@ -2184,7 +2184,11 @@
    },
    {
     "text": "1,000",
-    "result": 1000
+    "result": null
+   },
+   {
+    "text": "4,25",
+    "result": null
    },
    {
     "text": ".5",

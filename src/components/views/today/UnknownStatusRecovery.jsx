@@ -33,7 +33,9 @@ export function UnknownStatusRecovery({ bookings, resolve, onOpenBooking, highli
         {bookings.length === 1
           ? "1 booking needs its status fixed"
           : `${bookings.length} bookings need their status fixed`}
-        <span className="font-medium text-ink-muted">
+        {/* On a phone the explanation would wrap the banner to three lines;
+            it stays for screen readers and comes back from sm up. */}
+        <span className="sr-only font-medium text-ink-muted sm:not-sr-only">
           {bookings.length === 1
             ? "— it may be missing from the day below"
             : "— they may be missing from the day below"}

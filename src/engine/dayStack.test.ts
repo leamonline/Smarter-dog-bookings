@@ -418,6 +418,9 @@ describe("check-out amount", () => {
   });
 
   it("reads what staff type", () => {
+    expect(parseCheckoutAmount("4,25")).toBeNull();
+    expect(parseCheckoutAmount("4.25")).toBe(4.25);
+    expect(parseCheckoutAmount("£4,250.00")).toBeNull();
     expect(parseCheckoutAmount("£47.50")).toBe(47.5);
     expect(parseCheckoutAmount(" 42 ")).toBe(42);
     expect(parseCheckoutAmount(".5")).toBe(0.5);

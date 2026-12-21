@@ -433,7 +433,7 @@ function buildCheckoutFixtures() {
     { current: 0.1, delta: 0.2 },
   ].map((c) => ({ ...c, result: adjustCheckoutAmount(c.current, c.delta) }));
 
-  const parseCases = ["47", "47.5", "£47.50", " 42 ", "1,000", ".5", "", "abc", "-5", "4.567", "42."].map((text) => ({
+  const parseCases = ["47", "47.5", "£47.50", " 42 ", "1,000", "4,25", ".5", "", "abc", "-5", "4.567", "42."].map((text) => ({
     text,
     result: parseCheckoutAmount(text),
   }));

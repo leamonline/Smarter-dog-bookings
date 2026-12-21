@@ -17,7 +17,7 @@
 //
 // The rules live in engine/dayStack.ts; this renders them and remembers
 // whether the editor is open and what is in it.
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useId, useRef } from "react";
 import { Input } from "../../../ui/Input.jsx";
 import { Button } from "../../../ui/Button.jsx";
 import {
@@ -92,9 +92,11 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
   }, [onTerminal, onStepChange, step]);
 
   const takenNow = useCallback(
-    () => checkoutAmount({ amountDue, amount: step === "adjust" ? amount : null }),
+    () => checkoutAmount({ amountDue, amount: step === "adjust" ? amount ?? NaN : null }),
     [amount, amountDue, step],
   );
+  const formatHintId = useId();
+  const hasComma = step === "adjust" && text.includes(",");
 
   const press = useCallback((button) => {
     const target = nextCheckoutStep(button.id);
@@ -164,6 +166,7 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
             <span>£</span>
             <Input
               aria-label={`Amount to take — ${dogName}`}
+              aria-describedby={hasComma ? formatHintId : undefined}
               inputMode="decimal"
               value={text}
               invalid={!isTakeableAmount(amount)}
@@ -188,7 +191,11 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
               {nudgeLabel(delta)}
             </button>
           ))}
-          {note ? (
+          {hasComma ? (
+            <p id={formatHintId} className="m-0 w-full text-[13.5px]" style={{ color: tone.meta }}>
+              Use a full stop for pence, for example 4.25.
+            </p>
+          ) : note ? (
             <p data-checkout-note className="m-0 w-full text-[13.5px]" style={{ color: tone.meta }}>{note}</p>
           ) : null}
         </div>

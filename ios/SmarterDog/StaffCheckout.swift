@@ -287,7 +287,6 @@ enum StaffCheckout {
     static func parseAmount(_ text: String) -> Double? {
         let cleaned = text
             .replacingOccurrences(of: "£", with: "")
-            .replacingOccurrences(of: ",", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let parts = cleaned.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 1 || parts.count == 2 else { return nil }
