@@ -116,10 +116,12 @@ Give each row a separate 44px overflow target. Keep compact rows at least
 See [Inbox triage](../product/user-flows.md#inbox-triage) for queue semantics.
 
 Use one pane below 600 CSS pixels, on a coarse-pointer cover below 520px
-layout height, or with less than 560px left after navigation, gutters and
-reported safe insets. This reserves 224px for the list and 336px for replies.
-Otherwise split the list and thread, including in unfolded portrait.
-At 626px with standard gutters the list is 240px. At 1280px it is 300px.
+layout height, on coarse-pointer portrait screens below 48rem, or with less
+than 560px left after navigation, gutters and reported safe insets. This
+keeps the reply full width on narrow unfolded portrait screens. Otherwise
+split the list and thread, reserving at least 224px for the list and 336px
+for replies. At 626px in split with standard gutters the list is 240px.
+At 1280px it is 300px.
 Only the single pane needs a thread Back button. The keyboard can give a
 focused field more space without changing this navigation decision.
 
