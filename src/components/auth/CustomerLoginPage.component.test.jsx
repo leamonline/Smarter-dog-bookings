@@ -2,7 +2,7 @@
 // already existed here; what is new is that a deploy with no Turnstile site
 // key renders no challenge at all rather than one that always passes.
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => ({
   turnstileConfig: { siteKey: "0xTEST", configError: null, usingTestKey: false },
@@ -28,7 +28,7 @@ import { CustomerLoginPage } from "./CustomerLoginPage.jsx";
 
 // The page's full prop set. otpSent false keeps it on the phone stage, which
 // is the one that renders the shared turnstilePanel first.
-function renderPage() {
+function renderPage(otpSent = false) {
   return render(
     <CustomerLoginPage
       onCheckPhone={vi.fn(async () => ({ on_file: true, has_password: true }))}
@@ -36,8 +36,8 @@ function renderPage() {
       onSignInWithPassword={vi.fn(async () => ({}))}
       onVerifyOtp={vi.fn(async () => ({}))}
       onResetOtp={vi.fn(async () => ({}))}
-      otpSent={false}
-      phone=""
+      otpSent={otpSent}
+      phone={otpSent ? "+447700900123" : ""}
       error=""
     />,
   );
@@ -95,5 +95,40 @@ describe("CustomerLoginPage widget failure feedback", () => {
     expect(screen.getByText("Security check complete.")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "expire captcha" }));
     expect(screen.queryByText("Security check complete.")).not.toBeInTheDocument();
+  });
+});
+
+describe("CustomerLoginPage visual viewport changes (#1525)", () => {
+  it.each([
+    ["Password", "sample text", false],
+    ["6-digit code", "1234", true],
+  ])("keeps the focused %s and its value when the keyboard obscures it", async (label, value, otpSent) => {
+    const viewport = Object.assign(new EventTarget(), { offsetTop: 20, height: 300 });
+    vi.stubGlobal("visualViewport", viewport);
+    try {
+      renderPage(otpSent);
+      if (!otpSent) {
+        fireEvent.change(screen.getByLabelText("Mobile number"), { target: { value: "7700900123" } });
+        fireEvent.click(screen.getByRole("button", { name: "solve captcha" }));
+        fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      }
+      const field = await screen.findByLabelText(label);
+      expect(field).toHaveFocus();
+      fireEvent.change(field, { target: { value } });
+      field.setSelectionRange(2, 2);
+      field.scrollIntoView = vi.fn();
+      vi.spyOn(field, "getBoundingClientRect").mockReturnValue({ top: 290, bottom: 340 });
+      viewport.dispatchEvent(new Event("resize"));
+      await waitFor(() => expect(field.scrollIntoView).toHaveBeenCalledTimes(1));
+      expect(field).toHaveFocus();
+      expect(field).toHaveValue(value);
+      expect(field.selectionStart).toBe(2);
+      viewport.height = 580;
+      viewport.dispatchEvent(new Event("resize"));
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      expect(field.scrollIntoView).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
