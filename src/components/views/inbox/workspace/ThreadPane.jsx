@@ -492,13 +492,9 @@ export function ThreadPane({
           ) : detailError ? (
             <div className="py-8 text-center text-body text-slate-600">
               Couldn&apos;t load the thread.
-              <button
-                type="button"
-                onClick={onRetryLoad}
-                className="ml-2 border-none bg-transparent p-0 font-[inherit] font-semibold text-brand-ink underline"
-              >
+              <Button variant="link" onClick={onRetryLoad} className="ml-2 font-semibold">
                 Retry
-              </button>
+              </Button>
             </div>
           ) : messages.length === 0 ? (
             <div className="py-8 text-center text-body text-slate-500">No messages yet.</div>
