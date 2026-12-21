@@ -9,6 +9,8 @@
 // Tiers, not decoration. The primary action is the filled one, ordinary
 // operations are outlined, reference and reversal items are quiet. That is what
 // makes "the next thing to do" obvious without giving every row a colour.
+import { Button } from "../../../ui";
+
 const BASE =
   "flex min-h-11 items-center justify-center rounded-md px-4 text-[15px] font-medium " +
   "outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-50 " +
@@ -97,10 +99,10 @@ export function StackActions({ actions, onSelect, tone, dogName, busy = false, g
               {action.label}
             </a>
           ) : (
-            <button key={action.id} type="button" aria-label={`${action.label} — ${dogName}`}
+            <Button key={action.id} variant="unstyled" aria-label={`${action.label} — ${dogName}`}
               disabled={busy} aria-busy={busy || undefined} onClick={select} className={linkClass} style={style}>
               {action.label}
-            </button>
+            </Button>
           );
         })}
       </div>
