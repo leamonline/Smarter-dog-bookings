@@ -213,7 +213,13 @@ non-delivery: do not introduce automatic resends or claim nothing was sent.
 
 Loading, failure and successfully empty results are separate states. Skeletons
 remain neutral and follow the destination layout; the old ceiling-grid claim
-is not the current implementation. EmptyState defaults to no icon (`null`).
+is not the current implementation. Where a shape could be read as a result
+(charts, figures, money) use `LoadingBlock`, `SkeletonChart` or `SkeletonKpiRow`:
+flat, still blocks with the word “Loading” in them and no bars or values. An
+empty message, a zero or a default total may appear only once every request it
+depends on has finished. A background refresh keeps the last known answer on
+screen and sets `aria-busy`. A profile that is not ready uses `ProfileLoading`
+or `ProfileUnavailable`, in the profile's own dialog frame. EmptyState defaults to no icon (`null`).
 Prefer text or the existing silhouette where justified; do not add emoji merely
 to decorate an empty result. From steps 2 and 3 a true empty or done state may
 show a service mascot instead of the silhouette, under the same conditions. “Nothing booked. Blue skies.” belongs only to a

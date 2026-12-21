@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SignupApprovalQueue } from "./SignupApprovalQueue";
 import { listPendingSignups } from "../../../supabase/repositories/signupApprovalRepo";
@@ -38,6 +38,38 @@ describe("approval queue", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.anything(), 0));
     expect(await screen.findByText("4")).toBeVisible();
+  });
+  it("shows no count and no empty state until the first answer", async () => {
+    const first = Promise.withResolvers<{ customers: never[]; total: number }>();
+    list.mockReturnValueOnce(first.promise);
+    render(<SignupApprovalQueue enabled onApprove={vi.fn()} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading awaiting approvals…");
+    expect(screen.queryByText(/All caught up/)).not.toBeInTheDocument();
+    expect(screen.queryByText("0")).not.toBeInTheDocument();
+    first.resolve({ customers: [], total: 0 });
+    expect(await screen.findByText(/All caught up/)).toBeVisible();
+    expect(screen.queryByText("Loading awaiting approvals…")).not.toBeInTheDocument();
+  });
+  it("keeps the last known answer on screen during a background refresh", async () => {
+    list.mockResolvedValueOnce({ customers: [], total: 0 });
+    render(<SignupApprovalQueue enabled onApprove={vi.fn()} />);
+    await screen.findByText(/All caught up/);
+    const refresh = Promise.withResolvers<{ customers: (typeof customer)[]; total: number }>();
+    list.mockReturnValueOnce(refresh.promise);
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    expect(screen.getByText(/All caught up/)).toBeVisible();
+    expect(screen.queryByText("Loading awaiting approvals…")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Awaiting approval" })).toHaveAttribute("aria-busy", "true");
+    refresh.resolve({ customers: [customer], total: 1 });
+    expect(await screen.findByRole("button", { name: "Review Alex Taylor" })).toBeVisible();
+  });
+  it("does not flash an empty queue when the app comes online", async () => {
+    const first = Promise.withResolvers<{ customers: never[]; total: number }>();
+    const { rerender } = render(<SignupApprovalQueue enabled={false} onApprove={vi.fn()} />);
+    list.mockReturnValueOnce(first.promise);
+    rerender(<SignupApprovalQueue enabled onApprove={vi.fn()} />);
+    expect(screen.getByText("Loading awaiting approvals…")).toBeVisible();
+    expect(screen.queryByText(/All caught up/)).not.toBeInTheDocument();
   });
   it("shows a compact empty state and does not fetch while offline", async () => {
     render(<SignupApprovalQueue enabled={false} onApprove={vi.fn()} />);

@@ -20,6 +20,7 @@ import { StaffSearch } from "../StaffSearch";
 import { rebookDraft } from "../../engine/rebookDraft";
 import { lazy, Suspense } from "react";
 import { LoadingSpinner } from "../ui/LoadingSpinner.jsx";
+import { ProfileLoading } from "../ui/ProfileStates.jsx";
 import { ErrorBoundary } from "../ui/ErrorBoundary.jsx";
 
 const HumanCardModal = lazy(() =>
@@ -161,7 +162,7 @@ export function StaffModals({ data, nav, modals, session, ui }) {
 
       {selectedHumanId && (
         <ErrorBoundary>
-          <Suspense fallback={<LoadingSpinner />}>
+          <Suspense fallback={<ProfileLoading label="Loading customer profile…" onClose={onCloseHumanProfile} />}>
             <HumanCardModal
               humanId={selectedHumanId}
               onClose={onCloseHumanProfile}
@@ -176,6 +177,8 @@ export function StaffModals({ data, nav, modals, session, ui }) {
               onAddDog={addDog}
               onDeleteHuman={humansApi.deleteHuman}
               bookingsByDate={bookingsByDate}
+              bookingsLoading={data.bookingsLoading}
+              bookingsError={data.loadErrors?.bookings}
               fetchHumanById={humansApi.fetchHumanById}
               findHumanByFullName={humansApi.findHumanByFullName}
               findHumanByPhone={humansApi.findHumanByPhone}
@@ -212,7 +215,7 @@ export function StaffModals({ data, nav, modals, session, ui }) {
 
       {selectedDogId && (
         <ErrorBoundary>
-          <Suspense fallback={<LoadingSpinner />}>
+          <Suspense fallback={<ProfileLoading label="Loading dog profile…" onClose={onCloseDogProfile} />}>
             <DogCardModal
               dogId={selectedDogId}
               onClose={onCloseDogProfile}

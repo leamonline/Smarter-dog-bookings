@@ -55,14 +55,16 @@ export function useResolvedHuman(humanId, humans, fetchHumanById) {
   const initial = getHumanByIdOrName(humans, humanId);
   const [resolvedHuman, setResolvedHuman] = useState(initial || placeholder);
   const [isLoadingHuman, setIsLoadingHuman] = useState(!initial);
-  const [notFound, setNotFound] = useState(false);
+  // The id the fetch came back empty for, so the answer never carries over to
+  // the next customer opened.
+  const [missingId, setMissingId] = useState(null);
 
   useEffect(() => {
     const found = getHumanByIdOrName(humans, humanId);
     if (found) {
       setResolvedHuman(found);
       setIsLoadingHuman(false);
-      setNotFound(false);
+      setMissingId(null);
       return;
     }
     if (!humanId || !fetchHumanById) {
@@ -76,13 +78,13 @@ export function useResolvedHuman(humanId, humans, fetchHumanById) {
     setResolvedHuman((prev) => (prev?.id === humanId ? prev : placeholder));
     setIsLoadingHuman(true);
     let cancelled = false;
-    Promise.resolve(fetchHumanById(humanId)).then((human) => {
+    Promise.resolve(fetchHumanById(humanId)).catch(() => null).then((human) => {
       if (cancelled) return;
       if (human) {
         setResolvedHuman(human);
-        setNotFound(false);
+        setMissingId(null);
       } else {
-        setNotFound(true);
+        setMissingId(humanId);
       }
       setIsLoadingHuman(false);
     });
@@ -91,5 +93,17 @@ export function useResolvedHuman(humanId, humans, fetchHumanById) {
     };
   }, [humanId, humans, fetchHumanById, placeholder]);
 
-  return { resolvedHuman, isLoadingHuman, notFound };
+  // True once there is a real customer to show. The placeholder is not one: it
+  // exists so the panels can be read without guards, never to be painted.
+  const hasHuman = Boolean(initial) ||
+    (resolvedHuman !== placeholder && resolvedHuman?.id === humanId);
+
+  // What stands in the way of showing the card, if anything. A customer already
+  // on screen is never "pending", so a background refresh can't swap the card
+  // out and lose an edit.
+  let pending = null;
+  if (!hasHuman && missingId === humanId) pending = "error";
+  else if (!hasHuman && isLoadingHuman) pending = "loading";
+
+  return { resolvedHuman, pending };
 }

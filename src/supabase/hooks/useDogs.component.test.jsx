@@ -1091,6 +1091,25 @@ describe("useDogs", () => {
     expect(stub._inCalls).toHaveLength(2);
   });
 
+  it("ensureDogsForHumans answers every caller only when the read has finished", async () => {
+    const read = Promise.withResolvers();
+    const stub = makeSupabaseStub({ inResult: () => read.promise });
+    setSupabase(stub);
+    const { result } = renderHook(() => useDogs(HUMANS));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    const answers = [];
+    await act(async () => {
+      result.current.ensureDogsForHumans(["human-1"]).then((ok) => answers.push(ok));
+      // A second caller for the same owner shares the read and waits for it.
+      result.current.ensureDogsForHumans(["human-1"]).then((ok) => answers.push(ok));
+    });
+    expect(answers).toEqual([]);
+    await act(async () => { read.resolve({ data: null, error: { message: "boom" } }); });
+    expect(answers).toEqual([false, false]);
+    expect(stub._inCalls).toHaveLength(1);
+  });
+
   // ---- ensureDogsByIds ----
 
   it("ensureDogsByIds fetches only uncached ids and merges rows into both maps", async () => {

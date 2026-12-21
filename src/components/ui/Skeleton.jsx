@@ -80,49 +80,40 @@ export function SkeletonCircle({ size = 40, className = "" }) {
   return <Block className={`rounded-full ${className}`} style={{ width: size, height: size }} />;
 }
 
-// Reports: a row of KPI cards while metrics load.
-export function SkeletonKpiRow({ count = 4 }) {
+// A flat, still, neutral area with the word "Loading" in it. Use it where a
+// shaped placeholder could be mistaken for the real thing: charts, figures and
+// money. It never draws bars, numbers or rows.
+export function LoadingBlock({ label = "Loading…", className = "min-h-32" }) {
   return (
     <div
       role="status"
-      aria-label="Loading metrics"
-      className="grid grid-cols-2 md:grid-cols-4 gap-3"
+      aria-busy="true"
+      className={`flex items-center justify-center rounded-card bg-slate-100 px-4 py-3 text-center text-sm font-semibold text-ink-muted ${className}`}
     >
+      {label}
+    </div>
+  );
+}
+
+// Reports: a row of plain cards while the figures load.
+export function SkeletonKpiRow({ count = 4 }) {
+  return (
+    <div role="status" aria-busy="true" aria-label="Loading figures" className="grid grid-cols-2 md:grid-cols-4 gap-3">
       {Array.from({ length: count }).map((_, i) => (
         <div
           key={i}
-          className="bg-white rounded-card border border-slate-200 shadow-card-resting p-3 md:p-5 flex flex-col gap-2"
+          aria-hidden="true"
+          className="flex min-h-24 items-center justify-center rounded-card bg-slate-100 text-sm font-semibold text-ink-muted"
         >
-          <Block className="h-2.5 w-2/3" />
-          <Block className="h-7 w-1/2" />
+          Loading…
         </div>
       ))}
     </div>
   );
 }
 
-// Reports: a card-shaped chart placeholder with a faux bar row.
-export function SkeletonChart({ bars = 7 }) {
-  return (
-    <div
-      role="status"
-      aria-label="Loading chart"
-      className="bg-white rounded-card border border-slate-200 shadow-card-resting overflow-hidden"
-    >
-      <Block className="h-[3px] rounded-none" />
-      <div className="p-5">
-        <Block className="h-2.5 w-1/3 mb-4" />
-        <div className="flex items-end gap-2 h-32">
-          {Array.from({ length: bars }).map((_, i) => (
-            <Block
-              key={i}
-              className="flex-1 rounded-t"
-              style={{ height: `${40 + ((i * 17) % 55)}%` }}
-            />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
+// Reports: one flat block where a chart will go. No bars: on a glance they
+// read as real takings.
+export function SkeletonChart() {
+  return <LoadingBlock label="Loading chart…" className="min-h-56" />;
 }
-

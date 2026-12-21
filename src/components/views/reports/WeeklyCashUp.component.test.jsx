@@ -22,9 +22,29 @@ const failedWeek = [{ data: null, error: { message: "Synthetic timeout" } }, ok,
 beforeEach(() => {
   loadWeekSnapshot.mockReset();
   settings.daySettings = {};
+  settings.loading = false;
 });
 
 describe("WeeklyCashUp", () => {
+  it("waits for the open days as well as the bookings before showing a total", async () => {
+    settings.loading = true;
+    loadWeekSnapshot.mockResolvedValue(emptyWeek);
+    const { rerender } = render(<WeeklyCashUp />);
+    await act(async () => {});
+
+    // Bookings are in, open days are not: no totals for the default Mon–Wed.
+    expect(screen.getByRole("status")).toHaveTextContent("Loading this week’s cash-up…");
+    expect(screen.getByText(/^This week · starting Monday/)).toBeVisible();
+    expect(screen.queryByText("Expected this week")).not.toBeInTheDocument();
+    expect(screen.queryByText("£0")).not.toBeInTheDocument();
+    expect(screen.queryByText(/open days only/)).not.toBeInTheDocument();
+
+    settings.loading = false;
+    rerender(<WeeklyCashUp key="settled" />);
+    expect(await screen.findByText("Expected this week")).toBeVisible();
+    expect(screen.queryByText("Loading this week’s cash-up…")).not.toBeInTheDocument();
+  });
+
   it("shows a failed week as unavailable and retries that same week", async () => {
     loadWeekSnapshot.mockResolvedValueOnce(failedWeek).mockResolvedValueOnce(emptyWeek);
     const user = userEvent.setup();

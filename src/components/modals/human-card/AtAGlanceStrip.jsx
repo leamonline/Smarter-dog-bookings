@@ -91,6 +91,8 @@ export function AtAGlanceStrip({
   dogs,
   dogsByHumanId,
   bookingsByDate,
+  // "loading" | "error" | "ready". Only "ready" may show a figure.
+  state = "ready",
   onShowHistory,
   onOpenBooking,
   onNewBookingForHuman,
@@ -160,6 +162,21 @@ export function AtAGlanceStrip({
       totalSpend,
     };
   }, [human, dogs, dogsByHumanId, bookingsByDate]);
+
+  if (state !== "ready") {
+    return (
+      <div
+        role="group"
+        aria-label={state === "loading" ? "At a glance, loading" : "At a glance, didn’t load"}
+        aria-busy={state === "loading"}
+        className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+      >
+        {["Bookings", "Last visit", "Next appt", "Total"].map((caption) => (
+          <Tile key={caption} caption={caption} value={state === "loading" ? "…" : "–"} tone="muted" />
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div role="group" aria-label="At a glance" className="grid grid-cols-2 sm:grid-cols-4 gap-2">

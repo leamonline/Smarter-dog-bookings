@@ -27,6 +27,7 @@ export function HumanBookingHistory({
   dogs,
   dogsByHumanId,
   bookingsByDate,
+  state = "ready",
   onOpenBooking,
   onBookAgain,
   onNewBookingForHuman,
@@ -68,7 +69,7 @@ export function HumanBookingHistory({
         <div className="sticky top-0 z-[1] bg-white px-3 py-2 border-b border-slate-200/70 flex items-center justify-between gap-2">
           <h3 className="text-micro font-bold uppercase tracking-wider text-brand-teal-text/70">
             Recent bookings
-            {history.length > 0 && (
+            {state === "ready" && history.length > 0 && (
               <span className="ml-1.5 text-slate-400 normal-case tracking-normal">
                 · {history.length}
               </span>
@@ -86,8 +87,12 @@ export function HumanBookingHistory({
           )}
         </div>
         <div className="px-3 py-1">
-          {rows.length === 0 ? (
-            <div className="text-sm text-slate-400 italic py-1.5">
+          {state !== "ready" ? (
+            <div role="status" className="text-sm text-ink-muted py-1.5">
+              {state === "loading" ? "Loading bookings…" : "Bookings didn’t load."}
+            </div>
+          ) : rows.length === 0 ? (
+            <div className="text-sm text-ink-muted italic py-1.5">
               No bookings yet.
             </div>
           ) : (
@@ -162,7 +167,7 @@ export function HumanBookingHistory({
               );
             })
           )}
-          {hasMore && (
+          {state === "ready" && hasMore && (
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
