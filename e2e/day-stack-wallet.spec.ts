@@ -2,6 +2,9 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const SAMPLE_NOW = new Date("2026-07-14T09:15:00+01:00");
 const MONDAY = "/today?date=2026-07-13";
+/** All of a 44px button bar less than one pixel: the open card can rest on a
+    fraction of a pixel, which newer Chromium reports as a 0.25px overhang. */
+const WHOLE_BUTTON = 0.98;
 
 async function open(page: Page, path = "/today") {
   await page.clock.setFixedTime(SAMPLE_NOW);
@@ -104,7 +107,7 @@ for (const [width, height] of [
     await max.locator("[data-stack-head]").click();
     await settled(page);
     const checkIn = max.getByRole("button", { name: "Check in — Max" });
-    if (width !== 890) await expect(checkIn).toBeInViewport({ ratio: 1 });
+    if (width !== 890) await expect(checkIn).toBeInViewport({ ratio: WHOLE_BUTTON });
     const actions = max.locator(".wallet-details-scroll").locator("button, a");
     expect(await actions.count()).toBeGreaterThan(6);
     for (const action of await actions.all()) {
@@ -128,7 +131,7 @@ test("folding and unfolding keeps the open card and its step in view", async ({ 
     await expect(max).toHaveAttribute("data-lifted", "true");
     await expect(checkIn).toBeVisible();
   }
-  await expect(checkIn).toBeInViewport({ ratio: 1 });
+  await expect(checkIn).toBeInViewport({ ratio: WHOLE_BUTTON });
 });
 
 for (const { width, height, topInset } of [
