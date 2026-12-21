@@ -193,7 +193,8 @@ describe("DogsView directory", () => {
     const card = screen.getByRole("article", { name: "Rex" });
 
     expect(within(card).getByTestId("dog-size-mark")).toHaveClass("bg-brand-ink/5");
-    expect(within(card).getByTestId("dog-size-label")).toHaveTextContent(/^Large$/);
+    expect(within(card).getByTestId("dog-size-label")).toHaveTextContent(/^LLarge$/);
+    expect(within(card).getByTestId("dog-size-label")).toHaveAttribute("title", "Large");
   });
 
   it("footer shows loaded-of-total", () => {
@@ -265,7 +266,7 @@ describe("DogsView directory", () => {
     renderView({ directoryDogs: [{ ...rex, size, name: `Dog ${tone}` }] });
     const card = screen.getByRole("article", { name: `Dog ${tone[0].toUpperCase()}${tone.slice(1)}` });
     expect(within(card).getByTestId("dog-size-mark")).toHaveAttribute("data-size-tone", tone);
-    const written = tone === "unknown" ? "No size" : `${size[0].toUpperCase()}${size.slice(1)}`;
+    const written = tone === "unknown" ? "Size unknown" : `${size[0].toUpperCase()}${size.slice(1)}`;
     expect(within(card).getByText(written)).toBeInTheDocument();
   });
 
@@ -307,8 +308,8 @@ describe("DogsView directory", () => {
   it("gives every direct dog-card action a 44px touch target", () => {
     renderView({ directoryDogs: [bella] });
     const card = screen.getByRole("article", { name: "Bella" });
-    expect(within(card).getByRole("link", { name: "07700900112" })).toHaveClass("min-h-11");
-    expect(within(card).getByRole("link", { name: "Message Dave Smith on WhatsApp" })).toHaveClass("min-h-11");
+    expect(within(card).getByRole("link", { name: "07700900112" })).toHaveClass("pointer-coarse:before:-top-3.5", "pointer-coarse:before:-bottom-3");
+    expect(within(card).getByRole("link", { name: "Message Dave Smith on WhatsApp" })).toHaveClass("pointer-coarse:min-h-11");
     expect(within(card).getByRole("button", { name: "High-risk alert: Nervous of clippers" })).toHaveClass("size-11");
   });
 

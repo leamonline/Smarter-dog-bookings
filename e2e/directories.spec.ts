@@ -77,8 +77,8 @@ test.describe("Responsive directories", () => {
 
     const dogCard = dogCards.first();
     await expect(
-      dogCard.getByText(/^(Small|Medium|Large|No size)$/),
-    ).toBeVisible();
+      dogCard.getByTestId("dog-size-label"),
+    ).toHaveAttribute("title", /^(Small|Medium|Large|Size unknown)$/);
     await expect(
       dogCard.getByRole("button", { name: /View profile for/i }),
     ).toBeVisible();

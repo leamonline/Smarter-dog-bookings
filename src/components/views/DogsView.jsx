@@ -358,7 +358,7 @@ export function DogsView({
         <div className="@container flex-1 min-w-0">
           {/* Card grid — skeleton during the initial fetch. */}
           {!showArchived && isInitialLoading && displayList.length === 0 ? (
-            <CardGridSkeleton rows={3} cols={3} className={DOG_GRID} cardClassName="h-42" />
+            <CardGridSkeleton rows={3} cols={3} className={DOG_GRID} cardClassName="h-34" />
           ) : showArchived && archivedList === null ? (
             <div className="py-12 text-center text-body text-slate-500 italic">
               Loading archived dogs…

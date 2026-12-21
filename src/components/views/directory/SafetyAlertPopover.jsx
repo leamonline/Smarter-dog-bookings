@@ -109,14 +109,14 @@ export function SafetyAlertPopover({ items }) {
           place();
           setPinned(true);
         }}
-        className="-mx-1.5 grid size-11 cursor-pointer place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink"
+        className="-m-2 grid size-11 cursor-pointer place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink"
       >
         <span
           data-testid="dog-alert-badge"
           data-level={level}
-          className={`grid size-8 place-items-center rounded-full border ${tone.badge}`}
+          className={`grid size-7 place-items-center rounded-full border ${tone.badge}`}
         >
-          <AlertTriangle size={17} strokeWidth={2.4} aria-hidden="true" />
+          <AlertTriangle size={15} strokeWidth={2.4} aria-hidden="true" />
         </span>
       </Button>
       {open && (

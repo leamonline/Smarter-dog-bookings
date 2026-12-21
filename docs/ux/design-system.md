@@ -246,7 +246,9 @@ one per warning. Grouped visits name the dog in each heading. Customer directory
 cards still use `SafetyAlertChip`.
 
 Dogs Directory cards (`DogDirectoryCard`) split into the dog on the left and the
-owner on the right. Every line truncates, so all cards share one height. A press
+owner on the right. Each half is three 18px lines and one action row, so the two
+sides sit level and all cards share one height. The size is one blue-grey letter,
+with the word in its tooltip and for screen readers. A press
 anywhere opens the profile, but the dog's name is the only profile button: the
 card is never itself a button or link, because it holds a phone link, Message and
 the alert triangle. That triangle (`SafetyAlertPopover`) is solid coral for

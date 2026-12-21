@@ -3,7 +3,6 @@ import { formatOwnerLabel } from "../../../utils/formatOwnerLabel.js";
 import { titleCase } from "../../../utils/text";
 import { calcAge, telLink, waLink } from "../../modals/dog-card/helpers.js";
 import { Badge, Button } from "../../ui/index.js";
-import { SizeDot } from "../../ui/SizeDot.jsx";
 import { SkeletonBlock } from "../../ui/Skeleton.jsx";
 import { DogSizeMark } from "./IdentityMarker.jsx";
 import { SafetyAlertPopover } from "./SafetyAlertPopover.jsx";
@@ -27,55 +26,65 @@ function resolveOwner(dog, humans) {
   return { label: fb.label, phone: fb.phone, missing: fb.missing, server: false };
 }
 
+// Both halves of a card are three 18px lines and then one action row, so the
+// dog's lines and the owner's sit level with each other.
+const LINE = "truncate leading-4.5";
+const ACTION_ROW = "flex min-h-9 pointer-coarse:min-h-11 min-w-0 items-center";
+
 function OwnerColumn({ owner, skeleton, list }) {
   const name = owner.missing ? owner.label : titleCase(owner.label);
+  const reachable = !skeleton && !owner.missing;
   return (
     <div
       data-testid="dog-card-contact"
-      className={`flex min-w-0 flex-col border-l border-slate-200 pl-3 ${list ? "@min-[42rem]:flex-row @min-[42rem]:items-center @min-[42rem]:gap-3" : ""}`}
+      className={`flex min-w-0 flex-col justify-between gap-3 border-l border-brand-paper-line pl-2 @min-[24rem]:pl-4 ${list ? "@min-[42rem]:flex-row @min-[42rem]:items-center" : ""}`}
     >
-      <div className="min-w-0 flex-1">
-        <p className="text-caption font-semibold text-ink-muted">Owner</p>
+      <div className="min-w-0">
+        <p className={`${LINE} text-caption text-ink-muted`}>Owner</p>
         {skeleton ? (
           <SkeletonBlock className="mt-1 h-3 w-24" />
         ) : (
           <p
             title={name}
-            className={`truncate text-body font-bold ${owner.missing ? "italic text-ink-muted" : "text-brand-ink"}`}
+            className={`${LINE} text-body font-bold ${owner.missing ? "italic text-ink-muted" : "text-brand-ink"}`}
           >
             {name}
           </p>
         )}
-        {!skeleton && !owner.missing && (
+        {reachable && (
           owner.phone ? (
+            // The line stays 18px tall; on touch screens `before`
+            // grows the tap area to 44px, stopping where Message begins.
             <a
               href={telLink(owner.phone)}
               title={`Call ${owner.phone}`}
-              className="flex min-h-11 w-fit max-w-full min-w-11 items-center text-body tabular-nums text-ink-soft no-underline hover:text-brand-ink hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink"
+              className="relative block w-fit max-w-full rounded-sm text-body leading-4.5 tabular-nums text-ink-muted no-underline pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-top-3.5 pointer-coarse:before:-bottom-3 hover:text-brand-ink hover:underline focus-visible:ring-2 focus-visible:ring-ink"
             >
-              <span className="truncate">{owner.phone}</span>
+              <span className="block truncate">{owner.phone}</span>
             </a>
           ) : (
-            <p className="flex min-h-11 items-center text-body italic text-ink-muted">No phone</p>
+            <p className={`${LINE} text-body italic text-ink-muted`}>No phone</p>
           )
         )}
       </div>
-      {!skeleton && !owner.missing && owner.phone && (
-        <Button
-          as="a"
-          variant="ghost"
-          size="sm"
-          href={waLink(owner.phone)}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Open in WhatsApp"
-          aria-label={`Message ${name} on WhatsApp`}
-          iconLeft={<MessageCircle size={17} aria-hidden="true" className="shrink-0 text-brand-whatsapp-dark" />}
-          className={`min-h-11 no-underline ${list ? "w-full @min-[42rem]:w-auto" : "w-full"}`}
-        >
-          Message
-        </Button>
-      )}
+      <div className={ACTION_ROW}>
+        {reachable && owner.phone && (
+          <Button
+            as="a"
+            variant="quiet"
+            size="sm"
+            href={waLink(owner.phone)}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open in WhatsApp"
+            aria-label={`Message ${name} on WhatsApp`}
+            iconLeft={<MessageCircle size={16} aria-hidden="true" className="shrink-0 text-brand-whatsapp-dark" />}
+            className={`min-h-9 bg-slate-100! no-underline hover:bg-slate-200! ${list ? "w-full @min-[42rem]:w-auto" : "w-full"}`}
+          >
+            Message
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -103,6 +112,7 @@ export function DogDirectoryCard({ dog, mode, humans, showArchived, onOpenDog, o
   const age = ageText(dog);
   const name = titleCase(dog.name);
   const breed = titleCase(dog.breed);
+  const sizeName = dog.size ? titleCase(dog.size) : "Size unknown";
   const list = mode === "list";
   const open = () => onOpenDog(dog.id || dog.name);
 
@@ -112,14 +122,14 @@ export function DogDirectoryCard({ dog, mode, humans, showArchived, onOpenDog, o
       onClick={(event) => {
         if (!event.target.closest("a, button, [data-card-control]")) open();
       }}
-      className={`group relative cursor-pointer rounded-tile border border-brand-paper-line bg-white p-3 transition-colors hover:border-brand-ink/30 has-[[data-profile-dog-id]:focus-visible]:ring-2 has-[[data-profile-dog-id]:focus-visible]:ring-ink ${list ? "min-h-38 @min-[42rem]:min-h-0" : "h-full min-h-42 shadow-card-resting hover:shadow-card-hover"}`}
+      className={`group relative cursor-pointer rounded-tile border border-brand-paper-line bg-white p-3 @min-[24rem]:p-4 transition-colors hover:border-brand-ink/30 has-[[data-profile-dog-id]:focus-visible]:ring-2 has-[[data-profile-dog-id]:focus-visible]:ring-ink ${list ? "" : "h-full shadow-card-resting hover:shadow-card-hover"}`}
     >
-      <div className="grid h-full grid-cols-[minmax(0,55fr)_minmax(0,45fr)] @min-[24rem]:grid-cols-[minmax(0,58fr)_minmax(0,42fr)]">
+      <div className="grid h-full grid-cols-[minmax(0,56fr)_minmax(0,44fr)] @min-[24rem]:grid-cols-[minmax(0,58fr)_minmax(0,42fr)]">
         <div
           data-testid="dog-card-primary"
-          className={`flex min-w-0 flex-col justify-between gap-1 pr-3 ${list ? "@min-[42rem]:flex-row @min-[42rem]:items-center" : ""}`}
+          className={`flex min-w-0 flex-col justify-between gap-3 pr-1 @min-[24rem]:pr-4 ${list ? "@min-[42rem]:flex-row @min-[42rem]:items-center" : ""}`}
         >
-          <div className="flex min-w-0 items-start gap-2.5">
+          <div className="flex min-w-0 items-start gap-3">
             <DogSizeMark size={dog.size} decorative />
             <div className="min-w-0 flex-1">
               <Button
@@ -128,37 +138,32 @@ export function DogDirectoryCard({ dog, mode, humans, showArchived, onOpenDog, o
                 aria-label={`View profile for ${name}`}
                 title={name}
                 onClick={open}
-                className="block max-w-full cursor-pointer truncate text-left text-title font-extrabold text-brand-ink outline-none group-hover:underline"
+                className="block max-w-full cursor-pointer truncate text-left text-title leading-4.5 font-extrabold text-brand-ink outline-none group-hover:underline"
               >
                 {name}
               </Button>
-              <p title={breed || undefined} className="truncate text-body text-ink-muted">
+              <p title={breed || undefined} className={`${LINE} text-body text-ink-muted`}>
                 {breed || <span className="italic">No breed</span>}
               </p>
-              {age && <p className="truncate text-caption text-ink-muted">{age}</p>}
+              {age && <p className={`${LINE} text-caption text-ink-muted`}>{age}</p>}
             </div>
           </div>
-          {/* wrap-reverse: on a narrow phone INCOMPLETE moves up a line, into
-              space every card already has, and the other badges stay put. */}
           <div
             data-testid="dog-card-badges"
-            className={`relative flex min-h-11 min-w-0 flex-wrap-reverse items-center gap-x-1.5 ${list ? "@min-[42rem]:shrink-0 @min-[42rem]:flex-nowrap" : ""}`}
+            className={`relative ${ACTION_ROW} gap-1 @min-[24rem]:gap-1.5 ${list ? "@min-[42rem]:shrink-0" : ""}`}
           >
             <span
-              title={dog.size ? titleCase(dog.size) : "Size unknown"}
-              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-1.5 text-caption font-semibold text-slate-700"
+              data-testid="dog-size-label"
+              title={sizeName}
+              className="grid size-7 shrink-0 place-items-center rounded-full bg-slate-200 text-caption font-bold text-slate-700"
             >
-              <span aria-hidden="true" className="inline-flex">
-                <SizeDot size={dog.size} dim={16} />
-              </span>
-              <span data-testid="dog-size-label" className="pr-0.5">
-                {dog.size ? titleCase(dog.size) : "No size"}
-              </span>
+              <span aria-hidden="true">{dog.size ? sizeName[0] : "?"}</span>
+              <span className="sr-only">{sizeName}</span>
             </span>
             <SafetyAlertPopover items={dog.alerts} />
             {incomplete && (
-              <Badge tone="warning" size="xs" uppercase title="Missing size or breed" className="h-6">
-                Incomplete
+              <Badge tone="warning" size="xs" uppercase title="Missing size or breed" className="h-7 min-w-0 px-1! tracking-normal @min-[24rem]:px-2!">
+                <span className="truncate">Incomplete</span>
               </Badge>
             )}
           </div>
