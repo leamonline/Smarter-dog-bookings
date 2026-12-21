@@ -27,7 +27,7 @@ select is((public.record_square_terminal_checkout((select id from attempt), 'sq_
 select is((public.record_square_terminal_checkout((select id from attempt), 'sq_a', 'COMPLETED', 'pay_a', 0, ''))->>'ignored',
   'unverified_completion', 'COMPLETED for nothing is refused');
 select results_eq(
-  $$select status, payment from public.square_terminal_checkouts c join public.bookings b on b.id = c.booking_id
+  $$select c.status, b.payment from public.square_terminal_checkouts c join public.bookings b on b.id = c.booking_id
     where c.id = (select id from attempt)$$,
   $$values ('IN_PROGRESS'::text, 'Due at Pick-up'::text)$$,
   'the attempt stays open and the booking unpaid');
