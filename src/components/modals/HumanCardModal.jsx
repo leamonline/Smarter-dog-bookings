@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   HumanBookingHistory,
   HumanEventTimeline,
@@ -20,6 +20,8 @@ import {
   useHumanDraft,
   useHumanCardActions,
   useResolvedHuman,
+  useHumanLoadStates,
+  HumanCardPending,
   useTrustedOwnerLinks,
   usePendingSignupLink,
   useHumanRemoval,
@@ -44,6 +46,8 @@ export function HumanCardModal({
   onAddDog,
   onDeleteHuman,
   bookingsByDate,
+  bookingsLoading = false,
+  bookingsError = null,
   fetchHumanById,
   findHumanByFullName,
   findHumanByPhone,
@@ -73,18 +77,13 @@ export function HumanCardModal({
   // a deep-link / refresh to a human past the pagination boundary hydrates
   // the card instead of leaving it on "Unnamed human / No phone". See
   // useResolvedHuman for the full rationale — it mirrors useResolvedDog.
-  const { resolvedHuman } = useResolvedHuman(humanId, humans, fetchHumanById);
+  const { resolvedHuman: human, pending } = useResolvedHuman(humanId, humans, fetchHumanById);
 
-  // Same pattern for dogs: useDogs paginates by name, so a customer's
-  // dogs may sit past the first page (one missing, all missing depending
-  // on the alphabetical cut-off). ensureDogsForHumans populates
-  // dogsByHumanId for the panels below.
-  useEffect(() => {
-    if (!humanId || !ensureDogsForHumans) return;
-    ensureDogsForHumans([humanId]);
-  }, [humanId, ensureDogsForHumans]);
-
-  const human = resolvedHuman;
+  // Asks for this customer's dogs, and says whether dogs and bookings are in
+  // yet, so "No dogs linked" and "0 bookings" wait for a real answer.
+  const { dogsState, bookingsState } = useHumanLoadStates({
+    humanId, dogsByHumanId, ensureDogsForHumans, bookingsLoading, bookingsError,
+  });
 
   const humanFullName =
     human.fullName || `${human.name || ""} ${human.surname || ""}`.trim();
@@ -211,6 +210,8 @@ export function HumanCardModal({
       <MobileNewBookingBar onNewBooking={() => onNewBookingForHuman(human.id)} />
     ) : null;
 
+  if (pending) return <HumanCardPending state={pending} onClose={onClose} />;
+
   return (
     <>
       <ModalShell
@@ -274,6 +275,7 @@ export function HumanCardModal({
             dogs={dogs}
             dogsByHumanId={dogsByHumanId}
             bookingsByDate={bookingsByDate}
+            state={bookingsState}
             onShowHistory={handleShowHistory}
             onOpenBooking={handleOpenBooking}
             onNewBookingForHuman={onNewBookingForHuman}
@@ -296,6 +298,7 @@ export function HumanCardModal({
               dogs={dogs}
               dogsByHumanId={dogsByHumanId}
               trustedOwnerIds={trustedOwnerIds}
+              state={dogsState}
               bookingsByDate={bookingsByDate}
               onClose={onClose}
               onOpenDog={onOpenDog}
@@ -343,6 +346,7 @@ export function HumanCardModal({
                 dogs={dogs}
                 dogsByHumanId={dogsByHumanId}
                 bookingsByDate={bookingsByDate}
+                state={bookingsState}
                 onOpenBooking={handleOpenBooking}
                 onBookAgain={onBookAgain}
                 onNewBookingForHuman={onNewBookingForHuman}

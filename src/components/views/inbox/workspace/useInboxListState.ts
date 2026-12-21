@@ -75,9 +75,10 @@ export function useInboxListState<T extends InboxListConversation>({
   const clearSearch = useCallback(() => setSearchQuery(""), []);
   const trimmedQuery = searchQuery.trim();
   const isSearching = trimmedQuery.length > 0;
-  const { messageMatchIds, searching: searchingMessages } = useInboxMessageSearch(searchQuery) as {
+  const { messageMatchIds, searching: searchingMessages, failed: searchFailed = false } = useInboxMessageSearch(searchQuery) as {
     messageMatchIds: Set<string>;
     searching: boolean;
+    failed?: boolean;
   };
 
   // ── Derived lists ──────────────────────────────────────────────
@@ -157,6 +158,7 @@ export function useInboxListState<T extends InboxListConversation>({
     trimmedQuery,
     isSearching,
     searchingMessages,
+    searchFailed,
     activeConversations,
     closedConversations,
     filteredConversations,

@@ -427,11 +427,17 @@ export function InboxView({
   useVisualViewportFrame();
   const fillHeight = useFillViewportHeight(rootRef, { bottomGapPx: 8 });
 
+  // An in-app list still on its way is loading too: WhatsApp alone being empty
+  // does not mean the inbox is.
+  const listLoading = loadingList || (conversations.length === 0 && !appInbox.listReady);
+
   const conversationPane = (
     <ConversationPane
       conversations={conversations}
       displayedConversations={list.displayedConversations}
-      loadingList={loadingList}
+      loadingList={listLoading}
+      searchingMessages={list.searchingMessages}
+      searchFailed={list.searchFailed}
       listError={listError}
       refreshList={refreshList}
       searchQuery={list.searchQuery}
@@ -502,6 +508,7 @@ export function InboxView({
     <ThreadPane
       selectedId={selectedId}
       hasConversations={conversations.length > 0}
+      listState={listLoading ? "loading" : listError ? "error" : "ready"}
       conversation={selectedConversation}
       messages={messages}
       draft={draft}

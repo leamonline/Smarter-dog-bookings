@@ -67,7 +67,7 @@ export function ReportsInsightsView({ loadError = null }) {
   // a single booking can swing a percentage by hundreds of points. Hide
   // them across the page and tell the user why.
   const LOW_N_THRESHOLD = 5;
-  const isLowN = stats.curN > 0 && stats.curN < LOW_N_THRESHOLD;
+  const isLowN = !loading && stats.curN > 0 && stats.curN < LOW_N_THRESHOLD;
 
   // Reports collapse to titles on phones (below md). This drives the
   // "expand all / collapse all" control, which is only shown there.

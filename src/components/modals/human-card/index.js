@@ -18,6 +18,8 @@ export { HumanEditFooter } from "./HumanEditFooter.jsx";
 export { RejectSignupDialog } from "./RejectSignupDialog.jsx";
 export { useHumanDraft } from "./useHumanDraft.js";
 export { useHumanCardActions } from "./useHumanCardActions.js";
+export { HumanCardPending } from "./HumanCardFallbacks.jsx";
+export { useHumanLoadStates } from "./useHumanLoadStates";
 export { useResolvedHuman } from "./useResolvedHuman.js";
 export { useTrustedOwnerLinks } from "./useTrustedOwnerLinks.js";
 export { usePendingSignupLink } from "./usePendingSignupLink.js";

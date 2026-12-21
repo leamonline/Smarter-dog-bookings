@@ -65,6 +65,25 @@ function renderPane(overrides = {}) {
 }
 
 describe("ConversationPane", () => {
+  it("never claims an empty inbox or search before the answer is in", () => {
+    const loading = renderPane({ conversations: [], displayedConversations: [], loadingList: true });
+    expect(screen.getByText("Loading messages…")).toBeInTheDocument();
+    expect(screen.queryByText("No WhatsApp conversations yet")).not.toBeInTheDocument();
+    loading.unmount();
+
+    const searching = renderPane({ displayedConversations: [], isSearching: true, trimmedQuery: "nail", searchingMessages: true });
+    expect(screen.getByText(/^Searching all messages for/)).toBeInTheDocument();
+    expect(screen.queryByText(/No messages match/)).not.toBeInTheDocument();
+    searching.unmount();
+
+    const failed = renderPane({ displayedConversations: [], isSearching: true, trimmedQuery: "nail", searchFailed: true });
+    expect(screen.getByText(/Older messages couldn’t be searched/)).toBeInTheDocument();
+    failed.unmount();
+
+    renderPane({ displayedConversations: [], isSearching: true, trimmedQuery: "nail" });
+    expect(screen.getByText(/No messages match/)).toBeInTheDocument();
+  });
+
   it("moves focus among visible open buttons and activates them with Enter and Space", async () => {
     const user = userEvent.setup();
     const { onSelectConversation } = renderPane({

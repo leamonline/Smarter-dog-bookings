@@ -7,7 +7,7 @@ import { buildWeeklyCashUp } from "../../../engine/cashup";
 import { toDateStr } from "../../../supabase/transforms";
 import { fmtSlot } from "../../../hooks/useReportsData";
 import { useDaySettings } from "../../../supabase/hooks/useDaySettings";
-import { Badge, ErrorBanner, SectionLabel, SkeletonText } from "../../ui/index.js";
+import { Badge, ErrorBanner, SectionLabel, LoadingBlock } from "../../ui/index.js";
 import { useWeeklyCashUp } from "./useWeeklyCashUp.js";
 
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -151,8 +151,11 @@ export function WeeklyCashUp() {
     [weekStart],
   );
 
-  const { daySettings } = useDaySettings(weekStart);
-  const { bookingsByDate, dogs, humans, loading, failed, retry } = useWeeklyCashUp(weekStart);
+  const { daySettings, loading: settingsLoading } = useDaySettings(weekStart);
+  const { bookingsByDate, dogs, humans, loading: bookingsLoading, failed, retry } = useWeeklyCashUp(weekStart);
+  // Totals depend on which days were open, so they wait for both. Showing
+  // bookings first would total the default Mon–Wed and then change.
+  const loading = bookingsLoading || Boolean(settingsLoading);
 
   // The single open-days test, shared with the analytics below:
   // daySettings override wins, else the weekday default (Mon–Wed open).
@@ -235,13 +238,15 @@ export function WeeklyCashUp() {
           </div>
         </div>
         <div className="text-caption font-semibold text-white/90 mt-1.5">
-          {isThisWeek ? "This week" : "Week of"} · {weekRangeLabel} · open days only
+          {loading
+            ? `${isThisWeek ? "This week · starting" : "Week starting"} ${dates[0].full}`
+            : `${isThisWeek ? "This week" : "Week of"} · ${weekRangeLabel} · open days only`}
         </div>
       </div>
 
       <div className="p-4 sm:p-6 flex flex-col gap-3">
         {loading ? (
-          <SkeletonText lines={5} />
+          <LoadingBlock label="Loading this week’s cash-up…" className="min-h-64" />
         ) : failed ? (
           <ErrorBanner
             title="Couldn’t load this week’s cash-up"

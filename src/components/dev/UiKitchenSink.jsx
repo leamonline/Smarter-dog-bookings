@@ -16,7 +16,7 @@ import { Plus, ArrowRight, Trash2, Check, Search, Pencil, X, MapPin, Bell } from
 import { SIZE_THEME } from "../../constants/index";
 import { HeaderIconButton, OverflowMenu, PanelShell } from "../modals/shell/index.js";
 import { WorkflowStatusStrip } from "../dashboard/WorkflowStatusStrip.jsx";
-import { Badge, Button, Card, CardGridSkeleton, EmptyState, ErrorBanner, InlineError, LoadingSpinner, ModalShell, SectionLabel, SizeDot, SizeTag, SkeletonBlock, SkeletonChart, SkeletonCircle, SkeletonKpiRow, SkeletonText, Spinner, StatusPill, ThreadSkeleton } from "../ui";
+import { Badge, Button, Card, CardGridSkeleton, EmptyState, ErrorBanner, InlineError, LoadingBlock, LoadingSpinner, ModalShell, SectionLabel, SizeDot, SizeTag, SkeletonBlock, SkeletonChart, SkeletonCircle, SkeletonKpiRow, SkeletonText, Spinner, StatusPill, ThreadSkeleton } from "../ui";
 
 function noop() {}
 
@@ -383,6 +383,7 @@ export function UiKitchenSink() {
                 </div>
               </Spec>
             </div>
+            <Spec label="LoadingBlock"><LoadingBlock label="Loading this week’s cash-up…" /></Spec>
             <Spec label="SkeletonKpiRow"><SkeletonKpiRow /></Spec>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Spec label="SkeletonChart"><SkeletonChart /></Spec>
