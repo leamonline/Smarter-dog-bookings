@@ -43,28 +43,30 @@ export function markState(toneKey) {
 }
 
 /**
- * The checklist circle: what it shows and what a tap on it does. The step is
- * always one the engine already offers (`tokenActions`), never a new one:
+ * The checklist circle and the button beside it: where the dog is, and its
+ * next step in words. The step is always one the engine already offers (`tokenActions`), never a new one:
  * Check in, Mark ready, or, when the dog can go home, lifting the card so the
  * check-out happens where the money is shown.
  */
 export function cardMark({ toneKey, actions, dogName, time = "", canCheckOut, busy, lifted = false, onRun, onOpen }) {
   const state = markState(toneKey);
-  // An open card shows the same step as a full button; one control per step.
+  // An open card shows the same step in full; one control per step.
   if (lifted) return { state };
   const step = actions.find((action) => action.id === "checkIn" || action.id === "ready");
   // The time keeps the name unique when a dog is booked twice in a day, and
-  // keeps the circle's name distinct from the open card's full button.
+  // distinct from the open card's button. The visible words come first, whole,
+  // so saying what the button shows also works (WCAG 2.5.3).
   const at = time ? ` at ${time}` : "";
   if (step) {
     return {
       state,
       busy,
-      label: step.id === "checkIn" ? `Check in ${dogName}${at}` : `Mark ${dogName} ready${at}`,
+      text: step.label,
+      label: `${step.label} ${dogName}${at}`,
       onPress: () => onRun(step),
     };
   }
-  if (canCheckOut && onOpen) return { state, busy, label: `Check out ${dogName}${at}`, onPress: onOpen };
+  if (canCheckOut && onOpen) return { state, busy, text: "Check out", label: `Check out ${dogName}${at}`, onPress: onOpen };
   return { state };
 }
 

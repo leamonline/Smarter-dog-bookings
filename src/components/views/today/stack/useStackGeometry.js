@@ -29,6 +29,22 @@ export function useStripHeights(listRef, groups) {
   return heights;
 }
 
+/** Height of the scrolling page, or null when `active` is off. */
+export function useScrollportHeight(listRef, active) {
+  const [height, setHeight] = useState(null);
+  useLayoutEffect(() => {
+    const main = active ? listRef.current?.closest("main") : null;
+    if (!main) return undefined;
+    const measure = () => setHeight(main.clientHeight || null);
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(main);
+    return () => observer.disconnect();
+  }, [listRef, active]);
+  return active ? height : null;
+}
+
 export function measureLiftFrame(list) {
   const main = list.closest("main") || document.documentElement;
   const mainRect = main.getBoundingClientRect();

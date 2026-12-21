@@ -97,13 +97,19 @@ exactly as they did.
 **At rest.** The web wallet is ordered by appointment time, including
 collected dogs. Every strip has a 72px minimum height. A short overlap joins
 the cards and the last strip ends with its own rounded corners. Long names
-and supporting details wrap. Cards for the same owner ID and scheduled slot
+and supporting details wrap. The circle at the start of a strip is a picture of
+where the dog is. Beside the text, a 44px button says the dog's next step in
+words: **Check in**, **Mark ready** or **Check out**. The first two act at once;
+Check out opens the card, where the money is shown. A card with no next step has
+no button. Cards for the same owner ID and scheduled slot
 share one time and show each dog's name, breed, service, status and warnings.
 Bookings without an owner ID or a scheduled slot stay on separate cards.
 
 **Tap to lift.** The chosen card animates to the top of the visible workspace,
 under the pinned staff navigation and its safe-area inset. The remaining
-cards tuck into a short, tappable stack above the bottom safe area. The
+cards tuck into a short, tappable stack above the bottom safe area, labelled
+**Return to the day**. When the card is taller than the screen, its next step
+stays in view at the bottom of the details and a fade shows there is more. The
 focused card keeps the selected date and Close visible while details scroll.
 Tap **Close**, swipe down on the card header, or tap the tucked stack to return.
 Escape and browser Back also dismiss. Closing restores the diary's scroll
@@ -403,7 +409,7 @@ this date":
 - **Open today with free slots:** a real **Manage availability** button, by the
   name of the dialog it opens. Not on other dates or once today's slots have
   passed, because the dialog sets same-day online slots.
-- **Every empty day:** **Needs you** links unread messages (`/inbox?filter=unread`) and new
+- **Every empty day:** **Needs you** links chats awaiting reply (`/inbox?filter=awaiting`) and new
   customers awaiting approval (`/humans`) — the two counts already badged in the
   navigation.
 
@@ -530,8 +536,8 @@ action is ever left alone on a row.
 Every card's strip is a focusable `<button>` carrying `aria-expanded` and an
 accessible name that is a whole sentence, starting with the strip's visible
 words in order (label in name): "09:30. Nell. Arrived. Safety note: Bites /
-Nips. Cocker spaniel · Full Groom · Raman. 1 hr 35 min. owner Priya Raman". It
-is the card's only control until the card is lifted: the full view is `inert`
+Nips. Cocker spaniel · Full Groom · Raman. 1 hr 35 min. owner Priya Raman". The
+strip and the next-step button before it are the card's only controls until the card is lifted: the full view is `inert`
 until then, the face is `aria-hidden`, and while one card is lifted every other
 card is `inert` behind the single pile button. Lifting moves focus into the
 full view; closing returns it to the strip.

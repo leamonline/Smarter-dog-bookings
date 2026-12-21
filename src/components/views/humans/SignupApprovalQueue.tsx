@@ -4,6 +4,7 @@ import { useSignupApprovalQueue } from "../../../supabase/hooks/humans/useSignup
 import { SIGNUP_PAGE_SIZE } from "../../../supabase/repositories/signupApprovalRepo";
 import type { ApproveSignup } from "../../../supabase/hooks/humans/useSignupReview";
 import { LoadingBlock } from "../../ui/index.js";
+import type { DeclineSignup } from "../../../supabase/hooks/humans/useSignupDecline";
 import { SignupReviewPanel } from "./SignupReviewPanel";
 
 function submittedLabel(value: string) {
@@ -16,7 +17,7 @@ function submittedLabel(value: string) {
 }
 const action = "inline-flex min-h-11 items-center justify-center gap-2 rounded-tile px-3 py-2 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-50";
 
-export function SignupApprovalQueue({ enabled, onApprove }: { enabled: boolean; onApprove: ApproveSignup }) {
+export function SignupApprovalQueue({ enabled, onApprove, onDecline }: { enabled: boolean; onApprove: ApproveSignup; onDecline?: DeclineSignup }) {
   const queue = useSignupApprovalQueue(enabled);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(true);
@@ -49,7 +50,7 @@ export function SignupApprovalQueue({ enabled, onApprove }: { enabled: boolean; 
           </div>
         </div>}
       </>}
-      {selectedId && <SignupReviewPanel key={selectedId} humanId={selectedId} enabled={enabled} onApprove={onApprove} onClose={() => { setSelectedId(null); void queue.refresh(); }} />}
+      {selectedId && <SignupReviewPanel key={selectedId} humanId={selectedId} enabled={enabled} onApprove={onApprove} onDecline={onDecline} onClose={() => { setSelectedId(null); void queue.refresh(); }} />}
     </section>
   );
 }

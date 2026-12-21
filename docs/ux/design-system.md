@@ -97,7 +97,7 @@ polaroid settling, one mascot bounce) and is removed under
 ## Staff navigation
 
 Keep Today, Bookings, Dogs, Customers and Inbox in that order. Show pending
-approvals on Customers and unread conversations on Inbox. Display counts above
+approvals on Customers and conversations awaiting reply on Inbox. Display counts above
 99 as 99+ and announce the full count. Use the pinned bottom bar below 600px,
 a second header row on unfolded screens and narrower tablets, and a single
 row from 1120px when space permits.
@@ -108,8 +108,8 @@ On larger screens the split button also opens a booking directly.
 
 ## Inbox list and thread
 
-Keep the page heading **Inbox** and the segments **Open N**, **Unread N**
-and **Done**. Use one Filters menu for the optional open queues and selection.
+Keep the page heading **Inbox** and the segments **Open N**, **Awaiting
+reply N** and **Done**. Use one Filters menu for the optional open queues and selection.
 Keep the failure shortcut alongside search, Filters and New message on phones.
 Give each row a separate 44px overflow target. Keep compact rows at least
 56px high except on short phones below 600 × 720 CSS pixels (44px).
@@ -265,7 +265,7 @@ customer booking on a closed date), and the Availability button's name keeps it.
 "Salon closed" is neutral muted ink, not alarm red. An empty day drops the
 "Everything's on track" reassurance and lets the empty state speak: the next open
 day on a closed day, Manage availability on an open today, and what needs a
-person (unread messages, approvals, the Later notes opened). The page sits on the
+person (chats awaiting reply, approvals, the Later notes opened). The page sits on the
 warm paper painted on the scroll area, so it reaches the same edges as the
 full-bleed header; grey text on that paper uses `text-ink-muted` (5.1:1), never
 `slate-500` (4.2:1) or lighter.
@@ -277,7 +277,10 @@ behaviour. Since November 2026 every DayCard is 128px — a 72px strip and a
 that 72px strip, in its two lines: time, name, balance and status pill; then
 safety, delivery problem, breed · service · surname and the timing ("1 hr 50
 min late", "waiting 25 min", "On the way"). Nothing essential goes in the face,
-which only the last card shows.
+which only the last card shows. The circle at the start is a picture, never a
+button. The dog's next step is a labelled 44px `data-day-step` button on the
+right, filled in the card's ink so it cannot be mistaken for the outlined status
+pill, and its accessible name starts with the words it shows.
 
 ## Security check
 

@@ -5,7 +5,7 @@
 // customers are waiting for staff approval. A pending signup is a humans
 // row with approved_at IS NULL, signup_submitted_at set, and not archived.
 //
-// Mirrors useWhatsAppUnread: a module-level store + a single ref-counted
+// Mirrors useAwaitingReply: a module-level store + a single ref-counted
 // realtime channel + useSyncExternalStore, so mounting it in more than one
 // place (toolbar header + mobile tab bar) shares one subscription rather
 // than opening duplicate realtime slots.

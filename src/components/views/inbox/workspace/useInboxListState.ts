@@ -2,12 +2,13 @@
  * useInboxListState — the conversation list's mode, search and bulk
  * selection (Debt 10). Extracted from InboxWorkspaceController.jsx.
  *
- * The URL carries Unread or Done in `?filter=` (absent = Open). Search and the bulk
+ * The URL carries Awaiting reply or Done in `?filter=` (absent = Open). Search and the bulk
  * selection stay local: a search is a transient query, and a selection must
  * never outlive the rows the staff member can see.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useAwaitingReply } from "../../../../supabase/hooks/useAwaitingReply";
 import { useInboxMessageSearch } from "../hooks/useInboxMessageSearch.js";
 import {
   countInboxFilters,
@@ -41,7 +42,7 @@ export function useInboxListState<T extends InboxListConversation>({
   conversations,
   isAppThreadId,
 }: UseInboxListStateOptions<T>) {
-  // ── View: Open, Unread or Done, read from the URL ──────────────────────
+  // ── View: Open, Awaiting reply or Done, read from the URL ──────────────────────
   const [searchParams, setSearchParams] = useSearchParams();
   const listFilter = parseInboxListFilter(searchParams.get(INBOX_FILTER_PARAM));
 
@@ -81,19 +82,22 @@ export function useInboxListState<T extends InboxListConversation>({
     failed?: boolean;
   };
 
+  // Measure the 14-day limit from the same moment as the navigation badge.
+  const { asOf } = useAwaitingReply();
+
   // ── Derived lists ──────────────────────────────────────────────
   const { active: activeConversations, closed: closedConversations } = useMemo(
     () => splitByClosed(conversations),
     [conversations],
   );
   const filterCounts = useMemo(
-    () => countInboxFilters(activeConversations, closedConversations),
-    [activeConversations, closedConversations],
+    () => countInboxFilters(activeConversations, closedConversations, asOf),
+    [activeConversations, closedConversations, asOf],
   );
-  const modeCounts = useMemo(() => countOpenModes(activeConversations), [activeConversations]);
+  const modeCounts = useMemo(() => countOpenModes(activeConversations, asOf), [activeConversations, asOf]);
   const filteredConversations = useMemo(
-    () => filterInboxConversations(listFilter, activeConversations, closedConversations, openMode),
-    [listFilter, activeConversations, closedConversations, openMode],
+    () => filterInboxConversations(listFilter, activeConversations, closedConversations, asOf, openMode),
+    [listFilter, activeConversations, closedConversations, asOf, openMode],
   );
   const searchResults = useMemo(
     () => searchInboxConversations(conversations, trimmedQuery, messageMatchIds),

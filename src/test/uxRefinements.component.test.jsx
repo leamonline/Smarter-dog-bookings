@@ -15,11 +15,13 @@ import { ToastProvider } from "../contexts/ToastContext.jsx";
 vi.mock("../supabase/hooks/useWhatsAppSummary", () => ({
   useWhatsAppSummary: () => ({
     awaitingReply: 2,
+    awaitingIds: new Set(["c-1", "c-2"]),
     oldestUnansweredAt: "2026-05-18T10:00:00Z",
     aiSummary: { text: "AI Summary text", loading: false },
     recentConversations: [
-      { conversationId: "c-1", displayName: "Demelza", lastText: "Running late", unreadCount: 1, lastAt: "2026-05-18T10:00:00Z" },
-      { conversationId: "c-2", displayName: "Peter", lastText: "Confirming tomorrow", unreadCount: 1, lastAt: "2026-05-18T09:30:00Z" }
+      { conversationId: "c-1", displayName: "Demelza", lastText: "Running late", lastAt: "2026-05-18T10:00:00Z" },
+      { conversationId: "c-2", displayName: "Peter", lastText: "Confirming tomorrow", lastAt: "2026-05-18T09:30:00Z" },
+      { conversationId: "c-3", displayName: "Already answered", lastText: "Thank you", lastAt: "2026-05-18T09:00:00Z" }
     ],
     loading: false
   })
@@ -177,7 +179,7 @@ describe("UX Refinement: TomorrowRemindersCard preview truncation", () => {
 });
 
 describe("UX Refinement: WhatsAppInboxCard generic conversation rows", () => {
-  it("renders generic conversation cards for unread messages and avoids brittle keyword-guessing", () => {
+  it("renders generic conversation cards for counted chats only and avoids brittle keyword-guessing", () => {
     render(
       <MemoryRouter>
         <WhatsAppInboxCard />
@@ -190,6 +192,7 @@ describe("UX Refinement: WhatsAppInboxCard generic conversation rows", () => {
     expect(screen.getByText("Peter")).toBeInTheDocument();
     expect(screen.getByText('“Confirming tomorrow”')).toBeInTheDocument();
 
+    expect(screen.queryByText("Already answered")).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Open conversation" })).toHaveLength(2);
   });
 });

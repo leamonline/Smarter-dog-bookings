@@ -86,15 +86,15 @@ export function WhatsAppInboxCard({ bare = false, data, onOpen, onCreateBooking:
   // double-subscribing.
   const fallback = useWhatsAppSummary();
   const summarySource = data ?? fallback;
-  const { awaitingReply, oldestUnansweredAt, aiSummary, recentConversations = [], loading } = summarySource;
+  const { awaitingReply, awaitingIds, oldestUnansweredAt, aiSummary, recentConversations = [], loading } = summarySource;
 
   const tone = resolveInboxTone({ awaitingReply, oldestUnansweredAt });
   const openInbox = onOpen ?? (() => navigate("/whatsapp"));
 
-  // Select up to 2 unread conversations awaiting reply
+  // Up to 2 of the counted conversations
   const actionableItems = useMemo(() => {
-    return (recentConversations || []).filter((c) => c.unreadCount > 0).slice(0, 2);
-  }, [recentConversations]);
+    return (recentConversations || []).filter((c) => awaitingIds?.has(c.conversationId)).slice(0, 2);
+  }, [recentConversations, awaitingIds]);
 
   const handleOpenConversation = (cid) => {
     navigate(`/inbox?conversation=${cid}`);
