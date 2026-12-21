@@ -89,3 +89,15 @@ Deno.test("a failing or throwing Sentry never makes the heartbeat throw", async 
   const bad = (() => Promise.resolve(new Response("no", { status: 500 }))) as unknown as typeof fetch;
   assertEquals(await sendHeartbeat(HEARTBEAT_MONITORS.dailyBookingReminder, "ok", env({ SENTRY_DSN_EDGE: DSN }), bad), "failed");
 });
+
+Deno.test("custom Error names are redacted and bounded before logging or reporting", () => {
+  const name = "jo@example.com 07700 900123 " + "z".repeat(100);
+  for (const err of [Object.assign(new Error("failed"), { name }), { name, message: "failed" }]) {
+    const line = buildLine("f", ID, "error", "failed", {}, { err });
+    const expected = ("[redacted-email] [redacted-phone] " + "z".repeat(100)).slice(0, 60);
+    assertEquals(line.error_name, expected);
+    const raw = buildEnvelope(line, parseDsn(DSN)!, { release: "abc1234" }, "e".repeat(32));
+    assertEquals(JSON.parse(raw.split("\n")[2]).exception.values[0].type, expected);
+    assert(!raw.includes("jo@example.com") && !raw.includes("07700"));
+  }
+});
