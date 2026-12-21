@@ -2,6 +2,14 @@ name: Rehearse Square Terminal on staging
 on:
   workflow_dispatch:
     inputs:
+      operation:
+        description: Choose the approved staging operation
+        type: choice
+        required: true
+        default: sandbox-only
+        options:
+          - sandbox-only
+          - deploy-and-test
       confirm_staging_ref:
         description: Staging project ref for the two functions reviewed in PR 1537
         required: true
@@ -49,7 +57,9 @@ jobs:
       - uses: supabase/setup-cli@v3
         with:
           version: 2.109.1
+        if: inputs.operation == 'deploy-and-test'
       - name: Deploy the reviewed pair with new attempts disabled
+        if: inputs.operation == 'deploy-and-test'
         working-directory: candidate
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
@@ -70,6 +80,7 @@ jobs:
           supabase functions list --project-ref "$TARGET" -o json | jq -e '
             [.[] | select(.status=="ACTIVE" and (.slug=="square-terminal" or .slug=="square-deposit-webhook"))] | length==2' >/dev/null
       - name: Confirm both handlers reject unauthorised requests
+        if: inputs.operation == 'deploy-and-test'
         run: |
           set -euo pipefail
           base="https://$TARGET.supabase.co/functions/v1"
@@ -86,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$SQUARE_ACCESS_TOKEN" ]; then
-            echo "::error::Staging deployment finished but SQUARE_SANDBOX_ACCESS_TOKEN is missing. No Square tests ran."
+            echo "::error::SQUARE_SANDBOX_ACCESS_TOKEN is missing from the staging environment. No Square tests ran."
             exit 1
           fi
           cp scripts/square-terminal-sandbox.mjs candidate/rehearse.mjs
