@@ -16,6 +16,8 @@ struct StaffDiaryView: View {
     @State private var pendingDidntShow: StaffDayRow?
     /// The date the list last scrolled itself for, so it only does so once per day shown.
     @State private var scrolledFor: String?
+    /// True while the screen is split into two columns, with the open booking on the right.
+    @State private var isPaired = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -45,41 +47,75 @@ struct StaffDiaryView: View {
         .frame(maxWidth: .infinity)
     }
 
-    var body: some View {
-        AdaptivePair(spacing: 0) {
-            dateControls
-        } second: {
-            ScrollViewReader { proxy in
-                ReadingScroll {
-                    LazyVStack(alignment: .leading, spacing: AppSpace.s1_5) {
-                        content
-                    }
-                    .padding(.horizontal, AppSpace.s2)
-                    .padding(.vertical, AppSpace.s2)
-                    .frame(maxWidth: 560)
-                    .frame(maxWidth: .infinity)
+    private var dayList: some View {
+        ScrollViewReader { proxy in
+            ReadingScroll {
+                LazyVStack(alignment: .leading, spacing: AppSpace.s1_5) {
+                    content
                 }
-                .refreshable { await model.load() }
-                .simultaneousGesture(daySwipe)
-                .onChange(of: model.state) { _, _ in scrollToNowIfNeeded(proxy) }
-                .onAppear { scrollToNowIfNeeded(proxy) }
+                .padding(.horizontal, AppSpace.s2)
+                .padding(.vertical, AppSpace.s2)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+            }
+            .refreshable { await model.load() }
+            .simultaneousGesture(daySwipe)
+            .onChange(of: model.state) { _, _ in scrollToNowIfNeeded(proxy) }
+            .onAppear { scrollToNowIfNeeded(proxy) }
+        }
+    }
+
+    /// The booking staff have open, while it is still on the day.
+    private var openRow: StaffDayRow? {
+        selectedID.flatMap { model.row(id: $0) }
+    }
+
+    /// The right-hand pane: the open booking, or the day when none is open.
+    @ViewBuilder
+    private var detailPane: some View {
+        if let row = openRow {
+            StaffRowDetail(row: row, model: model.actions, detentHeight: nil, presentation: .pane) {
+                selectedID = nil
+            }
+            .id(row.id)
+        } else {
+            StaffDiarySummaryPane(
+                dateText: StaffDaySelector.dateText(model.date),
+                day: { if case .loaded(let day) = model.state { day } else { nil } }()
+            )
+        }
+    }
+
+    var body: some View {
+        ScreenPairReader { paired in
+            MasterDetailPair {
+                UpperPaneReader { separated in
+                    VStack(spacing: 0) {
+                        if !separated { dateControls }
+                        dayList
+                    }
+                }
+            } detail: {
+                detailPane
+            }
+            .onChange(of: paired, initial: true) { _, now in isPaired = now }
+            // One column: the open booking is a sheet. Two columns: it is the right pane.
+            .sheet(
+                isPresented: Binding(
+                    get: { openRow != nil && !paired },
+                    set: { if !$0 { selectedID = nil } }
+                ),
+                onDismiss: { presentQueuedCollectionPromptIfReady() }
+            ) {
+                if let row = openRow {
+                    StaffRowDetail(row: row, model: model.actions, detentHeight: nil) {
+                        selectedID = nil
+                    }
+                }
             }
         }
         .adaptiveScreen(paired: true) { ReadingScroll { dateControls } }
         .background(AppColor.surface.ignoresSafeArea())
-        .sheet(
-            isPresented: Binding(
-                get: { selectedID != nil },
-                set: { if !$0 { selectedID = nil } }
-            ),
-            onDismiss: { presentQueuedCollectionPromptIfReady() }
-        ) {
-            if let id = selectedID, let row = model.row(id: id) {
-                StaffRowDetail(row: row, model: model.actions, detentHeight: nil) {
-                    selectedID = nil
-                }
-            }
-        }
         .sheet(item: $presentedPrompt, onDismiss: presentQueuedCollectionPromptIfReady) { prompt in
             StaffCollectionNoticeSheet(prompt: prompt, client: model.actions.client, attempts: model.actions.collectionAttempts)
         }
@@ -529,6 +565,12 @@ struct StaffDiaryView: View {
             open(row.id)
         } label: {
             StaffDiaryCard(item: item, busy: model.actions.isBusy(row.id))
+                .overlay {
+                    if isPaired && selectedID == row.id {
+                        RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous)
+                            .strokeBorder(AppColor.accentBlueDeep, lineWidth: 3)
+                    }
+                }
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -607,7 +649,8 @@ struct StaffDiaryView: View {
     }
 
     private func presentQueuedCollectionPromptIfReady() {
-        guard selectedID == nil, presentedPrompt == nil else { return }
+        // With a pane there is no detail sheet to wait for.
+        guard selectedID == nil || isPaired, presentedPrompt == nil else { return }
         presentedPrompt = model.actions.takeCollectionPrompt()
     }
 

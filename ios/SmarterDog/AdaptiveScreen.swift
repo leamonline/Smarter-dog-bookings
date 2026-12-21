@@ -158,3 +158,13 @@ struct MasterDetailPair<Master: View, Detail: View>: View {
         }
     }
 }
+
+/// Tells its content whether the screen has a separate upper pane (a half-folded seated phone).
+struct UpperPaneReader<Content: View>: View {
+    @Environment(\.hasUpperPane) private var separated
+    @ViewBuilder var content: (_ hasUpperPane: Bool) -> Content
+
+    var body: some View {
+        content(separated)
+    }
+}
