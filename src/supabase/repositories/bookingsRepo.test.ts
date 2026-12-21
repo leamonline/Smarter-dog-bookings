@@ -6,6 +6,7 @@ import {
   hasCustomerBookingsBefore,
   listCustomerBookings,
   listDepositStamps,
+  listImmediateSlots,
   listRecoveryDay,
   listOlderCustomerBookings,
   rescheduleCustomerBooking,
@@ -473,5 +474,29 @@ describe("customer dashboard reads", () => {
     expect(
       await hasCustomerBookingsBefore(broken.client, { dogIds: [DOG], beforeDate: "2099-01-01" }),
     ).toBe(false);
+  });
+});
+
+describe("listImmediateSlots", () => {
+  it("uses the server date and ordered slots without sending a device date", async () => {
+    const { client, rpc } = fakeClient({
+      data: [
+        { setting_date: "2026-12-21", slot: "09:00" },
+        { setting_date: "2026-12-21", slot: "11:00" },
+      ],
+      error: null,
+    });
+    await expect(listImmediateSlots(client)).resolves.toEqual({
+      date: "2026-12-21", slots: ["09:00", "11:00"],
+    });
+    expect(rpc.mock.calls).toEqual([["get_immediate_slots"]]);
+  });
+
+  it.each([
+    { data: [], error: null },
+    { data: [{ setting_date: "2026-12-21", slot: "09:00" }], error: { message: "unavailable" } },
+  ])("suppresses the same-day offer on empty or failed reads", async result => {
+    const { client } = fakeClient(result);
+    await expect(listImmediateSlots(client)).resolves.toEqual({ date: null, slots: [] });
   });
 });

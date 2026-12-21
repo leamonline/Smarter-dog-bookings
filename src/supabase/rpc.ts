@@ -7,6 +7,7 @@
 // surfaces — both share the same RPC functions but operate under
 // different RLS contexts.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "./database.types";
 import type { BookingPolicyRpcTransport } from "./client";
 
 export type CalendarFeedType = "customer" | "staff";
@@ -372,7 +373,7 @@ export function getBlockedSeats(
 // cutoff, day open, slot not fully blocked) and returns (setting_date, slot)
 // — setting_date is the SERVER's today, so clients never trust the device
 // clock. No parameters, minimal disclosure. Authenticated only.
-export function getImmediateSlots(client: SupabaseClient) {
+export function getImmediateSlots(client: SupabaseClient<Database>) {
   return client.rpc("get_immediate_slots");
 }
 

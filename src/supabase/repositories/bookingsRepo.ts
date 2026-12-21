@@ -7,6 +7,7 @@
 // authenticated customers read/insert/update only their own rows
 // (linked via humans.customer_user_id).
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "../database.types";
 import { BOOKING_STATUS, keepingNullStatusOr, occupyingStatusOr } from "../../constants/salon";
 import type { Booking, SlotOverrides } from "../../types/index";
 import {
@@ -149,11 +150,11 @@ export async function listBlockedSeats(
 // error — including the RPC not yet existing where the migration hasn't been
 // applied — so the wizard simply shows no Today option.
 export async function listImmediateSlots(
-  client: SupabaseClient,
+  client: SupabaseClient<Database>,
 ): Promise<{ date: string | null; slots: string[] }> {
   const { data, error } = await getImmediateSlots(client);
   if (error) return { date: null, slots: [] };
-  const rows = (data ?? []) as Array<{ setting_date: string; slot: string }>;
+  const rows = data ?? [];
   if (rows.length === 0) return { date: null, slots: [] };
   return { date: rows[0].setting_date, slots: rows.map((r) => r.slot) };
 }
