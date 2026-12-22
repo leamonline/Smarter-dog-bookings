@@ -109,6 +109,21 @@ describe("check-out with the card Terminal", () => {
     expect(screen.getByLabelText("Cancel card payment — Biscuit")).toBeTruthy();
   });
 
+  it("offers Check again even when the page never learned the payment's id", () => {
+    const terminal = fakeTerminal({ attempt: attempt({ kind: "unknown" }, { checkoutId: null }) });
+    renderChain(terminal);
+    fireEvent.click(screen.getByLabelText("Check again — Biscuit"));
+    expect(terminal.checkAgain).toHaveBeenCalledWith(BOOKING);
+  });
+
+  it("lets staff back to the pay buttons when nobody can tell, so an outage never strands the till", () => {
+    const terminal = fakeTerminal({ attempt: attempt({ kind: "unknown" }) });
+    renderChain(terminal);
+    expect(screen.queryByLabelText("Cash £42 — Biscuit")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Take payment another way — Biscuit"));
+    expect(terminal.dismiss).toHaveBeenCalledWith(BOOKING);
+  });
+
   it("brings the buttons back when not taken, with a way to record a card taken elsewhere", () => {
     const terminal = fakeTerminal({
       attempt: attempt({ kind: "notTaken", reason: "Cancelled. Nothing was taken." }),

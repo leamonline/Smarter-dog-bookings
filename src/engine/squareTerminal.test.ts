@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyTerminalCancelReply,
   applyTerminalReply,
   isTerminalAttemptOpen,
   newTerminalAttempt,
+  readOpenTerminalAttempts,
+  readTerminalLookup,
   readTerminalReply,
   shouldPollTerminal,
   terminalHeadline,
@@ -106,5 +109,45 @@ describe("terminal helpers", () => {
   it("never polls an attempt Square has not answered yet", () => {
     expect(shouldPollTerminal(newTerminalAttempt(BOOKING, 42))).toBe(false);
     expect(shouldPollTerminal(null)).toBe(false);
+  });
+});
+
+describe("finding a payment this page did not send", () => {
+  const row = { ok: true, checkoutId: CHECKOUT, bookingId: BOOKING, status: "PENDING", amountPence: 4700 };
+
+  it("tells found, never sent and unknown apart", () => {
+    expect(readTerminalLookup(200, { ok: true, attempt: row }).kind).toBe("found");
+    expect(readTerminalLookup(200, { ok: true, attempt: null })).toEqual({ kind: "none" });
+    // An older server, a refusal or no answer must never read as "none".
+    expect(readTerminalLookup(400, { ok: false, reason: "action must be config, start, status or cancel" }))
+      .toEqual({ kind: "unknown" });
+    expect(readTerminalLookup(200, { ok: true })).toEqual({ kind: "unknown" });
+    expect(readTerminalLookup(null, null)).toEqual({ kind: "unknown" });
+  });
+
+  it("reads the open payments and skips any row it cannot", () => {
+    expect(readOpenTerminalAttempts(200, { ok: true, attempts: [row, null, { bookingId: BOOKING }] }))
+      .toEqual([{ bookingId: BOOKING, reply: expect.objectContaining({ kind: "attempt", checkoutId: CHECKOUT }) }]);
+    expect(readOpenTerminalAttempts(400, { ok: false })).toEqual([]);
+  });
+
+  it("knows another screen already sent it", () => {
+    expect(readTerminalReply(409, { ok: false, reason: "this booking is already waiting on the Terminal" }))
+      .toEqual({ kind: "inProgress" });
+  });
+});
+
+describe("applyTerminalCancelReply", () => {
+  const cancelling: TerminalAttempt = {
+    ...newTerminalAttempt(BOOKING, 47), checkoutId: CHECKOUT, phase: { kind: "cancelling" },
+  };
+
+  it("only believes a cancel Square confirmed", () => {
+    expect(applyTerminalCancelReply(cancelling, attemptReply("CANCELED")).phase.kind).toBe("notTaken");
+    expect(applyTerminalCancelReply(cancelling, attemptReply("CANCEL_REQUESTED")).phase.kind).toBe("cancelling");
+    expect(applyTerminalCancelReply(cancelling, attemptReply("COMPLETED", { outcome: "settled" })).phase.kind).toBe("paid");
+    expect(applyTerminalCancelReply(cancelling, attemptReply("PENDING")).phase.kind).toBe("unknown");
+    expect(applyTerminalCancelReply(cancelling, { kind: "unknown" }).phase.kind).toBe("unknown");
+    expect(applyTerminalCancelReply(cancelling, { kind: "refused", message: "Sign in again." }).phase.kind).toBe("unknown");
   });
 });

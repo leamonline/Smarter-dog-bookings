@@ -55,10 +55,13 @@ select is((public.record_square_terminal_checkout((select id from attempt), 'sq_
 select is((select count(*) from public.square_terminal_checkouts where applied_at is not null), 1::bigint,
   'a repeat webhook settles nothing twice');
 
--- Paid another way while the Terminal was busy: flagged, never overwritten.
+-- Paid another way after the ten-minute hold (20261222020000) has passed and
+-- Square then reports the card taken as well: flagged, never overwritten.
 create temp table second_attempt as
   select public.begin_square_terminal_checkout(
     '29400000-0000-4000-8000-000000000032', 4200, 'dev', null) as id;
+update public.square_terminal_checkouts set created_at=now()-interval '11 minutes'
+  where id=(select id from second_attempt);
 update public.bookings set payment='Paid in Full', payment_method='cash', paid_amount=42
   where id='29400000-0000-4000-8000-000000000032';
 select is((public.record_square_terminal_checkout((select id from second_attempt), 'sq_2', 'COMPLETED', 'pay_2', 4200, ''))->>'outcome',

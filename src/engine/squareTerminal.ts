@@ -48,9 +48,20 @@ export type TerminalReply =
       amountPence: number | null;
       takenPence: number | null;
     }
+  /** Another screen (or this page before a reload) already sent this booking. */
+  | { kind: "inProgress" }
   /** Refused before anything reached the Terminal (switched off, not ready, already paid…). */
   | { kind: "refused"; message: string }
   /** Offline, timed out or the server failed: the Terminal may or may not have it. */
+  | { kind: "unknown" };
+
+type AttemptReply = Extract<TerminalReply, { kind: "attempt" }>;
+
+/** What the server holds for one booking, when this page does not know. */
+export type TerminalLookup =
+  | { kind: "found"; reply: AttemptReply }
+  /** The server never opened a payment, so nothing can have been taken. */
+  | { kind: "none" }
   | { kind: "unknown" };
 
 /** How often the page asks while the card is on the Terminal, in ms. */
@@ -100,8 +111,6 @@ export function terminalRefusalText(reason: string | null | undefined, status: n
       return "The card Terminal isn't set up. Take the card another way.";
     case "this booking is already paid":
       return "This booking is already paid.";
-    case "this booking is already waiting on the Terminal":
-      return "This booking is already waiting on the Terminal.";
     case "only a dog that is ready to go home can be checked out":
       return "Only a dog that's ready to go home can be checked out.";
     case "that amount cannot be taken":
@@ -111,6 +120,7 @@ export function terminalRefusalText(reason: string | null | undefined, status: n
   }
 }
 
+const ALREADY_WAITING = "this booking is already waiting on the Terminal";
 const REFUSAL_STATUSES = new Set([400, 401, 403, 404, 409, 503]);
 
 function stringOrNull(value: unknown): string | null {
@@ -140,10 +150,54 @@ export function readTerminalReply(status: number | null, body: unknown): Termina
       takenPence: intOrNull(record?.takenPence),
     };
   }
+  if (status === 409 && record?.reason === ALREADY_WAITING) return { kind: "inProgress" };
   if (status != null && REFUSAL_STATUSES.has(status)) {
     return { kind: "refused", message: terminalRefusalText(stringOrNull(record?.reason), status) };
   }
   return { kind: "unknown" };
+}
+
+/** Read the answer to `find`. A refusal to answer is unknown, never "none". */
+export function readTerminalLookup(status: number | null, body: unknown): TerminalLookup {
+  const record = body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  if (status !== 200 || record?.ok !== true || record.attempt === undefined) return { kind: "unknown" };
+  if (record.attempt === null) return { kind: "none" };
+  const reply = readTerminalReply(200, record.attempt);
+  return reply.kind === "attempt" ? { kind: "found", reply } : { kind: "unknown" };
+}
+
+/** Read the answer to `open`: the payments still on the Terminal, by booking. */
+export function readOpenTerminalAttempts(
+  status: number | null,
+  body: unknown,
+): { bookingId: string; reply: AttemptReply }[] {
+  const record = body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  if (status !== 200 || !Array.isArray(record?.attempts)) return [];
+  return record.attempts.flatMap((row: unknown) => {
+    const bookingId = stringOrNull((row as Record<string, unknown> | null)?.bookingId);
+    const reply = readTerminalReply(200, row);
+    return bookingId && reply.kind === "attempt" ? [{ bookingId, reply }] : [];
+  });
+}
+
+export const NEVER_SENT = "It didn't reach the Terminal. Nothing was taken.";
+
+/**
+ * A refusal to read or cancel a payment that was already sent says nothing
+ * about the card, so it is unknown. Only a refused `start` means not taken.
+ */
+export function asFollowUp(reply: TerminalReply): TerminalReply {
+  return reply.kind === "refused" ? { kind: "unknown" } : reply;
+}
+
+/**
+ * Fold in the answer to `cancel`. Anything that does not say the payment is
+ * finished or being cancelled means it may still be live, so staff are told.
+ */
+export function applyTerminalCancelReply(attempt: TerminalAttempt, reply: TerminalReply): TerminalAttempt {
+  const next = applyTerminalReply(attempt, asFollowUp(reply));
+  const confirmed = reply.kind === "attempt" && reply.status === "CANCEL_REQUESTED";
+  return next.phase.kind === "cancelling" && !confirmed ? { ...next, phase: { kind: "unknown" } } : next;
 }
 
 export function toPence(pounds: number): number {
@@ -155,12 +209,15 @@ export function applyTerminalReply(attempt: TerminalAttempt, reply: TerminalRepl
   switch (reply.kind) {
     case "refused":
       return { ...attempt, phase: { kind: "notTaken", reason: reply.message } };
+    case "inProgress":
     case "unknown":
       return attempt.phase.kind === "cancelling" ? attempt : { ...attempt, phase: { kind: "unknown" } };
     case "attempt": {
       const next: TerminalAttempt = {
         ...attempt,
         checkoutId: reply.checkoutId,
+        // Another screen may have sent a different figure: show the real one.
+        amount: reply.amountPence != null ? reply.amountPence / 100 : attempt.amount,
         taken: reply.takenPence != null ? reply.takenPence / 100 : attempt.taken,
       };
       switch (reply.status) {

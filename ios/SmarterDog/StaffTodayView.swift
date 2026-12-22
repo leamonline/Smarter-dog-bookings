@@ -168,7 +168,10 @@ struct StaffTodayView: View {
         .task { await model.checkTerminal() }
         // Coming back to the app: the salon may have moved on.
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await model.load() } }
+            if phase == .active {
+                Task { await model.load() }
+                Task { await model.refreshTerminal() }
+            }
         }
         // The timing lines move on with the clock without another read.
         .task(id: model.date) {
@@ -1267,7 +1270,8 @@ struct StaffRowDetail: View {
                 StaffTerminalPanel(
                     attempt: attempt,
                     onCancel: { Task { await model.cancelTerminal(bookingId: row.id) } },
-                    onCheckAgain: { Task { await model.checkTerminalAgain(bookingId: row.id) } }
+                    onCheckAgain: { Task { await model.checkTerminalAgain(bookingId: row.id) } },
+                    onPayAnotherWay: { model.dismissTerminal(bookingId: row.id) }
                 )
             }
             if terminalAttempt?.isOpen != true, checkoutStep == .adjust {
@@ -1476,6 +1480,7 @@ private struct StaffTerminalPanel: View {
     let attempt: StaffTerminalAttempt
     let onCancel: () -> Void
     let onCheckAgain: () -> Void
+    let onPayAnotherWay: () -> Void
 
     private var tint: Color {
         switch attempt.phase {
@@ -1508,6 +1513,7 @@ private struct StaffTerminalPanel: View {
             case .unknown:
                 quietButton("Check again", action: onCheckAgain)
                 quietButton("Cancel card payment", action: onCancel)
+                quietButton("Take payment another way", action: onPayAnotherWay)
             default:
                 EmptyView()
             }

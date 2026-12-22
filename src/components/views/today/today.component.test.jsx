@@ -26,6 +26,12 @@ vi.mock("../../../supabase/hooks/useDeliveryFailures", async (importOriginal) =>
   useBookingDeliveryFailure: (id) => liveFailures.get(id) ?? null,
 }));
 
+const refreshTerminal = vi.fn(async () => {});
+vi.mock("../../../supabase/hooks/useSquareTerminal", async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, useSquareTerminal: (options) => ({ ...real.useSquareTerminal(options), refresh: refreshTerminal }) };
+});
+
 const todoStore = { todos: [], loading: false, error: null };
 vi.mock("../../../supabase/hooks/useTodos", () => ({ useTodos: () => todoStore }));
 
@@ -633,6 +639,19 @@ describe("the day stack page — selected-date operations", () => {
       "2026-07-16",
       "2026-07-16",
     );
+  });
+
+  it("looks for a payment on the Terminal when the save is refused, so staff see why", async () => {
+    refreshTerminal.mockClear();
+    const onUpdateBooking = vi.fn().mockResolvedValue(null);
+    renderToday({
+      bookingsByDate: { "2026-07-16": [{ ...selectedBooking, status: "Ready for collection" }] },
+      onUpdateBooking,
+    });
+
+    openDog();
+    fireEvent.click(action("Cash £42"));
+    await waitFor(() => expect(refreshTerminal).toHaveBeenCalledTimes(1));
   });
 
   it("records a changed amount, such as a tip, as the amount taken", async () => {

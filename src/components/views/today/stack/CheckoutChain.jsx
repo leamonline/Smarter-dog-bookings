@@ -145,7 +145,7 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
           ) : null}
           {attemptKind === "waiting" || attemptKind === "unknown" ? (
             <div className="mt-2 flex flex-wrap gap-2">
-              {attemptKind === "unknown" && attempt.checkoutId ? (
+              {attemptKind === "unknown" ? (
                 <Button variant="ghost" className="min-h-11" aria-label={`Check again — ${dogName}`}
                   onClick={(e) => { e.stopPropagation(); void terminal.checkAgain(bookingId); }}>
                   Check again
@@ -155,6 +155,12 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
                 onClick={(e) => { e.stopPropagation(); void terminal.cancel(bookingId); }}>
                 Cancel card payment
               </Button>
+              {attemptKind === "unknown" ? (
+                <Button variant="ghost" className="min-h-11" aria-label={`Take payment another way — ${dogName}`}
+                  onClick={(e) => { e.stopPropagation(); terminal.dismiss(bookingId); }}>
+                  Take payment another way
+                </Button>
+              ) : null}
             </div>
           ) : null}
         </div>

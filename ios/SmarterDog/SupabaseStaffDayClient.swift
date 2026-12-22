@@ -349,17 +349,33 @@ final class SupabaseTerminalClient: StaffTerminalClient, Sendable {
         await send(TerminalBody(action: "cancel", checkoutId: checkoutId))
     }
 
+    func find(bookingId: String) async -> StaffTerminalLookup {
+        guard let answer = await post(TerminalBody(action: "find", bookingId: bookingId)) else { return .unknown }
+        return StaffTerminal.lookup(status: answer.status, body: answer.body)
+    }
+
+    func openPayments() async -> [StaffOpenTerminalPayment] {
+        guard let answer = await post(TerminalBody(action: "open")) else { return [] }
+        return StaffTerminal.openPayments(status: answer.status, body: answer.body)
+    }
+
     private func send(_ body: TerminalBody) async -> StaffTerminalReply {
+        guard let answer = await post(body) else { return .unknown }
+        return StaffTerminal.reply(status: answer.status, body: answer.body)
+    }
+
+    /// The HTTP answer, or nil when there was none (offline, timed out).
+    private func post(_ body: TerminalBody) async -> (status: Int, body: Data)? {
         do {
             let data: Data = try await supabase.functions.invoke(
                 "square-terminal",
                 options: FunctionInvokeOptions(body: body)
             )
-            return StaffTerminal.reply(status: 200, body: data)
+            return (200, data)
         } catch FunctionsError.httpError(let status, let data) {
-            return StaffTerminal.reply(status: status, body: data)
+            return (status, data)
         } catch {
-            return .unknown
+            return nil
         }
     }
 }

@@ -162,4 +162,123 @@ describe("useSquareTerminal", () => {
     });
     expect(calls.filter((c) => c.action === "start")).toHaveLength(1);
   });
+
+  const LOST: TerminalAnswer = { status: null, body: null };
+  const lookup = (answer: TerminalAnswer | null): TerminalAnswer =>
+    ({ status: 200, body: { ok: true, attempt: answer?.body ?? null } });
+  const open = (...answers: TerminalAnswer[]): TerminalAnswer =>
+    ({ status: 200, body: { ok: true, attempts: answers.map((a) => a.body) } });
+
+  it("shows a payment another screen sent, as soon as the page opens", async () => {
+    const { invoke } = scripted({
+      config: [ENABLED],
+      open: [open(view("PENDING"))],
+      status: [view("COMPLETED", { outcome: "settled", takenPence: 4700 })],
+    });
+    let release: () => void = () => {};
+    const sleep = () => new Promise<void>((resolve) => { release = resolve; });
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "waiting" }));
+    expect(result.current.attemptFor(BOOKING)?.amount).toBe(47);
+
+    // And follows it to the end, like the screen that sent it.
+    await act(async () => release());
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "paid" }));
+  });
+
+  it("looks again when staff come back to the page", async () => {
+    const { invoke } = scripted({
+      config: [ENABLED],
+      open: [open(), open(view("PENDING"))],
+      status: [view("CANCELED")],
+    });
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: () => new Promise(() => {}) }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith({ action: "open" }));
+    expect(result.current.attemptFor(BOOKING)).toBeNull();
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "waiting" }));
+  });
+
+  it("joins the wait when Card is pressed for a dog another screen already sent", async () => {
+    const { invoke } = scripted({
+      config: [ENABLED],
+      start: [{ status: 409, body: { ok: false, reason: "this booking is already waiting on the Terminal" } }],
+      find: [lookup(view("PENDING"))],
+      status: [view("CANCELED")],
+    });
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: () => new Promise(() => {}) }));
+    await waitFor(() => expect(result.current.enabled).toBe(true));
+    act(() => void result.current.start(BOOKING, 52));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.checkoutId).toBe(CHECKOUT));
+    expect(result.current.attemptFor(BOOKING)).toMatchObject({ amount: 47, phase: { kind: "waiting" } });
+  });
+
+  it("asks the server what happened when the answer to start is lost", async () => {
+    const { invoke } = scripted({
+      config: [ENABLED],
+      start: [LOST],
+      find: [lookup(view("COMPLETED", { outcome: "settled", takenPence: 4700 }))],
+    });
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
+    await waitFor(() => expect(result.current.enabled).toBe(true));
+    await act(async () => { await result.current.start(BOOKING, 47); });
+    expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "paid" });
+  });
+
+  it("says nothing was taken only when the server never had the payment", async () => {
+    const { invoke } = scripted({ config: [ENABLED], start: [LOST], find: [lookup(null)] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
+    await waitFor(() => expect(result.current.enabled).toBe(true));
+    await act(async () => { await result.current.start(BOOKING, 47); });
+    expect(result.current.attemptFor(BOOKING)?.phase)
+      .toEqual({ kind: "notTaken", reason: "It didn't reach the Terminal. Nothing was taken." });
+  });
+
+  it("never claims nothing was taken when Cancel cannot find out", async () => {
+    const { invoke } = scripted({ config: [ENABLED], start: [LOST], find: [LOST] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
+    await waitFor(() => expect(result.current.enabled).toBe(true));
+    await act(async () => { await result.current.start(BOOKING, 47); });
+    await act(async () => { await result.current.cancel(BOOKING); });
+    expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "unknown" });
+  });
+
+  it("Cancel after a lost answer finds the payment and takes it off", async () => {
+    const { invoke, calls } = scripted({
+      config: [ENABLED], start: [LOST], find: [LOST, lookup(view("PENDING"))], cancel: [view("CANCELED")],
+    });
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
+    await waitFor(() => expect(result.current.enabled).toBe(true));
+    await act(async () => { await result.current.start(BOOKING, 47); });
+    await act(async () => { await result.current.cancel(BOOKING); });
+    expect(calls).toContainEqual({ action: "cancel", checkoutId: CHECKOUT });
+    expect(result.current.attemptFor(BOOKING)?.phase)
+      .toEqual({ kind: "notTaken", reason: "Cancelled. Nothing was taken." });
+  });
+
+  it("Check again works even when the first answer was lost", async () => {
+    const { invoke } = scripted({
+      config: [ENABLED], start: [LOST],
+      find: [LOST, lookup(view("COMPLETED", { outcome: "settled", takenPence: 4700 }))],
+    });
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
+    await waitFor(() => expect(result.current.enabled).toBe(true));
+    await act(async () => { await result.current.start(BOOKING, 47); });
+    await act(async () => { await result.current.checkAgain(BOOKING); });
+    expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "paid" });
+  });
+
+  it("stops and says so when Square has not confirmed a cancel, rather than sending it again", async () => {
+    const { invoke, calls } = scripted({
+      config: [ENABLED], start: [view("PENDING")],
+      status: [{ status: 500, body: null }], cancel: [view("PENDING")],
+    });
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
+    await waitFor(() => expect(result.current.enabled).toBe(true));
+    await act(async () => { await result.current.start(BOOKING, 47); });
+    const before = calls.length;
+    await act(async () => { await result.current.cancel(BOOKING); });
+    expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "unknown" });
+    expect(calls.slice(before).map((c) => c.action)).toEqual(["cancel"]);
+  });
 });

@@ -42,6 +42,17 @@ completion after a local cancel. Sandbox payments were then taken through the Ed
 Functions with this guard in place on the same day; see the
 [staging results](square-terminal.md#staging-results-21-december-2026-2213-to-2216-utc).
 
+### Payment hold — staging and production pending
+
+`20261222020000_square_terminal_payment_hold.sql` adds the trigger
+`trg_hold_payment_while_on_terminal` on `bookings`. It refuses to mark a booking Paid
+in Full while a card payment sent less than ten minutes ago is still open on the
+Terminal. It changes no data and does nothing until an attempt exists. Apply it after
+`20261221210000`. To undo it, drop the trigger and its function in a new migration.
+
+File SHA-256 `9d5605b6212e406d9305b354d532c7315c6a9661fa5ab7a7a93ea0070028ccaf`
+(trailing whitespace trimmed: `14824d087d3c8887f550f350568511251fc5d52c11397a8834128c605b2b4f75`).
+
 ## Inbox read marker permissions — pending release
 
 `20261216220100_restrict_inbox_read_marker.sql` removes the direct anonymous

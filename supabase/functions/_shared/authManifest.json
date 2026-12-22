@@ -761,7 +761,7 @@
       "replayDefence": "one open attempt per booking (unique partial index), the attempt id is the Square idempotency key, and the booking is settled once (applied_at) and never over an existing Paid in Full",
       "unauthorizedResponse": "401 missing or invalid token, 403 not staff, origin not allowed, or start while SQUARE_TERMINAL_ENABLED is not true",
       "emptySecretBehaviour": "n/a — no shared secret; an unset SQUARE_ACCESS_TOKEN or SQUARE_TERMINAL_DEVICE_ID answers 503 to start and sends nothing",
-      "notes": "Sandbox unless SQUARE_ENVIRONMENT is production. Status and cancel still run with the switch off so an attempt already on the Terminal can finish. A missing Origin is allowed because the iOS app does not send one."
+      "notes": "Sandbox unless SQUARE_ENVIRONMENT is production. Status, cancel, find and open still run with the switch off so an attempt already on the Terminal can finish. A missing Origin is allowed because the iOS app does not send one."
     },
     "square-deposit-webhook": {
       "authFamily": "square-signature",

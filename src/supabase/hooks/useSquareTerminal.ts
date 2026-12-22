@@ -13,6 +13,12 @@
 // nothing here writes a booking: Realtime moves the card to Collected and
 // `onSettled` nudges a refresh in case Realtime is slow.
 //
+// The payment may have been sent by another screen, or by this page before a
+// reload, so the hook also asks for the payments still open: once when it
+// starts, whenever staff come back to the page, and when a payment is refused.
+// And if an answer is lost it asks the server what happened, and only says
+// "nothing was taken" when the server says so.
+//
 // Offline or sample mode (no Supabase client) means switched off, so "Card"
 // stays the hand-recorded button it has always been.
 // ============================================================
@@ -22,11 +28,16 @@ import { supabase } from "../client";
 import { logger } from "../../lib/logger";
 import { invokeWithSessionRetry } from "./inbox/helpers";
 import {
+  NEVER_SENT,
   TERMINAL_MAX_POLLS,
   TERMINAL_POLL_MS,
+  applyTerminalCancelReply,
   applyTerminalReply,
+  asFollowUp,
   isTerminalAttemptOpen,
   newTerminalAttempt,
+  readOpenTerminalAttempts,
+  readTerminalLookup,
   readTerminalReply,
   shouldPollTerminal,
   terminalHeadline,
@@ -85,6 +96,8 @@ export interface SquareTerminal {
    * after staff have looked at the Terminal) so the pay buttons show again.
    */
   dismiss: (bookingId: string) => void;
+  /** Look for payments sent by another screen, or by this one before a reload. */
+  refresh: () => Promise<void>;
 }
 
 export interface UseSquareTerminalOptions {
@@ -114,6 +127,9 @@ export function useSquareTerminal({
   // The source of truth for the polling loops, which outlive a render.
   const attemptsRef = useRef<Record<string, TerminalAttempt>>({});
   const polling = useRef(new Set<string>());
+  // A start still waiting for its answer. Cancel waits for it, because until
+  // then "the server has no payment" proves nothing.
+  const starting = useRef(new Map<string, Promise<void>>());
   const mounted = useRef(true);
   const callbacks = useRef({ onSettled, onNotice });
   callbacks.current = { onSettled, onNotice };
@@ -149,10 +165,14 @@ export function useSquareTerminal({
     if (mounted.current) setAttempts(next);
   }, []);
 
-  const absorb = useCallback((bookingId: string, reply: TerminalReply) => {
+  const absorb = useCallback((
+    bookingId: string,
+    reply: TerminalReply,
+    fold: typeof applyTerminalReply = applyTerminalReply,
+  ) => {
     const current = attemptsRef.current[bookingId];
     if (!current) return;
-    const next = applyTerminalReply(current, reply);
+    const next = fold(current, reply);
     put(bookingId, next);
     if (current.phase.kind === next.phase.kind) return;
     const message = terminalHeadline(next);
@@ -182,7 +202,7 @@ export function useSquareTerminal({
         await sleep(TERMINAL_POLL_MS);
         if (!mounted.current) return;
         const { status, body } = await invoke({ action: "status", checkoutId: attempt!.checkoutId });
-        absorb(bookingId, readTerminalReply(status, body));
+        absorb(bookingId, asFollowUp(readTerminalReply(status, body)));
       }
       const left = attemptsRef.current[bookingId];
       if (polls >= TERMINAL_MAX_POLLS && left && isTerminalAttemptOpen(left)) {
@@ -193,36 +213,97 @@ export function useSquareTerminal({
     }
   }, [absorb, invoke, sleep]);
 
+  /** Ask the server which payment, if any, it holds for this booking. */
+  const lookUp = useCallback(async (bookingId: string): Promise<TerminalReply> => {
+    const { status, body } = await invoke!({ action: "find", bookingId });
+    const found = readTerminalLookup(status, body);
+    if (found.kind === "found") return found.reply;
+    return found.kind === "none" ? { kind: "refused", message: NEVER_SENT } : { kind: "unknown" };
+  }, [invoke]);
+
   const start = useCallback(async (bookingId: string, amount: number) => {
     if (!invoke || !enabled) return;
     if (isTerminalAttemptOpen(attemptsRef.current[bookingId])) return;
     put(bookingId, newTerminalAttempt(bookingId, amount));
-    const { status, body } = await invoke({ action: "start", bookingId, amountPence: toPence(amount) });
-    absorb(bookingId, readTerminalReply(status, body));
+    const send = async () => {
+      const { status, body } = await invoke({ action: "start", bookingId, amountPence: toPence(amount) });
+      let reply = readTerminalReply(status, body);
+      if (reply.kind === "unknown") {
+        // Give a request whose answer was lost time to land before asking.
+        await sleep(TERMINAL_POLL_MS);
+        reply = await lookUp(bookingId);
+      } else if (reply.kind === "inProgress") {
+        reply = await lookUp(bookingId);
+      }
+      absorb(bookingId, reply);
+    };
+    const sent = send();
+    starting.current.set(bookingId, sent);
+    try {
+      await sent;
+    } finally {
+      starting.current.delete(bookingId);
+    }
     await poll(bookingId);
-  }, [absorb, enabled, invoke, poll, put]);
+  }, [absorb, enabled, invoke, lookUp, poll, put, sleep]);
 
   const cancel = useCallback(async (bookingId: string) => {
-    const attempt = attemptsRef.current[bookingId];
-    if (!invoke || !attempt || !isTerminalAttemptOpen(attempt)) return;
-    if (!attempt.checkoutId) {
-      // Square never answered the start: nothing is on the Terminal to take off.
-      absorb(bookingId, { kind: "refused", message: "Cancelled. Nothing was taken." });
-      return;
+    const pressed = attemptsRef.current[bookingId];
+    if (!invoke || !pressed || !isTerminalAttemptOpen(pressed)) return;
+    put(bookingId, { ...pressed, phase: { kind: "cancelling" } });
+    await starting.current.get(bookingId);
+    if (!attemptsRef.current[bookingId]?.checkoutId) {
+      absorb(bookingId, await lookUp(bookingId), (current, reply) =>
+        reply.kind === "unknown" ? applyTerminalCancelReply(current, reply) : applyTerminalReply(current, reply));
     }
-    put(bookingId, { ...attempt, phase: { kind: "cancelling" } });
+    const attempt = attemptsRef.current[bookingId];
+    if (!attempt?.checkoutId || !isTerminalAttemptOpen(attempt)) return;
     const { status, body } = await invoke({ action: "cancel", checkoutId: attempt.checkoutId });
-    absorb(bookingId, readTerminalReply(status, body));
+    absorb(bookingId, readTerminalReply(status, body), applyTerminalCancelReply);
     await poll(bookingId);
-  }, [absorb, invoke, poll, put]);
+  }, [absorb, invoke, lookUp, poll, put]);
 
   const checkAgain = useCallback(async (bookingId: string) => {
     const attempt = attemptsRef.current[bookingId];
-    if (!invoke || !attempt?.checkoutId) return;
-    const { status, body } = await invoke({ action: "status", checkoutId: attempt.checkoutId });
-    absorb(bookingId, readTerminalReply(status, body));
+    if (!invoke || !attempt) return;
+    if (attempt.checkoutId) {
+      const { status, body } = await invoke({ action: "status", checkoutId: attempt.checkoutId });
+      absorb(bookingId, asFollowUp(readTerminalReply(status, body)));
+    } else {
+      absorb(bookingId, await lookUp(bookingId));
+    }
     await poll(bookingId);
-  }, [absorb, invoke, poll]);
+  }, [absorb, invoke, lookUp, poll]);
+
+  const refresh = useCallback(async () => {
+    if (!invoke || !enabled) return;
+    const { status, body } = await invoke({ action: "open" });
+    if (!mounted.current) return;
+    for (const { bookingId, reply } of readOpenTerminalAttempts(status, body)) {
+      const known = attemptsRef.current[bookingId];
+      const kind = known?.phase.kind;
+      // Already being followed here, or this answer is older than what we know.
+      if (kind === "waiting" || kind === "cancelling") continue;
+      if (known && kind !== "unknown" && known.checkoutId === reply.checkoutId) continue;
+      if (!known || kind !== "unknown") put(bookingId, newTerminalAttempt(bookingId, (reply.amountPence ?? 0) / 100));
+      absorb(bookingId, reply);
+      void poll(bookingId);
+    }
+  }, [absorb, enabled, invoke, poll, put]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    void refresh();
+    const onReturn = () => {
+      if (document.visibilityState !== "hidden") void refresh();
+    };
+    window.addEventListener("focus", onReturn);
+    document.addEventListener("visibilitychange", onReturn);
+    return () => {
+      window.removeEventListener("focus", onReturn);
+      document.removeEventListener("visibilitychange", onReturn);
+    };
+  }, [enabled, refresh]);
 
   const dismiss = useCallback((bookingId: string) => {
     const kind = attemptsRef.current[bookingId]?.phase.kind;
@@ -232,5 +313,5 @@ export function useSquareTerminal({
 
   const attemptFor = useCallback((bookingId: string) => attempts[bookingId] ?? null, [attempts]);
 
-  return { enabled: enabled && !!invoke, attemptFor, start, cancel, checkAgain, dismiss };
+  return { enabled: enabled && !!invoke, attemptFor, start, cancel, checkAgain, dismiss, refresh };
 }

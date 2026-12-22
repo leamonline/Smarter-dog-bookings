@@ -62,10 +62,26 @@ struct StaffTerminalAttempt: Equatable, Sendable {
 enum StaffTerminalReply: Equatable, Sendable {
     /// The attempt as the server now records it.
     case attempt(checkoutId: String, status: String, outcome: String?, amountPence: Int?, takenPence: Int?)
+    /// Another screen (or this phone before it restarted) already sent this booking.
+    case inProgress
     /// Refused before anything reached the Terminal (switched off, not ready, already paid…).
     case refused(String)
     /// Offline, timed out or the server failed: the Terminal may or may not have it.
     case unknown
+}
+
+/// What the server holds for one booking, when this phone does not know.
+enum StaffTerminalLookup: Equatable, Sendable {
+    case found(StaffTerminalReply)
+    /// The server never opened a payment, so nothing can have been taken.
+    case neverSent
+    case unknown
+}
+
+/// A payment still on the Terminal, whichever screen sent it.
+struct StaffOpenTerminalPayment: Equatable, Sendable {
+    let bookingId: String
+    let reply: StaffTerminalReply
 }
 
 /// What the staff Today screen asks the card Terminal. The app uses
@@ -76,6 +92,10 @@ protocol StaffTerminalClient: Sendable {
     func start(bookingId: String, amountPence: Int) async -> StaffTerminalReply
     func status(checkoutId: String) async -> StaffTerminalReply
     func cancel(checkoutId: String) async -> StaffTerminalReply
+    /// The latest payment the server holds for this booking.
+    func find(bookingId: String) async -> StaffTerminalLookup
+    /// Every payment still on the Terminal.
+    func openPayments() async -> [StaffOpenTerminalPayment]
 }
 
 enum StaffTerminal {
@@ -84,29 +104,55 @@ enum StaffTerminal {
     /// Square times a Terminal checkout out after five minutes; stop asking a little after.
     static let maxPolls = 160
 
+    static let neverSentText = "It didn't reach the Terminal. Nothing was taken."
+    private static let alreadyWaiting = "this booking is already waiting on the Terminal"
+
     private struct Reply: Decodable {
         let ok: Bool?
         let checkoutId: String?
+        let bookingId: String?
         let status: String?
         let outcome: String?
         let amountPence: Int?
         let takenPence: Int?
         let reason: String?
+
+        var attempt: StaffTerminalReply? {
+            guard let checkoutId, let status else { return nil }
+            return .attempt(
+                checkoutId: checkoutId,
+                status: status,
+                outcome: outcome,
+                amountPence: amountPence,
+                takenPence: takenPence
+            )
+        }
     }
+
+    private struct LookupReply: Decodable {
+        let ok: Bool?
+        let attempt: Reply?
+        /// `"attempt": null` means never sent; a missing key means an answer we do not know.
+        let answered: Bool
+
+        enum CodingKeys: String, CodingKey { case ok, attempt }
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            ok = try values.decodeIfPresent(Bool.self, forKey: .ok)
+            attempt = try values.decodeIfPresent(Reply.self, forKey: .attempt)
+            answered = values.contains(.attempt)
+        }
+    }
+
+    private struct OpenReply: Decodable { let attempts: [Reply] }
 
     /// Read one HTTP answer from `square-terminal`.
     static func reply(status: Int, body: Data) -> StaffTerminalReply {
         let decoded = try? JSONDecoder().decode(Reply.self, from: body)
-        if let decoded, let checkoutId = decoded.checkoutId, let state = decoded.status {
-            // 200, or 502 when Square refused: either way the server recorded it.
-            return .attempt(
-                checkoutId: checkoutId,
-                status: state,
-                outcome: decoded.outcome,
-                amountPence: decoded.amountPence,
-                takenPence: decoded.takenPence
-            )
-        }
+        // 200, or 502 when Square refused: either way the server recorded it.
+        if let attempt = decoded?.attempt { return attempt }
+        if status == 409, decoded?.reason == alreadyWaiting { return .inProgress }
         switch status {
         case 400, 401, 403, 404, 409, 503:
             return .refused(refusalText(decoded?.reason, status: status))
@@ -115,14 +161,48 @@ enum StaffTerminal {
         }
     }
 
+    /// Read the answer to `find`. A refusal to answer is unknown, never "never sent".
+    static func lookup(status: Int, body: Data) -> StaffTerminalLookup {
+        guard status == 200,
+              let decoded = try? JSONDecoder().decode(LookupReply.self, from: body),
+              decoded.ok == true, decoded.answered else { return .unknown }
+        guard let row = decoded.attempt else { return .neverSent }
+        return row.attempt.map(StaffTerminalLookup.found) ?? .unknown
+    }
+
+    /// Read the answer to `open`: the payments still on the Terminal.
+    static func openPayments(status: Int, body: Data) -> [StaffOpenTerminalPayment] {
+        guard status == 200, let decoded = try? JSONDecoder().decode(OpenReply.self, from: body) else { return [] }
+        return decoded.attempts.compactMap { row in
+            guard let bookingId = row.bookingId, let reply = row.attempt else { return nil }
+            return StaffOpenTerminalPayment(bookingId: bookingId, reply: reply)
+        }
+    }
+
+    /// A refusal to read or cancel a payment that was already sent says nothing
+    /// about the card, so it is unknown. Only a refused `start` means not taken.
+    static func followUp(_ reply: StaffTerminalReply) -> StaffTerminalReply {
+        if case .refused = reply { return .unknown }
+        return reply
+    }
+
+    /// Fold in the answer to `cancel`. Anything that does not say the payment is
+    /// finished or being cancelled means it may still be live, so staff are told.
+    static func applyCancel(_ reply: StaffTerminalReply, to attempt: StaffTerminalAttempt) -> StaffTerminalAttempt {
+        var next = apply(followUp(reply), to: attempt)
+        if next.phase == .cancelling {
+            if case .attempt(_, "CANCEL_REQUESTED", _, _, _) = reply { return next }
+            next.phase = .unknown
+        }
+        return next
+    }
+
     static func refusalText(_ reason: String?, status: Int) -> String {
         switch reason {
         case "the card Terminal is switched off", "the card Terminal is not set up":
             return "The card Terminal isn't set up. Take the card another way."
         case "this booking is already paid":
             return "This booking is already paid."
-        case "this booking is already waiting on the Terminal":
-            return "This booking is already waiting on the Terminal."
         case "only a dog that is ready to go home can be checked out":
             return "Only a dog that's ready to go home can be checked out."
         case "that amount cannot be taken":
@@ -142,13 +222,14 @@ enum StaffTerminal {
         switch reply {
         case .refused(let message):
             next.phase = .notTaken(message)
-        case .unknown:
+        case .inProgress, .unknown:
             if attempt.phase != .cancelling { next.phase = .unknown }
-        case let .attempt(checkoutId, status, outcome, _, takenPence):
+        case let .attempt(checkoutId, status, outcome, amountPence, takenPence):
             next = StaffTerminalAttempt(
                 checkoutId: checkoutId,
                 bookingId: attempt.bookingId,
-                amount: attempt.amount,
+                // Another screen may have sent a different figure: show the real one.
+                amount: amountPence.map { Double($0) / 100 } ?? attempt.amount,
                 phase: attempt.phase,
                 taken: takenPence.map { Double($0) / 100 } ?? attempt.taken
             )

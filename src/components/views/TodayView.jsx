@@ -354,11 +354,23 @@ export function TodayView({
     amountDueFor,
   });
 
+  // The counter card Terminal: "Card £X" goes to it when it is switched on.
+  // The server marks the booking paid; Realtime (or this refresh) then moves
+  // the dog to Collected.
+  const terminal = useSquareTerminal({
+    active: isOnline !== false,
+    onSettled: (attempt, message) => {
+      toast.show(message, attempt.phase.kind === "paid" ? "success" : "error");
+      onRefresh?.();
+    },
+  });
+
   // The chain hands back a method and the amount taken; the pricing inputs it
   // needs to record the payment are resolved here, where the dog is in scope.
-  const collectWithPayment = useCallback((booking, { method, amountTaken }) => {
+  const refreshTerminal = terminal.refresh;
+  const collectWithPayment = useCallback(async (booking, { method, amountTaken }) => {
     const dog = getDogByIdOrName(dogs, booking._dogId || booking.dogName);
-    return actions.collectWithPayment(
+    const saved = await actions.collectWithPayment(
       booking,
       {
         service: booking.service,
@@ -373,18 +385,11 @@ export function TodayView({
       method,
       amountTaken,
     );
-  }, [actions, dogs, configPricing]);
-
-  // The counter card Terminal: "Card £X" goes to it when it is switched on.
-  // The server marks the booking paid; Realtime (or this refresh) then moves
-  // the dog to Collected.
-  const terminal = useSquareTerminal({
-    active: isOnline !== false,
-    onSettled: (attempt, message) => {
-      toast.show(message, attempt.phase.kind === "paid" ? "success" : "error");
-      onRefresh?.();
-    },
-  });
+    // The database refuses a second payment while the card is on the Terminal.
+    // Another screen may have sent it, so look, and show the wait here too.
+    if (!saved) void refreshTerminal();
+    return saved;
+  }, [actions, dogs, configPricing, refreshTerminal]);
 
   useEffect(() => {
     setAttentionReason(null);

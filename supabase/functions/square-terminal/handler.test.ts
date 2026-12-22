@@ -43,6 +43,7 @@ function fakeWorld(options: { staff?: boolean; beginError?: string } = {}) {
             id: ATTEMPT, booking_id: String(args.p_booking_id), square_checkout_id: null,
             device_id: String(args.p_device_id), amount_pence: Number(args.p_amount_pence),
             status: "PENDING", taken_pence: null, outcome: null, error: null,
+            created_at: new Date().toISOString(),
           });
           return Promise.resolve({ data: ATTEMPT, error: null });
         }
@@ -66,6 +67,13 @@ function fakeWorld(options: { staff?: boolean; beginError?: string } = {}) {
         return Promise.resolve({ data: { found: true, ...row }, error: null });
       },
       readAttempt: (id) => Promise.resolve({ data: rows.get(id) ?? null, error: null }),
+      latestAttempt: (bookingId) =>
+        Promise.resolve({ data: [...rows.values()].find((row) => row.booking_id === bookingId) ?? null, error: null }),
+      openAttempts: () =>
+        Promise.resolve({
+          data: [...rows.values()].filter((row) => !["CANCELED", "COMPLETED", "FAILED"].includes(row.status)),
+          error: null,
+        }),
     }),
     create: (input) => {
       calls.push(`create:${input.attemptId}:${input.amountPence}:${input.deviceId}`);
@@ -214,13 +222,85 @@ Deno.test("status and cancel still work with the switch off, so nothing is stran
   }
 });
 
-Deno.test("cancel after a lost create response keeps the attempt open until Square answers", async () => {
+const LOST: TerminalCheckoutResult = { status: null, id: null, paymentId: null, amountPence: null, error: "timeout" };
+
+Deno.test("cancel after a lost answer finds the checkout with the same key, then takes it off", async () => {
   const world = fakeWorld();
   const handler = createSquareTerminalHandler(world.deps);
-  world.squareResults.push({ status: null, id: null, paymentId: null, amountPence: null, error: "timeout" });
+  world.squareResults.push(LOST);
+  await handler(post({ action: "start", bookingId: BOOKING, amountPence: 4700 }));
+  const before = world.calls.length;
+  const body = await (await handler(post({ action: "cancel", checkoutId: ATTEMPT }))).json();
+  assertEquals(world.calls.slice(before).filter((call) => /^(create|cancel):/.test(call)), [
+    `create:${ATTEMPT}:4700:9fa747a2-25ff-48ee-b078-04381f7c828f`,
+    "cancel:sq_checkout",
+  ]);
+  assertEquals(body.status, "CANCEL_REQUESTED");
+});
+
+Deno.test("cancel stays open, and says so, while Square cannot be reached", async () => {
+  const world = fakeWorld();
+  const handler = createSquareTerminalHandler(world.deps);
+  world.squareResults.push(LOST, LOST);
   await handler(post({ action: "start", bookingId: BOOKING, amountPence: 4700 }));
   const body = await (await handler(post({ action: "cancel", checkoutId: ATTEMPT }))).json();
   assertEquals(body.finished, false);
   assertEquals(world.rows.get(ATTEMPT)?.status, "PENDING");
-  assertEquals(world.calls.filter(call => call.startsWith("create:")).length, 1);
+  assertEquals(world.calls.some((call) => call.startsWith("cancel:")), false);
+});
+
+Deno.test("cancel after a lost answer keeps a card that had already gone through", async () => {
+  const world = fakeWorld();
+  const handler = createSquareTerminalHandler(world.deps);
+  world.squareResults.push(LOST);
+  await handler(post({ action: "start", bookingId: BOOKING, amountPence: 4700 }));
+  world.squareResults.push({ status: "COMPLETED", id: "sq_checkout", paymentId: "pay_1", amountPence: 4700, error: null });
+  const body = await (await handler(post({ action: "cancel", checkoutId: ATTEMPT }))).json();
+  assertEquals(body.paid, true);
+  assertEquals(world.calls.some((call) => call.startsWith("cancel:")), false);
+});
+
+Deno.test("an attempt lost for over five minutes is taken off, not put in front of a customer", async () => {
+  const world = fakeWorld();
+  const handler = createSquareTerminalHandler(world.deps);
+  world.squareResults.push(LOST);
+  await handler(post({ action: "start", bookingId: BOOKING, amountPence: 4700 }));
+  world.rows.get(ATTEMPT)!.created_at = new Date(Date.now() - 6 * 60_000).toISOString();
+  const body = await (await handler(post({ action: "status", checkoutId: ATTEMPT }))).json();
+  assertEquals(world.calls.includes("cancel:sq_checkout"), true);
+  assertEquals(body.status, "CANCEL_REQUESTED");
+});
+
+Deno.test("find tells any screen what happened to a booking's card payment", async () => {
+  const world = fakeWorld();
+  const handler = createSquareTerminalHandler(world.deps);
+  const none = await (await handler(post({ action: "find", bookingId: BOOKING }))).json();
+  assertEquals(none, { ok: true, attempt: null });
+  await handler(post({ action: "start", bookingId: BOOKING, amountPence: 4700 }));
+  const found = await (await handler(post({ action: "find", bookingId: BOOKING }))).json();
+  assertEquals(found.attempt.checkoutId, ATTEMPT);
+  assertEquals(found.attempt.status, "PENDING");
+  assertEquals(found.attempt.amountPence, 4700);
+  assertEquals((await handler(post({ action: "find", bookingId: "nope" }))).status, 400);
+});
+
+Deno.test("open lists every payment still on the Terminal, and only those", async () => {
+  const world = fakeWorld();
+  const handler = createSquareTerminalHandler(world.deps);
+  await handler(post({ action: "start", bookingId: BOOKING, amountPence: 4700 }));
+  const open = await (await handler(post({ action: "open" }))).json();
+  assertEquals(open.attempts.map((a: { bookingId: string }) => a.bookingId), [BOOKING]);
+  // Past the database's ten-minute hold it no longer stands in the way of cash.
+  world.rows.get(ATTEMPT)!.created_at = new Date(Date.now() - 11 * 60_000).toISOString();
+  assertEquals((await (await handler(post({ action: "open" }))).json()).attempts, []);
+  world.rows.get(ATTEMPT)!.created_at = new Date().toISOString();
+  world.rows.get(ATTEMPT)!.status = "CANCELED";
+  assertEquals((await (await handler(post({ action: "open" }))).json()).attempts, []);
+});
+
+Deno.test("a customer cannot look payments up", async () => {
+  const world = fakeWorld({ staff: false });
+  const handler = createSquareTerminalHandler(world.deps);
+  assertEquals((await handler(post({ action: "find", bookingId: BOOKING }))).status, 403);
+  assertEquals((await handler(post({ action: "open" }))).status, 403);
 });

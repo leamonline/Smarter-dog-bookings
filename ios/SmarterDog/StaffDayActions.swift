@@ -427,6 +427,9 @@ enum StaffDayActions {
     /// Translate raw PostgreSQL capacity/duplicate errors into plain staff copy.
     static func friendlyError(raw: String?, fallback: String) -> String {
         let lower = (raw ?? "").lowercased()
+        if lower.contains("still on the terminal") {
+            return "A card payment for this booking is still on the Terminal. Cancel it first. If it won't cancel, try again ten minutes after it was sent."
+        }
         if lower.contains("sdc03") || lower.contains("grouped") {
             return "This dog is part of a grouped booking. Restore it from the calendar on the website."
         }
