@@ -33,6 +33,7 @@ complete.
 | [016](016-architecture-evolution-programme.md) | Evolve incrementally as a PostgreSQL-centred modular monolith; background work becomes database-recorded | Accepted in principle 30 November 2026; job mechanism needs its own ADR |
 | [017](017-postgresql-native-durable-job-mechanism.md) | PostgreSQL-native durable job mechanism: leased job and attempt tables, enqueue separated from dispatch, `unknown` never retried; synthetic pilot first | Proposed |
 | [018](018-module-import-boundaries.md) | `src/` import boundaries follow the module-map layers; the lint warns until the owner accepts the rule | Proposed |
+| [019](019-chatgpt-mcp-customer-oauth-and-isolation.md) | ChatGPT MCP customer OAuth 2.1 verification and PostgreSQL `client_id` isolation | Proposed |
 
 The [architecture overview](../overview.md) explains how these decisions fit
 together. Implementation status and issue differences are recorded separately
