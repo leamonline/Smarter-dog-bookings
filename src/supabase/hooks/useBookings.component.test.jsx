@@ -1588,7 +1588,14 @@ describe("useBookings", () => {
     expect(result.current.bookingsByDate["2026-05-18"] ?? []).toHaveLength(0);
   });
 
-  it("updateBooking rolls back the optimistic patch when the update fails", async () => {
+  it.each([
+    { message: "update failed", code: undefined, refusal: false },
+    { message: "update failed", code: "42501", refusal: false },
+    { message: "appointment_already_started", code: "SDC03", refusal: true },
+    { message: "booking_not_cancellable", code: undefined, refusal: true },
+  ])("updateBooking rolls back and reports $message at the correct severity", async ({ message, code, refusal }) => {
+    vi.mocked(logger.warn).mockClear();
+    vi.mocked(logger.error).mockClear();
     const onError = vi.fn();
     const initialRow = {
       id: "booking-7",
@@ -1630,7 +1637,7 @@ describe("useBookings", () => {
 
     let returned;
     await act(async () => {
-      stub.resolveUpdate({ data: null, error: { message: "update failed" } });
+      stub.resolveUpdate({ data: null, error: { message, code, details: "private booking details" } });
       returned = await updatePromise;
     });
 
@@ -1639,7 +1646,17 @@ describe("useBookings", () => {
     // Mutation failures stay out of the fetch/load error channel. The caller
     // receives null and onError so its own action-specific recovery can run.
     expect(result.current.error).toBeNull();
-    expect(onError).toHaveBeenCalledWith("update failed");
+    expect(onError).toHaveBeenCalledWith(message);
+    if (refusal) {
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledExactlyOnceWith("Failed to update booking", {
+        tags: { hook: "useBookings", op: "updateBooking" },
+        extra: { code },
+      });
+    } else {
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledTimes(1);
+    }
     expect(stub.getLastPayload("update").staff_capacity_override).toBe(true);
   });
 
