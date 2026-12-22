@@ -12,7 +12,9 @@
     "src/supabase/seed.ts",
     "src/lib/whatsapp/**/*.test.ts",
     "src/lib/push/**/*.test.ts",
-    "scripts/**/*.ts"
+    "scripts/**/*.ts",
+    "api/**/*.ts",
+    "mcp/**/*.ts"
   ],
   "exclude": [
     "node_modules",
