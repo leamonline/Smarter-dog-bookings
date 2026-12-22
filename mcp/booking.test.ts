@@ -52,7 +52,11 @@ it("hands customers only open, below-cap dates and a management link", async () 
   expect(text).toContain("No time slot or availability for a particular dog is guaranteed");
   expect(request).toHaveBeenCalledWith(new URL("https://synthetic.invalid/rest/v1/rpc/get_public_open_days"),
     expect.objectContaining({ body: "{}", method: "POST", headers: { apikey: "synthetic", "Content-Type": "application/json" } }));
-  expect(JSON.stringify(await client.callTool({ name: "manage_bookings", arguments: {} }))).toContain("https://smarterdog.co.uk/book/");
+  const management = await client.callTool({ name: "manage_bookings", arguments: {} });
+  // Production serves the dashboard at /book but returns 404 for /book/.
+  expect(management.content).toEqual([
+    { type: "text", text: "Sign in to manage your bookings at https://smarterdog.co.uk/book" },
+  ]);
   expect((await client.callTool({ name: "open_staff_diary", arguments: { date: "2099-06-03" } })).isError).toBe(true);
 });
 

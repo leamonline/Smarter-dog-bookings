@@ -67,7 +67,7 @@ function bookingServer(audience: Audience, env: NodeJS.ProcessEnv, request: type
       description: "Get the sign-in link to view, change or cancel your own bookings.",
       inputSchema: z.strictObject({}),
       annotations,
-    }, async () => message("Sign in to manage your bookings at " + origin + "/book/"));
+    }, async () => message("Sign in to manage your bookings at " + origin + "/book"));
   } else {
     server.registerTool("open_staff_diary", {
       description: "Get a link to the staff diary for a selected date. Staff sign-in required.",
