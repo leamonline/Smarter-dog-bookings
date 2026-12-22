@@ -120,6 +120,12 @@ Staff can pass any valid ISO `date` to `open_staff_diary`, including full days.
 Neither connection grants staff privileges. The app requires sign-in and
 applies the usual booking checks. No tool holds a slot or changes a booking.
 
+## Follow-up
+
+The [customer-confirmed booking journey](2026-12-22-chatgpt-booking-journey.md)
+extends this public contract under issue #1588. The original handoff remains
+the baseline; authentication and hosted changes are separately gated.
+
 ## Hosted operation
 
 Only after separate approval, configure the chosen Vercel function with

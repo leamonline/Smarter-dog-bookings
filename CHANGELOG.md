@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — public MCP booking tools
+
+- The customer MCP connection can return published contact details, weekly reference hours and the services page. Day suggestions support an inclusive end date and structured day-level results while retaining the existing links and availability caveat. No exact slot, dog-specific availability, price quote or private customer data is exposed ([plan](docs/plans/active/2026-12-22-chatgpt-booking-journey.md)).
+
 ## Unreleased — email through Resend
 
 - Email now goes through Resend instead of SendGrid (#1554). No email the app tried to send had ever been accepted: the SendGrid key was dead, and SendGrid no longer has a free plan. Messages, the order channels are tried in, and how outcomes are recorded are all unchanged. The Edge Function secrets are now `RESEND_API_KEY` and `EMAIL_FROM`.
