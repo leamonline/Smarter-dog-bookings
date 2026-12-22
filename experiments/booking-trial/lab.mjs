@@ -8,7 +8,7 @@ import {sample,services,dogs} from './fixtures.mjs'
 
 export async function lab({write=false,ticking=false}={}){
  const {privateKey,publicKey}=await generateKeyPair('ES256')
- const state={clock:Date.parse('2026-12-22T12:00:00Z'),day:structuredClone(sample),users:new Map()}
+ const state={clock:Date.parse('2026-12-22T12:00:00Z'),day:globalThis.structuredClone(sample),users:new Map()}
  const start=Date.now(),base=state.clock
  if(ticking)Object.defineProperty(state,'clock',{get:()=>base+Date.now()-start})
  const store=diary(state)

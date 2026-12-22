@@ -1,3 +1,4 @@
+import {URL} from 'node:url'
 // Embed only the generated, synthetic HTML. This resource has no bridge to booking actions.
 import {readFileSync} from 'node:fs'
 import {z} from 'zod/v4'

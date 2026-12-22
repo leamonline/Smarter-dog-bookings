@@ -1,3 +1,5 @@
+import process from 'node:process'
+import console from 'node:console'
 import {lab} from './lab.mjs'
 import {createInterface} from 'node:readline/promises'
 const labState=await lab({write:true,ticking:true})

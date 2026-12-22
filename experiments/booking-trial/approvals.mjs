@@ -8,7 +8,7 @@ export function addActions({register,schema,account,diary,now,ui}){
   pending=undefined
   const details=diary.review(a,action,args)
   const id=randomUUID(),expires=now()+120000
-  pending={id,expires,action,args:structuredClone(args),owner:a.subject,grant:a.grant,snapshot:JSON.stringify(details)}
+  pending={id,expires,action,args:globalThis.structuredClone(args),owner:a.subject,grant:a.grant,snapshot:JSON.stringify(details)}
   return {request:id,action,expires:new Date(expires).toISOString(),date:details.date,
    dogs:details.rows.map(({name,service,slot})=>({name,service,slot})),reason:args.reason,terms:details.terms}
  }

@@ -69,7 +69,7 @@ test('incomplete diary never treated as empty',async t=>{
 })
 test('review is single use and never reserves a seat',async t=>{
  const {call,prepare,state}=await setup(t)
- const before=structuredClone(state.day),review=await prepare()
+ const before=globalThis.structuredClone(state.day),review=await prepare()
  const r=await call('check_review',{review})
  assert.equal(r.structuredContent.reserved,false);assert(r.structuredContent.rechecked)
  deny(await call('check_review',{review}));assert.deepEqual(before,state.day)

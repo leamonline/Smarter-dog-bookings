@@ -9,8 +9,8 @@ Use Node 24.24 and npm. In this directory run npm install --ignore-scripts. The 
     sh build.sh ../..
     npm run render
     npm test
-    NODE_PATH=../../node_modules node ui-check.cjs
-    NODE_PATH=../../node_modules node parity.cjs ../..
+    NODE_PATH=../../node_modules node ui-check.mjs
+    NODE_PATH=../../node_modules node parity.mjs ../..
 
 ## Three ways to try it
 

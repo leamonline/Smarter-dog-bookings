@@ -1,3 +1,4 @@
+import console from 'node:console'
 import {lab} from './lab.mjs'
 const {sign,connect}=await lab()
 const c=await connect(await sign())

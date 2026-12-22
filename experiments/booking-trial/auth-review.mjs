@@ -1,3 +1,4 @@
+import {URL} from 'node:url'
 // Review candidate only. Inject reviewed configuration and authoritative grant lookup.
 // No discovery, credentials, hosted routes or account provisioning.
 import {jwtVerify} from 'jose'
