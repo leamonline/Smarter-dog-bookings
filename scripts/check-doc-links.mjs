@@ -96,7 +96,7 @@ function headingSlug(heading) {
   return heading
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/<[^>]+>/g, "")
+    .split(/<[^<>]*>/).join("").replace(/[<>]/g, "")
     .replace(/&(?:amp|lt|gt|quot|#39);/gi, "")
     .replace(/[`*_~]/g, "")
     .trim()

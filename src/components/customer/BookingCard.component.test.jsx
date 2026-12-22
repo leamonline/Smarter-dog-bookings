@@ -281,6 +281,19 @@ describe("upcoming appointment visibility", () => {
     expect(screen.getByRole("region", { name: "Cancel booking" })).toHaveTextContent("Cancel the appointment for Alfie and Mabel?");
   });
 
+  it("keeps cancellation reasons as plain text even with nested markup", async () => {
+    mocks.cancelCustomerBooking.mockResolvedValue({ receipt, error: null });
+    const user = userEvent.setup();
+    renderCard();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.selectOptions(screen.getByRole("combobox"), "Other");
+    await user.type(screen.getByLabelText("Tell us why you're cancelling"), "<b>Away</b> <scr<i>ipt>");
+    await user.click(screen.getByRole("button", { name: "Confirm cancellation" }));
+    expect(mocks.cancelCustomerBooking).toHaveBeenCalledWith(expect.anything(), {
+      bookingId: booking.id, reason: "Away script",
+    });
+  });
+
   it("cancels a later appointment using its own booking ID", async () => {
     mocks.cancelCustomerBooking.mockResolvedValue({ receipt, error: null });
     const user = userEvent.setup();

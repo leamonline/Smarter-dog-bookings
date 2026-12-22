@@ -14,7 +14,7 @@ const linkStyle = { color: colors.cyanText };
 
 function TextLink({ href, children, external = false }) {
   const className = 'font-semibold underline hover:opacity-80';
-  if (external || href.startsWith('http') || href.startsWith('mailto:') || href.startsWith('https://wa.me')) {
+  if (external || href.startsWith('http') || href.startsWith('mailto:')) {
     return (
       <a href={href} className={className} style={linkStyle} {...(href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
         {children}

@@ -3,7 +3,7 @@
 /** Strip HTML tags and control characters from user-supplied text (names, etc.). */
 export function sanitise(str: string): string {
   return str
-    .replace(/<[^>]*>/g, "")          // strip HTML tags
+    .split(/<[^<>]*>/).join("").replace(/[<>]/g, "")          // strip HTML tags
     .replace(/[\x00-\x09\x0B-\x1F\x7F]/g, "") // strip control chars (keep \n for safety, but we join lines ourselves)
     .replace(/\n/g, " ")              // collapse any newlines into spaces
     .replace(/\s+/g, " ")            // normalise whitespace

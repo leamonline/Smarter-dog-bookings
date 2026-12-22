@@ -102,7 +102,7 @@ try {
   if (!support.includes('rel="canonical" href="https://smarterdog.co.uk/support"')) {
     throw new Error('prerendered /support is missing its canonical');
   }
-  if (!support.includes('https://wa.me/447873329440')) {
+  if (!support.includes('href="https://wa.me/447873329440"')) {
     throw new Error('prerendered /support is missing the WhatsApp link');
   }
   if (!support.includes('messages only — there is no phone line')) {
