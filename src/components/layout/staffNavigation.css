@@ -135,19 +135,26 @@
   flex: 1;
   max-width: 58rem;
   margin-inline: auto;
-  & a { padding-right: 1.25rem; }
 }
+/* Sits straight after the label. Where a tab stacks its icon over its label,
+   --staff-count-position: absolute pins it to the icon's corner instead. */
 .staff-count {
-  position: absolute;
-  right: .125rem;
-  top: .125rem;
+  position: var(--staff-count-position, static);
+  top: calc(50% - 1.5rem);
+  left: calc(50% + .5rem);
+  flex-shrink: 0;
   min-width: 1.125rem;
-  padding-inline: .2rem;
+  padding-inline: .25rem;
   border-radius: 1rem;
+  box-shadow: 0 0 0 2px white;
   font-family: inherit;
-  font-size: .6875rem;
+  font-size: var(--text-micro);
   font-weight: 800;
+  letter-spacing: 0;
   line-height: 1.125rem;
+  text-align: center;
+  /* "99+" is wide enough to leave the last tab on a narrow phone. */
+  &[data-capped] { left: min(50% + .5rem, 100% - 2rem); }
 }
 .staff-mobile-nav { display: none; }
 .staff-create { position: relative; display: flex; }
@@ -226,8 +233,7 @@
   & .staff-nav-icon { display: block; }
 }
 @media (37.5rem <= width < 70rem) {
-  .staff-header-nav a { flex-direction: column; gap: .125rem; padding: .25rem 0; font-size: .8125rem; line-height: 1.125rem; }
-  .staff-count { right: calc(50% - 2.25rem); }
+  .staff-header-nav a { --staff-count-position: absolute; flex-direction: column; gap: .125rem; padding: .25rem 0; font-size: .8125rem; line-height: 1.125rem; }
 }
 @media (width < 37.5rem) {
   .staff-toolbar { padding: .5rem .5rem .25rem; flex-wrap: nowrap; }
@@ -241,8 +247,7 @@
     border-top: 1px solid var(--color-slate-200);
     background: white;
     padding-block: .25rem calc(.25rem + env(safe-area-inset-bottom, 0px));
-    & a { flex-direction: column; gap: .125rem; font-size: .75rem; letter-spacing: -.025em; min-height: 48px; }
-    & .staff-count { top: 0; right: 0; }
+    & a { --staff-count-position: absolute; flex-direction: column; gap: .125rem; font-size: .75rem; letter-spacing: -.025em; min-height: 48px; }
   }
   :root[data-keyboard-open] :is(.staff-mobile-nav, .staff-toolbar) { display: none; }
   .staff-dropdown { width: min(14rem, 100vw - 5.5rem); }
@@ -289,11 +294,11 @@
     & .staff-header-nav a {
       width: 100%;
       min-height: 3.75rem;
+      --staff-count-position: absolute;
       flex-direction: column;
       padding: 0;
       font-size: .75rem;
     }
-    & .staff-count { right: .25rem; }
     & .staff-nav-icon { display: block; }
     & .staff-main-track { padding-left: calc(var(--inbox-rail) + .5rem); }
   }

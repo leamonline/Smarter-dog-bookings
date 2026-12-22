@@ -46,3 +46,28 @@ test("phone New actions open their forms and Reports lives in Account", async ({
   await expect(page).toHaveURL(/\/staff\/reports/);
   await expect(page.getByRole("group", { name: "Account menu" })).toBeHidden();
 });
+
+test("the Inbox number stays beside its own label or icon at every nav layout", async ({ page }) => {
+  for (const path of ["/staff/today", "/staff/inbox"]) {
+    await page.goto(path);
+    for (const [width, height] of [[360, 780], [466, 678], [626, 890], [890, 626], [1024, 768], [1280, 800], [1920, 913]]) {
+      await page.setViewportSize({ width, height });
+      const link = page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /^Inbox/ });
+      await expect(link.locator(".staff-count")).toBeVisible();
+      await expect.poll(() => link.evaluate((element) => {
+        const badge = element.querySelector(".staff-count")!.getBoundingClientRect();
+        const icon = element.querySelector(".staff-nav-icon")!.getBoundingClientRect();
+        const text = [...element.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())!;
+        const range = document.createRange();
+        range.selectNode(text);
+        const label = range.getBoundingClientRect();
+        const tab = element.getBoundingClientRect();
+        const stacked = icon.height > 0 && icon.bottom <= label.top + 4;
+        const gap = badge.left - (stacked ? icon.right : label.right);
+        const inside = badge.left >= tab.left && badge.right <= tab.right + 0.5;
+        const clearOfLabel = !stacked || badge.bottom <= label.top + 2;
+        return inside && clearOfLabel && Math.abs(gap) <= 8 ? "beside" : JSON.stringify({ stacked, gap, inside, clearOfLabel });
+      }), `${path} at ${width}x${height}`).toBe("beside");
+    }
+  }
+});
