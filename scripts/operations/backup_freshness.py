@@ -20,6 +20,12 @@ def _t(value):
     return datetime.fromisoformat(value.replace('Z', '+00:00'))
 
 
+def _successful(runs):
+    return sorted((r for r in runs if r.get('event') == 'schedule'
+                   and r.get('status') == 'completed' and r.get('conclusion') == 'success'),
+                  key=lambda r: r['created_at'], reverse=True)
+
+
 def evaluate(runs, artifacts_by_run, now, max_age_hours):
     """runs: workflow run dicts; artifacts_by_run: {run_id: [artifact dicts]}."""
     scheduled = sorted((r for r in runs if r.get('event') == 'schedule'),
@@ -36,7 +42,7 @@ def evaluate(runs, artifacts_by_run, now, max_age_hours):
         problems.append(f"Latest scheduled run {latest['id']} was skipped (is DATABASE_BACKUP_ENABLED still true?).")
     elif outcome != 'success':
         problems.append(f"Latest scheduled run {latest['id']} ended '{outcome}'.")
-    good = [r for r in finished if r.get('conclusion') == 'success']
+    good = _successful(finished)
     if not good:
         problems.append('No successful scheduled backup run in the retrieved history.')
         return problems
@@ -52,6 +58,9 @@ def evaluate(runs, artifacts_by_run, now, max_age_hours):
             continue
         if current.get('expired'):
             problems.append(f"The {kind.rstrip('-')} artifact of run {newest['id']} has expired.")
+        if current['size_in_bytes'] <= 0:
+            problems.append(f"The {kind.rstrip('-')} artifact of run {newest['id']} is empty.")
+            continue
         before = _pick(artifacts_by_run.get(previous['id'], []), kind) if previous else None
         if before and before['size_in_bytes'] and current['size_in_bytes'] < MIN_SIZE_RATIO * before['size_in_bytes']:
             problems.append(f"The {kind.rstrip('-')} artifact shrank from {before['size_in_bytes']} to {current['size_in_bytes']} bytes.")
@@ -77,7 +86,7 @@ def main():
     try:
         runs = _get(f'repos/{repo}/actions/workflows/{WORKFLOW}/runs?event=schedule&per_page=10')['workflow_runs']
         arts = {r['id']: _get(f"repos/{repo}/actions/runs/{r['id']}/artifacts")['artifacts']
-                for r in runs[:3] if r.get('conclusion') == 'success'}
+                for r in _successful(runs)[:2]}
     except Exception as error:  # a check we could not make must not look healthy
         print(f'Could not check backups: {error}')
         return 2
