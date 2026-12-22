@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install GPG for Swiftly toolchain verification
-        run: sudo apt-get update && sudo apt-get install -y gnupg
+        run: bash scripts/operations/install-runner-package.sh gnupg
       # setup-swift v3 verifies the Swiftly archive before Swiftly imports keys.
       - name: Import Swift release signing keys
         run: |
