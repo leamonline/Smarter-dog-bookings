@@ -9,7 +9,8 @@
 //   genrsa -des3`. node:crypto reads it back with { key, passphrase }.
 // - Public key: SPKI PEM — this is what you upload to Meta.
 //
-// Writes ./flow-keys/{private,public}.pem (git-ignored) and prints the
+// Writes ./flow-keys/{private,public}.pem (git-ignored) and saves any
+// generated passphrase in an owner-only file. Prints the
 // exact commands to (a) set the Edge Function secrets and (b) upload the
 // public key to Meta. DELETE the local copies once secrets are set.
 
@@ -26,19 +27,22 @@ const { publicKey, privateKey } = generateKeyPairSync("rsa", {
 });
 
 const outDir = "flow-keys";
-mkdirSync(outDir, { recursive: true });
+// Refuse to overwrite a previous key pair or mix credentials across runs.
+mkdirSync(outDir, { mode: 0o700 });
+if (generatedPassphrase) {
+  writeFileSync(`${outDir}/passphrase`, passphrase, { mode: 0o600, flag: "wx" });
+}
 writeFileSync(`${outDir}/private.pem`, privateKey, { mode: 0o600 });
 writeFileSync(`${outDir}/public.pem`, publicKey, { mode: 0o644 });
 
 console.log(`\n✅ Wrote ${outDir}/private.pem and ${outDir}/public.pem (git-ignored).\n`);
 if (generatedPassphrase) {
-  console.log("🔑 Generated passphrase (store it — you need it as FLOW_PASSPHRASE):\n");
-  console.log(`   ${passphrase}\n`);
+  console.log("Store flow-keys/passphrase securely before deleting the local files.");
 }
 console.log("Next steps:\n");
 console.log("1) Set the Edge Function secrets (private key + passphrase):");
 console.log('   supabase secrets set --project-ref "<project-ref>" FLOW_PRIVATE_KEY="$(cat flow-keys/private.pem)"');
-console.log(`   supabase secrets set --project-ref "<project-ref>" FLOW_PASSPHRASE="${generatedPassphrase ? passphrase : "<your-passphrase>"}"\n`);
+console.log(`   supabase secrets set --project-ref "<project-ref>" FLOW_PASSPHRASE="${generatedPassphrase ? "$(cat flow-keys/passphrase)" : "$FLOW_PASSPHRASE"}"\n`);
 console.log("2) Upload the PUBLIC key to Meta (replace PHONE_NUMBER_ID + TOKEN):");
 console.log(
   "   curl -X POST 'https://graph.facebook.com/v22.0/PHONE_NUMBER_ID/whatsapp_business_encryption' \\",

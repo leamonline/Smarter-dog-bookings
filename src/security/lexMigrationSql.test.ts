@@ -16,10 +16,9 @@
  * backslashes; a quoted identifier may contain anything.
  */
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const LEXER = join(process.cwd(), "scripts", "lex-migration-sql.pl");
+const LEXER = "./scripts/lex-migration-sql.pl";
 
 function lex(mode: "skeleton" | "executed" | "check", input: string) {
   const result = spawnSync("perl", [LEXER, mode], { input, encoding: "utf8" });

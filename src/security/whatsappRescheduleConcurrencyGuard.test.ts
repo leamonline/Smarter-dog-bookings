@@ -13,10 +13,7 @@ import { describe, expect, it } from "vitest";
 
 const script = "scripts/verify-whatsapp-reschedule-concurrency.sh";
 const capacityScript = "scripts/verify-capacity-concurrency.sh";
-const concurrencyDriver = join(
-  process.cwd(),
-  "scripts/postgres-concurrency-driver.sh",
-);
+const concurrencyDriver = "./scripts/postgres-concurrency-driver.sh";
 
 function runGate(overrides: NodeJS.ProcessEnv = {}) {
   const env = { ...process.env };

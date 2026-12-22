@@ -226,7 +226,7 @@ function AppointmentCard({ humanId, upcomingBookings, visitBookings, bookings, d
 
   const handleCancelConfirm = async () => {
     const rawReason = reason === "Other" ? otherReason.trim() : reason;
-    const cleaned = rawReason.replace(/<[^>]*>/g, "").slice(0, 500);
+    const cleaned = rawReason.split(/<[^<>]*>/).join("").replace(/[<>]/g, "").trim().slice(0, 500);
     if (!cleaned) return;
     setSaving(true);
     setCancelError(null);
