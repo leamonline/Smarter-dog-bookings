@@ -11,20 +11,17 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-function buildConsentScript(config: {
-  supabaseUrl: string;
-  publishableKey: string;
-  clientId: string;
-}): string {
-  const safeJson = JSON.stringify(config).replaceAll("<", "\\u003c");
-  return `(function () {
-  var CFG = ${safeJson};
+const CONSENT_SCRIPT = `(function () {
+  var app = document.getElementById("app");
+  var CFG = {
+    supabaseUrl: app.getAttribute("data-supabase-url") || "",
+    publishableKey: app.getAttribute("data-publishable-key") || "",
+    clientId: app.getAttribute("data-client-id") || ""
+  };
   var params = new URLSearchParams(window.location.search);
   var authorizationId = params.get("authorization_id") || "";
   var session = null;
   var authDetails = null;
-
-  var app = document.getElementById("app");
 
   function el(tag, props, children) {
     var node = document.createElement(tag);
@@ -285,7 +282,8 @@ function buildConsentScript(config: {
 
   renderSignIn("");
 })();`;
-}
+
+const CONSENT_SCRIPT_HASH = createHash("sha256").update(CONSENT_SCRIPT).digest("base64");
 
 export function renderConsentPage(env: NodeJS.ProcessEnv = process.env): {
   html: string;
@@ -293,11 +291,9 @@ export function renderConsentPage(env: NodeJS.ProcessEnv = process.env): {
 } {
   const { supabaseUrl, publishableKey } = resolveSupabaseConfig(env);
   const clientId = env.MCP_OAUTH_CLIENT_ID?.trim() ?? "";
-  const script = buildConsentScript({ supabaseUrl, publishableKey, clientId });
-  const scriptHash = createHash("sha256").update(script).digest("base64");
   const csp = [
     "default-src 'none'",
-    `script-src 'sha256-${scriptHash}'`,
+    `script-src 'sha256-${CONSENT_SCRIPT_HASH}'`,
     "style-src 'unsafe-inline'",
     `connect-src 'self' ${supabaseUrl}`,
     "base-uri 'none'",
@@ -306,6 +302,9 @@ export function renderConsentPage(env: NodeJS.ProcessEnv = process.env): {
   ].join("; ");
 
   const title = escapeHtml("Smarter Dog · Connect ChatGPT");
+  const escapedSupabaseUrl = escapeHtml(supabaseUrl);
+  const escapedPublishableKey = escapeHtml(publishableKey);
+  const escapedClientId = escapeHtml(clientId);
   const html = `<!doctype html>
 <html lang="en-GB">
 <head>
@@ -350,9 +349,9 @@ export function renderConsentPage(env: NodeJS.ProcessEnv = process.env): {
 <body>
 <main>
   <div class="brand">Smarter Dog Grooming</div>
-  <div id="app" aria-live="polite"><h1>Loading…</h1></div>
+  <div id="app" aria-live="polite" data-supabase-url="${escapedSupabaseUrl}" data-publishable-key="${escapedPublishableKey}" data-client-id="${escapedClientId}"><h1>Loading…</h1></div>
 </main>
-<script>${script}</script>
+<script>${CONSENT_SCRIPT}</script>
 </body>
 </html>`;
 
