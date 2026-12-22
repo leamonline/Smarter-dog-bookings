@@ -1,4 +1,5 @@
 import { AlertTriangle, ArrowRight, Info } from "lucide-react";
+import { Badge } from "../../ui/Badge.jsx";
 import { SizeDot } from "../../ui/SizeDot.jsx";
 
 const SIZES = [
@@ -8,7 +9,9 @@ const SIZES = [
   [null, "Unknown"],
 ];
 
-export function DirectoryHeaderKey() {
+/** `cards="dogs"` explains the dog cards' two alert triangles and INCOMPLETE pill. */
+export function DirectoryHeaderKey({ cards = "customers" }) {
+  const dogs = cards === "dogs";
   return (
     <details className="group static shrink-0 sm:relative">
       <summary
@@ -34,18 +37,41 @@ export function DirectoryHeaderKey() {
         </div>
 
         <ul className="mt-3 space-y-2 border-t border-slate-100 pt-3 text-xs font-semibold text-slate-600">
-          <li className="flex items-center gap-2">
-            <AlertTriangle aria-hidden="true" size={15} className="shrink-0 text-brand-coral" />
-            Safety or care information needs attention
-          </li>
-          <li className="flex items-center gap-2">
-            <span aria-hidden="true" className="inline-flex h-5 items-center rounded-full bg-brand-yellow/40 px-2 text-[9px] font-extrabold uppercase text-brand-ink">Missing</span>
-            Core profile information needs completing
-          </li>
-          <li className="flex items-center gap-2">
-            <ArrowRight aria-hidden="true" size={15} className="shrink-0 text-brand-ink" />
-            Open the full profile
-          </li>
+          {dogs ? (
+            <>
+              <li className="flex items-center gap-2">
+                <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full border border-brand-coral-dark bg-brand-coral-dark text-white">
+                  <AlertTriangle size={13} />
+                </span>
+                High-risk alert. Press it to read the list
+              </li>
+              <li className="flex items-center gap-2">
+                <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full border border-brand-mustard bg-feedback-warning-tint text-feedback-warning-ink">
+                  <AlertTriangle size={13} />
+                </span>
+                Take care. Press it to read the list
+              </li>
+              <li className="flex items-center gap-2">
+                <Badge aria-hidden="true" tone="warning" size="xs" uppercase className="h-5 shrink-0">Incomplete</Badge>
+                Size or breed needs completing
+              </li>
+            </>
+          ) : (
+            <>
+              <li className="flex items-center gap-2">
+                <AlertTriangle aria-hidden="true" size={15} className="shrink-0 text-brand-coral" />
+                Safety or care information needs attention
+              </li>
+              <li className="flex items-center gap-2">
+                <span aria-hidden="true" className="inline-flex h-5 items-center rounded-full bg-brand-yellow/40 px-2 text-[9px] font-extrabold uppercase text-brand-ink">Missing</span>
+                Core profile information needs completing
+              </li>
+              <li className="flex items-center gap-2">
+                <ArrowRight aria-hidden="true" size={15} className="shrink-0 text-brand-ink" />
+                Open the full profile
+              </li>
+            </>
+          )}
         </ul>
       </div>
     </details>

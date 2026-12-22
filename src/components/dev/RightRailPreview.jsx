@@ -60,8 +60,8 @@ const fixtures = {
       icon: MessageCircle,
       pillLabel: "Needs reply",
       primaryNumber: 5,
-      subtitle: "oldest 4 hours ago",
-      ariaLabel: "WhatsApp inbox, 5 messages need reply, oldest 4 hours ago",
+      subtitle: "awaiting reply",
+      ariaLabel: "WhatsApp inbox, 5 awaiting reply",
       cta: { label: "Open inbox", onClick: noop },
       aiBlock: (
         <div className="bg-white rounded-tile p-3 border border-emerald-100 text-xs text-slate-700 leading-relaxed">

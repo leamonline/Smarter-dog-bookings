@@ -18,15 +18,19 @@ export interface PendingSignup {
   submittedAt: string;
   dogs: { id: string; name: string }[];
 }
-export interface SignupReview extends PendingSignup { activeDogs: SignupDog[] }
+export interface SignupReview extends PendingSignup {
+  activeDogs: SignupDog[];
+  /** They texted STOP, so a decline text must not be offered. */
+  smsOptedOut?: boolean;
+}
 export interface SignupPage { customers: PendingSignup[]; total: number }
 export const SIGNUP_PAGE_SIZE = 5;
-const HUMAN_COLUMNS = "id, name, surname, phone, email, signup_submitted_at, dogs(id, name)";
+const HUMAN_COLUMNS = "id, name, surname, phone, email, sms_opted_out, signup_submitted_at, dogs(id, name)";
 const DOG_COLUMNS = "id, name, breed, size, reported_size, signup_dog_photos(photo)";
 
 interface HumanRow {
   id: string; name: string | null; surname: string | null;
-  phone: string | null; email: string | null; signup_submitted_at: string;
+  phone: string | null; email: string | null; sms_opted_out?: boolean | null; signup_submitted_at: string;
   dogs: { id: string; name: string | null }[];
 }
 function toSignup(row: HumanRow): PendingSignup {
@@ -70,7 +74,31 @@ export async function getSignupReview(client: SupabaseClient<Database>, humanId:
     });
     if (rows.length < pageSize) break;
   }
-  return { ...toSignup(data as unknown as HumanRow), activeDogs };
+  const row = data as unknown as HumanRow;
+  return { ...toSignup(row), activeDogs, smsOptedOut: row.sms_opted_out === true };
+}
+
+/**
+ * Did the decline land? `reject_customer_signup` returns nothing, and quietly
+ * changes nothing when someone else approved the signup first, so the row is
+ * read back before anyone is told they were declined.
+ */
+export async function isSignupDeclined(client: SupabaseClient, humanId: string): Promise<boolean> {
+  const { data, error } = await client.from("humans").select("approved_at, archived_at")
+    .eq("id", humanId).maybeSingle();
+  if (error) throw new Error("Couldn't confirm the decline.");
+  return Boolean(data && data.archived_at && !data.approved_at);
+}
+
+/**
+ * Undo a decline: the signup goes back into the queue. The database keeps the
+ * "Signup rejected" note on their history; nothing here removes it.
+ */
+export async function restoreDeclinedSignup(client: SupabaseClient, humanId: string): Promise<void> {
+  const { data, error } = await client.from("humans").update({ archived_at: null })
+    .eq("id", humanId).is("approved_at", null).not("archived_at", "is", null)
+    .select("id").maybeSingle();
+  if (error || !data) throw new Error("Couldn't undo the decline. Please try again.");
 }
 
 /** Staff RLS remains the write boundary. Never overwrite a changed breed/size. */

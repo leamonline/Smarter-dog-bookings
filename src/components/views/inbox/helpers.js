@@ -9,6 +9,7 @@ import { conversationWhatsappStop } from "../../../engine/whatsappReenable";
 import { titleCase } from "../../../utils/text";
 import { formatPhoneForDisplay } from "../../../utils/phone.js";
 import { isPlaceholderName } from "../../../engine/customerName";
+import { customerWroteLast } from "../../../engine/awaitingReply";
 
 // "09:30" if today, "Yesterday" if yesterday, "12 May" otherwise.
 export function formatWhen(iso) {
@@ -192,22 +193,16 @@ export function findOpenWindowConversation(conversations, human, nowMs = Date.no
   return best;
 }
 
-export function isAwaitingReply(conv) {
-  if (!conv?.last_inbound_at || conv.closed_at) return false;
-  if (!conv.last_outbound_at) return true;
-  return new Date(conv.last_inbound_at).getTime() > new Date(conv.last_outbound_at).getTime();
-}
-
 export function isWindowClosingSoon(conv, nowMs = Date.now()) {
   if ((conv?.channel ?? "whatsapp") !== "whatsapp") return false;
-  if (!isAwaitingReply(conv)) return false;
+  if (!customerWroteLast(conv)) return false;
   if (!isWindowOpen(conv.last_inbound_at, nowMs)) return false;
   return windowRemainingMs(conv.last_inbound_at, nowMs) <= CLOSING_SOON_MS;
 }
 
 export function inboxWindowBadge(conv, nowMs = Date.now()) {
   if ((conv?.channel ?? "whatsapp") !== "whatsapp" || conversationWhatsappStop(conv).kind !== "none") return null;
-  if (!isAwaitingReply(conv)) return null;
+  if (!customerWroteLast(conv)) return null;
   if (!isWindowOpen(conv.last_inbound_at, nowMs)) {
     return {
       kind: "template_needed",

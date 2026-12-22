@@ -8,7 +8,7 @@ vi.mock("../hooks/useInboxMessageSearch.js", () => ({
 }));
 
 const chats = [
-  { id: "open", humans: { name: "Anna" }, unread_count: 4, has_failed_message: true },
+  { id: "open", humans: { name: "Anna" }, unread_count: 4, last_inbound_at: new Date().toISOString(), has_failed_message: true },
   { id: "other", humans: { name: "Annette" }, has_failed_message: true },
   { id: "done", humans: { name: "Anne" }, closed_at: "2026-12-10" },
 ];
@@ -18,7 +18,7 @@ function renderList() {
     conversations, isAppThreadId: () => false,
   }), {
     initialProps: chats,
-    wrapper: ({ children }) => <MemoryRouter initialEntries={["/inbox?filter=unread"]}>{children}</MemoryRouter>,
+    wrapper: ({ children }) => <MemoryRouter initialEntries={["/inbox?filter=awaiting"]}>{children}</MemoryRouter>,
   });
 }
 
@@ -28,7 +28,7 @@ it("restores the open queue after global search and cancels picking on each quer
   expect(result.current.listFilter).toBe("all");
   act(() => result.current.setSearchQuery("Ann"));
   expect(result.current.displayedConversations).toEqual(chats);
-  expect(result.current.filterCounts).toEqual({ all: 2, unread: 1, done: 1 });
+  expect(result.current.filterCounts).toEqual({ all: 2, awaiting: 1, done: 1 });
   act(() => result.current.startSelecting("done"));
   act(() => result.current.setSearchQuery("Anne"));
   expect(result.current.selecting).toBe(false);
@@ -45,7 +45,7 @@ it("prunes resolved failures and never restores hidden picks as data changes aga
   expect([...result.current.selectedIds]).toEqual(["other"]);
   rerender(chats);
   expect([...result.current.selectedIds]).toEqual(["other"]);
-  act(() => result.current.chooseMode("awaiting"));
+  act(() => result.current.chooseMode("unread"));
   expect(result.current.selecting).toBe(false);
   expect(result.current.selectedIds.size).toBe(0);
 });

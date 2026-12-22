@@ -596,7 +596,12 @@ export function buildReportInsights(stats: ReturnType<typeof computeReportStats>
 // -- Hook --------------------------------------------------------------------
 
 export function useReportsData(days: number, source?: SalonReportSource) {
-  const [loading, setLoading] = useState(true);
+  const [fetching, setFetching] = useState(true);
+  // Which period the figures below belong to. A period change is "loading"
+  // from its first render, so one period's figures never paint under another's
+  // heading while the effect catches up.
+  const [settledDays, setSettledDays] = useState<number | null>(null);
+  const loading = fetching || settledDays !== days;
   const [error, setError] = useState<string | null>(null);
   const [reportSource, setReportSource] =
     useState<ReportSourceData>(EMPTY_REPORT_SOURCE);
@@ -627,13 +632,14 @@ export function useReportsData(days: number, source?: SalonReportSource) {
           setDaySettingsLevers({});
           setBookingEvents([]);
           setError(null);
-          setLoading(false);
+          setSettledDays(days);
+          setFetching(false);
         }
         return;
       }
 
       const client = supabase;
-      setLoading(true);
+      setFetching(true);
       setError(null);
       try {
         const since = new Date();
@@ -753,10 +759,16 @@ export function useReportsData(days: number, source?: SalonReportSource) {
       } catch (err) {
         if (!controller.signal.aborted) {
           logger.error("ReportsView: failed to load data", err);
+          // The figures held here belong to another period. Drop them, so a
+          // failure shows as a failure and not as the wrong numbers.
+          setReportSource(EMPTY_REPORT_SOURCE);
           setError(err instanceof Error ? err.message : "Failed to load reports data");
         }
       }
-      if (!controller.signal.aborted) setLoading(false);
+      if (!controller.signal.aborted) {
+        setSettledDays(days);
+        setFetching(false);
+      }
     }
 
     load();

@@ -68,6 +68,8 @@ export function DogsPanel({
   dogsByHumanId,
   trustedOwnerIds = [],
   bookingsByDate,
+  // "loading" | "error" | "ready": whether this customer's dogs have been read.
+  state = "ready",
   onClose,
   onOpenDog,
   // Optional action row rendered at the foot of the panel (e.g. the
@@ -120,8 +122,13 @@ export function DogsPanel({
 
   return (
     <PanelShell eyebrow="Dogs" icon={DogIcon} accent="teal">
+      {state !== "ready" && (
+        <div role="status" className="text-sm text-ink-muted">
+          {state === "loading" ? "Loading dogs…" : "Dogs didn’t load. Close this profile and open it again."}
+        </div>
+      )}
       {ownedDogs.length === 0 && trustedDogs.length === 0 ? (
-        <div className="text-sm text-slate-400 italic">No dogs linked yet.</div>
+        state === "ready" && <div className="text-sm text-ink-muted italic">No dogs linked yet.</div>
       ) : (
         <>
           {ownedDogs.length > 0 && (

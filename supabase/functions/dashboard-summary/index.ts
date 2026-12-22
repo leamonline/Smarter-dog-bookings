@@ -22,6 +22,11 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
+import {
+  AWAITING_REPLY_COLUMNS,
+  awaitingReplyCutoff,
+  isAwaitingReply,
+} from "../_shared/awaitingReply.ts";
 import { isCreditExhausted, reportAiCreditExhausted } from "../_shared/aiCreditAlert.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -83,20 +88,21 @@ async function fetchAwaiting(supabase: SupabaseClient): Promise<{
 }> {
   // Limit to 25 — beyond that the summary degrades from "useful" to
   // "wall of names" and Claude tokens get expensive without value.
+  const now = Date.now();
   const { data, error } = await supabase
     .from("whatsapp_conversations")
     .select(
-      "id, last_customer_text, last_inbound_at, updated_at, humans:human_id(name, surname)",
+      `${AWAITING_REPLY_COLUMNS}, last_customer_text, updated_at, humans:human_id(name, surname, whatsapp_opted_out)`,
     )
-    .gt("unread_count", 0)
     .is("closed_at", null)
-    .order("last_inbound_at", { ascending: false, nullsFirst: false })
-    .limit(25);
+    .gte("last_inbound_at", awaitingReplyCutoff(now))
+    .order("last_inbound_at", { ascending: false, nullsFirst: false });
   if (error) {
     console.error("fetchAwaiting error:", error);
     return { conversations: [], computedAgainst: null };
   }
-  const conversations = (data ?? []).map((c: any) => {
+  const awaiting = (data ?? []).filter((c: any) => isAwaitingReply(c, now)).slice(0, 25);
+  const conversations = awaiting.map((c: any) => {
     const human = c.humans;
     const name = [human?.name, human?.surname].filter(Boolean).join(" ").trim();
     return {
@@ -106,7 +112,7 @@ async function fetchAwaiting(supabase: SupabaseClient): Promise<{
       last_at: c.last_inbound_at ?? null,
     };
   });
-  const computedAgainst = (data ?? []).reduce<string | null>((max, c: any) => {
+  const computedAgainst = awaiting.reduce<string | null>((max, c: any) => {
     const v = c.updated_at;
     if (!v) return max;
     return !max || v > max ? v : max;

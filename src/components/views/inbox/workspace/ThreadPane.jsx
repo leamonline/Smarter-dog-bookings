@@ -44,6 +44,8 @@ function ReviewWarning({ draft }) {
 export function ThreadPane({
   selectedId,
   hasConversations,
+  // "loading" | "error" | "ready": only a finished, empty list may say so.
+  listState = "ready",
   conversation,
   messages,
   draft,
@@ -236,10 +238,17 @@ export function ThreadPane({
   }, [selectedId, pinToLatest]);
 
   if (!selectedId) {
+    // The list beside this pane says "Loading messages…" or shows the error
+    // with its Try again, so this side stays quiet instead of guessing.
+    const listLoading = listState === "loading";
     return (
-      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-slate-500">
-          {!hasConversations
+      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" aria-busy={listLoading || undefined}>
+        <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-ink-muted">
+          {listLoading
+            ? null
+            : listState === "error"
+            ? "Messages didn’t load."
+            : !hasConversations
             ? "Nothing here yet — when a customer messages your WhatsApp number, the thread will open here."
             : "Pick a conversation to see the thread."}
         </div>

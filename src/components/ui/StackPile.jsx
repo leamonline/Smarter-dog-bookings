@@ -9,10 +9,11 @@ export function StackPile({ top, height, count, zIndex, onClose }) {
         data-stack-pile
         aria-label={`Return to the day — ${count} other ${count === 1 ? "appointment" : "appointments"}`}
         onClick={onClose}
-        className="flex w-full items-end justify-center rounded-card pb-2 text-brand-ink/75 outline-none hover:text-brand-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink"
+        className="flex w-full items-end justify-center gap-1.5 rounded-card pb-3 text-[13.5px] font-semibold text-brand-ink/75 outline-none hover:text-brand-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink"
         style={{ height }}
       >
         <ChevronUp size={20} aria-hidden="true" />
+        Return to the day
       </button>
     </div>
   );

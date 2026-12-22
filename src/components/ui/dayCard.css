@@ -20,20 +20,62 @@
   .wallet-drawer { transition: none; }
 }
 
-/* The checklist circle sits in the strip's first 46px, beside the head button
-   rather than inside it, so it can be a button of its own. */
+/* The checklist circle is a picture in the strip's first 40px. A tap on it is
+   a tap on the strip. */
 .wallet-mark {
   position: absolute;
   z-index: 1;
-  top: calc(var(--stack-strip-height, 72px) / 2 - 22px);
-  left: 2px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
+  top: calc(var(--stack-strip-height, 72px) / 2 - 13px);
+  left: 7px;
+  pointer-events: none;
 }
-.wallet-appointment[data-has-mark="true"] > .wallet-strip { padding-left: 46px; }
+.wallet-appointment[data-has-mark="true"] > .wallet-strip { padding-left: 40px; }
+
+/* The next step sits beside the head button rather than inside it, so it can
+   be a button of its own. One width for every label keeps them in a column. */
+.wallet-step {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--stack-strip-height, 72px) / 2 - 22px);
+  right: 10px;
+  width: var(--wallet-step-width);
+  min-height: 44px;
+  line-height: 1.2;
+}
+.wallet-appointment { --wallet-step-width: 5.75rem; }
+.wallet-appointment[data-has-step="true"] > .wallet-strip { padding-right: calc(var(--wallet-step-width) + 20px); }
+/* A narrow card gives the space to the dog; "Mark ready" takes two lines. */
+@media (max-width: 599px) {
+  .wallet-appointment { --wallet-step-width: 4.5rem; }
+}
+
+/* When the open card is taller than the screen, its next step waits at the
+   bottom of the scrolling details and drops into its own place once reached.
+   Its place in the page, and so in the tab order, never changes. */
+.wallet-details { --details-bg: var(--card-tint); }
+.day-wallet-stack[data-split="true"] .wallet-details { --details-bg: white; }
+.wallet-details-scroll { scroll-padding-bottom: 72px; }
+.wallet-details-scroll > :is([data-stack-actions="progress"], [data-checkout-step="pay"]) {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--details-bg);
+}
+/* A fade over whatever is cut off, so it reads as "more below". At the end of
+   the details it lies on the card's own background and cannot be seen. */
+.wallet-details-scroll > :is([data-stack-actions="progress"], [data-checkout-step="pay"])::before,
+.wallet-details-scroll::after {
+  content: "";
+  display: block;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--details-bg));
+}
+.wallet-details-scroll > :is([data-stack-actions="progress"], [data-checkout-step="pay"])::before {
+  position: absolute;
+  inset: auto 0 100%;
+  height: 14px;
+}
+.wallet-details-scroll::after { position: sticky; bottom: 0; height: 14px; }
 .day-wallet-stack[data-split="true"] .wallet-appointment[data-lifted="false"] { position: relative; }
 .day-wallet-stack[data-split="true"] .wallet-appointment[data-lifted="true"] > .wallet-mark { display: none; }
 .day-wallet-stack[data-split="true"] .wallet-appointment[data-lifted="true"] > .wallet-strip { padding-left: 12px; }

@@ -1,8 +1,9 @@
 // Guard tests for the unified Settings save model (P1 batch C): switching
 // tabs while an explicit-save tab has unsaved edits must warn first.
 
-import { render, screen } from "@testing-library/react";
+import { act, render as rtlRender, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("../../contexts/ToastContext.jsx", () => ({
@@ -11,6 +12,26 @@ vi.mock("../../contexts/ToastContext.jsx", () => ({
 vi.mock("../../supabase/client", () => ({ supabase: null }));
 
 import { SettingsView } from "./SettingsView.jsx";
+
+let goBack;
+function Address() {
+  const navigate = useNavigate();
+  goBack = () => act(async () => { navigate(-1); });
+  return <output data-testid="address">{useLocation().pathname}</output>;
+}
+const address = () => screen.getByTestId("address").textContent;
+
+// The view reads its section from the address, so it always needs a router.
+function render(ui, at = "/settings") {
+  return rtlRender(
+    <MemoryRouter initialEntries={[at]}>
+      <Routes>
+        <Route path="/settings/:section?" element={ui} />
+      </Routes>
+      <Address />
+    </MemoryRouter>,
+  );
+}
 
 function setViewportMobile(mobile) {
   window.matchMedia = vi.fn().mockImplementation((query) => ({
@@ -135,3 +156,81 @@ describe("SettingsView Team tab", () => {
   });
 });
 
+describe("SettingsView addresses", () => {
+  beforeEach(() => setViewportMobile(false));
+  const selected = () => screen.getByRole("tab", { selected: true }).textContent;
+
+  it("opens the section named in the address", () => {
+    render(<SettingsView {...baseProps()} />, "/settings/notifications");
+    expect(selected()).toBe("Notifications");
+    expect(screen.getByText("What we send and when")).toBeInTheDocument();
+  });
+
+  it("still opens Your Business at plain /settings", () => {
+    render(<SettingsView {...baseProps()} />);
+    expect(selected()).toBe("Your Business");
+    expect(address()).toBe("/settings");
+  });
+
+  it("gives every section its own address", async () => {
+    const user = userEvent.setup();
+    render(<SettingsView {...baseProps()} staffProfile={{ id: "s1", role: "owner", display_name: "Leam" }} />);
+    const seen = new Set();
+    for (const tab of screen.getAllByRole("tab").reverse()) {
+      await user.click(tab);
+      expect(tab).toHaveAttribute("aria-selected", "true");
+      seen.add(address());
+    }
+    expect(seen.size).toBe(12);
+  });
+
+  it("goes back to the previous section with the browser's Back", async () => {
+    const user = userEvent.setup();
+    render(<SettingsView {...baseProps()} />, "/settings/capacity");
+    await user.click(screen.getByRole("tab", { name: "Notifications" }));
+    await goBack();
+    expect(selected()).toBe("Capacity Engine");
+  });
+
+  it.each(["/settings/nonsense", "/settings/team"])("sends staff from %s to plain /settings", (at) => {
+    render(<SettingsView {...baseProps()} />, at);
+    expect(address()).toBe("/settings");
+    expect(selected()).toBe("Your Business");
+  });
+
+  it("asks before Back throws away unsaved edits, and 'Keep editing' puts the address right", async () => {
+    const user = userEvent.setup();
+    render(<SettingsView {...baseProps()} />, "/settings/capacity");
+    await user.click(screen.getByRole("tab", { name: "Your Account" }));
+    await user.type(screen.getByPlaceholderText("e.g. Sarah"), "!");
+
+    await goBack();
+    expect(screen.getByText(/discard unsaved changes/i)).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Sarah!")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(address()).toBe("/settings/account");
+    expect(screen.getByDisplayValue("Sarah!")).toBeInTheDocument();
+
+    await goBack();
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(address()).toBe("/settings/capacity");
+    expect(selected()).toBe("Capacity Engine");
+    expect(screen.queryByText(/discard unsaved changes/i)).not.toBeInTheDocument();
+  });
+
+  it("offers the same sections in the phone picker, behind the same guard", async () => {
+    const user = userEvent.setup();
+    render(<SettingsView {...baseProps()} />);
+    const picker = screen.getByRole("combobox", { name: "Settings section" });
+    expect([...picker.options].map((o) => o.text)).toEqual(screen.getAllByRole("tab").map((t) => t.textContent));
+
+    await user.selectOptions(picker, "Your Account");
+    expect(address()).toBe("/settings/account");
+    await user.type(screen.getByPlaceholderText("e.g. Sarah"), "!");
+    await user.selectOptions(picker, "Notifications");
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(picker).toHaveDisplayValue("Your Account");
+    expect(address()).toBe("/settings/account");
+  });
+});

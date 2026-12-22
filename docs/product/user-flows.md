@@ -57,9 +57,19 @@ Opening a third card closes the one that has been open longest. Long lists
 scroll inside their card, leaving the header in place. WhatsApp Inbox, Reminders,
 Waitlist and To-do List stay visible even when their counts are zero.
 
+## Settings sections
+
+Each Settings section has its own address, such as `/staff/settings/notifications`,
+so it can be bookmarked, refreshed and shared. Plain `/staff/settings` opens Your
+Business, and an unknown address (or Team, for anyone but an owner) goes there too.
+From 768px the sections are a list down the side; below that they are a picker.
+Leaving a section with unsaved edits asks first, including with the browser's Back.
+
 ## Staff calendar subscription
 
-Staff can subscribe to the appointment feed from Settings. Each event is titled
+Staff can subscribe to the appointment feed from Settings. The link works without
+signing in, so it stays hidden until someone presses Reveal link; Copy link works
+while it is hidden. Each event is titled
 `Dog | Breed | Service - Owner`; missing breed or owner details are omitted
 without leaving empty separators. The event includes the salon name, address
 and map coordinates, a link to [smarterdog.co.uk](https://smarterdog.co.uk), and
@@ -269,14 +279,23 @@ with append-only attempts, and staff reschedule does not create that intent.
 
 ### Inbox triage
 
-**Open N** is the default and shows every open chat. **Unread N** shows
-the open chats with unread messages. **Done** shows closed chats. Counts
-are conversations and stay fixed during filtering and search. Today’s
-unread link still opens Unread. Old filter links fall back to Open.
+**Awaiting reply** has one meaning everywhere: the customer wrote last, staff
+have not replied (whether or not the message was read), and that message is no
+more than 14 days old. A chat marked Done or a number that said STOP is not
+awaiting. The rule is `isAwaitingReply` in
+`supabase/functions/_shared/awaitingReply.ts`. The navigation badge, Today, the
+Bookings inbox panel and the Inbox all show that one count. An older chat
+leaves the count but stays under Open. Only the Inbox shows how long a chat has
+waited.
 
-**Filters** offers one open queue at a time, even from Unread or Done.
-**All open** resets it. **Awaiting reply** uses the latest inbound and outbound
-times. **AI review** includes pending drafts, booking proposals and human
+**Open N** is the default and shows every open chat. **Awaiting reply N** shows
+the open chats in that count. **Done** shows closed chats. Counts are
+conversations and stay fixed during filtering and search. Today’s link opens
+Awaiting reply. Old filter links, including Unread, fall back to Open.
+
+**Filters** offers one open queue at a time, even from Awaiting reply or Done.
+**All open** resets it. **Unread** lists chats with unread messages of any age.
+**AI review** includes pending drafts, booking proposals and human
 review flags. **Not sent** lists chats with unresolved delivery failures.
 **Needs you** combines those queues and unread chats, with failures first,
 then human review, then the oldest likely unanswered requests. The request
@@ -290,9 +309,6 @@ with failures, including stopped numbers. It remains available during search,
 selection and other views. It clears the search and selection and shows Open
 with Not sent selected. It performs no conversation action. Closed chats
 retain their own failure cue. STOP stays in the thread banner.
-
-The navigation badge counts open WhatsApp and SMS conversations with unread
-messages.
 
 Opening a row with a failed send focuses the failed message. When WhatsApp
 requires a template, staff can open the approved template picker. A stopped
@@ -429,6 +445,18 @@ Implemented for issue #782, verified against synthetic data and merged on
 5. The receipt distinguishes customer approval from the welcome-message
    outcome. Provider acceptance is not delivery confirmation. Unknown outcomes
    require checking messaging before retrying; the panel does not resend.
+6. Decline opens a confirmation in the same panel with a suggested text that
+   staff can rewrite, and an optional private reason. Nothing is sent until
+   staff press Decline and send; Decline, no text sends nothing. The panel
+   checks they are still waiting, calls `reject_customer_signup`, reads the row
+   back, and only then hands the text to `sms-send`. A number that has texted
+   STOP, a landline or a missing number gets no text, and the panel says why.
+   "Try the text again" appears only after a clear refusal, never when the
+   outcome is unknown. Undo puts them back in the queue; it cannot take back a
+   text, and the "Signup rejected" note stays on their history. The customer
+   portal still shows a declined customer the "we're reviewing you" screen.
+7. Whenever Save for later is unavailable, the panel says why. There is nothing
+   to save until a size is chosen: sizes are the only thing this step stores.
 
 Existing profile approval, rejection and duplicate-linking paths remain
 available. No booking policy, database schema or notification delivery semantics

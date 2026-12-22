@@ -8,24 +8,27 @@
  */
 import { conversationWhatsappStop, type ConversationStopInput } from "../../../../engine/whatsappReenable";
 import { unansweredRequestSince, type RequestTail } from "../../../../lib/whatsapp/unansweredRequest";
-import { displayName, isAwaitingReply } from "../helpers.js";
+import { isAwaitingReply, type AwaitingReplyInput } from "../../../../engine/awaitingReply";
+import { displayName } from "../helpers.js";
 import { sortByLastMessage } from "./inboxListGrouping";
 
-/** Unread is a subset of Open. Done contains only closed chats. */
-export const INBOX_LIST_FILTERS = ["all", "unread", "done"] as const;
+/** Awaiting reply is a subset of Open and matches the navigation badge.
+ *  Done contains only closed chats. */
+export const INBOX_LIST_FILTERS = ["all", "awaiting", "done"] as const;
 
 export type InboxListFilter = (typeof INBOX_LIST_FILTERS)[number];
 
 /** Labels used by the summary line and the empty state. */
 export const INBOX_FILTER_LABELS: Record<InboxListFilter, string> = {
   all: "open conversations",
-  unread: "unread conversations",
+  awaiting: "conversations awaiting reply",
   done: "closed conversations",
 };
 
 /** The list-row fields the modes read (a structural subset of the
  *  useWhatsAppInbox conversation row). */
-export interface InboxListConversation extends ConversationStopInput, RequestTail {
+export interface InboxListConversation extends Omit<ConversationStopInput, "humans">, RequestTail {
+  humans?: (ConversationStopInput["humans"] & AwaitingReplyInput["humans"]) | null;
   has_pending_draft?: boolean;
   has_pending_booking_action?: boolean;
   needs_human_review?: boolean;
@@ -57,14 +60,15 @@ function isUnread(conversation: InboxListConversation): boolean {
 export function countInboxFilters<T extends InboxListConversation>(
   active: T[],
   closed: T[],
+  nowMs: number,
 ): Record<InboxListFilter, number> {
-  return { all: active.length, unread: active.filter(isUnread).length, done: closed.length };
+  return { all: active.length, awaiting: active.filter((c) => isAwaitingReply(c, nowMs)).length, done: closed.length };
 }
 
 export const OPEN_MODES = {
   all: "All open",
   needs: "Needs you",
-  awaiting: "Awaiting reply",
+  unread: "Unread",
   review: "AI review",
   failed: "Not sent",
 } as const;
@@ -74,17 +78,18 @@ function review(c: InboxListConversation) {
   return c.has_pending_draft || c.has_pending_booking_action || c.needs_human_review;
 }
 
-function matchesMode(c: InboxListConversation, mode: OpenMode) {
+function matchesMode(c: InboxListConversation, mode: OpenMode, nowMs: number) {
   if (mode === "all") return true;
+  if (mode === "unread") return isUnread(c);
   if (mode === "failed") return c.has_failed_message;
   if (mode === "review") return review(c);
   if (conversationWhatsappStop(c).kind !== "none") return false;
-  return isAwaitingReply(c) || (mode === "needs" && (isUnread(c) || review(c) || c.has_failed_message));
+  return isAwaitingReply(c, nowMs) || isUnread(c) || review(c) || c.has_failed_message;
 }
 
-export function countOpenModes(active: InboxListConversation[]) {
+export function countOpenModes(active: InboxListConversation[], nowMs: number) {
   return Object.fromEntries(Object.keys(OPEN_MODES).map((mode) =>
-    [mode, active.filter((c) => matchesMode(c, mode as OpenMode)).length],
+    [mode, active.filter((c) => matchesMode(c, mode as OpenMode, nowMs)).length],
   )) as Record<OpenMode, number>;
 }
 
@@ -102,11 +107,12 @@ export function filterInboxConversations<T extends InboxListConversation>(
   filter: InboxListFilter,
   active: T[],
   closed: T[],
+  nowMs: number,
   mode: OpenMode = "all",
 ): T[] {
-  if (filter === "unread") return sortByLastMessage(active.filter(isUnread));
+  if (filter === "awaiting") return sortByLastMessage(active.filter((c) => isAwaitingReply(c, nowMs)));
   if (filter === "done") return sortByLastMessage(closed);
-  const rows = sortByLastMessage(active.filter((c) => matchesMode(c, mode)));
+  const rows = sortByLastMessage(active.filter((c) => matchesMode(c, mode, nowMs)));
   // Stable sort keeps recency (then source order) when neither has a known wait.
   if (mode === "needs") rows.sort((a, b) => rank(a) - rank(b) || waitStart(a) - waitStart(b));
   return rows;
@@ -168,7 +174,7 @@ export function summariseInboxList({
       ? `Searching all messages for “${trimmedQuery}”…`
       : `${plural(displayedCount, "result")} for “${trimmedQuery}”`;
   }
-  if (listFilter === "unread") return plural(displayedCount, "unread conversation");
+  if (listFilter === "awaiting") return `${plural(displayedCount, "conversation")} awaiting reply`;
   if (listFilter === "done") return plural(closedCount, "closed conversation");
   return plural(activeCount, "open conversation");
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { listPendingSignups, getSignupReview, saveSignupDogSize } from "./signupApprovalRepo";
+import { listPendingSignups, getSignupReview, isSignupDeclined, restoreDeclinedSignup, saveSignupDogSize } from "./signupApprovalRepo";
 
 const human = { id: "h1", name: "Alex", surname: "Taylor", phone: null, email: null, signup_submitted_at: "2026-09-04T10:00:00Z", dogs: [{ id: "d1", name: "Luna" }] };
 const dog = { id: "d1", name: "Luna", breed: null, size: null, reportedSize: "small" };
@@ -60,5 +60,22 @@ describe("signup approval repository", () => {
     await expect(saveSignupDogSize(stub([{ data: null }]).client, "h1", dog, "small")).rejects.toThrow("details have changed");
     await expect(saveSignupDogSize(stub([{ error: {} }]).client, "h1", dog, "small")).rejects.toThrow("Couldn't save");
     await expect(saveSignupDogSize(stub([]).client, "h1", dog, "tiny" as never)).rejects.toThrow("valid dog size");
+  });
+  it("carries a text STOP so a decline text is never offered", async () => {
+    expect((await getSignupReview(stub([{ data: { ...human, sms_opted_out: true } }, { data: [] }]).client, "h1")).smsOptedOut).toBe(true);
+    expect((await getSignupReview(stub([{ data: human }, { data: [] }]).client, "h1")).smsOptedOut).toBe(false);
+  });
+  it("only counts a decline that is archived and still unapproved", async () => {
+    const at = "2026-09-05T10:00:00Z";
+    expect(await isSignupDeclined(stub([{ data: { archived_at: at, approved_at: null } }]).client, "h1")).toBe(true);
+    expect(await isSignupDeclined(stub([{ data: { archived_at: null, approved_at: at } }]).client, "h1")).toBe(false);
+    expect(await isSignupDeclined(stub([{ data: null }]).client, "h1")).toBe(false);
+    await expect(isSignupDeclined(stub([{ error: {} }]).client, "h1")).rejects.toThrow("Couldn't confirm");
+  });
+  it("undoes a decline only for an archived, unapproved signup", async () => {
+    const { client, calls } = stub([{ data: { id: "h1" } }]);
+    await restoreDeclinedSignup(client, "h1");
+    expect(calls).toEqual(expect.arrayContaining([["update", { archived_at: null }], ["eq", "id", "h1"], ["is", "approved_at", null], ["not", "archived_at", "is", null]]));
+    await expect(restoreDeclinedSignup(stub([{ data: null }]).client, "h1")).rejects.toThrow("Couldn't undo");
   });
 });
