@@ -25,3 +25,11 @@ Run npm run audit to see the missing hosted evidence. Exit code 1 is intentional
 The trial allows up to two fictional dogs, one active booking per dog per date and requests more than 24 hours ahead. These are sample constraints only. Both service labels use the same fixture rules. No prices, payments, notifications or live late-cancellation consequences are implemented. staging.json contains three public date labels recorded previously. All occupancy is fictional.
 
 lab.mjs supplies a synthetic issuer and in-memory transports. The model can prepare actions but only a separate local caller can commit them. The SQLite checks assert stored rows, rollback, retry and two competing requests in one process. They do not prove PostgreSQL concurrency. The website comparison checks displayed time sets in jsdom. It does not test a hosted account or service eligibility.
+
+## Synthetic sign-in and consent
+
+After the build, run `node consent.mjs` and open http://localhost:3000/oauth/consent. Use localhost exactly. Only a local session with a fictional account is supported. The listener rejects query strings including real authorisation requests. Do not register this trial as an OAuth application.
+
+Choose A for two dogs or B for one. Decline, allow read access or enable the synthetic booking commands. A read session can only view times. A booking session requires a separate confirmation before creating or cancelling a group. Disconnect destroys the temporary session. The HTTP handler tests run in memory and do not establish network reachability.
+
+The staging OAuth switch was verified on 22 December 2026 with automatic registration off and no registered apps. This is independent of the local trial. A hosted consent page, a verified client callback, grants restricted to the customer resource and negative controls on the underlying APIs are required before connecting real identities.
