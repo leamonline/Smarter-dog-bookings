@@ -1,0 +1,55 @@
+<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Smarter Dog · Appointment preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#efece3;color:#193f39;font:16px/1.42 system-ui}main{max-width:484px;margin:3vh auto;background:#fff;border:1px solid #deddd6;border-radius:26px;padding:22px;box-shadow:0 12px 40px #2c42200a}header,.line,.row{display:flex;align-items:center;gap:8px}header,.line{justify-content:space-between}header{font-weight:800;letter-spacing:-.4px}svg{width:32px;vertical-align:middle;margin-right:6px}header small{font-weight:600;border-radius:24px;padding:5px 11px;background:#ffebbd;color:#724519;letter-spacing:0}h1{font:normal 32px/1.12 Georgia;letter-spacing:-.8px;margin:18px 0 12px}h2{font-size:15px;margin:18px 0 8px}button{min-height:46px;cursor:pointer;background:white;border:1px solid #c9d5d1;border-radius:13px;font:600 15px system-ui;color:inherit;padding:9px 6px;flex:1}button:hover{border-color:#155c4e}button[aria-pressed=true]{background:#e5f3ee;box-shadow:inset 0 0 0 1px #146254;border-color:#146254}button[aria-pressed=true]:before{content:"✓ ";color:#146254}button:focus-visible{outline:3px solid #cf8b2f}button:disabled{opacity:.48;cursor:default}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}button span{display:block;font:13px system-ui;margin-top:3px}.cta,.plain,.danger{margin-top:12px;width:100%;border:0}.cta{background:#115346;color:white}.plain{margin-top:3px;text-decoration:underline}.danger{color:#872d24;background:#fbeae5}p,footer{font-size:14px;color:#4b645f}footer{font-size:13px;text-align:center;margin-top:16px}article{padding:16px;background:#f1f6f0;border-radius:18px;margin:14px 0}article strong{font:22px Georgia}article .line{border-top:1px solid #d1ddd7;margin-top:12px;padding-top:12px}article small{display:block;font-size:14px}label{display:block;margin:10px 0}input{accent-color:#125346}progress{width:100%;height:6px;accent-color:#10614e;margin-top:16px}h1:focus{outline:none}@media(max-width:510px){main{margin:0 auto;border-radius:0;min-height:100vh;padding:17px}button{font-size:14px}}
+</style><main><header><span><svg viewBox="0 0 40 40" fill="#125648" aria-hidden="true"><ellipse cx="6" cy="16" rx="4" ry="6"/><ellipse cx="15" cy="9" rx="4" ry="6"/><ellipse cx="25" cy="9" rx="4" ry="6"/><ellipse cx="34" cy="16" rx="4" ry="6"/><path d="M6 30Q7 25 15 19Q20 15 25 19Q38 30 32 34Q3 39 6 30"/></svg>Smarter Dog</span><small>Offline demo</small></header><section id="view"></section><footer>Fictional appointments only · No payments or messages<br>Reload to reset this preview</footer></main>
+<script>
+const {names,days,services,matrix}=/*fixture*/
+const view=document.querySelector('#view'),dates=['Monday 4','Tuesday 5','Wednesday 6']
+let group='0',day=0,service=0,time='',stage=0,until=0,timer,reason=0
+const reasons=['Plans changed','No longer needed']
+const options=()=>matrix[[group,days[day],services[service]]]||{}
+const times=()=>Object.keys(options())
+function btn(t,action,cls='cta',off=false){return '<button class="'+cls+'" data-action="'+action+'" '+(off?'disabled':'')+'>'+t+'</button>'}
+function choices(title,items,key,pressed,layout='row'){
+ return '<h2>'+title+'</h2><div class="'+layout+'">'+items.map((item,i)=>'<button data-action="'+key+i+'" aria-pressed="'+pressed(i)+'">'+item+'</button>').join('')+'</div>'
+}
+function go(n){stage=n;clearTimeout(timer);if(n===1||n===3){until=Date.now()+120000;timer=setTimeout(()=>go(n===1?5:6),120000)}render();view.querySelector('h1').focus()}
+function render(){
+ let content='<h1 tabindex="-1">'+['Find a groom','Review your visit','Your demo appointment','Cancel the whole visit?','Demo visit cancelled','Review expired','Cancellation expired'][stage]+'</h1>'
+ if(!stage){
+ content+=choices('Who’s coming?',names.map((x,i)=>x+'<span>'+(i?'Large':'Small')+' dog</span>'),'g',i=>group.includes(i))
+ +choices('Service',services,'s',i=>service===i)
+ +choices('January 2027',dates.map(t=>t.slice(0,3)+' '+t.slice(-1)),'d',i=>i===day)
+ +(times().length?choices('Drop-off time',times(),'t',i=>times()[i]===time,'grid'):'<p role="status">'+(group?'No suitable times. Try another date.':'Select a dog to see times.')+'</p>')
+ +btn('Review appointment →','review','cta',!time)
+ }else if(stage===5||stage===6){
+ content+='<p>'+ (stage===5?'Choose a time again. No appointment was made.':'Your demo visit is still booked.')+'</p>'+btn('Go back',stage===5?'edit':'keep')
+ }else{
+ const rows=options()[time]
+ content+='<article><strong>'+dates[day]+' January 2027</strong><p>Drop off '+(rows.length===2?'both dogs':'your dog')+' at '+time+'</p>'+rows.map(r=>'<div class="line"><div><b>'+r.name+'</b><small>'+r.service+'</small></div><small>Slot '+r.slot+'</small></div>').join('')+'</article>'
+ if(stage===1)content+='<p>Demo only. This review expires in two minutes. No time is held.</p>'+btn('Confirm demo booking','create')+btn('Change details','edit','plain')
+ if(stage===2)content+='<p>Saved in this preview only. Your salon diary hasn’t changed.</p>'+btn('Cancel demo visit','cancel','danger')
+ if(stage===3)content+='<p>This removes '+(rows.length===2?'both dogs':'your dog')+' from the demo diary. Review expires in two minutes.</p><fieldset><legend>Reason</legend>'+reasons.map((r,i)=>'<label><input type="radio" name="reason" value="'+i+'" '+(reason===i?'checked':'')+'> '+r+'</label>').join('')+'</fieldset>'+btn('Keep appointment','keep')+btn('Confirm cancellation','remove','danger')
+ if(stage===4)content+='<p>Reason — '+reasons[reason]+'. No active demo appointments remain.</p>'+btn('Start again','reset')
+ }
+ view.innerHTML=content
+}
+view.onchange=e=>reason=+e.target.value
+view.onclick=e=>{
+ const b=e.target.closest('button');if(!b||b.disabled)return
+ const k=b.dataset.action
+ if((stage===1||stage===3)&&Date.now()>=until)return go(stage===1?5:6)
+ if(/^[gsdt]\d+$/.test(k)){
+ const i=Number(k.slice(1))
+ if(k[0]==='g')group=group.includes(i)?group.replace(String(i),''):[...group,String(i)].sort().join('')
+ if(k[0]==='s')service=i
+ if(k[0]==='d')day=i
+ time=k[0]==='t'?times()[i]:''
+ render();view.querySelector('[data-action="'+k+'"]').focus();return
+ }
+ if(k==='reset'){group='0';day=service=reason=0}
+ if(k==='edit'||k==='reset')time=''
+ go({review:1,create:2,cancel:3,remove:4,keep:2,edit:0,reset:0}[k])
+}
+render()
+</script></html>
