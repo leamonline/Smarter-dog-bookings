@@ -1,7 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const SAMPLE_NOW = new Date("2026-07-14T09:15:00+01:00");
 const MONDAY = "/today?date=2026-07-13";
+/** All of a 44px button bar less than one pixel: the open card can rest on a
+    fraction of a pixel, which newer Chromium reports as a 0.25px overhang. */
+const WHOLE_BUTTON = 0.98;
 
 async function open(page: Page, path = "/today") {
   await page.clock.setFixedTime(SAMPLE_NOW);
@@ -67,6 +70,68 @@ test("nothing in any strip is covered by the card on top of it", async ({ page }
     })
     .map((node) => node.closest("[data-stack-card]")!.getAttribute("data-booking-id")));
   expect(covered).toEqual([]);
+});
+
+for (const [width, height] of [
+  [466, 678], [626, 890], [890, 626], [390, 844], [768, 1024], [1280, 800], [1920, 913],
+]) {
+  test(`every action is labelled and uncovered at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, MONDAY);
+    /** Whether a press on the middle of the control would land on it. */
+    const uncovered = (control: Locator) => control.evaluate((node) => {
+      const r = node.getBoundingClientRect();
+      const inset = 3;
+      return [[r.left + inset, r.top + inset], [r.right - inset, r.bottom - inset], [r.left + r.width / 2, r.top + r.height / 2]]
+        .every(([x, y]) => node.contains(document.elementFromPoint(x, y)));
+    });
+
+    // Closed cards: the step is a word on a 44px button, clear of the text.
+    const steps = page.locator("[data-day-step]");
+    expect(await steps.count()).toBeGreaterThan(3);
+    for (const step of await steps.all()) {
+      await step.scrollIntoViewIfNeeded();
+      await expect(step).toHaveText(/^(Check in|Mark ready|Check out)$/);
+      const box = (await step.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      const card = step.locator("xpath=ancestor::li");
+      for (const line of await card.locator(".wallet-line").all()) {
+        const text = (await line.boundingBox())!;
+        expect(text.x + text.width).toBeLessThanOrEqual(box.x);
+      }
+    }
+
+    // An open card: the step shows without scrolling the card, and every other
+    // action can be scrolled clear of the pile and the bars.
+    const max = page.locator("[data-stack-card]").filter({ hasText: "Max" }).first();
+    await max.locator("[data-stack-head]").click();
+    await settled(page);
+    const checkIn = max.getByRole("button", { name: "Check in — Max" });
+    if (width !== 890) await expect(checkIn).toBeInViewport({ ratio: WHOLE_BUTTON });
+    const actions = max.locator(".wallet-details-scroll").locator("button, a");
+    expect(await actions.count()).toBeGreaterThan(6);
+    for (const action of await actions.all()) {
+      await action.focus();
+      await action.scrollIntoViewIfNeeded();
+      expect(await uncovered(action), (await action.textContent()) ?? "").toBe(true);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
+test("folding and unfolding keeps the open card and its step in view", async ({ page }) => {
+  await page.setViewportSize({ width: 466, height: 678 });
+  await open(page, MONDAY);
+  const max = page.locator("[data-stack-card]").filter({ hasText: "Max" }).first();
+  await max.locator("[data-stack-head]").click();
+  await settled(page);
+  const checkIn = max.getByRole("button", { name: "Check in — Max" });
+  for (const [width, height] of [[626, 890], [890, 626], [466, 678]]) {
+    await page.setViewportSize({ width, height });
+    await expect(max).toHaveAttribute("data-lifted", "true");
+    await expect(checkIn).toBeVisible();
+  }
+  await expect(checkIn).toBeInViewport({ ratio: WHOLE_BUTTON });
 });
 
 for (const { width, height, topInset } of [
@@ -283,6 +348,8 @@ test("a covered card still shows how late, how long or how soon", async ({ page 
   // Hit-test each timing: the point must land inside its own card, not on the
   // card stacked over it.
   const covered = await timings.evaluateAll((nodes) => nodes.filter((node) => {
+    // Off screen is not covered: bring each one into view first.
+    node.scrollIntoView({ block: "center" });
     const card = node.closest("[data-stack-card]");
     const r = node.getBoundingClientRect();
     const hit = document.elementFromPoint(r.left + Math.min(8, r.width / 2), r.top + r.height / 2);

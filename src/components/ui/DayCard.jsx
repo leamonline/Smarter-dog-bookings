@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { Flag, Car, Clock, PhoneOff, X, Check } from "lucide-react";
 import { BookingStatusBadge } from "./BookingStatusBadge";
+import { Button } from "./Button.jsx";
 import "./dayCard.css";
 
 /** Left-rule weight, in pixels. The only thing urgency changes about colour. */
@@ -23,25 +24,27 @@ function balanceWords(balance) {
 /**
  * @typedef {{
  *   state: "notHere" | "inSalon" | "ready" | "collected" | "off";
+ *   text?: string;
  *   label?: string;
  *   onPress?: () => void;
  *   busy?: boolean;
  * }} DayCardMark
- *   The checklist circle at the start of the strip, Reminders-style. `state`
- *   draws it; with `label` and `onPress` it is a button that takes the dog's
- *   next step. Without them it is a picture only and is hidden from screen
- *   readers, because the strip already says the status in words.
+ *   Where the dog is and what happens next. `state` draws the circle at the
+ *   start of the strip, which is a picture only: the strip already says the
+ *   status in words. With `text`, `label` and `onPress` the strip also gets a
+ *   button on the right that takes the dog's next step. `text` is what it
+ *   shows; `label` is its full name and must contain `text` as written.
  */
 
 /** The checklist circle. Shape carries the state, so colour is never alone. */
-export function DayCardMark({ mark, tone }) {
-  const { state, label, onPress, busy = false } = mark;
+function DayCardMark({ mark, tone }) {
+  const { state, busy = false } = mark;
   const filled = state === "ready" || state === "collected" || state === "inSalon";
-  const face = (
+  return (
     <span
       aria-hidden="true"
-      data-mark-face
-      className="flex size-[26px] items-center justify-center rounded-full"
+      data-day-mark={state}
+      className="wallet-mark flex size-[26px] items-center justify-center rounded-full"
       style={{
         backgroundColor: filled ? tone.edge : "rgb(255 255 255 / 70%)",
         border: `2px solid ${state === "notHere" ? tone.meta : tone.edge}`,
@@ -54,13 +57,15 @@ export function DayCardMark({ mark, tone }) {
       {state === "off" ? <X size={14} strokeWidth={3} /> : null}
     </span>
   );
-  if (!label || !onPress) {
-    return <span data-day-mark={state} className="wallet-mark">{face}</span>;
-  }
+}
+
+/** The next step, in words, on a card that is not open. */
+function DayCardStep({ mark, tone }) {
+  const { text, label, onPress, busy = false } = mark;
   return (
-    <button
-      type="button"
-      data-day-mark={state}
+    <Button
+      variant="unstyled"
+      data-day-step
       aria-label={label}
       disabled={busy}
       aria-busy={busy || undefined}
@@ -68,11 +73,11 @@ export function DayCardMark({ mark, tone }) {
         event.stopPropagation();
         onPress();
       }}
-      className="wallet-mark rounded-full outline-none transition-transform active:scale-90 focus-visible:outline focus-visible:outline-2 disabled:cursor-not-allowed"
-      style={{ outlineColor: tone.ink }}
+      className="wallet-step rounded-md px-1 text-[13.5px] font-semibold outline-none transition-transform active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+      style={{ backgroundColor: tone.ink, color: tone.tint, outlineColor: tone.ink }}
     >
-      {face}
-    </button>
+      {text}
+    </Button>
   );
 }
 
@@ -176,6 +181,7 @@ export function DayCard({
     if (event.type === "pointerup" && distance >= 65 && distance > horizontal * 1.25) onClose?.();
   };
 
+  const step = !lifted && mark?.text && mark.onPress ? mark : null;
   const ruleWidth = readyOverdue ? RULE_OVERDUE : urgent ? RULE_URGENT : RULE_CALM;
   const drawerId = `stack-drawer-${id}`;
   const money = balanceWords(balance);
@@ -214,6 +220,7 @@ export function DayCard({
       data-urgent={urgent ? "true" : "false"}
       data-lifted={lifted ? "true" : "false"}
       data-has-mark={mark ? "true" : undefined}
+      data-has-step={step ? "true" : undefined}
       data-in-pile={inPile ? "true" : "false"}
       inert={inPile}
       className={`wallet-appointment overflow-hidden rounded-card ${
@@ -235,6 +242,7 @@ export function DayCard({
       }}
     >
       {mark ? <DayCardMark mark={mark} tone={tone} /> : null}
+      {step ? <DayCardStep mark={step} tone={tone} /> : null}
       <button
         ref={headRef}
         type="button"
@@ -392,7 +400,7 @@ export function DayCard({
                 {`${time || "--:--"} · ${dogName}`}
               </p>
             )}
-            <div className="wallet-details-scroll px-3.5 pb-3.5">{children}</div>
+            <div className="wallet-details-scroll px-3.5">{children}</div>
           </section>
         </div>
       </div>

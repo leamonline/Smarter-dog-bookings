@@ -32,6 +32,7 @@ export { ServiceMascot, SERVICE_MASCOTS } from "./ServiceMascot.jsx";
 // ModalShell adds the chrome (accent bar, pinned header/footer, mobile sheet).
 export { AccessibleModal } from "./AccessibleModal";
 export { ModalShell } from "./ModalShell.jsx";
+export { ProfileLoading, ProfileUnavailable } from "./ProfileStates.jsx";
 // One dog on the day list: fixed header, drawer as children. Data in, no hooks.
 export { DayCard } from "./DayCard.jsx";
 export { StackPile } from "./StackPile.jsx";
@@ -57,4 +58,5 @@ export {
   SkeletonCircle,
   SkeletonKpiRow,
   SkeletonChart,
+  LoadingBlock,
 } from "./Skeleton.jsx";

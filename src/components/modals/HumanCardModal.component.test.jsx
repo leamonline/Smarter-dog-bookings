@@ -386,8 +386,12 @@ describe("HumanCardModal", () => {
         fetchHumanById,
       });
 
-      // First paint: nothing to resolve yet, so the placeholder shows.
-      expect(screen.getByText("Unnamed customer")).toBeInTheDocument();
+      // First paint: nothing to resolve yet, so it says it is loading. It never
+      // shows a made-up "Unnamed customer" with 0 bookings and £0.
+      expect(screen.getByRole("dialog", { name: "Loading customer profile…" })).toBeInTheDocument();
+      expect(screen.queryByText("Unnamed customer")).not.toBeInTheDocument();
+      expect(screen.queryByText("£0")).not.toBeInTheDocument();
+      expect(screen.queryByText("No dogs linked yet.")).not.toBeInTheDocument();
 
       // Once the on-demand fetch lands the card hydrates from the returned
       // row, even though the shared humans map was never updated.
@@ -396,6 +400,68 @@ describe("HumanCardModal", () => {
       expect(
         screen.getByRole("link", { name: "07826 094636" }),
       ).toBeInTheDocument();
+    });
+
+    it("can be closed while it loads, and says so when the customer doesn't load", async () => {
+      const pending = Promise.withResolvers();
+      const { onClose } = renderModal({
+        humanId: "human-far-page",
+        humans: {},
+        fetchHumanById: vi.fn(() => pending.promise),
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+
+      pending.resolve(null);
+      expect(await screen.findByRole("dialog", { name: "Couldn’t load this customer" })).toBeInTheDocument();
+      expect(screen.queryByText("Unnamed customer")).not.toBeInTheDocument();
+    });
+
+    it("treats a rejected lookup as a failure, not endless loading", async () => {
+      renderModal({
+        humanId: "human-far-page",
+        humans: {},
+        fetchHumanById: vi.fn(() => Promise.reject(new Error("offline"))),
+      });
+      expect(await screen.findByText("Couldn’t load this customer")).toBeInTheDocument();
+    });
+
+    it("waits for the customer's dogs before saying there are none", async () => {
+      const dogs = Promise.withResolvers();
+      renderModal({
+        dogsByHumanId: {},
+        ensureDogsForHumans: vi.fn(() => dogs.promise),
+      });
+      expect(screen.getByText("Sarah Jones")).toBeInTheDocument();
+      expect(screen.getByText("Loading dogs…")).toBeInTheDocument();
+      expect(screen.getByText("Loading bookings…")).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "At a glance, loading" })).toHaveAttribute("aria-busy", "true");
+      expect(screen.queryByText("No dogs linked yet.")).not.toBeInTheDocument();
+      expect(screen.queryByText("£0")).not.toBeInTheDocument();
+      expect(screen.queryByText("Book now")).not.toBeInTheDocument();
+
+      dogs.resolve(true);
+      expect(await screen.findByText("No dogs linked yet.")).toBeInTheDocument();
+      expect(screen.getByText("No bookings yet.")).toBeInTheDocument();
+      expect(screen.getByText("£0")).toBeInTheDocument();
+    });
+
+    it("says the dogs didn't load when they didn't", async () => {
+      renderModal({ dogsByHumanId: {}, ensureDogsForHumans: vi.fn(() => Promise.resolve(false)) });
+      expect(await screen.findByText(/Dogs didn’t load/)).toBeInTheDocument();
+      expect(screen.queryByText("No dogs linked yet.")).not.toBeInTheDocument();
+    });
+
+    it("keeps figures back while bookings load, and marks them when they fail", () => {
+      const first = renderModal({ bookingsLoading: true });
+      expect(screen.getByRole("group", { name: "At a glance, loading" })).toBeInTheDocument();
+      expect(screen.queryByText("No bookings yet.")).not.toBeInTheDocument();
+      first.unmount();
+
+      renderModal({ bookingsError: "timeout" });
+      expect(screen.getByRole("group", { name: "At a glance, didn’t load" })).toBeInTheDocument();
+      expect(screen.getByText("Bookings didn’t load.")).toBeInTheDocument();
+      expect(screen.queryByText("£0")).not.toBeInTheDocument();
     });
 
     it("prefers the live map entry over an on-demand fetch when present", async () => {

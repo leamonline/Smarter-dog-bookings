@@ -376,7 +376,7 @@ describe("lifting a card", () => {
     }
     expect(card("bathing").hasAttribute("inert")).toBe(false);
     expect(pile()).toHaveAccessibleName("Return to the day — 3 other appointments");
-    expect(pile()).toHaveTextContent(/^$/);
+    expect(pile()).toHaveTextContent("Return to the day");
   });
 
   it("moves focus into the lifted card", () => {
@@ -1191,10 +1191,11 @@ describe("several warnings", () => {
 
 // ---- The checklist circle (December 2026) -------------------------------------
 //
-// Reminders-style: a circle at the start of each strip shows where the dog is
-// and takes its next step, which is always one tokenActions already offers.
+// A circle at the start of each strip shows where the dog is, as a picture. The
+// button on the right takes the next step, in words: always one tokenActions
+// already offers.
 
-describe("the checklist circle", () => {
+describe("the checklist circle and the next-step button", () => {
   const mark = (id) => card(id).querySelector("[data-day-mark]");
 
   it("draws the stage on every card, as a shape and not colour alone", () => {
@@ -1205,6 +1206,23 @@ describe("the checklist circle", () => {
     expect(mark("absent").dataset.dayMark).toBe("off");
   });
 
+  it("says the next step in words, and leaves the circle as a picture", () => {
+    renderStack({ tokensById: tokenMap(), onAction: vi.fn() });
+    const step = (id) => card(id).querySelector("[data-day-step]");
+    expect(step("arriving")).toHaveTextContent(/^Check in$/);
+    expect(step("bathing")).toHaveTextContent(/^Mark ready$/);
+    expect(step("waiting")).toHaveTextContent(/^Check out$/);
+    expect(step("absent")).toBeNull();
+    for (const id of ["arriving", "bathing", "waiting", "absent"]) {
+      expect(mark(id).tagName).toBe("SPAN");
+      expect(mark(id)).toHaveAttribute("aria-hidden", "true");
+    }
+    // The name starts with the words on show (WCAG 2.5.3, label in name).
+    for (const id of ["arriving", "bathing", "waiting"]) {
+      expect(step(id).getAttribute("aria-label").startsWith(step(id).textContent)).toBe(true);
+    }
+  });
+
   it("takes the engine's next step, without lifting the card", () => {
     const onAction = vi.fn();
     renderStack({ tokensById: tokenMap(), onAction });
@@ -1212,7 +1230,7 @@ describe("the checklist circle", () => {
     expect(onAction).toHaveBeenCalledTimes(1);
     expect(onAction.mock.calls[0][1].id).toBe("checkIn");
     expect(head("arriving")).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(screen.getByRole("button", { name: "Mark Nell ready at 09:30" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark ready Nell at 09:30" }));
     expect(onAction.mock.calls[1][1].id).toBe("ready");
   });
 
@@ -1225,11 +1243,9 @@ describe("the checklist circle", () => {
     expect(onCollectWithPayment).not.toHaveBeenCalled();
   });
 
-  it("is a picture only with nothing to do, and while its card is open", () => {
+  it("offers the step once: an open card has it in full instead", () => {
     renderStack({ tokensById: tokenMap(), onAction: vi.fn() });
-    expect(mark("absent").tagName).toBe("SPAN");
     fireEvent.click(head("arriving"));
-    expect(mark("arriving").tagName).toBe("SPAN");
     expect(screen.queryByRole("button", { name: "Check in Hugo at 11:00" })).toBeNull();
   });
 });

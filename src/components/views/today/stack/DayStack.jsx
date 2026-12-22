@@ -4,7 +4,7 @@ import { UNFOLDED_LANDSCAPE } from "../../../layout/unfolded";
 import { usePullToRefresh } from "../../../shared/PullToRefresh.jsx";
 import { StackPile } from "../../../ui";
 import { stackLayout, STACK_OVERLAP, STACK_STRIP_HEIGHT, PILE_TAP_MIN } from "./stackLayout";
-import { measureLiftFrame, useStripHeights } from "./useStackGeometry.js";
+import { measureLiftFrame, useScrollportHeight, useStripHeights } from "./useStackGeometry.js";
 import { useReducedMotion } from "./useReducedMotion.js";
 import "./dayStack.css";
 import { StackCard } from "./StackCard.jsx";
@@ -109,6 +109,9 @@ export function DayStack({
   const selected = chosen ?? preview?.id ?? groups[0]?.id;
   const lifted = split ? null : chosen;
   const heights = useStripHeights(listRef, groups);
+  // Beside the queue the details stay put, so they must fit between the header
+  // and the bottom of the screen, or their last action could never be reached.
+  const scrollportHeight = useScrollportHeight(listRef, split);
   const layout = stackLayout({
     heights: groups.map((group) => heights[group.id]?.resting || STACK_STRIP_HEIGHT),
     liftedIndex: split ? -1 : liftedIndex,
@@ -358,7 +361,8 @@ export function DayStack({
         data-motion={motion}
         data-dragging={refresh.dragging ? "true" : "false"}
         className="day-wallet-stack m-0 list-none p-0"
-        style={{ height: split ? undefined : layout.height, "--queue-rows": groups.length, "--wallet-overlap": `${STACK_OVERLAP}px` }}
+        style={{ height: split ? undefined : layout.height, "--queue-rows": groups.length, "--wallet-overlap": `${STACK_OVERLAP}px`,
+          "--wallet-split-limit": scrollportHeight ? `${scrollportHeight - 16}px` : undefined }}
       >
         {groups.map((group, index) => {
           const isLifted = group.id === (split ? selected : lifted);

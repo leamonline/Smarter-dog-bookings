@@ -1,52 +1,18 @@
-import { LoadingSpinner } from "../../ui/LoadingSpinner.jsx";
-import { Button, ModalShell } from "../../ui";
+import { ProfileLoading, ProfileUnavailable } from "../../ui";
 
 /** Shown while useResolvedDog is fetching a dog beyond the loaded page. */
 export function DogCardLoading({ onClose }) {
-  return (
-    <ModalShell
-      onClose={onClose}
-      titleId="dog-card-title"
-      accent="var(--color-border-default, #E7E5E4)"
-      widthClass="w-[min(520px,95vw)]"
-    >
-      <div
-        id="dog-card-title"
-        className="px-6 py-16 flex flex-col items-center justify-center gap-3"
-      >
-        <LoadingSpinner label="Loading dog profile…" />
-      </div>
-    </ModalShell>
-  );
+  return <ProfileLoading label="Loading dog profile…" onClose={onClose} titleId="dog-card-title" />;
 }
 
 /** Shown when the deep-linked dog no longer exists (deleted, bad link). */
 export function DogCardNotFound({ onClose }) {
   return (
-    <ModalShell
+    <ProfileUnavailable
+      title="Dog not found"
+      message="This dog may have been deleted or the link is broken."
       onClose={onClose}
       titleId="dog-card-title"
-      accent="var(--color-border-default, #E7E5E4)"
-      widthClass="w-[min(520px,95vw)]"
-    >
-      <div className="px-6 py-12 text-center">
-        <div
-          id="dog-card-title"
-          className="text-base font-extrabold text-slate-800 mb-2"
-        >
-          Dog not found
-        </div>
-        <div className="text-sm text-slate-500 mb-5">
-          This dog may have been deleted or the link is broken.
-        </div>
-        <Button
-          variant="strong"
-          type="button"
-          onClick={onClose}
-        >
-          Close
-        </Button>
-      </div>
-    </ModalShell>
+    />
   );
 }

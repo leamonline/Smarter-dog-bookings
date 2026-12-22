@@ -38,6 +38,9 @@ export function useDogLookups({
   inflightHumanIdsRef: MutableRefObject<Set<string>>;
 }) {
   const fetchedDogIdsRef = useRef<Set<string>>(new Set());
+  // The request each owner is waiting on, so a second caller waits for the same
+  // answer instead of being told "done" while it is still in flight.
+  const ownerRequestsRef = useRef<Map<string, Promise<boolean>>>(new Map());
   const inflightDogIdsRef = useRef<Set<string>>(new Set());
 
   const fetchDogById = useCallback(async (dogId: string) => {
@@ -107,16 +110,9 @@ export function useDogLookups({
     return dogObj;
   }, [dogsById, humansById, setDogsById]);
 
-  const ensureDogsForHumans = useCallback(async (humanIds: string[]) => {
-    if (!supabase || !humanIds?.length) return;
-    const missing = humanIds.filter(
-      (id) =>
-        id &&
-        !fetchedHumanIdsRef.current.has(id) &&
-        !inflightHumanIdsRef.current.has(id),
-    );
-    if (missing.length === 0) return;
-
+  // Reads one batch of owners' dogs into dogsByHumanId. False when it failed.
+  const loadDogsForOwners = useCallback(async (missing: string[]): Promise<boolean> => {
+    if (!supabase) return true;
     missing.forEach((id) => inflightHumanIdsRef.current.add(id));
 
     const { data, error: err } = await supabase
@@ -134,7 +130,7 @@ export function useDogLookups({
         tags: { hook: "useDogs", op: "ensureDogsForHumans" },
       });
       missing.forEach((id) => fetchedHumanIdsRef.current.delete(id));
-      return;
+      return false;
     }
 
     const rows = data || [];
@@ -168,7 +164,32 @@ export function useDogLookups({
     }
 
     setDogsByHumanId((prev) => ({ ...prev, ...grouped }));
+    return true;
   }, [humansById, setDogsByHumanId, fetchedHumanIdsRef, inflightHumanIdsRef]);
+
+  /**
+   * Resolves once every owner asked for has been read: true when their lists
+   * are in dogsByHumanId, false when a read failed. Callers that only want the
+   * cache warmed can ignore the answer.
+   */
+  const ensureDogsForHumans = useCallback(async (humanIds: string[]): Promise<boolean> => {
+    if (!supabase || !humanIds?.length) return true;
+    const requests = ownerRequestsRef.current;
+    const waiting = new Set<Promise<boolean>>();
+    const missing: string[] = [];
+    for (const id of humanIds) {
+      if (!id || fetchedHumanIdsRef.current.has(id)) continue;
+      const pending = inflightHumanIdsRef.current.has(id) ? requests.get(id) : undefined;
+      if (pending) waiting.add(pending);
+      else missing.push(id);
+    }
+    if (missing.length > 0) {
+      const request = loadDogsForOwners(missing);
+      missing.forEach((id) => requests.set(id, request));
+      waiting.add(request);
+    }
+    return (await Promise.all(waiting)).every(Boolean);
+  }, [loadDogsForOwners, fetchedHumanIdsRef, inflightHumanIdsRef]);
 
   // Mirrors ensureHumansByIds in useHumans: when a booking references a
   // dog whose row sits past the paginated dogs window, the booking grid

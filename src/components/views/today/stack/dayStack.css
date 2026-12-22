@@ -74,7 +74,7 @@ main:has(.day-wallet-frame[data-lifted="true"]) [data-wallet-background] { visib
       overflow: hidden;
       transition: none;
     }
-    & .wallet-details { max-height: min(75dvh, 48rem); }
+    & .wallet-details { max-height: min(var(--wallet-split-limit, 75dvh), 48rem); }
     & .wallet-details-scroll { display: flex; flex-direction: column; overscroll-behavior: auto; }
     & .wallet-details-scroll > * { flex-shrink: 0; }
     & .wallet-details-scroll > [data-stack-actions="progress"] { order: -1; }

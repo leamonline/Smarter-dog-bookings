@@ -5,8 +5,8 @@ import { AppToolbar } from "../components/layout/AppToolbar.jsx";
 import { MobileNavStrip } from "../components/layout/MobileNavStrip.jsx";
 import { useWeekNav } from "./useWeekNav";
 
-vi.mock("../supabase/hooks/useWhatsAppUnread", () => ({
-  useWhatsAppUnread: () => ({ unread: 0 }),
+vi.mock("../supabase/hooks/useAwaitingReply", () => ({
+  useAwaitingReply: () => ({ count: 0 }),
 }));
 
 vi.mock("../supabase/hooks/usePendingSignupsCount", () => ({

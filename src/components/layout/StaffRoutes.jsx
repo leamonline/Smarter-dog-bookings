@@ -179,6 +179,7 @@ export function StaffRoutes({ data, nav, ui }) {
   const humansViewProps = {
     onNewClient: openNewClient,
     onApproveSignup: humansApi.approveSignup,
+    onDeclineSignup: humansApi.rejectSignup,
     fetchArchivedHumans: humansApi.fetchArchivedHumans,
     hasMore: humansApi.hasMore,
     totalCount: humansApi.totalCount,
@@ -224,7 +225,7 @@ export function StaffRoutes({ data, nav, ui }) {
 
   return (
     <Routes>
-      <Route path="/settings" element={
+      <Route path="/settings/:section?" element={
         <SettingsView
           config={salonConfig}
           onUpdateConfig={updateConfig}

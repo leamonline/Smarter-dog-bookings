@@ -29,3 +29,20 @@ export function orderSafetyFacts(facts: readonly string[]): string[] {
     .sort((a, b) => a.rank - b.rank || a.index - b.index)
     .map((entry) => entry.fact);
 }
+
+/** How loudly a warning is shown where there is no room for its words. */
+export type SafetyLevel = "high" | "care";
+
+// Read off the same recorded tone as the order above. A free-text warning is
+// "high" because nobody has said it is mild, and a missed bite risk costs more
+// than an over-marked allergy.
+function levelOf(fact: string): SafetyLevel {
+  const tone = toneByLabel.get(fact);
+  return tone === "caution" || tone === "information" ? "care" : "high";
+}
+
+/** The level of the most serious warning, or null when there are none. */
+export function safetyLevel(facts: readonly string[]): SafetyLevel | null {
+  if (facts.length === 0) return null;
+  return facts.some((fact) => levelOf(fact) === "high") ? "high" : "care";
+}

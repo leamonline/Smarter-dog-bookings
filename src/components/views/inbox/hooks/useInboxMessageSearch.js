@@ -27,6 +27,8 @@ export function useInboxMessageSearch(query) {
   const inboxReads = useStaffInboxReads();
   const [messageMatchIds, setMessageMatchIds] = useState(() => new Set());
   const [searching, setSearching] = useState(false);
+  // A failed search is not "no matches"; the list says which one happened.
+  const [failed, setFailed] = useState(false);
   const trimmed = (query ?? "").trim();
 
   useEffect(() => {
@@ -35,11 +37,13 @@ export function useInboxMessageSearch(query) {
     if (!inboxReads.connected || trimmed.length < MIN_QUERY_LENGTH) {
       setMessageMatchIds(new Set());
       setSearching(false);
+      setFailed(false);
       return undefined;
     }
 
     let cancelled = false;
     setSearching(true);
+    setFailed(false);
 
     const handle = window.setTimeout(async () => {
       try {
@@ -57,6 +61,7 @@ export function useInboxMessageSearch(query) {
           tags: { hook: "useInboxMessageSearch" },
         });
         setMessageMatchIds(new Set());
+        setFailed(true);
       } finally {
         if (!cancelled) setSearching(false);
       }
@@ -68,5 +73,5 @@ export function useInboxMessageSearch(query) {
     };
   }, [trimmed, inboxReads]);
 
-  return { messageMatchIds, searching };
+  return { messageMatchIds, searching, failed };
 }

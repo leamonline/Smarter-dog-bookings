@@ -10,7 +10,7 @@
 //   2. a double-mount in dev (HMR / StrictMode) colliding on a shared topic.
 //
 // Two intentional patterns are preserved, just centralised here:
-//   • Singleton, ref-counted hooks (useTodos, useWhatsAppUnread,
+//   • Singleton, ref-counted hooks (useTodos, useAwaitingReply,
 //     useWhatsAppSummary, the dashboard cards) share ONE channel on a stable
 //     name — use the CHANNELS.* base directly.
 //   • Per-instance hooks (useBookings, useDogs, useHumansData, the month/day
@@ -28,7 +28,7 @@ export const CHANNELS = {
   whatsappDashboardCounts: "whatsapp-dashboard-counts",
   whatsappDashboardSummary: "whatsapp-dashboard-summary",
   dashboardAgentFailures: "dashboard-agent-failures",
-  whatsappToolbarUnread: "whatsapp-toolbar-unread",
+  whatsappAwaitingReply: "whatsapp-awaiting-reply",
   dashboardDeliveryFailures: "dashboard-delivery-failures",
   whatsappInboxList: "whatsapp-inbox-list",
   whatsappInboxDetail: "whatsapp-inbox-detail",

@@ -23,6 +23,8 @@ export function ConversationPane({
   onSearchQueryChange,
   onClearSearch,
   isSearching,
+  searchingMessages = false,
+  searchFailed = false,
   trimmedQuery,
   listFilter,
   filterCounts,
@@ -118,7 +120,7 @@ export function ConversationPane({
                 onChange={onFilterChange}
                 options={[
                   { value: "all", label: countKnown ? `Open ${filterCounts.all ?? 0}` : "Open" },
-                  { value: "unread", label: countKnown ? `Unread ${filterCounts.unread ?? 0}` : "Unread" },
+                  { value: "awaiting", label: countKnown ? `Awaiting reply ${filterCounts.awaiting ?? 0}` : "Awaiting reply" },
                   { value: "done", label: "Done" },
                 ]}
               />
@@ -228,10 +230,13 @@ export function ConversationPane({
           </div>
         ) : displayedConversations.length === 0 ? (
           <div className="p-6 text-center text-body text-slate-600">
-            {isSearching ? (
+            {isSearching && searchingMessages ? (
+              <p>Searching all messages for <span className="font-semibold">“{trimmedQuery}”</span>…</p>
+            ) : isSearching ? (
               <>
                 <p className="mb-1">
-                  No messages match <span className="font-semibold">“{trimmedQuery}”</span>.
+                  {searchFailed ? "Older messages couldn’t be searched. No names or recent messages match " : "No messages match "}
+                  <span className="font-semibold">“{trimmedQuery}”</span>.
                 </p>
                 <button
                   type="button"

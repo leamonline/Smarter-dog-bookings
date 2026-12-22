@@ -100,6 +100,35 @@ test.describe("Booking and modal resize continuity", () => {
     }
   });
 
+  test("a profile that loads slowly hands focus from its loading dialog to the profile", async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(/HumanCardModal-[^/]*\.js/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/humans");
+    const opener = page.getByRole("button", { name: /view profile for/i }).first();
+    await opener.focus();
+    await opener.press("Enter");
+
+    const loading = page.getByRole("dialog", { name: /loading customer profile/i });
+    await expect(loading).toBeVisible();
+    await loading.getByRole("button", { name: "Close", exact: true }).focus();
+    release();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("heading", { level: 2 })).toBeVisible();
+    await expect(dialog).toHaveCount(1);
+    await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+    expect(await page.evaluate(() => document.body.style.overflow)).toBe("hidden");
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    expect(await page.evaluate(() => document.body.style.overflow)).toBe("");
+  });
+
   test("an entity dialog changes between sheet and modal without remounting", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 760 });
     await page.goto("/humans");
@@ -109,6 +138,8 @@ test.describe("Booking and modal resize continuity", () => {
     await opener.press("Enter");
 
     const dialog = page.getByRole("dialog");
+    // The loading dialog is a different element, so mark the profile itself.
+    await expect(dialog.getByRole("heading", { level: 2 })).toBeVisible();
     const close = dialog.getByRole("button", { name: "Close", exact: true });
     const scrollBody = dialog.locator(".overflow-y-auto").first();
     await dialog.evaluate((element) => element.setAttribute("data-continuity-marker", "entity-dialog"));
