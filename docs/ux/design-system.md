@@ -1,7 +1,7 @@
 # Current design-system rules
 
 Status: Active
-Last verified: 2026-11-23
+Last verified: 2026-12-23
 Scope: Shared staff controls, customer action semantics and exported-kit guidance
 
 ## Source of truth
@@ -13,6 +13,25 @@ Dated screenshots and exported token snapshots are evidence of their recorded
 revision, not current production or a complete component API catalogue.
 The October critique bundle combined older `main@c9c81be` token metadata with
 a working-tree snapshot: do not assign it one invented immutable revision.
+
+## Calm visual refresh, in progress
+
+On 23 December 2026 the owner approved a [calmer version](../plans/active/2026-12-23-calm-visual-refresh.md)
+of this identity. Screens move over one pull request at a time by calling
+`useCalmLook()`, which applies `src/calm-look.css`. A screen that has not moved
+follows the rest of this page. On one that has:
+
+- Poppins 600 is for titles. All other text is the device's own font.
+- Use only the named text sizes: `text-caption` (13px), `text-body` (15px),
+  `text-title` (17px), `text-xl` (22px), `text-display` (28px), `text-3xl` (34px).
+- Leave out the segmented stripe, swash, stickers and handwriting unless the plan
+  keeps one for that screen.
+- Choose one of two to five short options with `SegmentedControl`; show rows with
+  `ListGroup` and `ListRow`; give a short task a `Sheet`. The lead action on a
+  customer screen is `<Button size="lg">`.
+- Icons come from Lucide only: 18px in buttons, 24px in rows.
+
+See it all by running `npm run dev` and opening `/staff/dev/ui`.
 
 ## One identity, distinct surfaces
 

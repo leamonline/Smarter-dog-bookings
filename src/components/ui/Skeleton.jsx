@@ -80,6 +80,24 @@ export function SkeletonText({ lines = 3, lastWidth = "60%", className = "" }) {
   );
 }
 
+// Stands in for a ListGroup: same card, same row height, so nothing shifts when the
+// rows arrive.
+export function ListSkeleton({ rows = 3, label = "Loading list" }) {
+  return (
+    <div role="status" aria-label={label} className="divide-y divide-slate-200 overflow-hidden rounded-card bg-white shadow-card-resting">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="flex min-h-14 items-center gap-3 px-4 py-2.5">
+          <Block className="size-6 rounded-full" />
+          <div className="flex flex-1 flex-col gap-2">
+            <Block className="h-4 w-2/5" />
+            <Block className="h-3 w-3/5" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // Circular placeholder — avatars, dots.
 export function SkeletonCircle({ size = 40, className = "" }) {
   return <Block className={`rounded-full ${className}`} style={{ width: size, height: size }} />;
