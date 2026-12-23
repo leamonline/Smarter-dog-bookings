@@ -206,6 +206,11 @@ it("exposes OpenAI profile tool metadata, dogs, services/prices, and widget reso
   const profileTool = tools.tools.find((t) => t.name === "get_profile");
   expect(profileTool?._meta).toMatchObject({ "openai/profile": true });
 
+  const availTool = tools.tools.find((t) => t.name === "find_available_appointments");
+  expect(availTool?.description).toContain("already validated for all requested dogs together");
+  expect(availTool?.description).not.toContain("2–2–1");
+  expect(availTool?.description).not.toContain("2-2-1");
+
   const profileRes = await client.callTool({ name: "get_profile", arguments: {} });
   expect(profileRes.structuredContent).toEqual({
     id: "cust_0123456789abcdef01234567",
@@ -310,12 +315,17 @@ it("enforces ownership, closures, two-step confirmation, idempotent replay, and 
     sameDayNoShowApplies: true,
   });
 
-  // Disconnect revokes grant and blocks next read
+  // Disconnect revokes grant without calling /auth/v1/logout and blocks next read as disconnected
   const disconnect = await client.callTool({ name: "disconnect_account", arguments: {} });
-  expect(disconnect.structuredContent).toMatchObject({ widgetState: "disconnected", revokedGrants: 1, sessionLoggedOut: true });
-  expect(state.logoutCalls).toBe(1);
+  expect(disconnect.structuredContent).toEqual({
+    widgetState: "disconnected",
+    revokedGrants: 1,
+    portalUrl: "https://staging.smarterdog.co.uk/book",
+  });
+  expect(state.logoutCalls).toBe(0);
   const afterDisconnect = await client.callTool({ name: "list_my_dogs", arguments: {} });
   expect(afterDisconnect.isError).toBe(true);
+  expect(afterDisconnect.structuredContent).toMatchObject({ widgetState: "disconnected" });
 });
 
 it("refuses write preparation on read-only grant without hitting the write RPC", async () => {

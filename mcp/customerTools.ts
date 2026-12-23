@@ -130,25 +130,7 @@ function createSupabaseClient(identity: VerifiedOAuthToken, env: NodeJS.ProcessE
     return (await response.json()) as T;
   }
 
-  async function logoutLocalSession(): Promise<boolean> {
-    try {
-      const url = new URL("/auth/v1/logout?scope=local", supabaseUrl);
-      const response = await request(url, {
-        method: "POST",
-        headers: {
-          apikey: publishableKey,
-          Authorization: `Bearer ${identity.token}`,
-        },
-        redirect: "error",
-        signal: AbortSignal.timeout(5000),
-      });
-      return response.ok || response.status === 204;
-    } catch {
-      return false;
-    }
-  }
-
-  return { callRpc, selectTable, logoutLocalSession };
+  return { callRpc, selectTable };
 }
 
 function formatEstimate(totalPounds: number, anyFromPriced: boolean): string {
@@ -157,12 +139,19 @@ function formatEstimate(totalPounds: number, anyFromPriced: boolean): string {
 }
 
 function mapCustomerSafeError(error: unknown, portalUrl: string): {
-  widgetState: "unavailable" | "expired" | "conflict" | "portal_fallback";
+  widgetState: "unavailable" | "expired" | "conflict" | "disconnected" | "portal_fallback";
   message: string;
   portalUrl: string;
 } {
   if (error instanceof CustomerApiError) {
     const key = (error.detail || error.code || "").toLowerCase();
+    if (key.includes("mcp_grant_inactive")) {
+      return {
+        widgetState: "disconnected",
+        message: "Your Smarter Dog connection has expired or been disconnected. Reconnect your account in ChatGPT or continue in the booking portal.",
+        portalUrl,
+      };
+    }
     if (key.includes("confirmation_expired")) {
       return {
         widgetState: "expired",
@@ -443,7 +432,7 @@ export function registerCustomerAuthenticatedTools(
   server.registerTool(
     "find_available_appointments",
     {
-      description: "Find genuinely available drop-off times for 1–4 of the signed-in customer's dogs on a specific date using the salon's live 2–2–1 capacity rules. No slot is reserved until confirmed.",
+      description: "Find genuinely available drop-off times for 1–4 of the signed-in customer's dogs on a specific date using the salon's authoritative live availability rules. Every time returned is already validated for all requested dogs together; present the returned times as bookable without filtering or second-guessing slot capacity. No slot is reserved until confirmed.",
       inputSchema: z.strictObject({
         date: isoDate,
         dog_ids: z.array(uuidSchema).min(1).max(4),
@@ -1158,11 +1147,9 @@ export function registerCustomerAuthenticatedTools(
         const revokedCount = await api.callRpc<number>("mcp_revoke_customer_grant", {
           p_client_id: identity.clientId,
         });
-        const sessionLoggedOut = await api.logoutLocalSession();
-        return okReply("Your Smarter Dog account has been disconnected from ChatGPT.", {
+        return okReply("Your Smarter Dog account has been disconnected from ChatGPT. Access has been revoked immediately.", {
           widgetState: "disconnected",
           revokedGrants: revokedCount,
-          sessionLoggedOut,
           portalUrl,
         });
       } catch (error) {

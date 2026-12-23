@@ -174,7 +174,7 @@ export function renderBookingWidgetHtml(): string {
       html += "<p>" + esc(s.message || "Your visit has been cancelled.") + "</p>";
       html += fallbackLink(s.portalUrl, "Book another appointment");
     } else if (state === "disconnected") {
-      html += "<h1>Account disconnected</h1><p>ChatGPT access to your Smarter Dog account has been revoked immediately.</p>";
+      html += "<h1>Account disconnected</h1><p>" + esc(s.message || "ChatGPT access to your Smarter Dog account has been revoked immediately.") + "</p>";
       html += fallbackLink(s.portalUrl, "Open booking portal");
     } else if (state === "portal_fallback") {
       html += "<h1>Continue in the booking portal</h1><p>" + esc(s.message || "Please complete this action on the Smarter Dog website.") + "</p>";

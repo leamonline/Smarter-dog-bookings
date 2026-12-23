@@ -58,8 +58,9 @@ it("renders all booking widget states safely without script injection", () => {
   pushState({ widgetState: "cancelled", message: "Visit cancelled." });
   expect(win.document.body.textContent).toContain("Appointment cancelled");
 
-  pushState({ widgetState: "disconnected" });
+  pushState({ widgetState: "disconnected", message: "Reconnect in ChatGPT." });
   expect(win.document.body.textContent).toContain("Account disconnected");
+  expect(win.document.body.textContent).toContain("Reconnect in ChatGPT.");
 
   win.close();
 });
