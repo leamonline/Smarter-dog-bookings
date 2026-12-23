@@ -27,6 +27,17 @@ it('withholds opening claims until the calendar overrides arrive', async () => {
         expect(screen.getByText('We’re closed on Wednesday 23 December and reopen on Thursday 24 December.')).toBeVisible();
         expect(screen.getByTitle('Monday 21 December: Open')).toBeVisible();
         expect(screen.getByTitle('Thursday 24 December: Extra opening')).toBeVisible();
+
+        // Each day says its state in a word, and open, full and closed never share a colour.
+        const day = (title) => screen.getByTitle(title);
+        expect(day('Monday 21 December: Open')).toHaveTextContent('Mon21Open');
+        expect(day('Tuesday 22 December: Fully booked')).toHaveTextContent('Tue22Full');
+        expect(day('Wednesday 23 December: Closed for a holiday')).toHaveTextContent('Wed23Holiday');
+        expect(day('Thursday 24 December: Extra opening')).toHaveTextContent('Thu24Open');
+        expect(day('Friday 25 December: Closed')).toHaveTextContent('Fri25Closed');
+        const colours = ['Monday 21 December: Open', 'Tuesday 22 December: Fully booked', 'Friday 25 December: Closed']
+            .map((title) => day(title).style.backgroundColor);
+        expect(new Set(colours).size).toBe(3);
     } finally {
         vi.useRealTimers();
         vi.doUnmock('../lib/supabaseClient');

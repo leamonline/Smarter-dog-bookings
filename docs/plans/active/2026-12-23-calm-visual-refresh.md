@@ -116,7 +116,9 @@ None.
 
 - The two-week strip adds "Fully booked", from `is_fully_booked` in
   `get_public_open_days`, which was already public. It means the day is at the
-  salon's daily limit; no counts or times are shown. Every state has its own mark.
+  salon's daily limit; no counts or times are shown. At the owner's request the
+  strip uses three colours (white open, yellow fully booked, charcoal closed) and
+  each day carries its state as a word.
 - The closure line comes from the verified holiday notice, or else from the next
   normally-open day the diary has closed within 28 days. It needs a reopening day.
 - Guide prices for each size mirror `PRICING` in `src/constants/salon.ts`. Change
