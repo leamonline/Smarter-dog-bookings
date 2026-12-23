@@ -32,13 +32,13 @@ See `supabase/functions/_shared/squareTerminal.ts`, `square-terminal/handler.ts`
 Both callers verify Payment evidence before invoking the existing record RPC. The database remains the sole settlement writer.
 
 ### Data/database changes
-No additional SQL. The existing service-only RPC falls back to the requested amount when given a completion without a total. Keep that path unreachable from both callers.
+`20261222020000_square_terminal_payment_hold.sql` (unapplied on staging and production) extends the payment hold to `CANCELED` (`TIMED_OUT`) attempts for ten minutes from `created_at`, auto-expires aged open attempts to `FAILED` with an `expired:` prefix on the next `begin_square_terminal_checkout`, enforces `bookings -> square_terminal_checkouts` lock ordering in `record_square_terminal_checkout`, protects `cancelled:` / `expired:` error markers from non-`COMPLETED` overwrites, and keeps all three settlement guards from `20261221210000`.
 
 ### API changes
-Unverified completion returns a retriable 503 to Square. A failed status read leaves the staff attempt open.
+Unverified completion returns a retriable 503 to Square. A failed status read leaves the staff attempt open. `square-terminal` returns additive `cancelReason`, `expired`, and `holdExpiresAt` fields, includes active `TIMED_OUT` holds in `open`, and lets `status` (**Check again**) re-query Square on `TIMED_OUT` and `expired:` rows.
 
 ### UI changes
-No layout or copy changes. Verify the existing pending and check-again states.
+Add a dedicated timed-out / expired state (never claiming "Nothing was taken.") with **Check again**, revealing **Take payment another way** once the ten-minute hold has passed.
 
 ### Security/privacy considerations
 Use sandbox credentials, isolated staff fixtures and signed webhook requests. Never log access tokens or buyer details.
@@ -47,16 +47,16 @@ Use sandbox credentials, isolated staff fixtures and signed webhook requests. Ne
 Both handlers must run the same verified revision and the seller token must permit Payment reads.
 
 ### Risks
-A second staff session may offer another tender. A mismatched Payment or multiple payment IDs require reconciliation. Keep live activation blocked pending evidence.
+A timed-out checkout can still transition to `COMPLETED` while the reader is finishing payment; holding until ten minutes after `created_at` closes that window while ensuring an outage cannot strand the till (late `COMPLETED` after minute ten is recorded as `already_paid` for manual Square refund). A mismatched Payment or multiple payment IDs require reconciliation. Keep live activation blocked pending evidence.
 
 ### Migration/rollout
-Follow the [sandbox sequence and recovery procedure](../../square-terminal.md#staging-rehearsal-for-1537). Preserve the existing migration and history.
+Follow the [sandbox sequence and recovery procedure](../../square-terminal.md#staging-rehearsal-for-1537). Preserve the existing staging-applied migrations (`20261218120000`, `20261221210000`) and history.
 
 ### Implementation sequence
-Reproduce with fixtures, verify Payment identity and total in both callers, protect pending attempts, then rehearse with approval.
+Reproduce with fixtures, verify Payment identity and total in both callers, protect pending and `TIMED_OUT` attempts with ten-minute auto-expiry, then rehearse with approval.
 
 ### Testing
-Run `deno test --allow-env supabase/functions/{_shared/squareTerminal,square-terminal/handler,square-deposit-webhook/handler}.test.ts` and the Edge type check. Require database tests and the web and iOS checks on the PR head.
+Run `deno test --allow-env supabase/functions/{_shared/squareTerminal,square-terminal/handler,square-deposit-webhook/handler}.test.ts` and the Edge type check. Require database tests (including pgTAP `296` and `scripts/verify-square-terminal-concurrency.sh`) and the web and iOS checks on the PR head.
 
 ### Observability
 Record synthetic attempt status, settlement count, GBP amount, webhook retry result and revision. Confirm no live requests.
@@ -65,7 +65,7 @@ Record synthetic attempt status, settlement count, GBP amount, webhook retry res
 Keep the rehearsal and recovery instructions in the Terminal runbook.
 
 ### Definition of done
-The successful case settles once. Ambiguous cases stay open, confirmed cancellations remain unpaid, and the existing deposit flow still works.
+The successful case settles once. Ambiguous cases and `TIMED_OUT` attempts keep the ten-minute hold until reconciliation or expiry (never claiming "Nothing was taken."), `BUYER_CANCELED` and `SELLER_CANCELED` remain unpaid and release immediately, aged open attempts auto-expire after ten minutes without deadlocking late completion, and the existing deposit flow still works.
 
 ### Open questions
-Does the sandbox seller return the linked checkout ID on the Payment, and can another staff session record a competing tender? Verify on staging before any production decision.
+Does the sandbox seller return the linked checkout ID on the Payment, and do second-screen cash/card presses stay blocked throughout active and `TIMED_OUT` holds until minute ten? Verify on staging before any production decision (note `.github/workflows/staging-square-terminal.yml` on `main` pins the earlier SHA and must be updated deliberately before re-rehearsing).

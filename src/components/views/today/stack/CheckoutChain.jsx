@@ -31,7 +31,7 @@ import {
   nextCheckoutStep,
   parseCheckoutAmount,
 } from "../../../../engine/dayStack";
-import { isTerminalAttemptOpen, terminalHeadline } from "../../../../engine/squareTerminal";
+import { hasTerminalHoldEnded, isTerminalAttemptOpen, terminalHeadline } from "../../../../engine/squareTerminal";
 import { useSquareTerminalContext } from "./terminalContext.js";
 
 const BASE =
@@ -129,6 +129,22 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
   const current = amount ?? amountDue ?? 0;
 
 
+  const holdExpiresAt = attemptKind === "timedOut" ? attempt.phase.holdExpiresAt : null;
+  const holdExpiredFlag = attemptKind === "timedOut" && attempt.phase.expired;
+  const [elapsedFor, setElapsedFor] = useState(null);
+
+  useEffect(() => {
+    if (attemptKind !== "timedOut" || holdExpiredFlag || !holdExpiresAt) return undefined;
+    const remaining = Date.parse(holdExpiresAt) - Date.now();
+    if (!Number.isFinite(remaining) || remaining <= 0) return undefined;
+    const timer = setTimeout(() => setElapsedFor(holdExpiresAt), Math.min(remaining, 2_147_483_647));
+    return () => clearTimeout(timer);
+  }, [attemptKind, holdExpiredFlag, holdExpiresAt]);
+
+  const timedOutHoldEnded = attemptKind === "timedOut" && (
+    elapsedFor === holdExpiresAt || hasTerminalHoldEnded(attempt.phase)
+  );
+
   return (
     <div data-checkout-chain data-checkout-step={onTerminal ? "terminal" : step ?? "pay"} className="mt-3.5">
       {attempt ? (
@@ -142,20 +158,28 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
             <p className="m-0 mt-1 text-[13.5px]" style={{ color: tone.meta }}>
               Ask the customer to tap, insert or swipe their card on the Terminal.
             </p>
+          ) : attemptKind === "timedOut" ? (
+            <p className="m-0 mt-1 text-[13.5px]" style={{ color: tone.meta }}>
+              {timedOutHoldEnded
+                ? (holdExpiredFlag ? null : "Check the Terminal before taking another payment.")
+                : "Check the Terminal before taking another payment. Other payments are held until 10 minutes after it was sent."}
+            </p>
           ) : null}
-          {attemptKind === "waiting" || attemptKind === "unknown" ? (
+          {attemptKind === "waiting" || attemptKind === "unknown" || attemptKind === "timedOut" ? (
             <div className="mt-2 flex flex-wrap gap-2">
-              {attemptKind === "unknown" ? (
+              {attemptKind === "unknown" || attemptKind === "timedOut" ? (
                 <Button variant="ghost" className="min-h-11" aria-label={`Check again — ${dogName}`}
                   onClick={(e) => { e.stopPropagation(); void terminal.checkAgain(bookingId); }}>
                   Check again
                 </Button>
               ) : null}
-              <Button variant="ghost" className="min-h-11" aria-label={`Cancel card payment — ${dogName}`}
-                onClick={(e) => { e.stopPropagation(); void terminal.cancel(bookingId); }}>
-                Cancel card payment
-              </Button>
-              {attemptKind === "unknown" ? (
+              {attemptKind !== "timedOut" ? (
+                <Button variant="ghost" className="min-h-11" aria-label={`Cancel card payment — ${dogName}`}
+                  onClick={(e) => { e.stopPropagation(); void terminal.cancel(bookingId); }}>
+                  Cancel card payment
+                </Button>
+              ) : null}
+              {attemptKind === "unknown" || (attemptKind === "timedOut" && timedOutHoldEnded) ? (
                 <Button variant="ghost" className="min-h-11" aria-label={`Take payment another way — ${dogName}`}
                   onClick={(e) => { e.stopPropagation(); terminal.dismiss(bookingId); }}>
                   Take payment another way

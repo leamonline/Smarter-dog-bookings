@@ -23,7 +23,9 @@ struct StaffTerminalAttempt: Equatable, Sendable {
         case paid
         /// Square took the money, but the booking had already been paid another way.
         case paidTwice
-        /// Not taken (cancelled, timed out, declined or refused). The pay buttons return.
+        /// Timed out on the Terminal or aged past the 10-minute hold; may still complete.
+        case timedOut(holdExpiresAt: String?, expired: Bool)
+        /// Not taken (cancelled, declined or refused). The pay buttons return.
         case notTaken(String)
         /// We could not find out. Staff check the Terminal and try "Check again".
         case unknown
@@ -39,7 +41,7 @@ struct StaffTerminalAttempt: Equatable, Sendable {
 
     var isOpen: Bool {
         switch phase {
-        case .waiting, .cancelling, .unknown: true
+        case .waiting, .cancelling, .timedOut, .unknown: true
         case .paid, .paidTwice, .notTaken: false
         }
     }
@@ -52,6 +54,10 @@ struct StaffTerminalAttempt: Equatable, Sendable {
         case .paid: "Paid \(StaffCheckout.money(taken ?? amount)) by card on the Terminal"
         case .paidTwice:
             "The Terminal took \(StaffCheckout.money(taken ?? amount)), but this booking was already paid. Refund one of them in Square."
+        case .timedOut(_, let expired):
+            expired
+                ? "This payment hold expired after 10 minutes. Check the Terminal before taking another payment."
+                : "The Terminal timed out — the payment may still go through."
         case .notTaken(let reason): reason
         case .unknown: "We can't tell whether the Terminal took the card. Check the Terminal, then check again."
         }
@@ -61,7 +67,16 @@ struct StaffTerminalAttempt: Equatable, Sendable {
 /// What one call to `square-terminal` answered.
 enum StaffTerminalReply: Equatable, Sendable {
     /// The attempt as the server now records it.
-    case attempt(checkoutId: String, status: String, outcome: String?, amountPence: Int?, takenPence: Int?)
+    case attempt(
+        checkoutId: String,
+        status: String,
+        outcome: String?,
+        amountPence: Int?,
+        takenPence: Int?,
+        cancelReason: String? = nil,
+        expired: Bool = false,
+        holdExpiresAt: String? = nil
+    )
     /// Another screen (or this phone before it restarted) already sent this booking.
     case inProgress
     /// Refused before anything reached the Terminal (switched off, not ready, already paid…).
@@ -78,7 +93,7 @@ enum StaffTerminalLookup: Equatable, Sendable {
     case unknown
 }
 
-/// A payment still on the Terminal, whichever screen sent it.
+/// A payment still holding a booking, whichever screen sent it.
 struct StaffOpenTerminalPayment: Equatable, Sendable {
     let bookingId: String
     let reply: StaffTerminalReply
@@ -94,7 +109,7 @@ protocol StaffTerminalClient: Sendable {
     func cancel(checkoutId: String) async -> StaffTerminalReply
     /// The latest payment the server holds for this booking.
     func find(bookingId: String) async -> StaffTerminalLookup
-    /// Every payment still on the Terminal.
+    /// Every payment still holding a booking.
     func openPayments() async -> [StaffOpenTerminalPayment]
 }
 
@@ -115,16 +130,24 @@ enum StaffTerminal {
         let outcome: String?
         let amountPence: Int?
         let takenPence: Int?
+        let cancelReason: String?
+        let expired: Bool?
+        let holdExpiresAt: String?
         let reason: String?
 
         var attempt: StaffTerminalReply? {
             guard let checkoutId, let status else { return nil }
+            let trimmedReason = cancelReason?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let normalisedReason = trimmedReason.flatMap { $0.isEmpty ? nil : $0.uppercased() }
             return .attempt(
                 checkoutId: checkoutId,
                 status: status,
                 outcome: outcome,
                 amountPence: amountPence,
-                takenPence: takenPence
+                takenPence: takenPence,
+                cancelReason: normalisedReason,
+                expired: expired ?? false,
+                holdExpiresAt: holdExpiresAt
             )
         }
     }
@@ -146,6 +169,29 @@ enum StaffTerminal {
     }
 
     private struct OpenReply: Decodable { let attempts: [Reply] }
+
+    /// Parse ISO-8601 timestamps emitted by Edge Functions (with or without fractional seconds).
+    static func parseISO8601(_ value: String?) -> Date? {
+        guard let value, !value.isEmpty else { return nil }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = fractional.date(from: value) { return date }
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        return plain.date(from: value)
+    }
+
+    /// Whether the 10-minute payment hold on a timed-out or expired attempt has ended.
+    static func hasHoldEnded(holdExpiresAt: String?, expired: Bool, now: Date = Date()) -> Bool {
+        if expired { return true }
+        guard let date = parseISO8601(holdExpiresAt) else { return true }
+        return now >= date
+    }
+
+    private static func isPastHold(_ holdExpiresAt: String?, now: Date) -> Bool {
+        guard let date = parseISO8601(holdExpiresAt) else { return false }
+        return now >= date
+    }
 
     /// Read one HTTP answer from `square-terminal`.
     static func reply(status: Int, body: Data) -> StaffTerminalReply {
@@ -170,7 +216,7 @@ enum StaffTerminal {
         return row.attempt.map(StaffTerminalLookup.found) ?? .unknown
     }
 
-    /// Read the answer to `open`: the payments still on the Terminal.
+    /// Read the answer to `open`: the payments still holding a booking.
     static func openPayments(status: Int, body: Data) -> [StaffOpenTerminalPayment] {
         guard status == 200, let decoded = try? JSONDecoder().decode(OpenReply.self, from: body) else { return [] }
         return decoded.attempts.compactMap { row in
@@ -191,7 +237,7 @@ enum StaffTerminal {
     static func applyCancel(_ reply: StaffTerminalReply, to attempt: StaffTerminalAttempt) -> StaffTerminalAttempt {
         var next = apply(followUp(reply), to: attempt)
         if next.phase == .cancelling {
-            if case .attempt(_, "CANCEL_REQUESTED", _, _, _) = reply { return next }
+            if case .attempt(_, "CANCEL_REQUESTED", _, _, _, _, _, _) = reply { return next }
             next.phase = .unknown
         }
         return next
@@ -218,13 +264,20 @@ enum StaffTerminal {
 
     /// Fold a server reply into the attempt on screen.
     static func apply(_ reply: StaffTerminalReply, to attempt: StaffTerminalAttempt) -> StaffTerminalAttempt {
+        apply(reply, to: attempt, now: Date())
+    }
+
+    /// Fold a server reply into the attempt on screen using an explicit clock.
+    static func apply(_ reply: StaffTerminalReply, to attempt: StaffTerminalAttempt, now: Date) -> StaffTerminalAttempt {
         var next = attempt
         switch reply {
         case .refused(let message):
             next.phase = .notTaken(message)
         case .inProgress, .unknown:
-            if attempt.phase != .cancelling { next.phase = .unknown }
-        case let .attempt(checkoutId, status, outcome, amountPence, takenPence):
+            if case .cancelling = attempt.phase { break }
+            if case .timedOut = attempt.phase { break }
+            next.phase = .unknown
+        case let .attempt(checkoutId, status, outcome, amountPence, takenPence, cancelReason, expired, holdExpiresAt):
             next = StaffTerminalAttempt(
                 checkoutId: checkoutId,
                 bookingId: attempt.bookingId,
@@ -237,13 +290,29 @@ enum StaffTerminal {
             case "COMPLETED":
                 next.phase = outcome == "already_paid" ? .paidTwice : .paid
             case "CANCELED":
-                next.phase = .notTaken("Cancelled. Nothing was taken.")
+                if cancelReason?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "TIMED_OUT" {
+                    next.phase = .timedOut(holdExpiresAt: holdExpiresAt, expired: false)
+                } else {
+                    next.phase = .notTaken("Cancelled. Nothing was taken.")
+                }
             case "FAILED":
-                next.phase = .notTaken("The Terminal didn't take the card. Nothing was taken.")
+                if expired {
+                    next.phase = .timedOut(holdExpiresAt: holdExpiresAt, expired: true)
+                } else {
+                    next.phase = .notTaken("The Terminal didn't take the card. Nothing was taken.")
+                }
             case "CANCEL_REQUESTED":
-                next.phase = .cancelling
+                if expired || isPastHold(holdExpiresAt, now: now) {
+                    next.phase = .timedOut(holdExpiresAt: holdExpiresAt, expired: true)
+                } else {
+                    next.phase = .cancelling
+                }
             default:
-                if attempt.phase != .cancelling { next.phase = .waiting }
+                if expired || isPastHold(holdExpiresAt, now: now) {
+                    next.phase = .timedOut(holdExpiresAt: holdExpiresAt, expired: true)
+                } else if attempt.phase != .cancelling {
+                    next.phase = .waiting
+                }
             }
         }
         return next

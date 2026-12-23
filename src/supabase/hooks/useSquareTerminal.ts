@@ -181,6 +181,7 @@ export function useSquareTerminal({
       case "paidTwice":
         callbacks.current.onSettled?.(next, message);
         break;
+      case "timedOut":
       case "notTaken":
       case "unknown":
         callbacks.current.onNotice?.(next, message);
@@ -249,7 +250,7 @@ export function useSquareTerminal({
 
   const cancel = useCallback(async (bookingId: string) => {
     const pressed = attemptsRef.current[bookingId];
-    if (!invoke || !pressed || !isTerminalAttemptOpen(pressed)) return;
+    if (!invoke || !pressed || !isTerminalAttemptOpen(pressed) || pressed.phase.kind === "timedOut") return;
     put(bookingId, { ...pressed, phase: { kind: "cancelling" } });
     await starting.current.get(bookingId);
     if (!attemptsRef.current[bookingId]?.checkoutId) {

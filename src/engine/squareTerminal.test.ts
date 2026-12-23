@@ -23,7 +23,15 @@ function attemptReply(status: string, extra: Record<string, unknown> = {}) {
 describe("readTerminalReply", () => {
   it("reads a recorded attempt, whatever the HTTP status", () => {
     expect(attemptReply("PENDING", { amountPence: 4700, takenPence: null, outcome: null })).toEqual({
-      kind: "attempt", checkoutId: CHECKOUT, status: "PENDING", outcome: null, amountPence: 4700, takenPence: null,
+      kind: "attempt",
+      checkoutId: CHECKOUT,
+      status: "PENDING",
+      outcome: null,
+      amountPence: 4700,
+      takenPence: null,
+      cancelReason: null,
+      expired: false,
+      holdExpiresAt: null,
     });
     // Square refused: 502, but the server still recorded the attempt.
     expect(readTerminalReply(502, { ok: false, checkoutId: CHECKOUT, status: "FAILED", reason: "x" }).kind)
@@ -68,12 +76,53 @@ describe("applyTerminalReply", () => {
     expect(terminalHeadline(twice)).toMatch(/already paid\. Refund one of them in Square/);
   });
 
-  it("returns the pay buttons when it was cancelled or failed", () => {
+  it("returns the pay buttons when buyer/staff cancelled, generic cancelled, or declined", () => {
     expect(applyTerminalReply(sent, attemptReply("CANCELED")).phase)
       .toEqual({ kind: "notTaken", reason: "Cancelled. Nothing was taken." });
-    expect(applyTerminalReply(sent, attemptReply("FAILED")).phase.kind).toBe("notTaken");
+    expect(applyTerminalReply(sent, attemptReply("CANCELED", { cancelReason: "BUYER_CANCELED" })).phase)
+      .toEqual({ kind: "notTaken", reason: "Cancelled. Nothing was taken." });
+    expect(applyTerminalReply(sent, attemptReply("CANCELED", { cancelReason: "SELLER_CANCELED" })).phase)
+      .toEqual({ kind: "notTaken", reason: "Cancelled. Nothing was taken." });
+    expect(applyTerminalReply(sent, attemptReply("FAILED", { expired: false })).phase)
+      .toEqual({ kind: "notTaken", reason: "The Terminal didn't take the card. Nothing was taken." });
     expect(applyTerminalReply(sent, { kind: "refused", message: "No." }).phase)
       .toEqual({ kind: "notTaken", reason: "No." });
+  });
+
+  it("holds TIMED_OUT and expired attempts without claiming nothing was taken", () => {
+    const expires = "2026-12-23T14:30:00.000Z";
+    const timedOut = applyTerminalReply(sent, attemptReply("CANCELED", {
+      cancelReason: "timed_out",
+      holdExpiresAt: expires,
+    }));
+    expect(timedOut.phase).toEqual({ kind: "timedOut", holdExpiresAt: expires, expired: false });
+    expect(isTerminalAttemptOpen(timedOut)).toBe(true);
+    expect(shouldPollTerminal(timedOut)).toBe(false);
+    expect(terminalHeadline(timedOut)).not.toMatch(/Nothing was taken/i);
+
+    // Late COMPLETED resolves timedOut -> paid / paidTwice.
+    expect(applyTerminalReply(timedOut, attemptReply("COMPLETED", { outcome: "settled", takenPence: 4700 })).phase)
+      .toEqual({ kind: "paid" });
+    expect(applyTerminalReply(timedOut, attemptReply("COMPLETED", { outcome: "already_paid", takenPence: 4700 })).phase)
+      .toEqual({ kind: "paidTwice" });
+    // Transient network error keeps timedOut instead of degrading to unknown.
+    expect(applyTerminalReply(timedOut, { kind: "unknown" }).phase).toEqual(timedOut.phase);
+
+    // Expired FAILED attempt uses expired: true and never says "Nothing was taken".
+    const expired = applyTerminalReply(sent, attemptReply("FAILED", { expired: true, holdExpiresAt: expires }));
+    expect(expired.phase).toEqual({ kind: "timedOut", holdExpiresAt: expires, expired: true });
+    expect(shouldPollTerminal(expired)).toBe(false);
+    expect(terminalHeadline(expired)).not.toMatch(/Nothing was taken/i);
+
+    // Aged IN_PROGRESS past holdExpiresAt stops polling instead of looping forever.
+    const aged = applyTerminalReply(
+      sent,
+      attemptReply("IN_PROGRESS", { holdExpiresAt: "2026-12-23T14:10:00.000Z" }),
+      Date.parse("2026-12-23T14:11:00.000Z"),
+    );
+    expect(aged.phase).toEqual({ kind: "timedOut", holdExpiresAt: "2026-12-23T14:10:00.000Z", expired: true });
+    expect(shouldPollTerminal(aged)).toBe(false);
+    expect(terminalHeadline(aged)).not.toMatch(/Nothing was taken/i);
   });
 
   it("keeps a cancel in progress until Square confirms it", () => {
@@ -144,6 +193,8 @@ describe("applyTerminalCancelReply", () => {
 
   it("only believes a cancel Square confirmed", () => {
     expect(applyTerminalCancelReply(cancelling, attemptReply("CANCELED")).phase.kind).toBe("notTaken");
+    expect(applyTerminalCancelReply(cancelling, attemptReply("CANCELED", { cancelReason: "TIMED_OUT" })).phase.kind)
+      .toBe("timedOut");
     expect(applyTerminalCancelReply(cancelling, attemptReply("CANCEL_REQUESTED")).phase.kind).toBe("cancelling");
     expect(applyTerminalCancelReply(cancelling, attemptReply("COMPLETED", { outcome: "settled" })).phase.kind).toBe("paid");
     expect(applyTerminalCancelReply(cancelling, attemptReply("PENDING")).phase.kind).toBe("unknown");

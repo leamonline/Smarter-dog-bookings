@@ -29,7 +29,7 @@ final class StaffTerminalTests: XCTestCase {
 
     func testASquareRefusalStillCarriesTheRecordedAttempt() async {
         let body = Data(#"{"ok":false,"checkoutId":"c1","status":"FAILED","reason":"the Terminal refused the payment"}"#.utf8)
-        guard case .attempt(_, let status, _, _, _) = StaffTerminal.reply(status: 502, body: body) else {
+        guard case .attempt(_, let status, _, _, _, _, _, _) = StaffTerminal.reply(status: 502, body: body) else {
             return XCTFail("Expected the attempt")
         }
         XCTAssertEqual(status, "FAILED")
@@ -48,6 +48,49 @@ final class StaffTerminalTests: XCTestCase {
         XCTAssertEqual(cancelled.phase, .notTaken("Cancelled. Nothing was taken."))
         XCTAssertFalse(cancelled.isOpen)
 
+        let buyer = StaffTerminal.apply(.attempt(checkoutId: "c1", status: "CANCELED", outcome: nil, amountPence: 4700, takenPence: nil, cancelReason: "BUYER_CANCELED"), to: waiting)
+        XCTAssertEqual(buyer.phase, .notTaken("Cancelled. Nothing was taken."))
+
+        let seller = StaffTerminal.apply(.attempt(checkoutId: "c1", status: "CANCELED", outcome: nil, amountPence: 4700, takenPence: nil, cancelReason: "SELLER_CANCELED"), to: waiting)
+        XCTAssertEqual(seller.phase, .notTaken("Cancelled. Nothing was taken."))
+
+        let declined = StaffTerminal.apply(.attempt(checkoutId: "c1", status: "FAILED", outcome: nil, amountPence: 4700, takenPence: nil, expired: false), to: waiting)
+        XCTAssertEqual(declined.phase, .notTaken("The Terminal didn't take the card. Nothing was taken."))
+
+        let expires = "2026-11-24T14:10:00.123Z"
+        let timedOut = StaffTerminal.apply(
+            .attempt(checkoutId: "c1", status: "CANCELED", outcome: nil, amountPence: 4700, takenPence: nil, cancelReason: "timed_out", holdExpiresAt: expires),
+            to: waiting
+        )
+        XCTAssertEqual(timedOut.phase, .timedOut(holdExpiresAt: expires, expired: false))
+        XCTAssertTrue(timedOut.isOpen)
+        XCTAssertFalse(timedOut.headline.localizedCaseInsensitiveContains("Nothing was taken"))
+        XCTAssertEqual(StaffTerminal.apply(.unknown, to: timedOut).phase, timedOut.phase)
+        XCTAssertEqual(
+            StaffTerminal.apply(.attempt(checkoutId: "c1", status: "COMPLETED", outcome: "settled", amountPence: 4700, takenPence: 4700), to: timedOut).phase,
+            .paid
+        )
+
+        let expired = StaffTerminal.apply(
+            .attempt(checkoutId: "c1", status: "FAILED", outcome: nil, amountPence: 4700, takenPence: nil, expired: true, holdExpiresAt: expires),
+            to: waiting
+        )
+        XCTAssertEqual(expired.phase, .timedOut(holdExpiresAt: expires, expired: true))
+        XCTAssertFalse(expired.headline.localizedCaseInsensitiveContains("Nothing was taken"))
+
+        // Aged IN_PROGRESS past holdExpiresAt stops polling instead of staying in .waiting.
+        let past = "2026-11-24T13:59:00Z"
+        let aged = StaffTerminal.apply(
+            .attempt(checkoutId: "c1", status: "IN_PROGRESS", outcome: nil, amountPence: 4700, takenPence: nil, holdExpiresAt: past),
+            to: waiting,
+            now: clock()
+        )
+        XCTAssertEqual(aged.phase, .timedOut(holdExpiresAt: past, expired: true))
+        XCTAssertFalse(aged.headline.localizedCaseInsensitiveContains("Nothing was taken"))
+
+        XCTAssertEqual(StaffTerminal.hasHoldEnded(holdExpiresAt: expires, expired: false, now: clock()), false)
+        XCTAssertEqual(StaffTerminal.hasHoldEnded(holdExpiresAt: past, expired: false, now: clock()), true)
+        XCTAssertEqual(StaffTerminal.hasHoldEnded(holdExpiresAt: expires, expired: true, now: clock()), true)
         XCTAssertEqual(StaffTerminal.apply(.unknown, to: waiting).phase, .unknown)
         XCTAssertEqual(waiting.headline, "Waiting for card on the Terminal… £47")
         XCTAssertEqual(StaffTerminal.pence(47.5), 4750)
@@ -129,14 +172,24 @@ final class StaffTerminalTests: XCTestCase {
         let open = Data("{\"ok\":true,\"attempts\":[\(row)]}".utf8)
         XCTAssertEqual(StaffTerminal.openPayments(status: 200, body: open), [StaffOpenTerminalPayment(bookingId: "b1", reply: pending)])
         XCTAssertEqual(StaffTerminal.openPayments(status: 400, body: open), [])
+
+        let timedOutJson = Data(#"{"ok":true,"checkoutId":"c1","status":"CANCELED","cancelReason":" timed_out ","expired":false,"holdExpiresAt":"2026-11-24T14:10:00.000Z"}"#.utf8)
+        XCTAssertEqual(
+            StaffTerminal.reply(status: 200, body: timedOutJson),
+            .attempt(checkoutId: "c1", status: "CANCELED", outcome: nil, amountPence: nil, takenPence: nil, cancelReason: "TIMED_OUT", expired: false, holdExpiresAt: "2026-11-24T14:10:00.000Z")
+        )
     }
 
     func testOnlyAConfirmedCancelCountsAsCancelled() async {
         let cancelling = StaffTerminalAttempt(checkoutId: "c1", bookingId: "b1", amount: 47, phase: .cancelling, taken: nil)
-        func after(_ status: String) -> StaffTerminalAttempt.Phase {
-            StaffTerminal.applyCancel(.attempt(checkoutId: "c1", status: status, outcome: "settled", amountPence: 4700, takenPence: nil), to: cancelling).phase
+        func after(_ status: String, cancelReason: String? = nil) -> StaffTerminalAttempt.Phase {
+            StaffTerminal.applyCancel(
+                .attempt(checkoutId: "c1", status: status, outcome: "settled", amountPence: 4700, takenPence: nil, cancelReason: cancelReason),
+                to: cancelling
+            ).phase
         }
         XCTAssertEqual(after("CANCELED"), .notTaken("Cancelled. Nothing was taken."))
+        XCTAssertEqual(after("CANCELED", cancelReason: "TIMED_OUT"), .timedOut(holdExpiresAt: nil, expired: false))
         XCTAssertEqual(after("CANCEL_REQUESTED"), .cancelling)
         XCTAssertEqual(after("COMPLETED"), .paid)
         XCTAssertEqual(after("PENDING"), .unknown)
@@ -206,6 +259,25 @@ final class StaffTerminalTests: XCTestCase {
         XCTAssertEqual(model.terminalAttempt(for: "b1")?.phase, .paid)
     }
 
+    func testTimedOutOpenPaymentHoldsWithoutPollingAndRecoversLateCompletion() async throws {
+        let expires = "2026-11-24T14:10:00Z"
+        let terminal = FakeTerminal(
+            script: ["COMPLETED"],
+            openReplies: [.attempt(checkoutId: "c1", status: "CANCELED", outcome: nil, amountPence: 4700, takenPence: nil, cancelReason: "TIMED_OUT", holdExpiresAt: expires)]
+        )
+        let model = try await readyModel(terminal)
+        XCTAssertEqual(model.terminalAttempt(for: "b1")?.phase, .timedOut(holdExpiresAt: expires, expired: false))
+        XCTAssertEqual(terminal.statusReads, 0)
+
+        await model.cancelTerminal(bookingId: "b1")
+        XCTAssertEqual(terminal.cancelled, 0)
+        XCTAssertEqual(model.terminalAttempt(for: "b1")?.phase, .timedOut(holdExpiresAt: expires, expired: false))
+
+        await model.checkTerminalAgain(bookingId: "b1")
+        XCTAssertEqual(terminal.statusReads, 1)
+        XCTAssertEqual(model.terminalAttempt(for: "b1")?.phase, .paid)
+    }
+
     func testARefusedCashPaymentShowsTheCardThatIsHoldingIt() async throws {
         let day = FakeDayClient(row: makeRow(), refusal: "A card payment for this booking is still on the Terminal. Cancel it first. If it will not cancel, try again ten minutes after it was sent.")
         // Nothing open when the screen loads; another till sends it afterwards.
@@ -222,6 +294,10 @@ final class StaffTerminalTests: XCTestCase {
         XCTAssertEqual(
             StaffDayActions.friendlyError(raw: "A card payment for this booking is still on the Terminal. Cancel it first.", fallback: "No."),
             "A card payment for this booking is still on the Terminal. Cancel it first. If it won't cancel, try again ten minutes after it was sent."
+        )
+        XCTAssertEqual(
+            StaffDayActions.friendlyError(raw: "A card payment for this booking timed out on the Terminal and may still go through.", fallback: "No."),
+            "A card payment for this booking timed out on the Terminal and may still go through. Check the Terminal first, or try again ten minutes after it was sent."
         )
     }
 
@@ -294,14 +370,17 @@ private final class FakeTerminal: StaffTerminalClient, @unchecked Sendable {
     private let startReply: StaffTerminalReply?
     private var findScript: [StaffTerminalLookup]
     private var open: [String]
+    private var openReplies: [StaffTerminalReply]
 
     init(
         script: [String], cancelScript: [String] = [], enabled: Bool = true, pollForever: Bool = false,
-        startReply: StaffTerminalReply? = nil, find: [StaffTerminalLookup] = [], open: [String] = []
+        startReply: StaffTerminalReply? = nil, find: [StaffTerminalLookup] = [], open: [String] = [],
+        openReplies: [StaffTerminalReply] = []
     ) {
         self.startReply = startReply
         self.findScript = find
         self.open = open
+        self.openReplies = openReplies
         self.script = script
         self.cancelScript = cancelScript
         self.enabled = enabled
@@ -315,7 +394,12 @@ private final class FakeTerminal: StaffTerminalClient, @unchecked Sendable {
     }
 
     func openPayments() async -> [StaffOpenTerminalPayment] {
-        lock.withLock { open.map { StaffOpenTerminalPayment(bookingId: "b1", reply: Self.reply($0)) } }
+        lock.withLock {
+            if !openReplies.isEmpty {
+                return openReplies.map { StaffOpenTerminalPayment(bookingId: "b1", reply: $0) }
+            }
+            return open.map { StaffOpenTerminalPayment(bookingId: "b1", reply: Self.reply($0)) }
+        }
     }
 
     private func next(_ queue: inout [String], fallback: String) -> StaffTerminalReply {

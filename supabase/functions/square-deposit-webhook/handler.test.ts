@@ -203,3 +203,38 @@ Deno.test("a terminal checkout that is not ours is acknowledged and ignored", as
   assertEquals((await res.json()).ignored, true);
   assertEquals(called, false);
 });
+
+Deno.test("a signed terminal.checkout.updated normalises cancel_reason to uppercase", async () => {
+  const attempt = "33333333-3333-4333-8333-333333333333";
+  const body = JSON.stringify({
+    type: "terminal.checkout.updated",
+    data: {
+      object: {
+        checkout: {
+          id: "sq_timed_out",
+          reference_id: attempt,
+          status: "CANCELED",
+          cancel_reason: " timed_out ",
+        },
+      },
+    },
+  });
+  const signature = await computeSquareSignature(KEY, URL, body);
+  const seen: Record<string, unknown>[] = [];
+  const deps: WebhookDeps = {
+    makeAdminClient: () => ({
+      rpc: (fn, args) => {
+        if (fn === "record_square_terminal_checkout") {
+          seen.push(args);
+          return Promise.resolve({ data: { found: true, status: "CANCELED" }, error: null });
+        }
+        return Promise.resolve({ data: null, error: { message: "unexpected" } });
+      },
+    }),
+  };
+  const res = await createSquareDepositWebhookHandler(deps)(post(body, signature));
+  assertEquals(res.status, 200);
+  assertEquals(seen.length, 1);
+  assertEquals(seen[0].p_status, "CANCELED");
+  assertEquals(seen[0].p_error, "cancelled: TIMED_OUT");
+});

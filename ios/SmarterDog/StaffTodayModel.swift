@@ -426,13 +426,14 @@ final class StaffTodayModel {
     /// Take the amount off the Terminal. Square may answer that the card already went through.
     /// Only says "nothing was taken" when the server says so.
     func cancelTerminal(bookingId: String) async {
-        guard let terminal, terminalAttempts[bookingId]?.isOpen == true else { return }
+        guard let terminal, let pressed = terminalAttempts[bookingId], pressed.isOpen else { return }
+        if case .timedOut = pressed.phase { return }
         terminalAttempts[bookingId]?.phase = .cancelling
         // Until a start has its answer, "the server has no payment" proves nothing.
         await startingTerminal[bookingId]?.value
         if let attempt = terminalAttempts[bookingId], attempt.checkoutId == nil {
             let reply = await lookUpTerminal(bookingId, with: terminal)
-            await absorb(reply, bookingId: bookingId, fold: reply == .unknown ? StaffTerminal.applyCancel : StaffTerminal.apply)
+            await absorb(reply, bookingId: bookingId, fold: reply == .unknown ? StaffTerminal.applyCancel : StaffTerminal.apply(_:to:))
         }
         guard let attempt = terminalAttempts[bookingId], attempt.isOpen, let checkoutId = attempt.checkoutId else { return }
         await absorb(await terminal.cancel(checkoutId: checkoutId), bookingId: bookingId, fold: StaffTerminal.applyCancel)
@@ -456,7 +457,7 @@ final class StaffTodayModel {
         guard let terminal, usesTerminal else { return }
         for payment in await terminal.openPayments() {
             let bookingId = payment.bookingId
-            guard case let .attempt(checkoutId, _, _, amountPence, _) = payment.reply else { continue }
+            guard case let .attempt(checkoutId, _, _, amountPence, _, _, _, _) = payment.reply else { continue }
             let known = terminalAttempts[bookingId]
             // Already being followed here, or this answer is older than what we know.
             if known?.phase == .waiting || known?.phase == .cancelling { continue }
@@ -501,10 +502,10 @@ final class StaffTodayModel {
     private func absorb(
         _ reply: StaffTerminalReply,
         bookingId: String,
-        fold: (StaffTerminalReply, StaffTerminalAttempt) -> StaffTerminalAttempt = StaffTerminal.apply
+        fold: ((StaffTerminalReply, StaffTerminalAttempt) -> StaffTerminalAttempt)? = nil
     ) async {
         guard let current = terminalAttempts[bookingId] else { return }
-        let next = fold(reply, current)
+        let next = fold?(reply, current) ?? StaffTerminal.apply(reply, to: current, now: clock())
         terminalAttempts[bookingId] = next
         guard current.phase != next.phase else { return }
         switch next.phase {
@@ -515,6 +516,8 @@ final class StaffTodayModel {
         case .paidTwice:
             showError(next.headline, retry: nil)
             await refreshQuietly()
+        case .timedOut:
+            lastFeedback = StaffFeedbackEvent(kind: .warning, announcement: next.headline)
         case .notTaken:
             lastFeedback = StaffFeedbackEvent(kind: .warning, announcement: next.headline)
         case .unknown:

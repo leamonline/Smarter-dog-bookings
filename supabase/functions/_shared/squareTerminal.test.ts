@@ -52,3 +52,23 @@ Deno.test("staging cannot contact the live Square API even with a misconfigured 
     else Deno.env.set("SUPABASE_URL", url);
   }
 });
+
+Deno.test("cancel_reason is normalised and helpers recognise TIMED_OUT and expired rows", async () => {
+  const { cancelReasonFromError, isExpiredAttempt, isTimedOutAttempt } = await import("./squareTerminal.ts");
+  const timedOut = await getTerminalCheckout("sq", () =>
+    Promise.resolve(Response.json({ checkout: { id: "sq", status: "CANCELED", cancel_reason: " timed_out " } })));
+  assertEquals(timedOut.status, "CANCELED");
+  assertEquals(timedOut.error, "cancelled: TIMED_OUT");
+  assertEquals(cancelReasonFromError(timedOut.error), "TIMED_OUT");
+  assertEquals(isTimedOutAttempt({ status: "CANCELED", error: timedOut.error }), true);
+  assertEquals(isTimedOutAttempt({ status: "CANCELED", error: "cancelled: BUYER_CANCELED" }), false);
+  assertEquals(isTimedOutAttempt({ status: "COMPLETED", error: "cancelled: TIMED_OUT" }), false);
+
+  const buyer = await getTerminalCheckout("sq", () =>
+    Promise.resolve(Response.json({ checkout: { id: "sq", status: "CANCELED", cancel_reason: "BUYER_CANCELED" } })));
+  assertEquals(buyer.error, "cancelled: BUYER_CANCELED");
+  assertEquals(isExpiredAttempt({ status: "FAILED", error: "expired: hold exceeded 10 minutes" }), true);
+  assertEquals(isExpiredAttempt({ status: "FAILED", error: "expired: hold exceeded 10 minutes (square_unreachable)" }), true);
+  assertEquals(isExpiredAttempt({ status: "FAILED", error: "declined" }), false);
+  assertEquals(isExpiredAttempt({ status: "COMPLETED", error: "expired: hold exceeded 10 minutes" }), false);
+});

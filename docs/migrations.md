@@ -44,14 +44,23 @@ Functions with this guard in place on the same day; see the
 
 ### Payment hold — staging and production pending
 
-`20261222020000_square_terminal_payment_hold.sql` adds the trigger
-`trg_hold_payment_while_on_terminal` on `bookings`. It refuses to mark a booking Paid
-in Full while a card payment sent less than ten minutes ago is still open on the
-Terminal. It changes no data and does nothing until an attempt exists. Apply it after
-`20261221210000`. To undo it, drop the trigger and its function in a new migration.
+`20261222020000_square_terminal_payment_hold.sql` replaces
+`hold_payment_while_on_terminal` (with trigger `trg_hold_payment_while_on_terminal` on
+`bookings`), `begin_square_terminal_checkout`, and `record_square_terminal_checkout`
+(same signatures and grants). It refuses to mark a booking Paid in Full or start a
+second Terminal checkout while an open attempt or a `CANCELED` (`TIMED_OUT`) attempt
+younger than ten minutes exists; `BUYER_CANCELED` and `SELLER_CANCELED` still release
+the hold immediately. Ten minutes after `created_at`, holds auto-expire and
+`begin_square_terminal_checkout` lazily transitions aged open rows to `FAILED` with
+an `expired:` prefix so the one-open unique index clears. `record_square_terminal_checkout`
+locks `bookings` before `square_terminal_checkouts`, keeps all three settlement guards
+from `20261221210000` and `COMPLETED`-always-wins, protects `cancelled:` and `expired:`
+error markers from non-`COMPLETED` overwrites, and adds `error` and `created_at` to its
+return JSON. Apply it after `20261221210000`. To undo it, drop the trigger and its
+function and restore the prior function definitions in a new migration.
 
-File SHA-256 `9d5605b6212e406d9305b354d532c7315c6a9661fa5ab7a7a93ea0070028ccaf`
-(trailing whitespace trimmed: `14824d087d3c8887f550f350568511251fc5d52c11397a8834128c605b2b4f75`).
+File SHA-256 `468dacac4f54fd11a58b3aa0d3cb31e712e316c0dc9e21b83ea81ff31f04cbed`
+(trailing whitespace trimmed: `a77b5651ceda066e7265b39af3db4e38621f089cd2fcbc560abd3d9122eeb2fc`).
 
 ## Inbox read marker permissions — pending release
 

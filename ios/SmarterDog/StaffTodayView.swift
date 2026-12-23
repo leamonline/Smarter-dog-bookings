@@ -1481,6 +1481,7 @@ private struct StaffTerminalPanel: View {
     let onCancel: () -> Void
     let onCheckAgain: () -> Void
     let onPayAnotherWay: () -> Void
+    @State private var elapsedFor: String?
 
     private var tint: Color {
         switch attempt.phase {
@@ -1488,6 +1489,17 @@ private struct StaffTerminalPanel: View {
         case .paidTwice: AppColor.destructive
         default: AppColor.textPrimary
         }
+    }
+
+    private var timedOutKey: String? {
+        if case .timedOut(let holdExpiresAt, false) = attempt.phase { return holdExpiresAt }
+        return nil
+    }
+
+    private func holdEnded(holdExpiresAt: String?, expired: Bool) -> Bool {
+        expired ||
+            (holdExpiresAt != nil && elapsedFor == holdExpiresAt) ||
+            StaffTerminal.hasHoldEnded(holdExpiresAt: holdExpiresAt, expired: expired)
     }
 
     var body: some View {
@@ -1510,6 +1522,23 @@ private struct StaffTerminalPanel: View {
                     .foregroundStyle(AppColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 quietButton("Cancel card payment", action: onCancel)
+            case .timedOut(let holdExpiresAt, let expired):
+                let ended = holdEnded(holdExpiresAt: holdExpiresAt, expired: expired)
+                if !ended {
+                    Text("Check the Terminal before taking another payment. Other payments are held until 10 minutes after it was sent.")
+                        .font(.footnote)
+                        .foregroundStyle(AppColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if !expired {
+                    Text("Check the Terminal before taking another payment.")
+                        .font(.footnote)
+                        .foregroundStyle(AppColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                quietButton("Check again", action: onCheckAgain)
+                if ended {
+                    quietButton("Take payment another way", action: onPayAnotherWay)
+                }
             case .unknown:
                 quietButton("Check again", action: onCheckAgain)
                 quietButton("Cancel card payment", action: onCancel)
@@ -1521,6 +1550,19 @@ private struct StaffTerminalPanel: View {
         .padding(AppSpace.s1_5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(AppColor.surfaceRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .task(id: timedOutKey) {
+            guard let expires = timedOutKey,
+                  let date = StaffTerminal.parseISO8601(expires) else { return }
+            let remaining = date.timeIntervalSinceNow
+            guard remaining > 0 else {
+                elapsedFor = expires
+                return
+            }
+            try? await Task.sleep(for: .seconds(remaining))
+            if !Task.isCancelled {
+                elapsedFor = expires
+            }
+        }
     }
 
     private func quietButton(_ title: String, action: @escaping () -> Void) -> some View {

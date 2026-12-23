@@ -117,6 +117,32 @@ export async function verifiedTerminalPayment(
   return { paymentId: ids[0], amountPence: amount };
 }
 
+/** Normalise Square's cancel_reason into the stored DB error prefix. */
+export function formatCancelError(reason: unknown): string | null {
+  const cancelReason = typeof reason === "string" ? reason.trim().toUpperCase() : "";
+  return cancelReason ? `cancelled: ${cancelReason}`.slice(0, 500) : null;
+}
+
+/** Extract the uppercased Square cancel_reason from a stored `cancelled: ...` error string. */
+export function cancelReasonFromError(error: string | null | undefined): string | null {
+  if (typeof error !== "string") return null;
+  const match = error.trim().match(/^cancelled:\s*(.+)$/i);
+  const reason = match?.[1]?.trim().toUpperCase() ?? "";
+  return reason || null;
+}
+
+/** Square documents that a timed-out checkout can still transition CANCELED -> COMPLETED. */
+export function isTimedOutAttempt(row: { status: string; error?: string | null }): boolean {
+  return row.status === "CANCELED" && cancelReasonFromError(row.error) === "TIMED_OUT";
+}
+
+/** True when an aged open attempt was auto-expired to FAILED after the 10-minute hold. */
+export function isExpiredAttempt(row: { status: string; error?: string | null }): boolean {
+  return row.status === "FAILED" &&
+    typeof row.error === "string" &&
+    row.error.trim().toLowerCase().startsWith("expired:");
+}
+
 async function toResult(
   response: Response | null,
   parsed: TerminalBody | null,
@@ -139,7 +165,7 @@ async function toResult(
     return paid ? { status, id, ...paid, error: null } : { ...unknown, id, error: "payment_unverified" };
   }
   if (!status || ![...TERMINAL_OPEN_STATUSES, "CANCELED", "FAILED"].includes(status)) return { ...unknown, id };
-  return { ...unknown, id, status, error: checkout.cancel_reason ? `cancelled: ${checkout.cancel_reason}`.slice(0, 500) : null };
+  return { ...unknown, id, status, error: formatCancelError(checkout.cancel_reason) };
 }
 
 /**

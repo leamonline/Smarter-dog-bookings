@@ -21,7 +21,9 @@ export type TerminalPhase =
   | { kind: "paid" }
   /** Square took the money, but the booking had already been paid another way. */
   | { kind: "paidTwice" }
-  /** Not taken (cancelled, timed out, declined or refused). The pay buttons return. */
+  /** Timed out on the Terminal or aged past the 10-minute hold; may still complete. */
+  | { kind: "timedOut"; holdExpiresAt: string | null; expired: boolean }
+  /** Not taken (cancelled, declined or refused). The pay buttons return. */
   | { kind: "notTaken"; reason: string }
   /** We could not find out. Staff check the Terminal and press "Check again". */
   | { kind: "unknown" };
@@ -47,6 +49,9 @@ export type TerminalReply =
       outcome: string | null;
       amountPence: number | null;
       takenPence: number | null;
+      cancelReason?: string | null;
+      expired?: boolean;
+      holdExpiresAt?: string | null;
     }
   /** Another screen (or this page before a reload) already sent this booking. */
   | { kind: "inProgress" }
@@ -76,13 +81,29 @@ export function newTerminalAttempt(bookingId: string, amount: number): TerminalA
 export function isTerminalAttemptOpen(attempt: TerminalAttempt | null | undefined): boolean {
   if (!attempt) return false;
   const { kind } = attempt.phase;
-  return kind === "waiting" || kind === "cancelling" || kind === "unknown";
+  return kind === "waiting" || kind === "cancelling" || kind === "timedOut" || kind === "unknown";
 }
 
 /** Whether the page should keep asking Square about this attempt. */
 export function shouldPollTerminal(attempt: TerminalAttempt | null | undefined): boolean {
   if (!attempt?.checkoutId) return false;
   return attempt.phase.kind === "waiting" || attempt.phase.kind === "cancelling";
+}
+
+/** Whether the 10-minute payment hold on a timed-out or expired attempt has ended. */
+export function hasTerminalHoldEnded(
+  phase: Extract<TerminalPhase, { kind: "timedOut" }>,
+  nowMs: number = Date.now(),
+): boolean {
+  if (phase.expired || !phase.holdExpiresAt) return true;
+  const expiresAt = Date.parse(phase.holdExpiresAt);
+  return !Number.isFinite(expiresAt) || nowMs >= expiresAt;
+}
+
+function isPastHold(holdExpiresAt: string | null | undefined, nowMs: number): boolean {
+  if (!holdExpiresAt) return false;
+  const expiresAt = Date.parse(holdExpiresAt);
+  return Number.isFinite(expiresAt) && nowMs >= expiresAt;
 }
 
 /** The one line on the card while this attempt is on screen. */
@@ -97,6 +118,10 @@ export function terminalHeadline(attempt: TerminalAttempt): string {
       return `Paid ${money(attempt.taken ?? attempt.amount)} by card on the Terminal`;
     case "paidTwice":
       return `The Terminal took ${money(attempt.taken ?? attempt.amount)}, but this booking was already paid. Refund one of them in Square.`;
+    case "timedOut":
+      return phase.expired
+        ? "This payment hold expired after 10 minutes. Check the Terminal before taking another payment."
+        : "The Terminal timed out — the payment may still go through.";
     case "notTaken":
       return phase.reason;
     case "unknown":
@@ -140,6 +165,7 @@ export function readTerminalReply(status: number | null, body: unknown): Termina
   const checkoutId = stringOrNull(record?.checkoutId);
   const state = stringOrNull(record?.status);
   if (checkoutId && state) {
+    const rawCancelReason = stringOrNull(record?.cancelReason)?.trim();
     // 200, or 502 when Square refused: either way the server recorded it.
     return {
       kind: "attempt",
@@ -148,6 +174,9 @@ export function readTerminalReply(status: number | null, body: unknown): Termina
       outcome: stringOrNull(record?.outcome),
       amountPence: intOrNull(record?.amountPence),
       takenPence: intOrNull(record?.takenPence),
+      cancelReason: rawCancelReason ? rawCancelReason.toUpperCase() : null,
+      expired: record?.expired === true,
+      holdExpiresAt: stringOrNull(record?.holdExpiresAt),
     };
   }
   if (status === 409 && record?.reason === ALREADY_WAITING) return { kind: "inProgress" };
@@ -166,7 +195,7 @@ export function readTerminalLookup(status: number | null, body: unknown): Termin
   return reply.kind === "attempt" ? { kind: "found", reply } : { kind: "unknown" };
 }
 
-/** Read the answer to `open`: the payments still on the Terminal, by booking. */
+/** Read the answer to `open`: the payments still holding a booking. */
 export function readOpenTerminalAttempts(
   status: number | null,
   body: unknown,
@@ -205,13 +234,19 @@ export function toPence(pounds: number): number {
 }
 
 /** Fold a server reply into the attempt on screen. */
-export function applyTerminalReply(attempt: TerminalAttempt, reply: TerminalReply): TerminalAttempt {
+export function applyTerminalReply(
+  attempt: TerminalAttempt,
+  reply: TerminalReply,
+  nowMs: number = Date.now(),
+): TerminalAttempt {
   switch (reply.kind) {
     case "refused":
       return { ...attempt, phase: { kind: "notTaken", reason: reply.message } };
     case "inProgress":
     case "unknown":
-      return attempt.phase.kind === "cancelling" ? attempt : { ...attempt, phase: { kind: "unknown" } };
+      return attempt.phase.kind === "cancelling" || attempt.phase.kind === "timedOut"
+        ? attempt
+        : { ...attempt, phase: { kind: "unknown" } };
     case "attempt": {
       const next: TerminalAttempt = {
         ...attempt,
@@ -220,19 +255,32 @@ export function applyTerminalReply(attempt: TerminalAttempt, reply: TerminalRepl
         amount: reply.amountPence != null ? reply.amountPence / 100 : attempt.amount,
         taken: reply.takenPence != null ? reply.takenPence / 100 : attempt.taken,
       };
+      const holdExpiresAt = reply.holdExpiresAt ?? null;
       switch (reply.status) {
         case "COMPLETED":
           return { ...next, phase: { kind: reply.outcome === "already_paid" ? "paidTwice" : "paid" } };
         case "CANCELED":
+          if ((reply.cancelReason ?? "").trim().toUpperCase() === "TIMED_OUT") {
+            return { ...next, phase: { kind: "timedOut", holdExpiresAt, expired: false } };
+          }
           return { ...next, phase: { kind: "notTaken", reason: "Cancelled. Nothing was taken." } };
         case "FAILED":
+          if (reply.expired === true) {
+            return { ...next, phase: { kind: "timedOut", holdExpiresAt, expired: true } };
+          }
           return {
             ...next,
             phase: { kind: "notTaken", reason: "The Terminal didn't take the card. Nothing was taken." },
           };
         case "CANCEL_REQUESTED":
+          if (reply.expired === true || isPastHold(holdExpiresAt, nowMs)) {
+            return { ...next, phase: { kind: "timedOut", holdExpiresAt, expired: true } };
+          }
           return { ...next, phase: { kind: "cancelling" } };
         default:
+          if (reply.expired === true || isPastHold(holdExpiresAt, nowMs)) {
+            return { ...next, phase: { kind: "timedOut", holdExpiresAt, expired: true } };
+          }
           return attempt.phase.kind === "cancelling" ? next : { ...next, phase: { kind: "waiting" } };
       }
     }

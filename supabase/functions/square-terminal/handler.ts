@@ -21,9 +21,12 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
 import {
+  cancelReasonFromError,
   cancelTerminalCheckout,
   createTerminalCheckout,
   getTerminalCheckout,
+  isExpiredAttempt,
+  isTimedOutAttempt,
   TERMINAL_MAX_PENCE,
   TERMINAL_OPEN_STATUSES,
   type TerminalCheckoutResult,
@@ -179,7 +182,8 @@ const defaultDeps: TerminalDeps = {
       openAttempts: () =>
         client.from("square_terminal_checkouts")
           .select(ATTEMPT_COLUMNS)
-          .in("status", [...TERMINAL_OPEN_STATUSES]) as unknown as Promise<
+          .in("status", [...TERMINAL_OPEN_STATUSES, "CANCELED"])
+          .gt("created_at", new Date(Date.now() - PAYMENT_HOLD_MS).toISOString()) as unknown as Promise<
             { data: AttemptRow[] | null; error: RpcError }
           >,
     };
@@ -193,9 +197,16 @@ function isOpen(status: string): boolean {
   return (TERMINAL_OPEN_STATUSES as readonly string[]).includes(status);
 }
 
-/** What the phone needs to show: still waiting, paid, or not taken. */
+function holdExpiresAtIso(createdAt: unknown): string | null {
+  if (typeof createdAt !== "string") return null;
+  const parsed = Date.parse(createdAt);
+  return Number.isFinite(parsed) ? new Date(parsed + PAYMENT_HOLD_MS).toISOString() : null;
+}
+
+/** What the phone needs to show: still waiting, timed out, paid, or not taken. */
 function view(row: Record<string, unknown>, checkoutId: string) {
   const status = String(row.status ?? "PENDING");
+  const error = typeof row.error === "string" ? row.error : null;
   return {
     ok: true,
     checkoutId,
@@ -207,6 +218,9 @@ function view(row: Record<string, unknown>, checkoutId: string) {
     takenPence: row.taken_pence ?? null,
     // settled | already_paid | booking_gone, once COMPLETED
     outcome: row.outcome ?? null,
+    cancelReason: status === "CANCELED" ? cancelReasonFromError(error) : null,
+    expired: isExpiredAttempt({ status, error }),
+    holdExpiresAt: holdExpiresAtIso(row.created_at),
   };
 }
 
@@ -226,8 +240,11 @@ async function record(
   return { data: recorded.data as Record<string, unknown> | null, error: recorded.error };
 }
 
-function stillHeld(row: AttemptRow): boolean {
-  return Date.now() - Date.parse(row.created_at) < PAYMENT_HOLD_MS;
+function isHoldingAttempt(row: AttemptRow): boolean {
+  const createdAt = Date.parse(row.created_at);
+  return Number.isFinite(createdAt) &&
+    Date.now() - createdAt < PAYMENT_HOLD_MS &&
+    (isOpen(row.status) || isTimedOutAttempt(row));
 }
 
 function rowView(row: AttemptRow) {
@@ -307,7 +324,7 @@ export function createSquareTerminalHandler(deps: TerminalDeps = defaultDeps) {
     if (body.action === "open") {
       const open = await admin.openAttempts();
       if (open.error || !open.data) return json(req, { ok: false, reason: "could not read the card payments" }, 500);
-      return json(req, { ok: true, attempts: open.data.filter(stillHeld).map(rowView) });
+      return json(req, { ok: true, attempts: open.data.filter(isHoldingAttempt).map(rowView) });
     }
 
     if (body.action === "find") {
@@ -359,7 +376,12 @@ export function createSquareTerminalHandler(deps: TerminalDeps = defaultDeps) {
     if (!read.data) return json(req, { ok: false, reason: "checkout not found" }, 404);
     const row = read.data;
 
-    if (!isOpen(row.status)) return json(req, rowView(row));
+    // A timed-out or auto-expired checkout can still complete later at Square;
+    // allow Check again (status) to re-query Square without ever calling cancel.
+    const canRecheckClosed = body.action === "status" &&
+      Boolean(row.square_checkout_id) &&
+      (isTimedOutAttempt(row) || isExpiredAttempt(row));
+    if (!isOpen(row.status) && !canRecheckClosed) return json(req, rowView(row));
 
     const lost = !row.square_checkout_id;
     const tooOldToSend = lost && Date.now() - Date.parse(row.created_at) > RESEND_WINDOW_MS;

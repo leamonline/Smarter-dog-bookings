@@ -10,7 +10,7 @@
 // SQUARE_TERMINAL_ENABLED says, for the same reason.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { verifiedTerminalPayment } from "../_shared/squareTerminal.ts";
+import { formatCancelError, verifiedTerminalPayment } from "../_shared/squareTerminal.ts";
 import { isValidSquareSignature } from "../_shared/squareSignature.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -155,7 +155,7 @@ export function createSquareDepositWebhookHandler(deps: WebhookDeps = defaultDep
         p_status: status,
         p_square_payment_id: paid?.paymentId ?? "",
         p_taken_pence: paid?.amountPence ?? null,
-        p_error: typeof checkout?.cancel_reason === "string" ? `cancelled: ${checkout.cancel_reason}` : "",
+        p_error: formatCancelError(checkout?.cancel_reason) ?? "",
       });
       if (recorded.error) return json({ ok: false, reason: "could not record the card payment" }, 500);
       if (!recorded.data?.found) return json({ ok: true, ignored: true });

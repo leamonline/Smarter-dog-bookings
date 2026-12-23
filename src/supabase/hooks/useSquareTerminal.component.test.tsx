@@ -281,4 +281,64 @@ describe("useSquareTerminal", () => {
     expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "unknown" });
     expect(calls.slice(before).map((c) => c.action)).toEqual(["cancel"]);
   });
+
+  it("stops polling, notifies, and recovers late COMPLETED via Check again on TIMED_OUT", async () => {
+    const expires = new Date(Date.now() + 5 * 60_000).toISOString();
+    const { invoke, calls } = scripted({
+      config: [ENABLED],
+      start: [view("PENDING", { holdExpiresAt: expires })],
+      status: [
+        view("CANCELED", { cancelReason: "TIMED_OUT", holdExpiresAt: expires }),
+        view("COMPLETED", { outcome: "settled", takenPence: 4700 }),
+      ],
+    });
+    const onNotice = vi.fn();
+    const onSettled = vi.fn();
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait, onNotice, onSettled }));
+    await waitFor(() => expect(result.current.enabled).toBe(true));
+
+    await act(async () => { await result.current.start(BOOKING, 47); });
+    expect(result.current.attemptFor(BOOKING)?.phase)
+      .toEqual({ kind: "timedOut", holdExpiresAt: expires, expired: false });
+    expect(calls.filter((c) => c.action === "status")).toHaveLength(1);
+    expect(onNotice).toHaveBeenCalledTimes(1);
+    expect(onNotice.mock.calls[0][1]).not.toMatch(/Nothing was taken/i);
+
+    // Programmatic cancel on timedOut does nothing.
+    await act(async () => { await result.current.cancel(BOOKING); });
+    expect(calls.some((c) => c.action === "cancel")).toBe(false);
+
+    // Check again recovers a late COMPLETED from Square.
+    await act(async () => { await result.current.checkAgain(BOOKING); });
+    expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "paid" });
+    expect(onSettled).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads an active TIMED_OUT attempt from open without starting polling", async () => {
+    const expires = new Date(Date.now() + 5 * 60_000).toISOString();
+    const { invoke, calls } = scripted({
+      config: [ENABLED],
+      open: [open(view("CANCELED", { cancelReason: "TIMED_OUT", holdExpiresAt: expires }))],
+    });
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase)
+      .toEqual({ kind: "timedOut", holdExpiresAt: expires, expired: false }));
+    expect(calls.some((c) => c.action === "status")).toBe(false);
+  });
+
+  it("stops polling when IN_PROGRESS is returned past holdExpiresAt", async () => {
+    const past = new Date(Date.now() - 60_000).toISOString();
+    const { invoke, calls } = scripted({
+      config: [ENABLED],
+      start: [view("PENDING")],
+      status: [view("IN_PROGRESS", { holdExpiresAt: past })],
+    });
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
+    await waitFor(() => expect(result.current.enabled).toBe(true));
+
+    await act(async () => { await result.current.start(BOOKING, 47); });
+    expect(result.current.attemptFor(BOOKING)?.phase)
+      .toEqual({ kind: "timedOut", holdExpiresAt: past, expired: true });
+    expect(calls.filter((c) => c.action === "status")).toHaveLength(1);
+  });
 });

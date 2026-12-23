@@ -22,33 +22,44 @@ is recorded straight away as before.
 | Piece | What it does |
 |---|---|
 | `public.square_terminal_checkouts` | One row per attempt. Staff can read it; only the service role writes. One open attempt per booking (unique partial index) |
-| `begin_square_terminal_checkout` | Locks the booking, refuses one that is not Ready for collection, already Paid in Full, or already on the Terminal, and opens the attempt. Stable `DETAIL` codes: `terminal_bad_amount`, `terminal_booking_not_found`, `terminal_not_ready`, `terminal_already_paid`, `terminal_in_progress` |
-| `record_square_terminal_checkout` | Records what Square says and settles the booking the first time it reads `COMPLETED`. Safe to call any number of times, in any order. A finished attempt never reopens, but a late `COMPLETED` always wins, so money Square took always reaches the booking. Since `20261221210000` it also ignores a message for a different Square checkout, refuses `COMPLETED` without a Payment ID and a positive amount, and keeps the first Payment and amount once completed; the reason comes back as `ignored` |
-| `hold_payment_while_on_terminal` | Trigger on `bookings`. Refuses to mark a booking Paid in Full while an attempt younger than ten minutes is open on it. `DETAIL` code `terminal_in_progress` |
-| `square-terminal` Edge Function | Staff only. `config`, `start`, `status`, `cancel`, `find` (the latest attempt for one booking) and `open` (every attempt still holding a booking). The attempt id is the Square idempotency key and `reference_id`, so a lost answer is resent without charging twice |
-| `square-deposit-webhook` | Also hears `terminal.checkout.updated` and calls the same record function. Whichever of the phone's poll and the webhook arrives first settles the booking; the other changes nothing |
-| iPhone (`StaffTerminal.swift`) | Shows "Waiting for card on the Terminal… £47" with **Cancel card payment**, then the result. Polls every 2 seconds for up to about 5 minutes |
-| Website (`engine/squareTerminal.ts`, `supabase/hooks/useSquareTerminal.ts`, `CheckoutChain.jsx`) | The same wait, Cancel, **Check again** and result on the dog's card, with the same rules (the engine mirrors the Swift). It writes no booking itself: Realtime moves the dog to Collected once the server has settled it. Offline or sample mode means switched off |
+| `begin_square_terminal_checkout` | Locks the booking, refuses one that is not Ready for collection, already Paid in Full, or held by an open or `TIMED_OUT` attempt younger than ten minutes, lazily expires aged open attempts (`created_at <= now() - interval '10 minutes'`) to `FAILED` with an `expired:` prefix so the unique index clears, and opens the new attempt. Stable `DETAIL` codes: `terminal_bad_amount`, `terminal_booking_not_found`, `terminal_not_ready`, `terminal_already_paid`, `terminal_in_progress` |
+| `record_square_terminal_checkout` | Acquires locks in canonical order (`bookings FOR UPDATE`, then `square_terminal_checkouts FOR UPDATE`), records what Square says, and settles the booking the first time it reads `COMPLETED`. Safe to call any number of times, in any order. A finished attempt never reopens, but a late `COMPLETED` always wins, so money Square took always reaches the booking. Keeps all three settlement guards from `20261221210000`, protects `cancelled: TIMED_OUT`, `cancelled: ...`, and `expired:` error markers from non-`COMPLETED` overwrites, and adds `error` and `created_at` to its return JSON |
+| `hold_payment_while_on_terminal` | Trigger on `bookings`. Refuses to mark a booking Paid in Full while an open attempt or a `CANCELED` (`TIMED_OUT`) attempt younger than ten minutes exists on it. `DETAIL` code `terminal_in_progress` |
+| `square-terminal` Edge Function | Staff only. `config`, `start`, `status`, `cancel`, `find` (the latest attempt for one booking) and `open` (every open or active `TIMED_OUT` attempt holding a booking within ten minutes). Returns additive `cancelReason`, `expired`, and `holdExpiresAt` fields. `status` (**Check again**) still re-queries Square for `TIMED_OUT` and `expired:` rows so a late `COMPLETED` can be recovered; `cancel` never calls Square cancel on them. The attempt id is the Square idempotency key and `reference_id`, so a lost answer is resent without charging twice |
+| `square-deposit-webhook` | Also hears `terminal.checkout.updated` and calls the same record function, normalising `cancel_reason` to uppercase `cancelled: <REASON>`. Whichever of the phone's poll and the webhook arrives first settles the booking; the other changes nothing |
+| iPhone (`StaffTerminal.swift`) | Shows "Waiting for card on the Terminal… £47" with **Cancel card payment**, then the result. Shows a dedicated timed-out warning (never "Nothing was taken.") on `TIMED_OUT` and `expired:` attempts, stops polling, offers **Check again**, and reveals **Take payment another way** once the ten-minute hold passes. Polls every 2 seconds for up to about 5 minutes (stopping at `holdExpiresAt`) |
+| Website (`engine/squareTerminal.ts`, `supabase/hooks/useSquareTerminal.ts`, `CheckoutChain.jsx`) | The same wait, Cancel, timed-out/expired hold state, **Check again** and result on the dog's card, with the same rules (the engine mirrors the Swift). It writes no booking itself: Realtime moves the dog to Collected once the server has settled it. Offline or sample mode means switched off |
 
 ### One payment at a time
 
-While a card is on the Terminal, no screen can record another payment for that
-booking. The database refuses it, whichever screen, app version or person tries.
-Every Today screen also asks for the open payments when it opens, when staff
-come back to it, and when a payment is refused, so it shows the same wait and
-Cancel instead of the pay buttons. A screen that is already open and in use does
-not change until one of those happens; the database still refuses the payment.
+While a card is on the Terminal, or has timed out within the last ten minutes,
+no screen can record another payment or start a second Terminal attempt for that
+booking. Square documents that a timed-out checkout can still transition from
+`CANCELED` (`TIMED_OUT`) to `COMPLETED` if the reader was completing payment as
+the timeout landed, so `TIMED_OUT` keeps the hold and never says "Nothing was
+taken." `BUYER_CANCELED` and `SELLER_CANCELED` still release the hold straight
+away. The database refuses competing payments whichever screen, app version or
+person tries. Every Today screen also asks for the open payments (including
+active `TIMED_OUT` holds) when it opens, when staff come back to it, and when a
+payment is refused, so it shows the same wait or timed-out warning instead of
+the pay buttons. A screen that is already open and in use does not change until
+one of those happens; the database still refuses the payment.
 
-The hold lets go when Square says the payment is finished, or ten minutes after
-it was sent. Square drops an unanswered checkout five minutes after creating it,
-and a lost attempt is never put back on the Terminal for a card after five
-minutes, so by then nothing can be waiting. The time limit is there so an outage
-at Square cannot stop the salon taking money.
+The hold lets go when Square confirms a non-timeout cancellation (`BUYER_CANCELED`,
+`SELLER_CANCELED`), when a card fails definitively, or ten minutes after
+`created_at` (never `updated_at`, which polling advances). Both aged open
+attempts and unresolved `TIMED_OUT` attempts auto-expire at ten minutes so an
+outage at Square cannot strand the till. On the next Terminal **Card** press
+after minute ten, `begin_square_terminal_checkout` marks the aged open row
+`FAILED` with an `expired:` prefix so the one-open partial unique index clears;
+if Square later reports `COMPLETED`, `record_square_terminal_checkout` still
+records it (settling if unpaid or flagging `already_paid` if paid another way).
 
 If the answer to `start` is lost, the screen asks the server what happened. It
-says "Nothing was taken" only when the server or Square says so. Otherwise it
-says it cannot tell, and offers **Check again**, **Cancel card payment** and
-**Take payment another way**, for staff who have looked at the Terminal.
+says "Nothing was taken" only when the server or Square confirms it (and never
+for `TIMED_OUT` or `expired:`). Otherwise it says it cannot tell, and offers
+**Check again**, **Cancel card payment** and **Take payment another way**, for
+staff who have looked at the Terminal.
 
 If the booking was still paid another way while the card was on the
 Terminal, the booking is left alone, the attempt's `outcome` is
