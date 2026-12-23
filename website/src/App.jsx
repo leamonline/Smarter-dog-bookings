@@ -55,6 +55,7 @@ export function MarketingApp() {
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
       <CookieConsent />
+      <div className="noise-overlay" />
     </>
   );
 }

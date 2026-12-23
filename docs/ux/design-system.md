@@ -33,10 +33,6 @@ follows the rest of this page. On one that has:
 
 See it all by running `npm run dev` and opening `/staff/dev/ui`.
 
-The website holds its own copy of these values in `website/src/index.css`. Its
-homepage and services page have moved. They keep the stripe in the header and the
-swash under one word of the headline.
-
 ## One identity, distinct surfaces
 
 Use charcoal ink, warm paper, sky blue and sun yellow, taken from the salon's

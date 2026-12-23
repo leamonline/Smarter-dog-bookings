@@ -4,14 +4,17 @@ import { render, screen } from '@testing-library/react';
 import SmarterDogHomepage from './SmarterDogHomepage';
 
 // Mock child components to isolate testing
+vi.mock('./sections/AnnouncementBar', () => ({
+  default: () => <div data-testid="announcement-bar">AnnouncementBar</div>
+}));
 vi.mock('./sections/Navigation', () => ({
   default: ({ isLoaded }) => <div data-testid="navigation">Navigation {isLoaded ? 'loaded' : 'loading'}</div>
 }));
 vi.mock('./sections/HeroSection', () => ({
-  default: () => <div data-testid="hero-section">HeroSection</div>
+  default: ({ isLoaded }) => <div data-testid="hero-section">HeroSection {isLoaded ? 'loaded' : 'loading'}</div>
 }));
-vi.mock('./sections/OpeningSection', () => ({
-  default: () => <div data-testid="opening-section">OpeningSection</div>
+vi.mock('./sections/TrustSection', () => ({
+  default: () => <div data-testid="trust-section">TrustSection</div>
 }));
 vi.mock('./sections/ServicesSection', () => ({
   default: () => <div data-testid="services-section">ServicesSection</div>
@@ -37,6 +40,9 @@ vi.mock('./sections/LocationCredibilitySection', () => ({
 vi.mock('./sections/FooterSection', () => ({
   default: () => <div data-testid="footer-section">FooterSection</div>
 }));
+vi.mock('./SectionDivider', () => ({
+  default: () => <div data-testid="section-divider">SectionDivider</div>
+}));
 vi.mock('./ScrollToTop', () => ({
   default: () => null
 }));
@@ -59,7 +65,7 @@ describe('SmarterDogHomepage', () => {
 
       expect(screen.getByTestId('navigation')).toBeInTheDocument();
       expect(screen.getByTestId('hero-section')).toBeInTheDocument();
-      expect(screen.getByTestId('opening-section')).toBeInTheDocument();
+      expect(screen.getByTestId('trust-section')).toBeInTheDocument();
       expect(screen.getByTestId('services-section')).toBeInTheDocument();
       expect(screen.getByTestId('aftercare-guides-section')).toBeInTheDocument();
       expect(screen.getByTestId('gallery-section')).toBeInTheDocument();
@@ -78,12 +84,13 @@ describe('SmarterDogHomepage', () => {
       expect(sectionOrder).toEqual([
         'navigation',
         'hero-section',
-        'opening-section',
+        'trust-section',
         'services-section',
-        'gallery-section',
-        'testimonials-section',
         'aftercare-guides-section',
+        'gallery-section',
+        'section-divider',
         'houndsly-section',
+        'testimonials-section',
         'location-credibility-section',
         'cta-section',
         'footer-section',
@@ -92,11 +99,12 @@ describe('SmarterDogHomepage', () => {
   });
 
   describe('state management', () => {
-    it('passes isLoaded as true to Navigation', () => {
+    it('passes isLoaded as true to Navigation and HeroSection', () => {
       render(<SmarterDogHomepage />);
 
       // isLoaded is now always true (no timer delay)
       expect(screen.getByTestId('navigation')).toHaveTextContent('loaded');
+      expect(screen.getByTestId('hero-section')).toHaveTextContent('loaded');
     });
   });
 
@@ -116,7 +124,8 @@ describe('SmarterDogHomepage', () => {
       const mainDiv = container.firstChild;
       const sections = mainDiv.querySelectorAll('[data-testid]');
 
-      expect(sections).toHaveLength(11);
+      // navigation, hero, trust, services, aftercare, gallery, divider, houndsly, testimonials, location, cta, footer = 12
+      expect(sections).toHaveLength(12);
     });
   });
 });

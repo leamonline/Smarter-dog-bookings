@@ -13,6 +13,7 @@ describe('HoundslySection', () => {
   it('renders core heading copy', () => {
     renderSection();
 
+    expect(screen.getByText('Handmade with love')).toBeInTheDocument();
     expect(screen.getByText('Made for sensitive skin')).toBeInTheDocument();
   });
 
@@ -20,13 +21,15 @@ describe('HoundslySection', () => {
     renderSection();
 
     expect(screen.getByAltText('Houndsly Pet Products')).toBeInTheDocument();
-    expect(screen.getByAltText(/Houndsly natural shampoo/)).toBeInTheDocument();
+    expect(screen.getByText('Houndsly Natural Shampoo')).toBeInTheDocument();
+    expect(screen.getByText('Drynamite Dry Shampoo')).toBeInTheDocument();
   });
 
-  it('states what the products are and links to the shop', () => {
+  it('renders badges and shop CTA', () => {
     renderSection();
 
-    expect(screen.getByText(/vegan, handmade in small batches/)).toBeInTheDocument();
+    expect(screen.getByText('Vegan')).toBeInTheDocument();
+    expect(screen.getByText('Small Batch')).toBeInTheDocument();
 
     const link = screen.getByRole('link', { name: /Shop Houndsly/i });
     expect(link).toHaveAttribute('href', 'https://houndsly.co.uk');

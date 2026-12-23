@@ -2,98 +2,6 @@
 
 @import "tailwindcss";
 
-/* The calm look, mirrored from the booking app (src/calm-look.css at the
-   repository root). The two apps share values, not code (ADR 009). Quoted
-   contrast figures are pinned in src/constants/calmTokens.test.js. */
-@theme {
-  --font-sans: ui-sans-serif, -apple-system, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-
-  --color-ink: #1F1F1F;
-  --color-quiet: #665E54;      /* Muted text: 6.4:1 on white, 5.6:1 on paper */
-  --color-paper: #F7EFE6;
-  --color-paper-deep: #F4EEE7;
-  --color-line: #E8E0D6;
-  --color-control: #8A8177;    /* Outlines that carry meaning, 3:1 or better on white and paper */
-  --color-brand: #2A62A8;
-  --color-sky-tint: #EAF4FF;
-  --color-sun: #FECC13;
-  --color-sun-tint: #FFF9DB;
-
-  --radius-control: 12px;
-  --radius-tile: 14px;
-  --radius-card: 20px;
-  --radius-panel: 28px;
-
-  --shadow-rest: 0 1px 2px rgb(60 45 30 / 0.04), 0 4px 16px rgb(60 45 30 / 0.04);
-  --shadow-overlay: 0 4px 12px rgb(60 45 30 / 0.06), 0 24px 64px rgb(60 45 30 / 0.18);
-
-  --text-note: 13px;
-  --text-note--line-height: 1.4;
-  --text-small: 15px;
-  --text-small--line-height: 1.5;
-  --text-body: 17px;
-  --text-body--line-height: 1.55;
-
-  --ease-spring: linear(0, 0.26 8%, 0.66 20%, 0.9 32%, 1 44%, 1.015 56%, 1.006 72%, 1);
-}
-
-@layer components {
-  .title {
-    font-family: 'Poppins', var(--font-sans);
-    font-weight: 600;
-    letter-spacing: -0.015em;
-    line-height: 1.2;
-    text-wrap: balance;
-  }
-
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: 52px;
-    padding: 12px 24px;
-    border-radius: var(--radius-control);
-    font-size: 17px;
-    font-weight: 600;
-    line-height: 1.25;
-    text-align: center;
-    transition: transform 200ms var(--ease-spring), background-color 150ms;
-  }
-
-  /* Controls press in rather than lift. */
-  .btn:active { transform: scale(0.98); }
-  .btn-lead { background-color: var(--color-sun); color: var(--color-ink); }
-  .btn-lead:hover { background-color: #F5C000; }
-  .btn-quiet {
-    background-color: #fff;
-    color: var(--color-ink);
-    box-shadow: inset 0 0 0 1px var(--color-control);
-  }
-  .btn-quiet:hover { background-color: var(--color-paper-deep); }
-
-  .link { color: var(--color-brand); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
-
-  /* Sideways-scrolling row on small screens. */
-  .snap-row {
-    display: flex;
-    gap: 12px;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scrollbar-width: none;
-    margin-inline: -20px;
-    padding-inline: 20px;
-    scroll-padding-inline: 20px;
-  }
-  .snap-row::-webkit-scrollbar { display: none; }
-  .snap-row > * { scroll-snap-align: start; flex-shrink: 0; }
-
-  /* A holiday closure is striped, so it never relies on colour. */
-  .day-striped {
-    background-image: repeating-linear-gradient(135deg, var(--color-paper-deep) 0 5px, #DDD3C7 5px 7px);
-  }
-}
-
 :root {
   /* Fluid Typography */
   --font-size-sm: clamp(0.8rem, 0.17vw + 0.76rem, 0.89rem);
@@ -114,6 +22,7 @@
 }
 
 .body-font {
+  font-family: 'Montserrat', sans-serif;
   font-size: 18px;
   line-height: 1.6;
   /* 18px baseline for elderly readability */
@@ -124,6 +33,19 @@
 .handwriting {
   font-family: 'Caveat', cursive;
   font-weight: 700;
+}
+
+/* Global Noise Overlay */
+.noise-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
 }
 
 /* Texture Grain for Cards */
@@ -429,6 +351,9 @@ html {
     transform: none !important;
   }
 
+  .noise-overlay {
+    opacity: 0.02;
+  }
 }
 
 /* Visible focus states for keyboard navigation */

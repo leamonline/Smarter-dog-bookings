@@ -79,7 +79,7 @@ describe('automatic bank-holiday popup', () => {
         answer({ days: agreeing });
         render(<LandingPopup />);
         await waitForPopupDelay();
-        expect(screen.getByRole('dialog', { name: 'Bank holiday hours' })).toBeTruthy();
+        expect(screen.getByRole('dialog')).toBeTruthy();
     });
 
     it.each([

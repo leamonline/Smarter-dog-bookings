@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  buildFullDays, buildOverridesMap, dayState, defaultIsOpen, firstWeekToShow, nextClosure, nextDayWithSpace, startOfWeek, toDateKey,
+  buildFullDays, buildOverridesMap, dayState, defaultIsOpen, nextClosure, planOpenDaysStrip, toDateKey,
 } from './openDays';
 
 describe('defaultIsOpen', () => {
@@ -80,6 +80,40 @@ describe('buildOverridesMap', () => {
   });
 });
 
+describe('planOpenDaysStrip', () => {
+  const monday = new Date(2026, 8, 7); // Mon 7 Sep 2026
+  const holiday = { id: 'h', notice_from: '2026-09-06', closed_from: '2026-09-07', reopens_on: '2026-09-21', phase: 'away' };
+  const closedFortnight = {};
+  for (let i = 0; i < 14; i += 1) {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    closedFortnight[toDateKey(d)] = false;
+  }
+
+  it('starts today when the window has an open day', () => {
+    const plan = planOpenDaysStrip({ today: monday, count: 14, overrides: {}, holidays: [holiday] });
+    expect(plan.start).toEqual(monday);
+    expect(plan.holiday).toBeNull();
+  });
+
+  it('jumps to the reopening date when a verified holiday closes the whole window', () => {
+    const plan = planOpenDaysStrip({ today: monday, count: 14, overrides: closedFortnight, holidays: [holiday] });
+    expect(toDateKey(plan.start)).toBe('2026-09-21');
+    expect(plan.holiday).toBe(holiday);
+  });
+
+  it('stays put when the window is closed but no verified holiday explains it', () => {
+    const plan = planOpenDaysStrip({ today: monday, count: 14, overrides: closedFortnight, holidays: [] });
+    expect(plan.start).toEqual(monday);
+    expect(plan.holiday).toBeNull();
+  });
+
+  it('ignores holidays that have already reopened', () => {
+    const plan = planOpenDaysStrip({ today: monday, count: 14, overrides: closedFortnight, holidays: [{ ...holiday, reopens_on: '2026-09-07' }] });
+    expect(plan.holiday).toBeNull();
+  });
+});
+
 describe('buildFullDays', () => {
   it('keeps only open days the diary marks as fully booked', () => {
     expect(buildFullDays([
@@ -88,25 +122,6 @@ describe('buildFullDays', () => {
       { setting_date: '2026-08-05', is_open: false, is_fully_booked: true },
     ])).toEqual(new Set(['2026-08-03']));
     expect(buildFullDays(undefined)).toEqual(new Set());
-  });
-});
-
-describe('startOfWeek', () => {
-  it('starts weeks on a Monday, Sundays included', () => {
-    expect(toDateKey(startOfWeek(new Date(2026, 7, 3)))).toBe('2026-08-03');
-    expect(toDateKey(startOfWeek(new Date(2026, 7, 9)))).toBe('2026-08-03');
-  });
-});
-
-describe('nextDayWithSpace', () => {
-  const from = new Date(2026, 7, 3);
-  it('skips full and closed days', () => {
-    const day = nextDayWithSpace({ from, days: 14, overrides: { '2026-08-04': false }, fullDays: new Set(['2026-08-03']) });
-    expect(toDateKey(day)).toBe('2026-08-05');
-  });
-
-  it('is null when nothing is left', () => {
-    expect(nextDayWithSpace({ from, days: 1, overrides: {}, fullDays: new Set(['2026-08-03']) })).toBeNull();
   });
 });
 
@@ -134,26 +149,5 @@ describe('nextClosure', () => {
     const forever = {};
     for (let i = 0; i < 120; i += 1) forever[toDateKey(new Date(2026, 11, 28 + i))] = false;
     expect(nextClosure({ today, overrides: forever, holidays: [] })).toBeNull();
-  });
-});
-
-describe('firstWeekToShow', () => {
-  const today = new Date(2026, 8, 9); // Wed 9 Sep 2026
-  const closedFor = (days) => Object.fromEntries(
-    Array.from({ length: days }, (_, i) => [toDateKey(new Date(2026, 8, 9 + i)), false]),
-  );
-  const first = (overrides) => toDateKey(firstWeekToShow({ today, weeks: 5, range: 180, overrides }));
-
-  it('is this week normally', () => {
-    expect(first({})).toBe('2026-09-07');
-    expect(first(closedFor(14))).toBe('2026-09-07');
-  });
-
-  it('is the reopening week when every day on show would be closed', () => {
-    expect(first(closedFor(40))).toBe('2026-10-19');
-  });
-
-  it('stays on this week when the diary has no opening at all', () => {
-    expect(first(closedFor(200))).toBe('2026-09-07');
   });
 });

@@ -25,12 +25,20 @@ describe('SmarterDogHomepage integration', () => {
     expect(container.querySelector('nav')).toBeInTheDocument();
     expect(screen.getByText(/Come scruffy/i)).toBeInTheDocument();
     expect(screen.getByText(/How we care for your dog/i)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'When we’re open' })).toBeInTheDocument();
-    expect(screen.getByText(/Keep that fresh groom/i)).toBeInTheDocument();
+    expect(screen.getByText(/Post-groom care guides/i)).toBeInTheDocument();
     expect(screen.getByText(/Strike a pose, wet nose/i)).toBeInTheDocument();
     expect(screen.getByText(/Dogs who wouldn't go anywhere else/i)).toBeInTheDocument();
     expect(screen.getByText(/Easy To Find/i)).toBeInTheDocument();
     expect(container.querySelector('footer')).toBeInTheDocument();
+  });
+
+  it('renders trust stats', () => {
+    renderHomepage();
+
+    expect(screen.getByText('Since 1982')).toBeInTheDocument();
+    expect(screen.getByText('Thousands')).toBeInTheDocument();
+    expect(screen.getByText('4.9★')).toBeInTheDocument();
+    expect(screen.getByText('of happy pups')).toBeInTheDocument();
   });
 
   it('renders key navigation links', () => {

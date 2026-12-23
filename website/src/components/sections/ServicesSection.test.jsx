@@ -1,36 +1,47 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
 import ServicesSection from './ServicesSection';
-
-const renderSection = () => render(<MemoryRouter><ServicesSection /></MemoryRouter>);
-const pricesFor = (name) => {
-  const row = screen.getByRole('heading', { name }).closest('li');
-  return within(row).getAllByRole('definition').map((el) => el.textContent);
-};
+import { colors } from '../../constants/colors';
 
 describe('ServicesSection', () => {
-  it('shows every bookable service with a price for each dog size', () => {
-    renderSection();
-
-    expect(screen.getByRole('heading', { name: 'How we care for your dog' })).toBeInTheDocument();
-    expect(pricesFor('Full Groom')).toEqual(['£42', '£46', '£60']);
-    expect(pricesFor('Bath & Brush')).toEqual(['£38', '£42', '£55']);
-    expect(pricesFor('Bath & De-shed')).toEqual(['£38', '£42', '£55']);
-    expect(pricesFor('Puppy Groom')).toEqual(['£38', '£38', '–Not available']);
+  it('renders section heading', () => {
+    render(<ServicesSection />);
+    expect(screen.getByText('How we care for your dog')).toBeInTheDocument();
   });
 
-  it('says the prices are guides', () => {
-    renderSection();
-    expect(screen.getByText(/The final price depends on your dog’s coat/)).toBeInTheDocument();
+  it('renders core service cards', () => {
+    render(<ServicesSection />);
+
+    expect(screen.getByText('Full Groom')).toBeInTheDocument();
+    expect(screen.getByText('Bath & Brush')).toBeInTheDocument();
+    expect(screen.getByText('Bath & De-shed')).toBeInTheDocument();
+    expect(screen.getByText('Puppy Groom')).toBeInTheDocument();
   });
 
-  it('lists the walk-ins, which nobody has to book', () => {
-    renderSection();
+  it.each([
+    ['Full Groom', ['£42', '£46', '£60']],
+    ['Bath & Brush', ['£38', '£42', '£55']],
+    ['Bath & De-shed', ['£38', '£42', '£55']],
+    ['Puppy Groom', ['£38', '£38', '–Not available']],
+  ])('shows the guide price of a %s for small, medium and large dogs', (name, prices) => {
+    render(<ServicesSection />);
+    const card = screen.getByRole('heading', { name }).parentElement;
+    expect(within(card).getAllByRole('term').map((el) => el.textContent)).toEqual(['Small', 'Medium', 'Large']);
+    expect(within(card).getAllByRole('definition').map((el) => el.textContent)).toEqual(prices);
+    expect(screen.getByText(/Guide prices to start from/)).toBeInTheDocument();
+  });
 
-    expect(screen.getByRole('heading', { name: 'Walk-ins, no booking needed' })).toBeInTheDocument();
-    for (const name of ['Ear Cleaning', 'Anal Gland Expression', 'Nail Clipping']) {
-      expect(screen.getByRole('heading', { name })).toBeInTheDocument();
-    }
+  it('renders additional services', () => {
+    render(<ServicesSection />);
+
+    expect(screen.getByText('Ear Cleaning')).toBeInTheDocument();
+    expect(screen.getByText('Anal Gland Expression')).toBeInTheDocument();
+    expect(screen.getByText('Nail Clipping')).toBeInTheDocument();
+  });
+
+  it('uses the brand-blue band on the main section', () => {
+    const { container } = render(<ServicesSection />);
+    const section = container.querySelector('section');
+    expect(section).toHaveStyle({ backgroundColor: colors.blueBand });
   });
 });

@@ -44,22 +44,13 @@ export function buildFullDays(rows) {
     return full;
 }
 
-export const isOpenState = (state) => state === 'open' || state === 'extra-open' || state === 'full';
-const hasSpace = (state) => state === 'open' || state === 'extra-open';
+const isOpenState = (state) => state === 'open' || state === 'extra-open' || state === 'full';
 
 export function addDays(date, count) {
     const d = new Date(date);
     d.setHours(0, 0, 0, 0);
     d.setDate(d.getDate() + count);
     return d;
-}
-
-// Weeks run Monday to Sunday.
-export const startOfWeek = (date) => addDays(date, -((date.getDay() + 6) % 7));
-
-/** First day on or after `from` that is open and not fully booked, or null. */
-export function nextDayWithSpace({ from, days, overrides, fullDays }) {
-    return nextDaysFrom(from, days).find((date) => hasSpace(dayState(date, overrides, fullDays))) || null;
 }
 
 /**
@@ -101,13 +92,24 @@ export function fromDateKey(key) {
 }
 
 /**
- * First week to show. Normally this week. When every day in the window is
- * closed but the diary opens later, a wall of closed days tells customers
- * nothing useful, so the calendar starts at the week it reopens.
+ * Decide where the "next two weeks" strip should start. Normally today. But
+ * when a verified holiday leaves the whole window closed, a wall of closed
+ * days tells customers nothing useful, so the strip starts on the reopening
+ * date instead and the caller says why. Only a holiday the booking database
+ * has confirmed can move the window; ordinary closures never do.
  */
-export function firstWeekToShow({ today, weeks, range, overrides }) {
-    const thisWeek = startOfWeek(today);
-    const opens = nextDaysFrom(today, range).find((date) => isOpenState(dayState(date, overrides)));
-    if (!opens || opens < addDays(thisWeek, weeks * 7)) return thisWeek;
-    return startOfWeek(opens);
+export function planOpenDaysStrip({ today, count, overrides, holidays }) {
+    const normalWindow = nextDaysFrom(today, count);
+    const hasOpenDay = normalWindow.some((date) => {
+        const state = dayState(date, overrides);
+        return state === 'open' || state === 'extra-open';
+    });
+    if (hasOpenDay) return { start: today, holiday: null };
+
+    const todayKey = toDateKey(today);
+    const reopening = (holidays || [])
+        .filter((h) => h && typeof h.reopens_on === 'string' && h.reopens_on > todayKey)
+        .sort((a, b) => (a.reopens_on < b.reopens_on ? -1 : 1))[0];
+    if (!reopening) return { start: today, holiday: null };
+    return { start: fromDateKey(reopening.reopens_on), holiday: reopening };
 }

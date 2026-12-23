@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import Section from './Section';
+import { colors } from '../../constants/colors';
+import FadeIn from '../FadeIn';
+import { BrushIcon, CalendarCycleIcon, ChecklistIcon } from '../BrandIcons';
 
 const GUIDE_GROUPS = [
     {
@@ -47,58 +49,105 @@ const AftercareGuidesSection = ({ onBookClick }) => {
         [activeGuideId]
     );
 
-    const index = GUIDE_GROUPS.indexOf(activeGuide);
-
     return (
-        <Section
-            title="Keep that fresh groom looking great at home"
-            intro="Pick your dog’s coat for a simple routine, the right tools and how often to come back."
-        >
-            <div className="bg-white rounded-panel shadow-rest p-5 sm:p-7">
-                <div role="group" aria-label="Coat type" className="relative grid grid-cols-3 rounded-tile bg-paper-deep p-1">
-                    {/* The white thumb slides to the chosen coat. */}
-                    <span
-                        aria-hidden="true"
-                        className="absolute top-1 bottom-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-[10px] bg-white shadow-rest ring-1 ring-control transition-transform duration-300 ease-spring"
-                        style={{ transform: `translateX(${index * 100}%)` }}
-                    />
-                    {GUIDE_GROUPS.map((guide) => (
-                        <button
-                            key={guide.id}
-                            type="button"
-                            onClick={() => setActiveGuideId(guide.id)}
-                            aria-pressed={guide.id === activeGuide.id}
-                            className={`relative min-h-11 px-1 rounded-[10px] text-small leading-tight ${guide.id === activeGuide.id ? 'font-semibold' : 'text-quiet font-medium'}`}
+        <section className="py-20 px-6 texture-paper" style={{ backgroundColor: colors.offWhite }}>
+            <div className="max-w-6xl mx-auto">
+                <FadeIn>
+                    <div className="text-center max-w-3xl mx-auto mb-10">
+                        <span
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-bold mb-4"
+                            style={{ backgroundColor: `${colors.yellow}80`, color: colors.plum }}
                         >
-                            {guide.label}
-                        </button>
-                    ))}
+                            <ChecklistIcon className="w-4 h-4" />
+                            Post-groom care guides
+                        </span>
+                        <h2 className="heading-font text-4xl md:text-5xl font-bold mb-4" style={{ color: colors.plum }}>
+                            Keep that fresh groom looking great at home
+                        </h2>
+                        <p className="body-font text-lg" style={{ color: colors.inkMuted }}>
+                            Pick your coat type for a practical routine, right tools, and a recommended rebook rhythm.
+                        </p>
+                    </div>
+                </FadeIn>
+
+                <div className="flex flex-wrap justify-center gap-3 mb-8">
+                    {GUIDE_GROUPS.map((guide) => {
+                        const isActive = guide.id === activeGuideId;
+                        return (
+                            <button
+                                key={guide.id}
+                                type="button"
+                                onClick={() => setActiveGuideId(guide.id)}
+                                className="px-5 py-2 rounded-full border-2 font-semibold transition-all duration-300 hover:scale-105"
+                                style={{
+                                    borderColor: isActive ? colors.plum : `${colors.inkMuted}55`,
+                                    backgroundColor: isActive ? colors.plum : 'white',
+                                    color: isActive ? 'white' : colors.inkMuted,
+                                }}
+                                aria-pressed={isActive}
+                            >
+                                {guide.label}
+                            </button>
+                        );
+                    })}
                 </div>
 
-                <div className="mt-7 grid gap-7 md:grid-cols-[1.4fr_1fr] md:gap-12">
-                    <div>
-                        <h3 className="title text-[17px]">Between visits</h3>
-                        <ul className="mt-3 space-y-2 text-body">
-                            {activeGuide.checklist.map((item) => (
-                                <li key={item} className="flex gap-3">
-                                    <svg viewBox="0 0 16 16" className="w-4 h-4 mt-1.5 shrink-0 text-brand" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5" /></svg>
-                                    {item}
+                <div className="grid md:grid-cols-3 gap-6 reveal-sequence">
+                    <article className="rounded-3xl p-6 card-glow texture-speckle" style={{ backgroundColor: 'white' }}>
+                        <div className="flex items-center gap-3 mb-4" style={{ color: colors.plum }}>
+                            <BrushIcon />
+                            <h3 className="heading-font text-2xl font-bold">Best for</h3>
+                        </div>
+                        <ul className="space-y-2">
+                            {activeGuide.breeds.map((breed) => (
+                                <li key={breed} className="body-font text-base" style={{ color: colors.inkMuted }}>
+                                    {breed}
                                 </li>
                             ))}
                         </ul>
-                        <p className="mt-4 text-small text-quiet">Good for {activeGuide.breeds.join(', ')}. You’ll want a {activeGuide.tools.toLowerCase()}.</p>
-                    </div>
-                    <div>
-                        <h3 className="title text-[17px]">Come back</h3>
-                        <p className="title mt-3 text-[28px]">{activeGuide.rhythm}</p>
-                        <p className="mt-2 text-body text-quiet">Ask us to keep a rolling slot so your dog stays comfortable and free of mats.</p>
-                        <button type="button" onClick={() => onBookClick?.('Aftercare Guide Section')} className="btn btn-quiet mt-5">
+                        <p className="body-font text-sm mt-5" style={{ color: colors.inkMuted }}>
+                            Tools: <strong>{activeGuide.tools}</strong>
+                        </p>
+                    </article>
+
+                    <article className="rounded-3xl p-6 card-glow texture-speckle" style={{ backgroundColor: 'white' }}>
+                        <div className="flex items-center gap-3 mb-4" style={{ color: colors.plum }}>
+                            <ChecklistIcon />
+                            <h3 className="heading-font text-2xl font-bold">Home routine</h3>
+                        </div>
+                        <ul className="space-y-3">
+                            {activeGuide.checklist.map((item) => (
+                                <li key={item} className="body-font text-base flex gap-2" style={{ color: colors.inkMuted }}>
+                                    <span aria-hidden="true">✓</span>
+                                    <span>{item}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </article>
+
+                    <article className="rounded-3xl p-6 card-glow texture-speckle" style={{ backgroundColor: colors.cyan }}>
+                        <div className="flex items-center gap-3 mb-4" style={{ color: colors.plum }}>
+                            <CalendarCycleIcon />
+                            <h3 className="heading-font text-2xl font-bold">Rebook rhythm</h3>
+                        </div>
+                        <p className="heading-font text-3xl font-bold mb-4" style={{ color: colors.plum }}>
+                            {activeGuide.rhythm}
+                        </p>
+                        <p className="body-font text-base mb-6" style={{ color: colors.plum }}>
+                            Ask us to keep a rolling slot so your dog stays comfortable and mat-free year-round.
+                        </p>
+                        <button
+                            type="button"
+                            onClick={() => onBookClick?.('Aftercare Guide Section')}
+                            className="px-6 py-3 rounded-full font-bold transition-all duration-300 hover:scale-105"
+                            style={{ backgroundColor: colors.yellow, color: colors.plum }}
+                        >
                             Set regular visits
                         </button>
-                    </div>
+                    </article>
                 </div>
             </div>
-        </Section>
+        </section>
     );
 };
 

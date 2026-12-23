@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { colors } from '../../constants/colors';
 import DogSilhouette from '../DogSilhouette';
+import BackgroundSticker from '../BackgroundSticker';
 import { useSalonFacts } from '../../hooks/useSalonFacts';
 import { whatsAppUrl, formatTime12h } from '../../constants/salonFacts';
 import { STAFF_LOGIN_URL } from '../../constants/links';
@@ -65,14 +66,22 @@ const FooterSection = () => {
 
     return (
         <footer
-            className="px-5 sm:px-8 py-16 relative overflow-hidden"
+            className="px-6 py-16 relative overflow-hidden"
             style={{ backgroundColor: colors.plum }}
         >
-            <div className="max-w-5xl mx-auto relative z-10">
-                <div className="grid sm:grid-cols-2 lg:grid-cols-[1.2fr_1.25fr_1fr_1.25fr] gap-8 lg:gap-10 mb-12">
+            {/* Background Dog - subtle */}
+            <div className="absolute bottom-0 left-10 z-0 opacity-5 pointer-events-none">
+                <DogSilhouette
+                    color="white"
+                    className="w-[25rem] h-auto"
+                />
+            </div>
+
+            <div className="max-w-6xl mx-auto relative z-10">
+                <div className="grid md:grid-cols-4 gap-8 mb-12">
                     <div>
                         <div className="mb-6">
-                            <img src="/assets/logo-text.png" alt="Smarter Dog Grooming Salon" className="h-16 w-auto object-contain mb-4 invert" width="256" height="64" />
+                            <img src="/assets/logo-text.png" alt="Smarter Dog Grooming Salon" className="h-16 w-auto object-contain mb-4 invert" width="200" height="64" />
                         </div>
                         <p
                             className="body-font leading-relaxed"
@@ -115,11 +124,11 @@ const FooterSection = () => {
                             Opening hours
                         </h2>
                         <div
-                            className="text-body space-y-2"
+                            className="body-font text-lg space-y-2"
                             style={{ color: 'rgba(255,255,255,0.9)' }}
                         >
                             {hoursGroups.map((group) => (
-                                <p className="flex justify-between gap-4 whitespace-nowrap" key={`${group.key}-${group.days[0]}`}>
+                                <p className="flex justify-between" key={`${group.key}-${group.days[0]}`}>
                                     <span>{formatDayRange(group.days)}</span>
                                     <span style={{ color: group.closed ? colors.yellow : 'white', fontWeight: '600' }}>
                                         {group.closed ? 'Closed' : `${formatTime12h(group.open)} – ${formatTime12h(group.close)}`}
@@ -140,7 +149,7 @@ const FooterSection = () => {
                             Find us
                         </h2>
                         <div
-                            className="text-body space-y-2"
+                            className="body-font text-lg space-y-2"
                             style={{ color: 'rgba(255,255,255,0.9)' }}
                         >
                             {addressLines.map((line) => (
@@ -157,7 +166,7 @@ const FooterSection = () => {
                             Get in touch
                         </h2>
                         <div
-                            className="text-body space-y-2"
+                            className="body-font text-lg space-y-2"
                             style={{ color: 'rgba(255,255,255,0.9)' }}
                         >
                             <p>
@@ -190,7 +199,7 @@ const FooterSection = () => {
                     <div className="flex flex-col md:flex-row justify-between items-center gap-4">
                         <p>© {new Date().getFullYear()} Smarter Dog Grooming Salon. All rights reserved.</p>
                         <p
-                            className="text-base"
+                            className="handwriting text-lg"
                             style={{ color: 'rgba(255,255,255,0.9)' }}
                         >
                             Made with 🐾 in Ashton-under-Lyne

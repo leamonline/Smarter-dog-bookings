@@ -64,12 +64,12 @@ const Navigation = ({ isLoaded }) => {
     return (
         <nav
             className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled
-                ? 'bg-paper/85 backdrop-blur-xl shadow-[0_1px_0_rgb(60_45_30_/_0.08)] pt-6 pb-3'
+                ? 'bg-white/80 backdrop-blur-md shadow-sm pt-6 pb-3'
                 : 'bg-transparent pt-7 pb-5'
                 } ${isLoaded && !prefersReducedMotion ? 'animate-fade-in' : ''}`}
         >
             {/* Align the flyer stripe with the logo and booking button. */}
-            <div className="absolute top-0 inset-x-0 max-w-5xl mx-auto px-5 sm:px-8 lg:px-0 pt-2">
+            <div className="absolute top-0 inset-x-0 max-w-6xl mx-auto px-6 lg:px-8 pt-2">
                 <BrandStripe />
             </div>
             <a
@@ -78,7 +78,7 @@ const Navigation = ({ isLoaded }) => {
             >
                 Skip to main content
             </a>
-            <div className="max-w-5xl mx-auto px-5 sm:px-8 lg:px-0 flex items-center justify-between gap-4">
+            <div className="max-w-6xl mx-auto px-6 lg:px-8 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                     <Link to="/" className="block relative group">
                         <img
@@ -96,7 +96,7 @@ const Navigation = ({ isLoaded }) => {
                 <div className="hidden lg:flex ml-auto items-center gap-2 whitespace-nowrap">
                     <Link
                         to="/services"
-                        className="font-medium text-small transition-colors relative group px-3 py-1"
+                        className="font-medium text-sm transition-colors relative group px-3 py-1 hover-wiggle"
                         style={{ color: navLinkColor }}
                     >
                         Services
@@ -107,7 +107,7 @@ const Navigation = ({ isLoaded }) => {
                         href="https://houndsly.co.uk/"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="font-medium text-small transition-colors relative group px-3 py-1"
+                        className="font-medium text-sm transition-colors relative group px-3 py-1 hover-wiggle"
                         style={{ color: navLinkColor }}
                     >
                         Houndsly
@@ -116,7 +116,7 @@ const Navigation = ({ isLoaded }) => {
 
                     <Link
                         to="/approach"
-                        className="font-medium text-small transition-colors relative group px-3 py-1"
+                        className="font-medium text-sm transition-colors relative group px-3 py-1 hover-wiggle"
                         style={{ color: navLinkColor }}
                     >
                         Our Approach
@@ -125,7 +125,7 @@ const Navigation = ({ isLoaded }) => {
 
                     <Link
                         to="/community"
-                        className="font-medium text-small transition-colors relative group px-3 py-1"
+                        className="font-medium text-sm transition-colors relative group px-3 py-1 hover-wiggle"
                         style={{ color: navLinkColor }}
                     >
                         Community
@@ -134,7 +134,7 @@ const Navigation = ({ isLoaded }) => {
 
                     <Link
                         to="/faq"
-                        className="font-medium text-small transition-colors relative group px-3 py-1"
+                        className="font-medium text-sm transition-colors relative group px-3 py-1 hover-wiggle"
                         style={{ color: navLinkColor }}
                     >
                         FAQ
@@ -144,7 +144,7 @@ const Navigation = ({ isLoaded }) => {
 
                 <a
                     href={BOOKING_URL}
-                    className={`hidden ${isMenuOpen ? 'lg:block' : 'md:block'} ml-auto lg:ml-1 whitespace-nowrap px-5 py-3 rounded-control font-semibold text-small transition-transform duration-200 active:scale-[0.98]`}
+                    className={`hidden ${isMenuOpen ? 'lg:block' : 'md:block'} ml-auto lg:ml-1 whitespace-nowrap px-6 py-3 rounded-full font-bold text-sm transition-all duration-300 hover:scale-105 hover:shadow-lg active-squish`}
                     style={{
                         backgroundColor: colors.yellow,
                         color: colors.plum
@@ -222,7 +222,7 @@ const Navigation = ({ isLoaded }) => {
                     <a
                         href={BOOKING_URL}
                         onClick={closeMenu}
-                        className="block w-full py-3 rounded-control font-semibold mt-2 text-center"
+                        className="block w-full py-3 rounded-full font-bold mt-2 text-center active-squish"
                         style={{ backgroundColor: colors.yellow, color: colors.plum }}
                         role="menuitem"
                     >
