@@ -13,6 +13,7 @@ export const sizeBands = [
 export const services = [
     {
         title: "Full Groom",
+        icon: 'full-groom',
         prices: { small: 42, medium: 46, large: 60 },
         price: "From £42",
         description: "The complete makeover. Includes a double bath and blow dry, full body styling to your preference, hygiene clip, paw pad trim, nail trim, and ear cleaning.",
@@ -21,6 +22,7 @@ export const services = [
     },
     {
         title: "Bath & Brush",
+        icon: 'maintenance-groom',
         prices: { small: 38, medium: 42, large: 55 },
         price: "From £38",
         description: "A bath, blow-dry and thorough brush-out to keep your dog fresh between full grooms.",
@@ -29,6 +31,7 @@ export const services = [
     },
     {
         title: "Bath & De-shed",
+        icon: 'deshedding',
         prices: { small: 38, medium: 42, large: 55 },
         price: "From £38",
         description: "A bath, blow-dry and de-shedding treatment for double coats and heavy shedders.",
@@ -49,6 +52,7 @@ export const timeline = [
 export const additionalServices = {
     puppyIntro: {
         title: "Puppy Groom",
+        icon: 'puppy-intro',
         prices: { small: 38, medium: 38, large: null },
         price: "From £38",
         description: "A gentle first experience for puppies under 6 months. We focus on positive association with grooming sounds and sensations. Includes a gentle bath, slow dry, and lots of reassurance.",
@@ -59,9 +63,9 @@ export const additionalServices = {
         availability: "Mon, Tue, Wed before 1pm",
         description: "Quick, calm services — no full appointment needed.",
         items: [
-            { name: "Nail Clipping", price: "£10" },
-            { name: "Ear Cleaning", price: "£10" },
-            { name: "Anal Gland Expression", price: "£10" }
+            { name: "Nail Clipping", icon: 'nail-trim', price: "£10" },
+            { name: "Ear Cleaning", icon: 'ear-cleaning', price: "£10" },
+            { name: "Anal Gland Expression", icon: 'anal-gland', price: "£10" }
         ],
         tagline: "Quick, calm, and over before they realise."
     }

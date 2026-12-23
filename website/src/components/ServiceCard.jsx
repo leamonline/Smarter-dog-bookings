@@ -3,13 +3,13 @@ import { colors } from '../constants/colors';
 import { sizeBands } from '../constants/servicesData';
 
 // Starting prices, one row per dog size. "From" sits beside every figure so a
-// price is never read as fixed.
-export const SizePrices = ({ prices }) => (
+// price is never read as fixed. `highlight` picks out one size's row.
+export const SizePrices = ({ prices, highlight }) => (
     <dl className="space-y-1.5 relative z-10">
         {sizeBands.map(({ id, label }) => (
-            <div key={id} className="flex flex-wrap items-baseline justify-between gap-x-3 rounded-xl px-3 py-2" style={{ backgroundColor: colors.cyanLight }}>
-                <dt className="text-base" style={{ color: colors.inkMuted }}>{label}</dt>
-                <dd className={prices[id] ? 'heading-font font-bold text-lg tabular-nums' : 'text-base'} style={{ color: prices[id] ? colors.plum : colors.inkMuted }}>
+            <div key={id} className={`flex flex-wrap items-baseline justify-between gap-x-3 rounded-xl px-3 py-2 ${id === highlight ? 'price-lit' : ''}`} style={{ backgroundColor: id === highlight ? colors.yellow : colors.cyanLight }}>
+                <dt className="text-base" style={{ color: id === highlight ? colors.plum : colors.inkMuted }}>{label}</dt>
+                <dd className={prices[id] ? 'heading-font font-bold text-lg tabular-nums' : 'text-base'} style={{ color: prices[id] || id === highlight ? colors.plum : colors.inkMuted }}>
                     {prices[id] ? `From £${prices[id]}` : 'Not available'}
                 </dd>
             </div>

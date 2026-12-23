@@ -309,6 +309,152 @@ html {
   }
 }
 
+/* Services page: the service icons as die-cut stickers. `--tilt` and `--delay`
+   are set on each one. */
+.sticker {
+  rotate: var(--tilt, 0deg);
+}
+
+.sticker img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 9999px;
+  border: 5px solid #fff;
+  background: #fff;
+  filter: drop-shadow(0 3px 3px rgba(31, 31, 31, 0.28));
+}
+
+.sticker-waiting {
+  opacity: 0;
+}
+
+.sticker-slap {
+  animation: sticker-slap 520ms cubic-bezier(.3, .7, .4, 1) var(--delay, 0ms) backwards;
+}
+
+@keyframes sticker-slap {
+  0% {
+    opacity: 0;
+    transform: translateY(-40px) scale(1.9) rotate(-24deg);
+  }
+
+  55% {
+    opacity: 1;
+    transform: scale(0.9) rotate(4deg);
+  }
+
+  78% {
+    transform: scale(1.05) rotate(-2deg);
+  }
+
+  100% {
+    transform: none;
+  }
+}
+
+.sticker picture {
+  display: block;
+  transition: transform 0.35s cubic-bezier(.3, 1.6, .5, 1);
+}
+
+.service-box:hover .sticker picture {
+  transform: rotate(-10deg) scale(1.1);
+}
+
+.sticker-hint {
+  display: none;
+}
+
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .sticker-hint {
+    display: block;
+  }
+
+  .hero-sticker {
+    cursor: grab;
+    user-select: none;
+  }
+
+  .hero-sticker:hover picture {
+    transform: scale(1.06);
+  }
+
+  .hero-sticker.is-held {
+    cursor: grabbing;
+    z-index: 30;
+  }
+
+  .hero-sticker.is-held picture {
+    transform: scale(1.14) rotate(5deg);
+  }
+}
+
+.size-choice {
+  transition: background-color 0.2s, transform 0.25s cubic-bezier(.3, 1.6, .5, 1), box-shadow 0.25s;
+}
+
+.size-choice:hover,
+.size-choice:has(:checked) {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 24px rgba(31, 31, 31, 0.18);
+}
+
+.size-choice:has(:focus-visible) {
+  outline: 3px solid #1F1F1F;
+  outline-offset: 3px;
+}
+
+.price-lit {
+  animation: price-lit 380ms cubic-bezier(.3, 1.6, .5, 1);
+}
+
+@keyframes price-lit {
+  from {
+    transform: scale(0.94);
+  }
+
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+/* The timeline fills to the middle of the screen as the visitor scrolls. Where
+   scroll-driven animation is missing, the line is simply full. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .timeline-fill {
+      transform-origin: top;
+      animation: timeline-fill linear both;
+      animation-timeline: view();
+      animation-range: cover 50vh cover calc(100% - 50vh);
+    }
+  }
+}
+
+@keyframes timeline-fill {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sticker-slap,
+  .price-lit {
+    animation: none;
+  }
+
+  .size-choice,
+  .size-choice:hover,
+  .size-choice:has(:checked),
+  .service-box:hover .sticker picture,
+  .hero-sticker picture {
+    transform: none !important;
+  }
+}
+
 /* Respect user preference for reduced motion */
 @media (prefers-reduced-motion: reduce) {
 

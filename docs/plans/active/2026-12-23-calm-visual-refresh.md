@@ -127,6 +127,10 @@ None.
 - The bank-holiday popup appears only when the diary agrees with all three days it
   names. It ignored the diary before, so it could promise the wrong Christmas hours.
 - The footer logo is white. It was black on near-black.
+- At the owner's request `/services` wears the service icons as stickers on their
+  boxes and in the hero. Choosing a dog size lights up its price on every service;
+  all prices stay on show. The hero stickers can be dragged with a mouse, which is
+  decoration only. Reduced motion shows everything still.
 
 ## Security/privacy considerations
 

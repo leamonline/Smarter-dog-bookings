@@ -43,7 +43,9 @@ const ProcessTimeline = ({ steps }) => {
             <div
                 className="absolute left-6 md:left-1/2 top-0 bottom-0 w-1.5 -ml-0.5 md:-ml-0.5 rounded-full"
                 style={{ backgroundColor: 'rgba(255, 255, 255, 0.2)' }}
-            ></div>
+            >
+                <div className="timeline-fill w-full h-full rounded-full" style={{ backgroundColor: colors.yellow }}></div>
+            </div>
 
             <div className="space-y-8 md:space-y-12 relative">
                 {steps.map((step, index) => (
