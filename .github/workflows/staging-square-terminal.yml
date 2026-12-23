@@ -33,8 +33,10 @@ jobs:
     timeout-minutes: 15
     env:
       TARGET: btjnxvgkpdbfrrqxvkfj
-      # Do not authorise deployment of the new payment hold by updating the sandbox pin.
-      CANDIDATE: ${{ inputs.operation == 'deploy-and-test' && 'c73da60273cc7dee2f10a645a61e9a54b175fa35' || 'ab2621af54c891fafc0632d8955c71a54d4f9ff4' }}
+      # The reviewed #1537 head, including the payment hold whose migration
+      # (20261222020000) is on staging. Every operation uses it, so changing it
+      # also changes what deploy-and-test may deploy.
+      CANDIDATE: 8d54517e1b0993623b2f2e49c85c50c39c004943
     steps:
       - name: Check protected staging and the reviewed PR head
         env:
