@@ -4,7 +4,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(47);
+select plan(49);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -129,6 +129,16 @@ select throws_ok(
 set local request.jwt.claims = '{"sub":"15880000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}';
 select is((select count(*) from public.dogs), 3::bigint, 'website Customer A sees all 3 of their own dogs');
 select is((select count(*) from public.salon_config), 1::bigint, 'website Customer A retains existing salon_config read');
+select is(
+  (public.mcp_get_customer_context() ->> 'approved')::boolean,
+  true,
+  'direct customer session succeeds in mcp_get_customer_context without OAuth client_id'
+);
+select is(
+  public.mcp_get_customer_context() ->> 'permission_level',
+  null,
+  'direct customer session returns null permission_level in mcp_get_customer_context'
+);
 
 -- ── 3. Ungranted OAuth token sees nothing ────────────────────────────
 set local request.jwt.claims = '{"sub":"15880000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated","client_id":"chatgpt-staging-client"}';
