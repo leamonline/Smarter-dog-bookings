@@ -2,14 +2,15 @@ import React from 'react';
 import { colors } from '../constants/colors';
 import { sizeBands } from '../constants/servicesData';
 
-// Guide prices for the three dog sizes, side by side.
+// Starting prices, one row per dog size. "From" sits beside every figure so a
+// price is never read as fixed.
 export const SizePrices = ({ prices }) => (
-    <dl className="grid grid-cols-3 gap-2 relative z-10">
+    <dl className="space-y-1.5 relative z-10">
         {sizeBands.map(({ id, label }) => (
-            <div key={id} className="rounded-xl py-2 text-center" style={{ backgroundColor: colors.cyanLight }}>
-                <dt className="text-[13px] leading-5" style={{ color: colors.inkMuted }}>{label}</dt>
-                <dd className="heading-font font-bold text-xl tabular-nums" style={{ color: colors.plum }}>
-                    {prices[id] ? `£${prices[id]}` : <><span aria-hidden="true">–</span><span className="sr-only">Not available</span></>}
+            <div key={id} className="flex flex-wrap items-baseline justify-between gap-x-3 rounded-xl px-3 py-2" style={{ backgroundColor: colors.cyanLight }}>
+                <dt className="text-base" style={{ color: colors.inkMuted }}>{label}</dt>
+                <dd className={prices[id] ? 'heading-font font-bold text-lg tabular-nums' : 'text-base'} style={{ color: prices[id] ? colors.plum : colors.inkMuted }}>
+                    {prices[id] ? `From £${prices[id]}` : 'Not available'}
                 </dd>
             </div>
         ))}

@@ -438,7 +438,7 @@ export const NEED_PAGES = [
       { type: 'h2', text: 'Every groom, every time' },
       {
         type: 'p',
-        text: "Every bath here is a double wash with Houndsly, followed by a gentle dry. That's true of the Full Groom (from £42), Bath & Brush (from £38), Bath & De-shed (from £38) and Puppy Groom (£38).",
+        text: "Every bath here is a double wash with Houndsly, followed by a gentle dry. That's true of the Full Groom (from £42), Bath & Brush (from £38), Bath & De-shed (from £38) and Puppy Groom (from £38).",
       },
       {
         type: 'rich',
@@ -517,7 +517,7 @@ export const NEED_PAGES = [
           },
           {
             strong: 'Clear starting prices:',
-            rest: ' Full Groom from £42, Bath & Brush from £38, Bath & De-shed from £38, Puppy Groom £38, and walk-in nails, ears and glands £10.',
+            rest: ' Full Groom from £42, Bath & Brush from £38, Bath & De-shed from £38, Puppy Groom from £38, and walk-in nails, ears and glands £10.',
           },
         ],
       },

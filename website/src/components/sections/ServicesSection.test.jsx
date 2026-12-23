@@ -19,16 +19,16 @@ describe('ServicesSection', () => {
   });
 
   it.each([
-    ['Full Groom', ['£42', '£46', '£60']],
-    ['Bath & Brush', ['£38', '£42', '£55']],
-    ['Bath & De-shed', ['£38', '£42', '£55']],
-    ['Puppy Groom', ['£38', '£38', '–Not available']],
-  ])('shows the guide price of a %s for small, medium and large dogs', (name, prices) => {
+    ['Full Groom', ['From £42', 'From £46', 'From £60']],
+    ['Bath & Brush', ['From £38', 'From £42', 'From £55']],
+    ['Bath & De-shed', ['From £38', 'From £42', 'From £55']],
+    ['Puppy Groom', ['From £38', 'From £38', 'Not available']],
+  ])('shows the starting price of a %s for small, medium and large dogs', (name, prices) => {
     render(<ServicesSection />);
     const card = screen.getByRole('heading', { name }).parentElement;
     expect(within(card).getAllByRole('term').map((el) => el.textContent)).toEqual(['Small', 'Medium', 'Large']);
     expect(within(card).getAllByRole('definition').map((el) => el.textContent)).toEqual(prices);
-    expect(screen.getByText(/Guide prices to start from/)).toBeInTheDocument();
+    expect(screen.getByText(/These are starting prices/)).toBeInTheDocument();
   });
 
   it('renders additional services', () => {

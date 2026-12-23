@@ -10,7 +10,7 @@ describe('approved customer service facts (#1073)', () => {
             expect(service.description).not.toMatch(/nail|hygiene|face|feet|trim/i);
             expect(service.description).toMatch(/bath, blow-dry/i);
         }
-        expect(additionalServices.puppyIntro).toMatchObject({ title: 'Puppy Groom', price: '£38' });
+        expect(additionalServices.puppyIntro).toMatchObject({ title: 'Puppy Groom', price: 'From £38' });
     });
 
     // The same figures as PRICING in the booking app (src/constants/salon.ts).

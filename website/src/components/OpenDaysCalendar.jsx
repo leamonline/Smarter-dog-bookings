@@ -15,7 +15,7 @@ const DAY_LABEL = { 0: 'Sun', 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 
 // 6.2:1 on brand blue, where charcoal would be 2.7:1.
 // Three colours answer the only question a visitor has: open, fully booked or
 // closed. Each day also carries its state as a word, so none relies on colour.
-const OPEN = { backgroundColor: '#FFFFFF', color: colors.plum };
+const OPEN = { backgroundColor: colors.openDay, color: colors.plum };
 const FULL = { backgroundColor: colors.yellow, color: colors.plum };
 const CLOSED = { backgroundColor: colors.plum, color: '#FFFFFF' };
 const STATE_STYLE = {

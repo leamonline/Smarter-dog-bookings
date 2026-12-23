@@ -37,8 +37,9 @@ Settled by the owner on 23 December 2026.
 **The website keeps its flyer look.** On 23 December 2026 the owner compared a calm
 homepage and services page with the live ones and preferred the live design. So
 decisions 1 and 3 no longer apply to `website/`: its bands, polaroids, dividers,
-stickers and Montserrat stay. Whether the booking app's screens still move is an
-open question below.
+stickers and Montserrat stay. The owner then chose to keep the booking
+app's current look too, so steps 3 to 6 improve how its screens work rather than
+moving them to the calm values.
 
 Unchanged: status, safety and dog-size colours; the paper background; no dark
 theme; no purple; WCAG AA contrast; the approval step for new customers;
@@ -51,8 +52,7 @@ they call `useCalmLook()`. Nothing calls it except the development reference.
 
 ## Desired behaviour
 
-Each screen group moves over in its own reviewed pull request. When all have
-moved, the calm values are folded into `@theme`, and the opt-in layer is deleted.
+Each screen group improves in its own reviewed pull request, in its current look.
 
 ## Scope
 
@@ -117,11 +117,12 @@ None.
 - The two-week strip adds "Fully booked", from `is_fully_booked` in
   `get_public_open_days`, which was already public. It means the day is at the
   salon's daily limit; no counts or times are shown. At the owner's request the
-  strip uses three colours (white open, yellow fully booked, charcoal closed) and
+  strip uses three colours (green open, yellow fully booked, charcoal closed) and
   each day carries its state as a word.
 - The closure line comes from the verified holiday notice, or else from the next
   normally-open day the diary has closed within 28 days. It needs a reopening day.
-- Guide prices for each size mirror `PRICING` in `src/constants/salon.ts`. Change
+- Every grooming price reads "From £…", at the owner's request. Each size's price
+  mirrors `PRICING` in `src/constants/salon.ts`. Change
   both together.
 - The bank-holiday popup appears only when the diary agrees with all three days it
   names. It ignored the diary before, so it could promise the wrong Christmas hours.
@@ -152,5 +153,4 @@ screens by removing the hook call.
 
 ## Open questions
 
-- Should the booking app's screens (steps 3 to 6) still move to the calm look, now
-  that the website stays as it is? The owner decides before step 3.
+- No screen now uses the calm layer from step 1. Remove it, or keep parts of it?

@@ -50,7 +50,7 @@ export const additionalServices = {
     puppyIntro: {
         title: "Puppy Groom",
         prices: { small: 38, medium: 38, large: null },
-        price: "£38",
+        price: "From £38",
         description: "A gentle first experience for puppies under 6 months. We focus on positive association with grooming sounds and sensations. Includes a gentle bath, slow dry, and lots of reassurance.",
         tagline: "No rushing. Plenty of cuddles."
     },
@@ -67,4 +67,4 @@ export const additionalServices = {
     }
 };
 
-export const guidePriceNote = 'Guide prices to start from. The final price depends on your dog’s coat and what you’d like done.';
+export const guidePriceNote = 'These are starting prices. The final price depends on your dog’s coat and what you’d like done.';
