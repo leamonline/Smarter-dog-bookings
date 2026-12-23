@@ -93,4 +93,21 @@ describe('automatic bank-holiday popup', () => {
         await waitForPopupDelay();
         expect(screen.queryByRole('dialog')).toBeNull();
     });
+
+    // The diary lists today onwards, so the closed Monday drops out of it.
+    it.each(['2026-12-29', '2026-12-30', '2026-12-31'])('still shows on %s, once the Monday has passed', async (date) => {
+        vi.setSystemTime(new Date(date + 'T12:00:00Z'));
+        answer({ days: agreeing.slice(1) });
+        render(<LandingPopup />);
+        await waitForPopupDelay();
+        expect(screen.getByRole('dialog')).toBeTruthy();
+    });
+
+    it('stays quiet after the Monday when there is no extra Thursday', async () => {
+        vi.setSystemTime(new Date('2026-12-29T12:00:00Z'));
+        answer({ days: [] });
+        render(<LandingPopup />);
+        await waitForPopupDelay();
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
 });

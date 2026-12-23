@@ -6,17 +6,20 @@ import usePrefersReducedMotion from '../hooks/usePrefersReducedMotion';
 import { trackEvent } from '../utils/analytics';
 import { useOpenDays } from '../hooks/useOpenDays';
 import { fetchBankHolidayEvents, bankHolidayMondayInWindow } from '../utils/bankHolidayWindow';
-import { addDays, dayState } from '../utils/openDays';
+import { addDays, dayState, toDateKey } from '../utils/openDays';
 
 const SHOW_DELAY_MS = 1200;
 
 // The popup promises three things: closed on the Monday, open on the Tuesday,
 // open on the Thursday. Only say so when the diary agrees. At Christmas it does
-// not, and the calendar's closure line gives the real dates instead.
-const diaryAgrees = (monday, overrides) =>
-    dayState(monday, overrides) === 'holiday-closed'
-    && dayState(addDays(monday, 1), overrides) === 'open'
-    && dayState(addDays(monday, 3), overrides) === 'extra-open';
+// not, and the calendar's closure line gives the real dates instead. The diary
+// lists today onwards, so a day that has passed cannot be checked and is skipped.
+// The Thursday is the last day of the popup's window, so it is always checked.
+const diaryAgrees = (monday, overrides, today = new Date()) =>
+    [[0, 'holiday-closed'], [1, 'open'], [3, 'extra-open']].every(([offset, expected]) => {
+        const date = addDays(monday, offset);
+        return toDateKey(date) < toDateKey(today) || dayState(date, overrides) === expected;
+    });
 
 const LandingPopup = ({ onBookClick }) => {
     const { notices, verified } = useHolidayNoticeStatus();
