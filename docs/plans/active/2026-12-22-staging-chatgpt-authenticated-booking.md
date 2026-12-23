@@ -80,6 +80,7 @@ Single append-only migration `20261222180000_mcp_oauth_isolation_and_confirmatio
 - Adds `public.mcp_oauth_grant_active(text)` plus `mcp_record_customer_consent`, `mcp_revoke_customer_grant`, `mcp_get_customer_context`, `mcp_prepare_booking_action`, `mcp_confirm_booking_action` (all `SECURITY DEFINER`, pinned `search_path`, revoked from `public`/`anon`, granted only to `authenticated`).
 - Adds `RESTRICTIVE` RLS policies isolating OAuth tokens from unrelated tables and gating `humans`/`dogs`/`bookings` reads on an active grant.
 - Adds `BEFORE INSERT OR UPDATE OR DELETE` trigger `aa_guard_oauth_write` calling `smarter_dog_private.guard_oauth_write()` on customer-writable tables.
+- Follow-up `20261223160000_mcp_oauth_default_deny.sql` (23 December 2026): review found that OAuth tokens kept owner authority and could call unlisted `SECURITY DEFINER` RPCs. It denies them by default; see ADR 019. It must be on staging before further ChatGPT testing, and all three migrations must reach production together. It registers a pre-request function that runs on every Data API request, so check the website, iPhone and staff sign-in straight after applying it. Rollback: `alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';`.
 - Verified locally via disposable Docker PostgreSQL (`pgTAP` + two-session concurrency); staging rollout requires explicit owner approval and forward-fix rollback (disable `MCP_CUSTOMER_AUTH_ENABLED`, revoke grants).
 
 ## API changes

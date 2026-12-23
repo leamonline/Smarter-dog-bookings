@@ -5596,6 +5596,7 @@ export type Database = {
         Returns: Json
       }
       mcp_get_customer_context: { Args: never; Returns: Json }
+      mcp_guard_api_request: { Args: never; Returns: undefined }
       mcp_oauth_grant_active: {
         Args: { p_min_level?: string }
         Returns: boolean
