@@ -15,6 +15,7 @@ import { resolvePublicOrigin, resolveSupabaseConfig, type VerifiedOAuthToken } f
 import { BOOKING_WIDGET_URI } from "./widget.js";
 import { isActiveBooking } from "../src/constants/salon";
 import type { PricingConfig } from "../src/engine/bookingRules";
+import { isDateOpen } from "../src/engine/utils";
 import type { Booking, SlotOverrides } from "../src/types/index";
 
 const isoDate = z.iso.date();
@@ -268,7 +269,11 @@ export function registerCustomerAuthenticatedTools(
     ]);
 
     const dayRow = (openDays ?? []).find((d) => d.setting_date === date);
-    const isOpen = dayRow ? dayRow.is_open : false;
+    const isOpen = isDateOpen(
+      date,
+      null,
+      typeof dayRow?.is_open === "boolean" ? { [date]: { isOpen: dayRow.is_open } } : null,
+    );
 
     const bookings = (occupancy ?? []).map((row, index) => ({
       id: `occ-${index}`,

@@ -44,6 +44,7 @@ function mintToken(sub = "user-a") {
 interface MockState {
   permissionLevel: "read" | "write";
   open: boolean;
+  openDaysRows?: Array<{ setting_date: string; is_open: boolean | null }>;
   bookings: Array<Record<string, unknown>>;
   occupancy: Array<{ slot: string; size: string }>;
   blocked: Array<{ setting_date: string; slot: string; seat_index: number }>;
@@ -110,7 +111,11 @@ async function setupClient(state: MockState) {
       });
     }
     if (url.includes("/rpc/get_open_days")) {
-      return Response.json([{ setting_date: body.p_start, is_open: state.open }]);
+      return Response.json(
+        state.openDaysRows !== undefined
+          ? state.openDaysRows
+          : [{ setting_date: body.p_start, is_open: state.open }],
+      );
     }
     if (url.includes("/rpc/get_slot_occupancy")) return Response.json(state.occupancy);
     if (url.includes("/rpc/get_blocked_seats")) return Response.json(state.blocked);
@@ -323,4 +328,71 @@ it("refuses write preparation on read-only grant without hitting the write RPC",
   expect(prep.isError).toBe(true);
   expect(prep.structuredContent).toMatchObject({ widgetState: "portal_fallback" });
   expect(state.prepareCalls).toBe(0);
+});
+
+it("falls back to Mon–Wed default open days when get_open_days has no override and preserves explicit overrides", async () => {
+  const state = makeDefaultState({ openDaysRows: [] });
+  const { client } = await setupClient(state);
+
+  // Missing override row: Mon–Wed default open (2027-01-04..2027-01-06).
+  for (const date of ["2027-01-04", "2027-01-05", "2027-01-06"]) {
+    const res = await client.callTool({
+      name: "find_available_appointments",
+      arguments: { date, dog_ids: [DOG_1] },
+    });
+    expect(res.isError).toBe(false);
+    const body = res.structuredContent as { status: string; allTimes: string[] };
+    expect(body.status).toBe("available");
+    expect(body.allTimes.length).toBeGreaterThan(0);
+  }
+
+  // Missing override row: prepare_booking succeeds on default-open Monday.
+  const prepOpen = await client.callTool({
+    name: "prepare_booking",
+    arguments: { date: "2027-01-04", drop_off_time: "08:30", dog_ids: [DOG_1], service: "full-groom" },
+  });
+  expect(prepOpen.isError).toBe(false);
+  expect(prepOpen.structuredContent).toMatchObject({ widgetState: "review_create", date: "2027-01-04" });
+
+  // Missing override row: Thu and Sun default closed (2027-01-07, 2027-01-10).
+  for (const date of ["2027-01-07", "2027-01-10"]) {
+    const res = await client.callTool({
+      name: "find_available_appointments",
+      arguments: { date, dog_ids: [DOG_1] },
+    });
+    expect(res.structuredContent).toMatchObject({ status: "closed", widgetState: "empty" });
+  }
+
+  // Explicit closure override on Monday (Christmas closure) wins over default-open.
+  state.openDaysRows = [{ setting_date: "2026-12-28", is_open: false }];
+  const closedOverride = await client.callTool({
+    name: "find_available_appointments",
+    arguments: { date: "2026-12-28", dog_ids: [DOG_1] },
+  });
+  expect(closedOverride.structuredContent).toMatchObject({ status: "closed", widgetState: "empty" });
+  const prepClosed = await client.callTool({
+    name: "prepare_booking",
+    arguments: { date: "2026-12-28", drop_off_time: "08:30", dog_ids: [DOG_1], service: "full-groom" },
+  });
+  expect(prepClosed.isError).toBe(true);
+  expect(prepClosed.structuredContent).toMatchObject({ widgetState: "conflict" });
+
+  // Explicit open override on Thursday wins over default-closed.
+  state.openDaysRows = [{ setting_date: "2027-01-07", is_open: true }];
+  const openOverride = await client.callTool({
+    name: "find_available_appointments",
+    arguments: { date: "2027-01-07", dog_ids: [DOG_1] },
+  });
+  expect(openOverride.isError).toBe(false);
+  expect((openOverride.structuredContent as { status: string; allTimes: string[] }).status).toBe("available");
+  expect((openOverride.structuredContent as { status: string; allTimes: string[] }).allTimes.length).toBeGreaterThan(0);
+
+  // Null is_open override on Monday falls back to default-open.
+  state.openDaysRows = [{ setting_date: "2027-01-04", is_open: null }];
+  const nullOverride = await client.callTool({
+    name: "find_available_appointments",
+    arguments: { date: "2027-01-04", dog_ids: [DOG_1] },
+  });
+  expect(nullOverride.isError).toBe(false);
+  expect((nullOverride.structuredContent as { status: string }).status).toBe("available");
 });
