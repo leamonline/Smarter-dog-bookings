@@ -41,7 +41,7 @@ const ProcessTimeline = ({ steps }) => {
         <div className="relative max-w-4xl mx-auto px-4">
             {/* Vertical Line */}
             <div
-                className="absolute left-6 md:left-1/2 top-0 bottom-0 w-1.5 -ml-0.5 md:-ml-0.5 rounded-full"
+                className="absolute left-1/2 top-0 bottom-0 w-1.5 -ml-[3px] rounded-full"
                 style={{ backgroundColor: 'rgba(255, 255, 255, 0.2)' }}
             >
                 <div className="timeline-fill w-full h-full rounded-full" style={{ backgroundColor: colors.yellow }}></div>
