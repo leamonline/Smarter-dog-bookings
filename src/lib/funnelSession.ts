@@ -18,6 +18,8 @@
 // wizard never notices.
 // ============================================================
 
+import { randomUuid } from "./randomUuid";
+
 export const FUNNEL_SESSION_KEY = "sd.funnel.session";
 
 export interface FunnelSessionRecord {
@@ -42,22 +44,6 @@ export interface FunnelStepClaim {
 }
 
 let memoryFallback: FunnelSessionRecord | null = null;
-
-function mintId(): string {
-  try {
-    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-      return crypto.randomUUID();
-    }
-  } catch {
-    /* fall through to the manual v4 below */
-  }
-  // Non-secure contexts only. Telemetry-grade uniqueness is enough here.
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    const v = c === "x" ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-}
 
 function isValidRecord(value: unknown): value is FunnelSessionRecord {
   if (typeof value !== "object" || value === null) return false;
@@ -103,7 +89,7 @@ function writeRecord(record: FunnelSessionRecord): void {
 export function getOrCreateFunnelSession(): FunnelSessionRecord {
   const existing = readRecord();
   if (existing) return existing;
-  const minted: FunnelSessionRecord = { id: mintId(), stepIndex: 0, startedLogged: false };
+  const minted: FunnelSessionRecord = { id: randomUuid(), stepIndex: 0, startedLogged: false };
   writeRecord(minted);
   return minted;
 }

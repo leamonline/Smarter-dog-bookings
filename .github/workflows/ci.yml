@@ -9,6 +9,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 # One in-flight run per PR. Pushing again to a pull request supersedes the
 # previous run instead of racing it. Without this, every push started a full
 # 18-billed-minute run and nothing stopped the one it replaced. On 12 September

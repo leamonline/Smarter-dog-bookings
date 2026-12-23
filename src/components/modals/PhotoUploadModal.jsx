@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { resizeImage } from "../../utils/imageResize.js";
 import { X } from "lucide-react";
 import { HeaderIconButton } from "./shell/index.js";
 import { IconCamera } from "../icons/index.jsx";
@@ -26,17 +27,36 @@ export function PhotoUploadModal({
   const [error, setError] = useState("");
   const inputRef = useRef(null);
 
-  // Revoke object URL on unmount to prevent memory leaks
+  // Only preview pixels decoded and re-encoded by the canvas. The upload
+  // still receives the original file so it can resize it at full quality.
   useEffect(() => {
-    return () => { if (preview) URL.revokeObjectURL(preview); };
-  }, [preview]);
+    if (!file) return;
+    let active = true;
+    let url;
+    resizeImage(file, 480).then((image) => {
+      if (!active) return;
+      url = URL.createObjectURL(image);
+      setPreview(url);
+    }).catch(() => {
+      if (!active) return;
+      setFile(null);
+      setError("Could not read this photo. Please choose another image.");
+    });
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [file]);
 
   const handleFileChange = (e) => {
     const selected = e.target.files?.[0];
     if (!selected) return;
-    if (preview) URL.revokeObjectURL(preview);
+    e.target.value = "";
+    if (!/^image\/(jpeg|png|gif|webp|avif|heic|heif|bmp)$/i.test(selected.type)) {
+      setError("Please select a photo in a supported image format.");
+      return;
+    }
     setFile(selected);
-    setPreview(URL.createObjectURL(selected));
     setError("");
   };
 
@@ -106,7 +126,7 @@ export function PhotoUploadModal({
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving || !file}
+            disabled={saving || !preview}
             className="ml-auto px-5 py-2 max-sm:min-h-[44px] rounded-full border-none bg-action text-on-action text-sm font-bold cursor-pointer font-inherit transition-colors hover:bg-brand-yellow-dark disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 inline-flex items-center justify-center"
           >
             {saving ? "Saving..." : "Save Photo"}
@@ -118,12 +138,13 @@ export function PhotoUploadModal({
         {!preview ? (
           <button
             type="button"
+            disabled={!!file}
             onClick={() => inputRef.current?.click()}
             className="w-full aspect-square max-h-60 rounded-tile border-2 border-dashed border-slate-300 bg-sd-cloud-tint flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors hover:border-slate-400 hover:bg-slate-100"
           >
             <IconCamera size={40} colour="#94A3B8" />
             <span className="text-sm font-semibold text-slate-400">
-              Tap to take or choose a photo
+              {file ? "Preparing photo…" : "Tap to take or choose a photo"}
             </span>
           </button>
         ) : (
@@ -136,7 +157,6 @@ export function PhotoUploadModal({
             <button
               type="button"
               onClick={() => {
-                if (preview) URL.revokeObjectURL(preview);
                 setFile(null);
                 setPreview(null);
                 if (inputRef.current) inputRef.current.value = "";

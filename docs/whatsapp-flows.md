@@ -72,13 +72,17 @@ identity and only ever books for the session's own `human_id`'s dogs.
 ### 1. Generate the encryption key pair
 ```bash
 npm run flow:generate-keys
-# prints a passphrase if you didn't pass one; writes flow-keys/{private,public}.pem
+# Creates a new owner-only flow-keys directory containing private.pem and public.pem.
+# With no supplied passphrase, store flow-keys/passphrase securely before cleanup.
 ```
 
 ### 2. Set the Edge Function secrets
+
+These commands assume a generated passphrase. If you supplied your own, use that value from your secret manager instead of reading the file.
+
 ```bash
 supabase secrets set --project-ref "<project-ref>" FLOW_PRIVATE_KEY="$(cat flow-keys/private.pem)"
-supabase secrets set --project-ref "<project-ref>" FLOW_PASSPHRASE="<the passphrase>"
+supabase secrets set --project-ref "<project-ref>" FLOW_PASSPHRASE="$(cat flow-keys/passphrase)"
 ```
 `META_APP_SECRET` is reused for the request signature — no new value needed.
 

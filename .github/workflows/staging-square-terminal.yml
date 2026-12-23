@@ -9,6 +9,7 @@ on:
         default: sandbox-only
         options:
           - sandbox-only
+          - sandbox-and-check-access
           - deploy-and-test
       confirm_staging_ref:
         description: Staging project ref for the two functions reviewed in PR 1537
@@ -32,7 +33,8 @@ jobs:
     timeout-minutes: 15
     env:
       TARGET: btjnxvgkpdbfrrqxvkfj
-      CANDIDATE: c73da60273cc7dee2f10a645a61e9a54b175fa35
+      # Do not authorise deployment of the new payment hold by updating the sandbox pin.
+      CANDIDATE: ${{ inputs.operation == 'deploy-and-test' && 'c73da60273cc7dee2f10a645a61e9a54b175fa35' || 'ab2621af54c891fafc0632d8955c71a54d4f9ff4' }}
     steps:
       - name: Check protected staging and the reviewed PR head
         env:
@@ -51,7 +53,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
-          ref: c73da60273cc7dee2f10a645a61e9a54b175fa35
+          ref: ${{ env.CANDIDATE }}
           path: candidate
           persist-credentials: false
       - uses: supabase/setup-cli@v3
@@ -86,6 +88,22 @@ jobs:
           base="https://$TARGET.supabase.co/functions/v1"
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -d '{}' "$base/square-terminal")" = 401
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -d '{}' "$base/square-deposit-webhook")" = 403
+      - name: Check staging access without deploying or printing secrets
+        id: access
+        if: inputs.operation == 'sandbox-and-check-access'
+        continue-on-error: true
+        env:
+          STAGING_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$STAGING_TOKEN" || { echo "::error::Staging token missing"; exit 1; }
+          for resource in functions secrets; do
+            code=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' \
+              --header "Authorization: Bearer $STAGING_TOKEN" "https://api.supabase.com/v1/projects/$TARGET/$resource")
+            echo "Staging $resource read returned HTTP $code"
+            test "$code" = 200 || failed=1
+          done
+          exit "${failed:-0}"
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
@@ -100,6 +118,12 @@ jobs:
             echo "::error::SQUARE_SANDBOX_ACCESS_TOKEN is missing from the staging environment. No Square tests ran."
             exit 1
           fi
+          test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE"
           cp scripts/square-terminal-sandbox.mjs candidate/rehearse.mjs
           cd candidate
           deno run --no-config --no-lock --allow-env=SQUARE_ACCESS_TOKEN,SQUARE_ENVIRONMENT,SUPABASE_URL --allow-net=connect.squareupsandbox.com rehearse.mjs
+      - name: Report staging access failure separately from the sandbox result
+        if: always() && steps.access.outcome == 'failure'
+        run: |
+          echo "::error::Check the staging token's function and secret metadata read permissions. No deployment attempted."
+          exit 1

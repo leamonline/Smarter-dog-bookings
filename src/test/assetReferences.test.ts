@@ -20,7 +20,7 @@ function resolveUrl(url: string): string | null {
   // Our own production origin is written out in full for og:image, because the
   // page has no base a relative path could resolve against for a crawler.
   const ORIGIN = "https://smarterdog.co.uk";
-  if (p.startsWith(ORIGIN)) p = p.slice(ORIGIN.length);
+  if (p.startsWith(ORIGIN + "/")) p = p.slice(ORIGIN.length);
 
   if (!p.startsWith("/")) return null;          // relative or another origin
   p = p.split("?")[0].split("#")[0];

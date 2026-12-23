@@ -9,6 +9,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 # A shared main group can evict pending runs even with cancellation off.
 # Only PRs share a group. Keep every push and manual run independent.
 concurrency:
@@ -21,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install GPG for Swiftly toolchain verification
-        run: sudo apt-get update && sudo apt-get install -y gnupg
+        run: bash scripts/operations/install-runner-package.sh gnupg
       # setup-swift v3 verifies the Swiftly archive before Swiftly imports keys.
       - name: Import Swift release signing keys
         run: |
