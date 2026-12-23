@@ -75,6 +75,9 @@ pr-gate-results/
 # Combined website + booking app output (scripts/build-combined.mjs)
 dist-combined
 
+# Bundled Vercel MCP serverless runtime (scripts/build-mcp-functions.mjs)
+api/mcp/_booking.mjs
+
 # Native iOS: local Supabase URL/publishable key, and Xcode's per-Mac state.
 ios/Config/Config.local.xcconfig
 xcuserdata/

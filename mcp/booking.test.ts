@@ -216,3 +216,48 @@ it.each([{}, { MCP_CUSTOMER_ENABLED: "true", VERCEL_ENV: "preview" },
   expect((await fetch("http://127.0.0.1:" + address.port, { method: "POST" })).status).toBe(404);
   expect(request).not.toHaveBeenCalled();
 });
+
+it("parses Title Case weekday keys and closed days with empty open/close strings while rejecting open days with empty hours", async () => {
+  const { client, request } = await fixture("customer");
+  request.mockResolvedValueOnce(Response.json([
+    {
+      business_name: "Smarter Dog Grooming",
+      business_phone: "",
+      business_email: "",
+      business_address: "",
+      business_hours: {
+        Monday: { open: "08:00", close: "17:00", closed: false },
+        Sunday: { open: "", close: "", closed: true },
+      },
+    },
+  ]));
+  const ok = await client.callTool({ name: "get_salon_information", arguments: {} });
+  expect(ok.isError).toBeFalsy();
+  const weekly = (ok.structuredContent as {
+    weeklyHours: Array<{ weekday: string; status: string; opens: string | null; closes: string | null }>;
+  }).weeklyHours;
+  expect(weekly.find((h) => h.weekday === "monday")).toEqual({
+    weekday: "monday",
+    status: "open",
+    opens: "08:00",
+    closes: "17:00",
+  });
+  expect(weekly.find((h) => h.weekday === "sunday")).toEqual({
+    weekday: "sunday",
+    status: "closed",
+    opens: null,
+    closes: null,
+  });
+
+  request.mockResolvedValueOnce(Response.json([
+    {
+      business_name: "Smarter Dog Grooming",
+      business_hours: {
+        Monday: { open: "", close: "", closed: false },
+      },
+    },
+  ]));
+  const bad = await client.callTool({ name: "get_salon_information", arguments: {} });
+  expect(bad.isError).toBe(true);
+});
+

@@ -22,8 +22,8 @@ const calendar = z.array(z.object({
 
 const businessHourEntry = z.object({
   closed: z.boolean().optional(),
-  open: z.string().regex(/^\d{2}:\d{2}$/).optional(),
-  close: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  open: z.union([z.string().regex(/^\d{2}:\d{2}$/), z.literal("")]).optional(),
+  close: z.union([z.string().regex(/^\d{2}:\d{2}$/), z.literal("")]).optional(),
 });
 const salonFacts = z.array(z.object({
   business_name: z.string().min(1),
@@ -97,8 +97,11 @@ async function readCalendar(env: NodeJS.ProcessEnv, request: typeof fetch) {
 
 async function readSalonInformation(origin: string, env: NodeJS.ProcessEnv, request: typeof fetch) {
   const [facts] = salonFacts.parse(await readPublicRpc("get_public_salon_facts", env, request));
+  const normalizedHours = Object.fromEntries(
+    Object.entries(facts.business_hours).map(([key, value]) => [key.toLowerCase(), value]),
+  );
   const hours = weekdays.map((weekday) => {
-    const published = facts.business_hours[weekday];
+    const published = normalizedHours[weekday];
     if (!published) return { weekday, status: "not_published" as const, opens: null, closes: null };
     if (published.closed) return { weekday, status: "closed" as const, opens: null, closes: null };
     if (!published.open || !published.close || published.open >= published.close) {
