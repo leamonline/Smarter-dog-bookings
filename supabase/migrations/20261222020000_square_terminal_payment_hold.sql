@@ -40,6 +40,24 @@ as $$
 declare
   v_hold_status text;
 begin
+  -- Allow Square's own verified COMPLETED settlement in
+  -- record_square_terminal_checkout to reach the booking even when a
+  -- replacement Terminal attempt is open after ten-minute expiry. Independently
+  -- verify the row belongs to this booking and carries a verified payment.
+  if nullif(current_setting('app.square_terminal_settling_checkout', true), '') is not null
+     and exists (
+       select 1
+         from public.square_terminal_checkouts
+        where id::text = current_setting('app.square_terminal_settling_checkout', true)
+          and booking_id = new.id
+          and status = 'COMPLETED'
+          and applied_at is null
+          and square_payment_id is not null
+          and taken_pence > 0
+     ) then
+    return new;
+  end if;
+
   select status
     into v_hold_status
     from public.square_terminal_checkouts
@@ -250,13 +268,22 @@ begin
     returning * into v_row;
 
     if v_row.status = 'COMPLETED' and v_row.applied_at is null then
-      update public.bookings set
-        payment = 'Paid in Full',
-        payment_method = 'card',
-        paid_amount = round(v_row.taken_pence / 100.0, 2),
-        status = case when status = 'Ready for collection' then 'Completed' else status end
-      where id = v_row.booking_id and coalesce(payment, '') <> 'Paid in Full';
-      get diagnostics v_rows = row_count;
+      -- Mark this exact verified checkout so hold_payment_while_on_terminal
+      -- lets Square's settlement land even if a newer attempt is open.
+      perform set_config('app.square_terminal_settling_checkout', v_row.id::text, true);
+      begin
+        update public.bookings set
+          payment = 'Paid in Full',
+          payment_method = 'card',
+          paid_amount = round(v_row.taken_pence / 100.0, 2),
+          status = case when status = 'Ready for collection' then 'Completed' else status end
+        where id = v_row.booking_id and coalesce(payment, '') <> 'Paid in Full';
+        get diagnostics v_rows = row_count;
+      exception when others then
+        perform set_config('app.square_terminal_settling_checkout', '', true);
+        raise;
+      end;
+      perform set_config('app.square_terminal_settling_checkout', '', true);
 
       if v_rows = 1 then
         v_outcome := 'settled';

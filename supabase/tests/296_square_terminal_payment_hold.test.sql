@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(32);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -194,10 +194,20 @@ select results_eq(
   $$values ('FAILED'::text, 'expired: hold exceeded 10 minutes (square_unreachable)'::text)$$,
   'non-COMPLETED record does not downgrade expired FAILED row or overwrite its error');
 
--- Verified late COMPLETED still settles an expired attempt when the booking is unpaid.
+-- A non-COMPLETED settling marker must never bypass the hold trigger.
+select set_config('app.square_terminal_settling_checkout', (select id::text from aged_with_error), true);
+select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000035')$$, 'P0001',
+  'A card payment for this booking is still on the Terminal. Cancel it first. If it will not cancel, try again ten minutes after it was sent.',
+  'settling marker fails closed when the referenced attempt is not COMPLETED');
+select set_config('app.square_terminal_settling_checkout', '', true);
+
+-- Verified late COMPLETED still settles an expired attempt when the booking is unpaid,
+-- even while a replacement PENDING attempt is open.
 select is((public.record_square_terminal_checkout(
   (select id from aged_with_error), 'sq_age_err', 'COMPLETED', 'pay_age_err', 4600, ''))->>'outcome',
   'settled', 'late verified COMPLETED on expired attempt settles unpaid booking');
+select is(coalesce(current_setting('app.square_terminal_settling_checkout', true), ''), '',
+  'settling marker is cleared after settlement');
 select results_eq(
   $$select payment, payment_method, paid_amount, status from public.bookings where id='29600000-0000-4000-8000-000000000035'$$,
   $$values ('Paid in Full'::text, 'card'::text, 46::numeric, 'Completed'::text)$$,

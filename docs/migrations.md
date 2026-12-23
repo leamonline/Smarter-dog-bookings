@@ -54,13 +54,15 @@ the hold immediately. Ten minutes after `created_at`, holds auto-expire and
 `begin_square_terminal_checkout` lazily transitions aged open rows to `FAILED` with
 an `expired:` prefix so the one-open unique index clears. `record_square_terminal_checkout`
 locks `bookings` before `square_terminal_checkouts`, keeps all three settlement guards
-from `20261221210000` and `COMPLETED`-always-wins, protects `cancelled:` and `expired:`
-error markers from non-`COMPLETED` overwrites, and adds `error` and `created_at` to its
+from `20261221210000` and `COMPLETED`-always-wins (using a verified transaction-local
+`app.square_terminal_settling_checkout` marker so a late `COMPLETED` can still settle
+even when a replacement attempt is open), protects `cancelled:` and `expired:` error
+markers from non-`COMPLETED` overwrites, and adds `error` and `created_at` to its
 return JSON. Apply it after `20261221210000`. To undo it, drop the trigger and its
 function and restore the prior function definitions in a new migration.
 
-File SHA-256 `468dacac4f54fd11a58b3aa0d3cb31e712e316c0dc9e21b83ea81ff31f04cbed`
-(trailing whitespace trimmed: `a77b5651ceda066e7265b39af3db4e38621f089cd2fcbc560abd3d9122eeb2fc`).
+File SHA-256 `b13eb0004c38cbd4edb370d13c3b898d254af4820658328f09faf4fad36dad22`
+(trailing whitespace trimmed: `9908d74bcc7aceda54d7c720f3e8827ee56830d17f62459d7c81db193de448d0`).
 
 ## Inbox read marker permissions — pending release
 
