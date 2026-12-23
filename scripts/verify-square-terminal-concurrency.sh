@@ -115,7 +115,7 @@ fi
 assert_no_deadlock "$WORK_DIR/a1_s1.out"
 assert_no_deadlock "$WORK_DIR/a1_s2.out"
 [[ "$a1_s2_ok" == "0" ]] || concurrency_fail "scenario A1 begin should have been refused after settlement"
-grep -Fq 'already paid' "$WORK_DIR/a1_s2.out" || concurrency_fail "scenario A1 begin did not report already paid: $(cat "$WORK_DIR/a1_s2.out")"
+grep -Fq 'terminal_not_ready' "$WORK_DIR/a1_s2.out" || concurrency_fail "scenario A1 begin did not refuse settled booking with terminal_not_ready: $(cat "$WORK_DIR/a1_s2.out")"
 
 [[ "$(sql "select payment || '|' || payment_method || '|' || round(paid_amount, 2)::text || '|' || status from public.bookings where id = '$BOOKING_A1';")" == "Paid in Full|card|47.00|Completed" ]] \
   || concurrency_fail "scenario A1 booking row mismatch"
