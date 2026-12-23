@@ -31,9 +31,9 @@ for (const width of [390, 768, 1024, 1280]) {
       const heading = page.getByRole('heading', { name, exact: true });
       await heading.scrollIntoViewIfNeeded();
       expect(await heading.evaluate(el => {
-        const card = el.parentElement.parentElement;
+        const card = el.closest('li');
         return card.scrollWidth <= card.clientWidth &&
-          card.querySelector('img').getBoundingClientRect().bottom <= el.getBoundingClientRect().top;
+          card.querySelector('img').getBoundingClientRect().right <= el.getBoundingClientRect().left;
       })).toBe(true);
     }
   });

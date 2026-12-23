@@ -1,147 +1,54 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import Navigation from '../sections/Navigation';
+import Section from '../sections/Section';
+import OpeningSection from '../sections/OpeningSection';
 import CTASection from '../sections/CTASection';
 import FooterSection from '../sections/FooterSection';
-import DogSilhouette from '../DogSilhouette';
-import SectionDivider from '../SectionDivider';
+import GuidePrices, { WalkIns } from '../GuidePrices';
 import ProcessTimeline from '../ProcessTimeline';
-import { colors } from '../../constants/colors';
-import { services, timeline, additionalServices } from '../../constants/servicesData';
-import { goToBooking } from '../../utils/booking';
 import GuideLinks from '../GuideLinks';
+import { timeline } from '../../constants/servicesData';
+import { goToBooking } from '../../utils/booking';
+
+const book = () => goToBooking('Services Page');
 
 const ServicesPage = () => {
-    const [isLoaded, setIsLoaded] = useState(false);
-
-    useEffect(() => {
-        const timer = setTimeout(() => setIsLoaded(true), 100);
-        return () => clearTimeout(timer);
-    }, []);
-
     useDocumentTitle('Services');
 
     return (
-        <div className="min-h-screen bg-white">
-            <Navigation isLoaded={isLoaded} onBookClick={() => goToBooking('Services Page')} />
+        <div className="min-h-screen bg-paper text-ink">
+            <Navigation isLoaded onBookClick={book} />
 
             <main id="main-content">
-                {/* Hero - now care-focused */}
-                <div className="pt-32 pb-16 px-6 text-center relative overflow-hidden" style={{ backgroundColor: colors.offWhite }}>
-                    {/* Background Dog */}
-                    <div className="absolute top-10 left-0 md:left-20 z-0 opacity-10 pointer-events-none" aria-hidden="true">
-                        <DogSilhouette
-                            color={colors.inkMuted}
-                            className="w-64 h-auto -rotate-12"
-                        />
-                    </div>
-
-                    <div className="relative z-10">
-                        <h1 className="heading-font text-5xl md:text-6xl font-bold mb-6" style={{ color: colors.plum }}>
-                            How we look after your dog
-                        </h1>
-                        <p className="body-font text-xl max-w-2xl mx-auto" style={{ color: colors.inkMuted }}>
+                <header className="px-5 sm:px-8 pt-32 md:pt-40">
+                    <div className="max-w-5xl mx-auto">
+                        <h1 className="title text-[34px] md:text-[48px] leading-[1.1]!">How we look after your dog</h1>
+                        <p className="mt-4 text-body md:text-[19px] text-quiet max-w-[52ch]">
                             Calm, careful grooming shaped around your dog's coat, temperament, and comfort.
                         </p>
+                        <button type="button" onClick={book} className="btn btn-lead mt-7">Book online</button>
                     </div>
-                </div>
+                </header>
 
-                <SectionDivider type="wave" color={colors.cyan} backgroundColor={colors.offWhite} />
+                <Section title="Guide prices by size">
+                    <GuidePrices detailed />
+                    <div className="mt-12"><WalkIns /></div>
+                </Section>
 
-                {/* Pricing Tiers */}
-                <section className="py-20 px-6" style={{ backgroundColor: colors.cyan }}>
-                    <div className="max-w-7xl mx-auto">
-                        <div className="grid md:grid-cols-3 gap-8 mb-16">
-                            {services.map((service, index) => (
-                                <div
-                                    key={index}
-                                    className="rounded-3xl p-8 border-4 transition-transform hover:-translate-y-2 duration-300 flex flex-col shadow-lg"
-                                    style={{ borderColor: 'white', backgroundColor: service.bgColor }}
-                                >
-                                    <h2 className="heading-font text-3xl font-bold mb-2" style={{ color: colors.plum }}>
-                                        {service.title}
-                                    </h2>
-                                    <p className="text-2xl font-bold mb-4" style={{ color: colors.darkGray }}>{service.price}</p>
-                                    <p className="body-font text-lg mb-6 text-gray-600 flex-grow leading-relaxed">{service.description}</p>
-                                    <p className="body-font text-base italic mb-8 pt-4 border-t border-gray-100" style={{ color: colors.inkMuted }}>
-                                        Best for: {service.bestFor}
-                                    </p>
-                                    <button
-                                        onClick={() => goToBooking('Services Page')}
-                                        className="w-full py-4 rounded-full font-bold text-lg transition-opacity hover:opacity-90"
-                                        style={{
-                                            backgroundColor: colors.yellow,
-                                            color: colors.plum,
-                                        }}
-                                    >
-                                        Book online
-                                    </button>
-                                </div>
-                            ))}
-                        </div>
+                <Section title="What to expect on the day" intro="We take things at your dog's pace. Here's how a typical visit flows.">
+                    <ProcessTimeline steps={timeline} />
+                </Section>
 
-                        {/* Additional Services Info */}
-                        <div className="grid md:grid-cols-2 gap-8">
-                            <div className="bg-white rounded-3xl p-8 shadow-lg">
-                                <h3 className="heading-font text-2xl font-bold mb-4" style={{ color: colors.plum }}>
-                                    {additionalServices.puppyIntro.title}
-                                </h3>
-                                <p className="body-font text-lg text-gray-600 mb-4 leading-relaxed">
-                                    {additionalServices.puppyIntro.description}
-                                </p>
-                                <p className="body-font text-base italic mb-4" style={{ color: colors.inkMuted }}>
-                                    {additionalServices.puppyIntro.tagline}
-                                </p>
-                                <p className="font-bold text-lg" style={{ color: colors.plum }}>{additionalServices.puppyIntro.price}</p>
-                            </div>
-                            <div className="bg-white rounded-3xl p-8 shadow-lg">
-                                <h3 className="heading-font text-2xl font-bold mb-4" style={{ color: colors.plum }}>
-                                    {additionalServices.walkIn.title}
-                                </h3>
-                                <p className="body-font text-lg text-gray-600 mb-4 leading-relaxed">
-                                    {additionalServices.walkIn.description}
-                                    <br />
-                                    <strong>Available:</strong> {additionalServices.walkIn.availability}
-                                </p>
-                                <ul className="space-y-2 text-lg text-gray-700">
-                                    {additionalServices.walkIn.items.map((item, idx) => (
-                                        <li key={idx}>{item.name} — {item.price}</li>
-                                    ))}
-                                </ul>
-                                <p className="body-font text-base italic mt-4" style={{ color: colors.inkMuted }}>
-                                    {additionalServices.walkIn.tagline}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-                </section>
+                <OpeningSection onBookClick={book} />
 
-                <SectionDivider type="curve" color={colors.navy} backgroundColor={colors.cyan} />
-
-                {/* What to Expect Timeline */}
-                <section className="py-20 px-6" style={{ backgroundColor: colors.navy }}>
-                    <div className="max-w-4xl mx-auto">
-                        <h2 className="heading-font text-4xl font-bold text-center mb-4 text-white">
-                            What to expect on the day
-                        </h2>
-                        <p className="body-font text-lg text-center text-white mb-16">
-                            We take things at your dog's pace. Here's how a typical visit flows.
-                        </p>
-                        <div className="mt-8">
-                            <ProcessTimeline steps={timeline} />
-                        </div>
-                    </div>
-                </section>
-
-                <SectionDivider type="slant" color="white" backgroundColor={colors.navy} />
-
-                <section className="py-16 px-6" style={{ backgroundColor: colors.offWhite }}>
-                    <div className="max-w-3xl mx-auto">
+                <section className="px-5 sm:px-8 pb-16 md:pb-24">
+                    <div className="max-w-5xl mx-auto">
                         <GuideLinks heading="More about how we groom" />
                     </div>
                 </section>
 
-                <CTASection onBookClick={() => goToBooking('Services Page')} />
+                <CTASection onBookClick={book} />
             </main>
 
             <FooterSection />

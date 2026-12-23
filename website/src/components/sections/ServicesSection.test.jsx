@@ -1,34 +1,36 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import ServicesSection from './ServicesSection';
-import { colors } from '../../constants/colors';
+
+const renderSection = () => render(<MemoryRouter><ServicesSection /></MemoryRouter>);
+const pricesFor = (name) => {
+  const row = screen.getByRole('heading', { name }).closest('li');
+  return within(row).getAllByRole('definition').map((el) => el.textContent);
+};
 
 describe('ServicesSection', () => {
-  it('renders section heading', () => {
-    render(<ServicesSection />);
-    expect(screen.getByText('How we care for your dog')).toBeInTheDocument();
+  it('shows every bookable service with a price for each dog size', () => {
+    renderSection();
+
+    expect(screen.getByRole('heading', { name: 'How we care for your dog' })).toBeInTheDocument();
+    expect(pricesFor('Full Groom')).toEqual(['£42', '£46', '£60']);
+    expect(pricesFor('Bath & Brush')).toEqual(['£38', '£42', '£55']);
+    expect(pricesFor('Bath & De-shed')).toEqual(['£38', '£42', '£55']);
+    expect(pricesFor('Puppy Groom')).toEqual(['£38', '£38', '–Not available']);
   });
 
-  it('renders core service cards', () => {
-    render(<ServicesSection />);
-
-    expect(screen.getByText('Full Groom')).toBeInTheDocument();
-    expect(screen.getByText('Bath & Brush')).toBeInTheDocument();
-    expect(screen.getByText('Bath & De-shed')).toBeInTheDocument();
-    expect(screen.getByText('Puppy Groom')).toBeInTheDocument();
+  it('says the prices are guides', () => {
+    renderSection();
+    expect(screen.getByText(/The final price depends on your dog’s coat/)).toBeInTheDocument();
   });
 
-  it('renders additional services', () => {
-    render(<ServicesSection />);
+  it('lists the walk-ins, which nobody has to book', () => {
+    renderSection();
 
-    expect(screen.getByText('Ear Cleaning')).toBeInTheDocument();
-    expect(screen.getByText('Anal Gland Expression')).toBeInTheDocument();
-    expect(screen.getByText('Nail Clipping')).toBeInTheDocument();
-  });
-
-  it('uses the brand-blue band on the main section', () => {
-    const { container } = render(<ServicesSection />);
-    const section = container.querySelector('section');
-    expect(section).toHaveStyle({ backgroundColor: colors.blueBand });
+    expect(screen.getByRole('heading', { name: 'Walk-ins, no booking needed' })).toBeInTheDocument();
+    for (const name of ['Ear Cleaning', 'Anal Gland Expression', 'Nail Clipping']) {
+      expect(screen.getByRole('heading', { name })).toBeInTheDocument();
+    }
   });
 });

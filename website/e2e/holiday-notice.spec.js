@@ -89,18 +89,33 @@ test.describe('Holiday notice card', () => {
     await page.screenshot({ path: testInfo.outputPath('holiday-away.png') });
   });
 
-  test('open-days strip jumps to the reopening week when the whole fortnight is closed', async ({ page }) => {
+  test('the calendar carries the closure line and passes axe', async ({ page }) => {
     const closedFrom = isoDaysFromNow(-2);
-    const reopensOn = isoDaysFromNow(15);
     await stubHolidayNotices(page, [{
-      id: 'e2e-holiday', notice_from: isoDaysFromNow(-20), closed_from: closedFrom, reopens_on: reopensOn, phase: 'away',
+      id: 'e2e-holiday', notice_from: isoDaysFromNow(-20), closed_from: closedFrom, reopens_on: isoDaysFromNow(15), phase: 'away',
     }], closedDays(closedFrom, 17));
     await page.goto('/');
     await acceptCookiesIfVisible(page);
-    const strip = page.getByRole('list', { name: /two weeks after we reopen/ });
-    await strip.scrollIntoViewIfNeeded();
-    await expect(strip).toBeVisible();
-    await expect(page.getByText(/closed for a holiday until/)).toBeVisible();
-    await expect(strip.getByRole('listitem').first()).toHaveAttribute('aria-label', /Open|Extra opening|Closed$/);
+    const calendar = page.locator('#opening-days');
+    await calendar.scrollIntoViewIfNeeded();
+    await expect(calendar.getByText(/We’re closed for a holiday and reopen on/)).toBeVisible();
+    await expect(calendar.locator('[aria-current="date"]')).toHaveAttribute('aria-label', /Closed for a holiday$/);
+
+    const results = await new AxeBuilder({ page }).include('#opening-days').analyze();
+    expect(results.violations).toEqual([]);
+  });
+
+  test('the calendar opens on the reopening week when every day on show is closed', async ({ page }) => {
+    const closedFrom = isoDaysFromNow(-2);
+    await stubHolidayNotices(page, [{
+      id: 'e2e-holiday', notice_from: isoDaysFromNow(-20), closed_from: closedFrom, reopens_on: isoDaysFromNow(50), phase: 'away',
+    }], closedDays(closedFrom, 52));
+    await page.goto('/');
+    const calendar = page.locator('#opening-days');
+    await expect(calendar.locator('button[data-state="open"]').first()).toBeVisible();
+    // Paging back reaches today's week, on the top row, and stops there.
+    const earlier = calendar.getByRole('button', { name: 'Earlier weeks' });
+    while (await earlier.isEnabled()) await earlier.click();
+    await expect(calendar.locator('tbody tr').first().locator('[aria-current="date"]')).toBeVisible();
   });
 });

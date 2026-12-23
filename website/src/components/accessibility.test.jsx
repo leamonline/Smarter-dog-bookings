@@ -6,9 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import SmarterDogHomepage from './SmarterDogHomepage';
 import Navigation from './sections/Navigation';
 import FooterSection from './sections/FooterSection';
-import ServiceCard from './ServiceCard';
 import ErrorBoundary from './ErrorBoundary';
-import { colors } from '../constants/colors';
 
 describe('Accessibility', () => {
   it('homepage has no axe violations', async () => {
@@ -38,21 +36,6 @@ describe('Accessibility', () => {
       <MemoryRouter>
         <FooterSection />
       </MemoryRouter>
-    );
-
-    const results = await axe(container);
-    expect(results).toHaveNoViolations();
-  });
-
-  it('service card has no axe violations', async () => {
-    const { container } = render(
-      <ServiceCard
-        icon="✂️"
-        title="Full Groom"
-        desc="Complete grooming service"
-        bgColor="white"
-        accentColor={colors.yellow}
-      />
     );
 
     const results = await axe(container);

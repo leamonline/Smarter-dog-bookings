@@ -8,7 +8,6 @@ describe('CTASection', () => {
     render(<CTASection onBookClick={() => {}} />);
 
     expect(screen.getByText('Ready for their pamper?')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Book your visit' })).toBeInTheDocument();
     expect(screen.getByText(/We're open Monday to Wednesday/i)).toBeInTheDocument();
   });
 

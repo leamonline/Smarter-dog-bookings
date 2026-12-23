@@ -1,6 +1,5 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import LandingPopup from './LandingPopup';
 
 const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock('../lib/supabaseClient', () => ({ supabase: { rpc } }));
@@ -13,7 +12,12 @@ const christmas = {
 };
 
 describe('automatic bank-holiday popup', () => {
-    beforeEach(() => {
+    let LandingPopup;
+
+    beforeEach(async () => {
+        // useOpenDays keeps the diary for the life of the page, so load it afresh.
+        vi.resetModules();
+        ({ default: LandingPopup } = await import('./LandingPopup'));
         vi.useFakeTimers();
         rpc.mockReset();
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
@@ -28,6 +32,10 @@ describe('automatic bank-holiday popup', () => {
         vi.unstubAllGlobals();
     });
 
+    function answer({ notices = [], days = [] }) {
+        rpc.mockImplementation(async (name) => ({ data: name === 'get_public_open_days' ? days : notices, error: null }));
+    }
+
     async function waitForPopupDelay() {
         await act(async () => {}); // Let the verification response mount the popup before advancing its timer.
         await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
@@ -35,7 +43,7 @@ describe('automatic bank-holiday popup', () => {
 
     it.each(['2026-12-21', '2026-12-28'])('keeps the popup hidden on %s while a verified Christmas notice applies', async (date) => {
         vi.setSystemTime(new Date(date + 'T12:00:00Z'));
-        rpc.mockResolvedValue({ data: [christmas], error: null });
+        answer({ notices: [christmas] });
         render(<LandingPopup />);
         await waitForPopupDelay();
         expect(screen.queryByRole('dialog')).toBeNull();
@@ -61,11 +69,28 @@ describe('automatic bank-holiday popup', () => {
         expect(screen.queryByRole('dialog')).toBeNull();
     });
 
-    it('still shows the generic popup when there is no verified closure', async () => {
+    const agreeing = [
+        { setting_date: '2026-12-28', is_open: false },
+        { setting_date: '2026-12-31', is_open: true },
+    ];
+
+    it('shows the generic popup when the diary agrees with every day it names', async () => {
         vi.setSystemTime(new Date('2026-12-28T12:00:00Z'));
-        rpc.mockResolvedValue({ data: [], error: null });
+        answer({ days: agreeing });
         render(<LandingPopup />);
         await waitForPopupDelay();
-        expect(screen.getByRole('dialog')).toBeTruthy();
+        expect(screen.getByRole('dialog', { name: 'Bank holiday hours' })).toBeTruthy();
+    });
+
+    it.each([
+        ['Monday is open', agreeing.slice(1)],
+        ['Tuesday is closed too', [...agreeing, { setting_date: '2026-12-29', is_open: false }]],
+        ['there is no extra Thursday', agreeing.slice(0, 1)],
+    ])('stays quiet when %s in the diary', async (_, days) => {
+        vi.setSystemTime(new Date('2026-12-28T12:00:00Z'));
+        answer({ days });
+        render(<LandingPopup />);
+        await waitForPopupDelay();
+        expect(screen.queryByRole('dialog')).toBeNull();
     });
 });

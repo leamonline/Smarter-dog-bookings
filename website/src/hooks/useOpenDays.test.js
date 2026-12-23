@@ -17,10 +17,10 @@ describe('useOpenDays', () => {
     await waitFor(() => expect(result.current).toBeNull());
   });
 
-  it('builds an overrides map from the RPC rows once resolved', async () => {
+  it('builds overrides and fully booked days from the RPC rows once resolved', async () => {
     const rpc = vi.fn().mockResolvedValue({
       data: [
-        { setting_date: '2026-08-06', is_open: true },
+        { setting_date: '2026-08-06', is_open: true, is_fully_booked: true },
         { setting_date: '2026-08-05', is_open: false },
       ],
       error: null,
@@ -31,7 +31,10 @@ describe('useOpenDays', () => {
 
     expect(result.current).toBeUndefined();
     await waitFor(() =>
-      expect(result.current).toEqual({ '2026-08-06': true, '2026-08-05': false }),
+      expect(result.current).toEqual({
+        overrides: { '2026-08-06': true, '2026-08-05': false },
+        fullDays: new Set(['2026-08-06']),
+      }),
     );
     expect(rpc).toHaveBeenCalledWith('get_public_open_days');
   });
@@ -41,7 +44,7 @@ describe('useOpenDays', () => {
     vi.doMock('../lib/supabaseClient', () => ({ supabase: { rpc } }));
     const { useOpenDays } = await import('./useOpenDays');
     const { result } = renderHook(() => useOpenDays());
-    await waitFor(() => expect(result.current).toEqual({}));
+    await waitFor(() => expect(result.current).toEqual({ overrides: {}, fullDays: new Set() }));
   });
 
   it('reports unavailable when the RPC returns an error', async () => {

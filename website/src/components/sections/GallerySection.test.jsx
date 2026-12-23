@@ -1,26 +1,15 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import GallerySection from './GallerySection';
-import { colors } from '../../constants/colors';
-
-vi.mock('../PolaroidImage', () => ({
-  default: ({ src }) => <div data-testid="polaroid-image">{src}</div>,
-}));
 
 describe('GallerySection', () => {
-  it('renders section heading', () => {
+  it('shows real, described dog photos in a list the keyboard can scroll', () => {
     render(<GallerySection />);
-    expect(screen.getByText('Strike a pose, wet nose.')).toBeInTheDocument();
-  });
 
-  it('renders gallery photos through polaroid components', () => {
-    render(<GallerySection />);
-    expect(screen.getAllByTestId('polaroid-image').length).toBeGreaterThanOrEqual(7);
-  });
-
-  it('uses brand yellow section background', () => {
-    const { container } = render(<GallerySection />);
-    const section = container.querySelector('section');
-    expect(section).toHaveStyle({ backgroundColor: colors.yellow });
+    expect(screen.getByRole('heading', { name: 'Strike a pose, wet nose.' })).toBeInTheDocument();
+    const photos = screen.getAllByRole('img');
+    expect(photos).toHaveLength(5);
+    for (const photo of photos) expect(photo).toHaveAccessibleName();
+    expect(screen.getByRole('list', { name: /dogs we’ve groomed/ })).toHaveAttribute('tabindex', '0');
   });
 });

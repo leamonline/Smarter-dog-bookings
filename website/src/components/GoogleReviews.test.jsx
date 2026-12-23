@@ -6,7 +6,6 @@ describe('GoogleReviews', () => {
   it('renders rating summary', () => {
     render(<GoogleReviews />);
 
-    expect(screen.getByText('★★★★★')).toBeInTheDocument();
     expect(screen.getByText(/4.9 on Google/i)).toBeInTheDocument();
   });
 
