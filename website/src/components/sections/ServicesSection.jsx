@@ -1,8 +1,11 @@
 import React from 'react';
 import { colors } from '../../constants/colors';
 import DogSilhouette from '../DogSilhouette';
-import ServiceCard from '../ServiceCard';
+import ServiceCard, { SizeGuide } from '../ServiceCard';
 import FadeIn from '../FadeIn';
+import { additionalServices, guidePriceNote, services } from '../../constants/servicesData';
+
+const pricesFor = (title) => [...services, additionalServices.puppyIntro].find((s) => s.title === title).prices;
 
 const ServicesSection = () => {
     return (
@@ -63,6 +66,7 @@ const ServicesSection = () => {
                             >
                                 How we care for your dog
                             </h2>
+                            <SizeGuide note={guidePriceNote} color="white" className="mt-6" />
                         </FadeIn>
                     </div>
 
@@ -76,6 +80,7 @@ const ServicesSection = () => {
                                     </picture>
                                 }
                                 title="Full Groom"
+                                prices={pricesFor("Full Groom")}
                                 desc="The full works — bath, dry, brush, trim, nails, ears, the lot. They'll leave looking like a million quid and smelling even better."
                                 bestFor="first visits or long-overdue tidy-ups"
                                 bgColor={'white'}
@@ -91,6 +96,7 @@ const ServicesSection = () => {
                                     </picture>
                                 }
                                 title="Bath & Brush"
+                                prices={pricesFor("Bath & Brush")}
                                 desc="Not due a full groom but looking a bit scruffy? This keeps them fresh and tidy in between."
                                 bestFor="regulars between full grooms"
                                 bgColor={'white'}
@@ -106,6 +112,7 @@ const ServicesSection = () => {
                                     </picture>
                                 }
                                 title="Bath & De-shed"
+                                prices={pricesFor("Bath & De-shed")}
                                 desc="For the fluffier breeds who like to redecorate your house with fur. A proper deep clean and undercoat blowout."
                                 bestFor="double coats and heavy shedders"
                                 bgColor={'white'}
@@ -121,6 +128,7 @@ const ServicesSection = () => {
                                     </picture>
                                 }
                                 title="Puppy Groom"
+                                prices={pricesFor("Puppy Groom")}
                                 desc="First salon visit? We take it nice and slow — no rushing, no drama. Just gentle introductions for pups under six months."
                                 bestFor="puppies under six months or nervous first-timers"
                                 bgColor={'white'}

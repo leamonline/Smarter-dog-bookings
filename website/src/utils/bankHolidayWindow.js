@@ -36,6 +36,13 @@ function addDays(date, days) {
     return copy;
 }
 
+/** The bank-holiday Monday whose window contains `now`, or null. */
+export function bankHolidayMondayInWindow(events, now = new Date()) {
+    if (!Array.isArray(events)) return null;
+    const event = events.find((entry) => isInBankHolidayWindow([entry], now));
+    return event ? parseLocalDate(event.date) : null;
+}
+
 /**
  * Returns true if `now` falls inside the popup window of any bank-holiday
  * Monday in the supplied gov.uk events list. Window is 7 days before the

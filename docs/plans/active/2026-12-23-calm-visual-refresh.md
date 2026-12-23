@@ -1,8 +1,8 @@
 # Calm visual refresh
 
-Status: Active (step 1, the design system, in review)
+Status: Active (step 1 live; step 2, website facts in the existing look, in review)
 Issue: [#1593](https://github.com/leamonline/Smarter-dog-bookings/issues/1593)
-Base: `main` at `7a3d427`
+Base: `main` at `3e8295c`
 Last verified: 2026-12-23
 Owners: `src/calm-look.css`, `src/hooks/useCalmLook.js`, `src/components/ui/**`, `src/components/dev/DesignReference.jsx`, `docs/ux/**`
 Dependencies: #1537 overlaps staff check-out (step 5). None for step 1
@@ -34,6 +34,13 @@ Settled by the owner on 23 December 2026.
 4. **No visible phone number.** The portal dashboard and Support page offer
    "Message us on WhatsApp" only.
 
+**The website keeps its flyer look.** On 23 December 2026 the owner compared a calm
+homepage and services page with the live ones and preferred the live design. So
+decisions 1 and 3 no longer apply to `website/`: its bands, polaroids, dividers,
+stickers and Montserrat stay. The owner then chose to keep the booking
+app's current look too, so steps 3 to 6 improve how its screens work rather than
+moving them to the calm values.
+
 Unchanged: status, safety and dog-size colours; the paper background; no dark
 theme; no purple; WCAG AA contrast; the approval step for new customers;
 message-only contact; the deposit rule; the four calendar states.
@@ -45,15 +52,15 @@ they call `useCalmLook()`. Nothing calls it except the development reference.
 
 ## Desired behaviour
 
-Each screen group moves over in its own reviewed pull request. When all have
-moved, the calm values are folded into `@theme`, and the opt-in layer is deleted.
+Each screen group improves in its own reviewed pull request, in its current look.
 
 ## Scope
 
 One pull request per step, stopping for owner review after each.
 
-1. Design system: tokens, the new shared pieces and a reference page.
-2. Homepage and services, including the opening calendar and guide prices by size.
+1. Design system: tokens, the new shared pieces and a reference page. Merged in #1595.
+2. Homepage and services, in their existing look: a clearer opening strip, a
+   closure line and guide prices by size.
 3. Booking wizard.
 4. Customer dashboard, next appointment first.
 5. Staff Today and check-out.
@@ -72,8 +79,8 @@ wording in the Terms.
   `ListSkeleton` and `Button size="lg"` are new.
 - `src/customer-portal.css`: names Montserrat directly in several rules, so step 3
   must move those to `var(--font-sans)`.
-- `website/`: a separate application. Step 2 mirrors the values there; nothing is
-  shared at code level.
+- `website/`: a separate application that keeps its own look; nothing is shared at
+  code level.
 
 ## Architecture
 
@@ -105,6 +112,26 @@ None.
 | Motion | 80, 180, 280ms | 150, 200, 300ms, with a settled spring |
 | Buttons | rise under the pointer | press in |
 
+### Step 2: homepage and services
+
+- The two-week strip adds "Fully booked", from `is_fully_booked` in
+  `get_public_open_days`, which was already public. It means the day is at the
+  salon's daily limit; no counts or times are shown. At the owner's request the
+  strip uses three colours (green open, yellow fully booked, charcoal closed) and
+  each day carries its state as a word.
+- The closure line comes from the verified holiday notice, or else from the next
+  normally-open day the diary has closed within 28 days. It needs a reopening day.
+- Every grooming price reads "From £…", at the owner's request. Each size's price
+  mirrors `PRICING` in `src/constants/salon.ts`. Change
+  both together.
+- The bank-holiday popup appears only when the diary agrees with all three days it
+  names. It ignored the diary before, so it could promise the wrong Christmas hours.
+- The footer logo is white. It was black on near-black.
+- At the owner's request `/services` wears the service icons as stickers on their
+  boxes and in the hero. Choosing a dog size lights up its price on every service;
+  all prices stay on show. The hero stickers can be dragged with a mouse, which is
+  decoration only. Reduced motion shows everything still.
+
 ## Security/privacy considerations
 
 None. The reference page is development-only and uses invented names.
@@ -130,4 +157,4 @@ screens by removing the hook call.
 
 ## Open questions
 
-- The opening calendar is designed in step 2, with its real states, not here.
+- No screen now uses the calm layer from step 1. Remove it, or keep parts of it?

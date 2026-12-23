@@ -81,7 +81,7 @@ const FooterSection = () => {
                 <div className="grid md:grid-cols-4 gap-8 mb-12">
                     <div>
                         <div className="mb-6">
-                            <img src="/assets/logo-text.png" alt="Smarter Dog Grooming Salon" className="h-16 w-auto object-contain mb-4" width="200" height="64" />
+                            <img src="/assets/logo-text.png" alt="Smarter Dog Grooming Salon" className="h-16 w-auto object-contain mb-4 invert" width="200" height="64" />
                         </div>
                         <p
                             className="body-font leading-relaxed"
