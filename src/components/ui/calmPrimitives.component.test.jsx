@@ -69,6 +69,7 @@ describe("Sheet", () => {
   }
   function pointer(target, type, clientY, extra = {}) {
     const event = new Event(type, { bubbles: true });
+    if (extra.at !== undefined) Object.defineProperty(event, "timeStamp", { value: extra.at });
     Object.assign(event, { clientY, isPrimary: true, pointerType: "touch", pointerId: 1, ...extra });
     fireEvent(target, event);
   }
@@ -86,6 +87,21 @@ describe("Sheet", () => {
     pointer(handle, "pointermove", 150);
     expect(panel.style.transform).toBe("translateY(150px)");
     pointer(handle, "pointerup", 150);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("closes on a short flick, even after a pause, but not on a slow short drag", () => {
+    const { onClose, handle } = open();
+    pointer(handle, "pointerdown", 0, { at: 1000 });
+    pointer(handle, "pointermove", 20, { at: 1500 });
+    pointer(handle, "pointermove", 40, { at: 2000 });
+    pointer(handle, "pointerup", 40, { at: 2010 });
+    expect(onClose).not.toHaveBeenCalled();
+    pointer(handle, "pointerdown", 0, { at: 3000 });
+    pointer(handle, "pointermove", 2, { at: 3900 });
+    pointer(handle, "pointermove", 25, { at: 3930 });
+    pointer(handle, "pointermove", 60, { at: 3960 });
+    pointer(handle, "pointerup", 60, { at: 3970 });
     expect(onClose).toHaveBeenCalledOnce();
   });
 

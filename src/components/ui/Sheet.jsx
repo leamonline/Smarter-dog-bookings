@@ -10,7 +10,7 @@ import { IconButton } from "./IconButton.jsx";
 import { ModalShell } from "./ModalShell.jsx";
 
 const DISMISS_DISTANCE = 96; // px dragged
-const DISMISS_SPEED = 0.6; // px per ms, a flick
+const DISMISS_SPEED = 0.4; // px per ms as the finger lifts, a flick
 
 export function Sheet({ title, onClose, footer = null, returnFocusRef, children }) {
   const titleId = useId();
@@ -23,12 +23,16 @@ export function Sheet({ title, onClose, footer = null, returnFocusRef, children 
     // The entrance animation holds the final transform, which would beat ours.
     panel.style.animation = "none";
     panel.style.transition = "none";
-    drag.current = { panel, y: event.clientY, at: event.timeStamp };
+    drag.current = { panel, y: event.clientY, trail: [{ y: event.clientY, at: event.timeStamp }] };
     event.currentTarget.setPointerCapture?.(event.pointerId);
   };
 
   const move = (event) => {
     if (!drag.current) return;
+    // Only the last tenth of a second counts, so a pause before a flick does not slow it.
+    const { trail } = drag.current;
+    trail.push({ y: event.clientY, at: event.timeStamp });
+    while (trail.length > 2 && event.timeStamp - trail[0].at > 100) trail.shift();
     drag.current.panel.style.transform = `translateY(${Math.max(0, event.clientY - drag.current.y)}px)`;
   };
 
@@ -44,7 +48,8 @@ export function Sheet({ title, onClose, footer = null, returnFocusRef, children 
     if (!current) return;
     drag.current = null;
     const distance = event.clientY - current.y;
-    const speed = distance / Math.max(1, event.timeStamp - current.at);
+    const from = current.trail[0];
+    const speed = (event.clientY - from.y) / Math.max(1, event.timeStamp - from.at);
     if (distance > DISMISS_DISTANCE || (distance > 24 && speed > DISMISS_SPEED)) onClose();
     else settle(current.panel);
   };
