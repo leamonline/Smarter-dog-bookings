@@ -167,6 +167,8 @@ export function DateSelection({
   const currentPage = Math.min(requestedPage, pageCount - 1);
   const [pageAvailability, setPageAvailability] = useState<DatePageAvailability | null>(null);
   const [immediate, setImmediate] = useState<{ date: string | null; slots: string[] }>({ date: null, slots: [] });
+  const [immediateChecked, setImmediateChecked] = useState(false);
+  const [skippedFirstPage, setSkippedFirstPage] = useState(false);
   const [loading, setLoading] = useState(true);
   const internalPageCache = useRef(new Map<string, DatePageAvailability>());
   const pageCache = controlledPageCache ?? internalPageCache.current;
@@ -214,7 +216,9 @@ export function DateSelection({
     let cancelled = false;
     if (!availability.connected) return;
     void availability.loadImmediateSlots().then((result) => {
-      if (!cancelled) setImmediate(result);
+      if (cancelled) return;
+      setImmediate(result);
+      setImmediateChecked(true);
     });
     return () => { cancelled = true; };
   }, [availability, refresh]);
@@ -336,11 +340,22 @@ export function DateSelection({
   const openDayCount = [...dayStates.values()].filter((state) => state === "open").length;
 
   const summaryComplete = !displayLoading && visibleAvailability?.complete === true;
+  // Late in a month the first page can be nothing but closed days. That is a
+  // dead end to look at, so open on the next month instead, once. A page with
+  // any full day stays: its waitlist is a real choice.
+  const nothingOnFirstPage = !!monthly && currentPage === 0 && pageCount > 1 &&
+    !selectedDate && !skippedFirstPage && summaryComplete &&
+    [...dayStates.values()].every((state) => state === "closed");
   const summaryRef = useRef(onAvailabilitySummary);
   summaryRef.current = onAvailabilitySummary;
   useEffect(() => {
-    summaryRef.current?.({ pageIndex: currentPage, openDayCount, complete: summaryComplete });
-  }, [currentPage, openDayCount, summaryComplete]);
+    // Report the first page the customer actually saw as page 0.
+    summaryRef.current?.({
+      pageIndex: skippedFirstPage ? currentPage - 1 : currentPage,
+      openDayCount,
+      complete: summaryComplete && !nothingOnFirstPage,
+    });
+  }, [currentPage, openDayCount, summaryComplete, skippedFirstPage, nothingOnFirstPage]);
 
   const todayAvailable = (() => {
     if (isHolidayDate(holidays, toDateStr(today))) return false;
@@ -365,6 +380,14 @@ export function DateSelection({
     if (onPageChange) onPageChange(nextPage);
     else setInternalPage(nextPage);
   };
+
+  const skipFirstPage = nothingOnFirstPage && immediateChecked && !todayAvailable;
+  useEffect(() => {
+    if (!skipFirstPage) return;
+    setSkippedFirstPage(true);
+    if (onPageChange) onPageChange(1);
+    else setInternalPage(1);
+  }, [skipFirstPage, onPageChange]);
 
   const monthHeading = useRef<HTMLHeadingElement>(null);
   const distance = selectedDate && selectedDate !== immediate.date ? daysFromToday(selectedDate, today) : 0;
@@ -416,7 +439,7 @@ export function DateSelection({
       )}
       {monthly && !displayLoading && visibleAvailability?.complete && firstAvailable && (
         <button className="journey-date" onClick={() => {onSelect(toDateStr(firstAvailable)); onNext();}}>
-          <span>{currentPage ? "First available this month" : "Next available"} · {firstAvailable.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})}</span>
+          <span>{currentPage ? "First available" : "Next available"} · {firstAvailable.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})}</span>
           <strong>View times →</strong>
         </button>
       )}
@@ -446,7 +469,9 @@ export function DateSelection({
           </button>
         </div>
         <p className="wizard-calendar-range" aria-live="polite">
-          {policyPending ? "Checking how far ahead you can book…" : policyError ? (
+          {skippedFirstPage && currentPage === 1 && !policyPending && !policyError
+            ? `No more open days in ${today.toLocaleDateString("en-GB", { month: "long" })}.`
+            : policyPending ? "Checking how far ahead you can book…" : policyError ? (
             <>
               Showing the first {lastOffset} days only. Later dates may be available. {policyError}{" "}
               <Button variant="link" className="min-h-11" onClick={retryPolicy}>Retry booking rules</Button>
@@ -522,6 +547,7 @@ export function DateSelection({
         )}
       </div>
 
+      <div className="wizard-date-footer">
       {selectedDate && selectedPage !== null && (
         <div className="wizard-date-summary">
           <div role="status" aria-label="Selected date">
@@ -554,6 +580,7 @@ export function DateSelection({
         >
           {monthly ? "Choose a time" : "Continue"} <ArrowRight size={16} aria-hidden="true" />
         </button>
+      </div>
       </div>
     </>
   );

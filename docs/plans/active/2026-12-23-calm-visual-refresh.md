@@ -1,9 +1,9 @@
 # Calm visual refresh
 
-Status: Active (step 1 live; step 2, website facts in the existing look, in review)
+Status: Active (steps 1 and 2 live; step 3, booking wizard in its existing look, in review)
 Issue: [#1593](https://github.com/leamonline/Smarter-dog-bookings/issues/1593)
 Base: `main` at `3e8295c`
-Last verified: 2026-12-23
+Last verified: 2026-12-24
 Owners: `src/calm-look.css`, `src/hooks/useCalmLook.js`, `src/components/ui/**`, `src/components/dev/DesignReference.jsx`, `docs/ux/**`
 Dependencies: #1537 overlaps staff check-out (step 5). None for step 1
 Related requirements: `REQ-A11Y-001`
@@ -60,8 +60,8 @@ One pull request per step, stopping for owner review after each.
 
 1. Design system: tokens, the new shared pieces and a reference page. Merged in #1595.
 2. Homepage and services, in their existing look: a clearer opening strip, a
-   closure line and guide prices by size.
-3. Booking wizard.
+   closure line and guide prices by size. Merged in #1596.
+3. Booking wizard, in its existing look: fewer taps and no dead ends.
 4. Customer dashboard, next appointment first.
 5. Staff Today and check-out.
 6. Inbox, FAQ, Terms and Support.
@@ -131,6 +131,22 @@ None.
   boxes and in the hero. Choosing a dog size lights up its price on every service;
   all prices stay on show. The hero stickers can be dragged with a mouse, which is
   decoration only. Reduced motion shows everything still.
+
+### Step 3: booking wizard
+
+The look, the five steps, the write path and the funnel events are unchanged.
+
+- A customer's only dog is ticked for them when it can be booked. They still press
+  Choose services. The tick alone is not saved as an unfinished booking.
+- When this month has only closed days left, the calendar opens on the next one and
+  says why. A month with a full day stays, because its waitlist is a real choice.
+  Telemetry counts the first month shown, so a skipped one is not logged as a block.
+- Below 1024px the chosen date stays on screen with the button it belongs to.
+- Edit links on Review return to Review. Changing a service keeps the time, because
+  capacity depends on size and never on service; confirm still re-checks the slot.
+  Changing dogs or date clears the time and walks the remaining steps.
+- Review adds Edit time, and Add or change dogs (not for a reschedule).
+- A failed time check offers Try again. The selected dog's name was white on pale blue.
 
 ## Security/privacy considerations
 

@@ -4,6 +4,7 @@ import { getServicePriceLabel, getServicePriceAmount } from "../../../engine/boo
 import type { WizardDog, ServiceId, SlotAllocation } from "../../../types/index";
 import type { CustomerDog } from "../../../supabase/repositories/dogsRepo";
 import { PawPrint } from "lucide-react";
+import { Button } from "../../ui/Button";
 import { ESSENTIAL_MESSAGES_HEADING, ESSENTIAL_MESSAGES_NOTICE } from "../../../constants/salonPolicies";
 
 interface BookingConfirmationProps {
@@ -11,7 +12,9 @@ interface BookingConfirmationProps {
   services: Record<string, ServiceId>;
   selectedDate: string | null;
   slotAllocation: SlotAllocation | null;
-  onEdit?: (step: 1 | 2 | 3, dogId?:string) => void;
+  onEdit?: (step: 1 | 2 | 3 | 4, dogId?:string) => void;
+  /** False for a reschedule, which has to keep the dogs it started with. */
+  canChangeDogs?: boolean;
   onConfirm: () => void;
   onBack: () => void;
   submitting: boolean;
@@ -72,6 +75,7 @@ export function BookingConfirmation({
   selectedDate,
   slotAllocation,
   onEdit,
+  canChangeDogs = true,
   onConfirm,
   onBack,
   submitting,
@@ -102,7 +106,10 @@ export function BookingConfirmation({
       <div className="wizard-card wizard-confirm-polaroid">
         <div className="portal-detail-row">
           <span className="portal-detail-label">Drop-off
-            {onEdit && <button disabled={submitting} className="journey-edit" onClick={() => onEdit(3)}>Edit date</button>}
+            {onEdit && <span className="flex flex-wrap gap-x-4">
+              <Button variant="unstyled" disabled={submitting} className="journey-edit" onClick={() => onEdit(3)}>Edit date</Button>
+              <Button variant="unstyled" disabled={submitting} className="journey-edit" onClick={() => onEdit(4)}>Edit time</Button>
+            </span>}
           </span>
           <span className="portal-detail-value">
             {selectedDate ? formatDate(selectedDate) : "—"}
@@ -141,6 +148,12 @@ export function BookingConfirmation({
             </div>
           );
         })}
+
+        {onEdit && canChangeDogs && (
+          <div className="portal-detail-row">
+            <Button variant="unstyled" disabled={submitting} className="journey-edit" onClick={() => onEdit(1)}>Add or change dogs</Button>
+          </div>
+        )}
 
         {total > 0 && (
           <div className="portal-detail-row">

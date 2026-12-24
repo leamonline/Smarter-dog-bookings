@@ -15,6 +15,7 @@ interface DogSelectionProps {
   selectedDogs: WizardDog[];
   onSelect: (dog: WizardDog) => void;
   onNext: () => void;
+  nextLabel?: string;
   onDogAdded: (dog: CustomerDog) => void;
   humanId: string;
   loading: boolean;
@@ -33,6 +34,7 @@ export function DogSelection({
   selectedDogs,
   onSelect,
   onNext,
+  nextLabel = "Choose services",
   onDogAdded,
   humanId,
   loading,
@@ -107,7 +109,7 @@ export function DogSelection({
   return (
     <>
       <p className="wizard-helper">
-        Select up to 4 pups to book for this visit.
+        {dogs.length ? "Select up to 4 pups to book for this visit." : "Add your pup to get started."}
       </p>
 
       <div className="wizard-card">
@@ -205,7 +207,7 @@ export function DogSelection({
               onClick={() => setShowAddDog(true)}
             >
               <PawPrint size={16} aria-hidden="true" />
-              Add another pup
+              {dogs.length ? "Add another pup" : "Add your pup"}
             </button>
           )}
         </div>
@@ -233,7 +235,7 @@ export function DogSelection({
           onClick={onNext}
           disabled={selectedDogs.length === 0}
         >
-          Choose services
+          {nextLabel}
           <ArrowRight size={16} aria-hidden="true" />
         </button>
       </div>
