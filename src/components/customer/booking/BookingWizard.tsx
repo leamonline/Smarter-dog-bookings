@@ -25,8 +25,10 @@ import { useRepeatBooking } from "../../../hooks/customerBooking/useRepeatBookin
 import { usePortalPolicy } from "../../../hooks/customerBooking/usePortalPolicy";
 import { useChangeDeadlinePreview } from "../../../hooks/customerBooking/useChangeDeadlinePreview";
 import { useDepositRequirement } from "../../../hooks/customerBooking/useDepositRequirement";
+import { usePreselectOnlyDog } from "../../../hooks/customerBooking/usePreselectOnlyDog";
 import {
   categoriseConfirmFailure,
+  confirmErrorMessage,
   HANDLED_RESCHEDULE_CODES,
   type RepoErrorShape,
 } from "../../../engine/confirmFailure";
@@ -92,6 +94,8 @@ function fmtDateForReason(dateStr: string): string {
   });
 }
 
+const NO_DOGS: WizardDog[] = [];
+
 const STEP_TITLES = [
   "Select dogs",
   "Choose services",
@@ -141,6 +145,9 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
   const { requestDogSizeCheck } = useCustomerDogActions();
 
   const [step, setStep] = useState<WizardStep>(() => draft?.step ?? 1);
+  // Set by an Edit link on Review: that step then leads straight back to Review.
+  const [fromReview, setFromReview] = useState(false);
+  const goTo = (next: WizardStep) => { setFromReview(false); setStep(next); };
 
   // "Book the same groom again" (#1073). The dashboard names dogs and services
   // from the last visit in route state; nothing is trusted until the fresh dog
@@ -204,17 +211,6 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
     return () => window.removeEventListener("beforeunload", handler);
   }, [step, booked, waitlistJoined, requestSent]);
 
-  useBookingDraftAutosave({
-    save: saveDraft,
-    clear: clearDraft,
-    finished: booked || waitlistJoined || pending !== null,
-    step,
-    selectedDogs,
-    services,
-    selectedDate,
-    slotAllocation,
-  });
-
   const {
     dogs,
     loading: dogsLoading,
@@ -222,6 +218,27 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
     refetch: fetchDogs,
     addDog: handleDogAdded,
   } = useCustomerDogs(wizard, humanRecord.id);
+  const toggleDog = useCallback((dog: WizardDog) => {
+    setSlotAllocation(null);
+    setSelectedDogs((prev) => toggleDogSelection(prev, dog));
+  }, []);
+  const preselected = usePreselectOnlyDog({
+    enabled: step === 1 && !selectedDogs.length && !repeatEntries.length && !offerId,
+    dogs, loading: dogsLoading, error: dogsError, onSelect: toggleDog,
+  });
+
+  useBookingDraftAutosave({
+    save: saveDraft,
+    clear: clearDraft,
+    finished: booked || waitlistJoined || pending !== null,
+    step,
+    // A dog we ticked is not yet the customer's unfinished booking.
+    selectedDogs: step === 1 && selectedDogs.length === 1 && selectedDogs[0].dogId === preselected
+      ? NO_DOGS : selectedDogs,
+    services,
+    selectedDate,
+    slotAllocation,
+  });
 
   const offer = waiting.entries.find(e=>e.id===offerId);
   const loadedOffer = useRef(false);
@@ -261,13 +278,8 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
     onApply: applyRepeatSeed,
   });
 
-  const toggleDog = (dog: WizardDog) => {
-    setSlotAllocation(null);
-    setSelectedDogs((prev) => toggleDogSelection(prev, dog));
-  };
-
+  // The time is kept: capacity depends on size, never service, and confirm re-checks it.
   const selectService = (dogId: string, serviceId: ServiceId) => {
-    setSlotAllocation(null);
     setServices((prev) => ({ ...prev, [dogId]: serviceId }));
   };
 
@@ -508,21 +520,8 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
           },
         });
       }
-      setError(
-        cause?.code === "SDC02"
-          ? "This appointment is within 24 hours, so it can’t be moved online. Please message us and the team will help."
-          : cause?.code === "SDR01"
-            ? "This appointment needs staff approval before it can move. Return to your dashboard and choose Request a change."
-          : cause?.code === "SDR02"
-            ? "You already have a change request waiting for the team."
-          : cause?.code === "SDC04"
-            ? "Please select the same dog or dogs as the groom you’re moving."
-          : cause?.code === "SDR05"
-            ? "Appointments can’t be moved online at the moment. Please message us and the team will help."
-          : isTriggerError || isAccountRefusalError
-            ? friendlyDenialMessage(msg, denialDetails)
-            : "Sorry, we couldn’t save that booking change. Please try again, or message us if it keeps happening.",
-      );
+      setError(confirmErrorMessage(cause?.code, isTriggerError || isAccountRefusalError
+        ? friendlyDenialMessage(msg, denialDetails) : null));
     } finally {
       creating.current = false;
       setSubmitting(false);
@@ -586,6 +585,9 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
       />
     );
   }
+
+  // Only while the time still stands; a changed dog or date walks the steps on.
+  const returning = fromReview && slotAllocation !== null;
 
   return (
     <div className="booking-wizard">
@@ -691,8 +693,9 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
             onSelect={toggleDog}
             onNext={() => {
               fireFunnel("select_dogs");
-              setStep(2);
+              goTo(returning ? 5 : 2);
             }}
+            nextLabel={returning ? "Back to review" : undefined}
             onDogAdded={handleDogAdded}
             humanId={humanRecord.id}
             loading={dogsLoading}
@@ -709,9 +712,9 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
             onSelect={selectService}
             onNext={() => {
               fireFunnel("select_service");
-              setStep(3);
+              goTo(returning ? 5 : 3);
             }}
-            onBack={() => setStep(1)}
+            onBack={returning ? undefined : () => goTo(1)}
           />
         )}
 
@@ -729,9 +732,9 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
             onSelect={(date) => { setSelectedDate(date); setSlotAllocation(null); }}
             onNext={() => {
               fireFunnel("select_date");
-              setStep(4);
+              goTo(4);
             }}
-            onBack={() => setStep(2)}
+            onBack={() => goTo(returning ? 5 : 2)}
             page={datePage}
             onPageChange={setDatePage}
             pageCache={datePageCache.current}
@@ -749,9 +752,10 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
             onSelect={setSlotAllocation}
             onNext={() => {
               fireFunnel("select_slot");
-              setStep(5);
+              goTo(5);
             }}
-            onBack={() => offerId ? onCancel() : setStep(3)}
+            onBack={() => offerId ? onCancel() : goTo(returning ? 5 : 3)}
+            onChangeDate={() => offerId ? onCancel() : goTo(3)}
             onJoinWaitlist={handleJoinWaitlist}
             onNoAvailability={handleNoAvailability}
             humanId={humanRecord.id}
@@ -764,9 +768,10 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
             services={services}
             selectedDate={selectedDate}
             slotAllocation={slotAllocation}
-            onEdit={offerId ? undefined : (to,dogId)=>{setEditDog(dogId);setStep(to);}}
+            onEdit={offerId ? undefined : (to,dogId)=>{setEditDog(dogId);setFromReview(true);setStep(to);}}
+            canChangeDogs={!rescheduleFrom}
             onConfirm={handleConfirm}
-            onBack={() => setStep(4)}
+            onBack={() => goTo(4)}
             submitting={submitting}
             dogs={dogs}
             approvalRequired={approvalRequired}

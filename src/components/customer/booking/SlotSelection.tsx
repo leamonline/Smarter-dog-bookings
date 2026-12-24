@@ -21,6 +21,8 @@ interface SlotSelectionProps {
   onSelect: (allocation: SlotAllocation) => void;
   onNext: () => void;
   onBack: () => void;
+  /** The "Change date" link. Defaults to Back, which leads to the date step. */
+  onChangeDate?: () => void;
   onJoinWaitlist?: (preference?:string) => void;
   /** Fired once when a genuinely open date returns no bookable slots for the
    *  selected dogs (not on a fetch error) — drives best-effort denial logging. */
@@ -46,6 +48,7 @@ export function SlotSelection({
   onSelect,
   onNext,
   onBack,
+  onChangeDate = onBack,
   onJoinWaitlist,
   onNoAvailability,
   humanId,
@@ -57,6 +60,7 @@ export function SlotSelection({
   const [preferredSlots, setPreferredSlots] = useState<SlotAllocation[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const availability = useCustomerAvailability();
 
   useEffect(() => {
@@ -85,7 +89,7 @@ export function SlotSelection({
           // "fully booked" (and nudge the customer onto the waitlist).
           setAvailableSlots([]);
           setLoadError(
-            "We couldn't check availability just now. Please try again.",
+            "We couldn't check availability just now.",
           );
           return;
         }
@@ -135,7 +139,7 @@ export function SlotSelection({
     })();
 
     return () => { cancelled = true; };
-  }, [selectedDate, selectedDogs, onNoAvailability, humanId, availability, offerOnly, suggestedTime]);
+  }, [selectedDate, selectedDogs, onNoAvailability, humanId, availability, offerOnly, suggestedTime, attempt]);
 
   useEffect(() => {
     if (loading || loadError || slotAllocation || !suggestedTime) return;
@@ -200,7 +204,7 @@ export function SlotSelection({
           : "Choose a drop-off time."}
       </p>
 
-      <div className="journey-date">{formatDateLabel(selectedDate)} <Button variant="unstyled" type="button" onClick={onBack}>{offerOnly ? "Dashboard" : "Change date"}</Button></div>
+      <div className="journey-date">{formatDateLabel(selectedDate)} <Button variant="unstyled" type="button" onClick={onChangeDate}>{offerOnly ? "Dashboard" : "Change date"}</Button></div>
       {selectedDogs.length > 1 && totalSlots > 0 && <p>Bring all {selectedDogs.length} dogs together at your chosen time.</p>}
       <div className="wizard-card">
         {loading && (
@@ -217,7 +221,8 @@ export function SlotSelection({
 
         {!loading && loadError && (
           <div role="alert" className="portal-alert portal-alert--error">
-            {loadError}
+            <span>{loadError}</span>
+            <Button variant="link" className="min-h-11" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>
           </div>
         )}
 

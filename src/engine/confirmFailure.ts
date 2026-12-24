@@ -116,3 +116,24 @@ export function categoriseConfirmFailure(
   if (cause?.code) return { code: "server_error", detail };
   return { code: "unknown", detail };
 }
+
+/** What the customer reads when a reschedule is refused for a reason we can name. */
+const RESCHEDULE_REFUSALS: Record<string, string> = {
+  SDC02: "This appointment is within 24 hours, so it can’t be moved online. Please message us and the team will help.",
+  SDR01: "This appointment needs staff approval before it can move. Return to your dashboard and choose Request a change.",
+  SDR02: "You already have a change request waiting for the team.",
+  SDC04: "Please select the same dog or dogs as the groom you’re moving.",
+  SDR05: "Appointments can’t be moved online at the moment. Please message us and the team will help.",
+};
+
+/**
+ * The sentence shown after a failed confirm. `refusal` is the friendly text for
+ * a gate or account refusal, or null when the failure was neither.
+ */
+export function confirmErrorMessage(code: string | null | undefined, refusal: string | null): string {
+  return (
+    RESCHEDULE_REFUSALS[code ?? ""] ??
+    refusal ??
+    "Sorry, we couldn’t save that booking change. Please try again, or message us if it keeps happening."
+  );
+}

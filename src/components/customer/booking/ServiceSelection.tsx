@@ -1,5 +1,6 @@
 import { ToggleChip } from "../../ui/ToggleChip";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { getServicePriceLabel } from "../../../engine/bookingRules";
 import { getAllowedServicesForSize } from "../../../engine/bookingRules";
 import type { WizardDog, ServiceId } from "../../../types/index";
@@ -14,7 +15,8 @@ interface ServiceSelectionProps {
   services: Record<string, ServiceId>;
   onSelect: (dogId: string, serviceId: ServiceId) => void;
   onNext: () => void;
-  onBack: () => void;
+  /** Absent while editing from Review, where the main button is the way back. */
+  onBack?: () => void;
 }
 
 const SERVICE_DESCRIPTIONS: Record<string, string> = {
@@ -64,6 +66,13 @@ export function ServiceSelection({
         )
       : [];
 
+  const cardHeading = useRef<HTMLHeadingElement>(null);
+  // Swapping dogs changes the list above the button, so go to it.
+  const showDog = (dogId: string) => {
+    flushSync(() => setActive(dogId));
+    cardHeading.current?.focus();
+  };
+
   const applyToAll = (serviceId: ServiceId) => {
     selectedDogs.forEach((dog) => onSelect(dog.dogId, serviceId));
   };
@@ -99,9 +108,9 @@ export function ServiceSelection({
           const allowed = allowedFor(dog);
           return (
             <div key={dog.dogId} className="wizard-card">
-              <div className="font-display text-[15px] font-bold text-[var(--color-ink)] mb-2.5">
+              <h2 ref={cardHeading} tabIndex={-1} className="font-display text-[15px] font-bold text-[var(--color-ink)] mb-2.5">
                 {dog.name}
-              </div>
+              </h2>
               <div className="journey-services">
                 {allowed.map((svc) => {
                   const selected = services[dog.dogId] === svc.id;
@@ -148,20 +157,20 @@ export function ServiceSelection({
           </button>
         )}
       <div className="wizard-actions">
-        <button
+        {onBack && <button
           type="button"
           className="wizard-btn wizard-btn--back"
           onClick={onBack}
         >
           Back
-        </button>
+        </button>}
         <button
           type="button"
           className="wizard-btn wizard-btn--primary"
-          onClick={() => (missing ? setActive(missing.dogId) : onNext())}
+          onClick={() => (missing ? showDog(missing.dogId) : onNext())}
           disabled={!allServiced && missing?.dogId === active}
         >
-          {missing ? "Choose for " + missing.name : "Find a date"}
+          {missing ? "Choose for " + missing.name : onBack ? "Find a date" : "Save and review"}
           <ArrowRight size={16} aria-hidden="true" />
         </button>
       </div>
