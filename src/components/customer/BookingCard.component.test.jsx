@@ -268,7 +268,7 @@ describe("upcoming appointment visibility", () => {
     const cards = screen.getAllByRole("region", { name: /Appointment for/ });
     expect(cards).toHaveLength(3);
     expect(cards[0]).toHaveTextContent("Next groom:");
-    expect(cards[2]).toHaveTextContent("15 Jul 2099");
+    expect(cards[2]).toHaveTextContent("15 July 2099");
   });
 
   it("names every affected dog in reschedule and cancellation confirmation", async () => {

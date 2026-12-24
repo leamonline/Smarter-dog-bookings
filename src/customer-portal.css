@@ -190,21 +190,21 @@
 /* --- Main Content --- */
 .portal-main {
   flex: 1;
-  padding: 14px 16px 110px; /* extra bottom for sticky CTA on mobile */
+  padding: 14px 16px 32px;
 }
 
 .portal-content {
   max-width: 560px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr); /* one wide child must not stretch every card */
   gap: 14px;
 }
 
 /* Tablet: 2-up grid, full-width sections span both columns. */
 @media (min-width: 640px) {
   .portal-content {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-rows: min-content;
     align-items: stretch;
     gap: 16px;
@@ -214,7 +214,7 @@
   .portal-content > .portal-section--rebook {
     grid-column: 1 / -1;
   }
-  .portal-main { padding: 18px 20px 60px; }
+  .portal-main { padding: 18px 20px 40px; }
 }
 
 /* Desktop: 3-up row for My details / My dogs / Trusted humans. */
@@ -231,12 +231,12 @@
   grid-template-columns: 1fr;
   gap: 14px;
 }
-@media (min-width: 768px) {
+@media (min-width: 640px) {
   .portal-trio {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: stretch;
   }
-  /* At md, the third tile (Trusted humans) wraps full-width. */
+  /* On a tablet or unfolded phone, the third tile (Trusted humans) wraps full-width. */
   .portal-trio > :nth-child(3) { grid-column: 1 / -1; }
 }
 @media (min-width: 1024px) {
@@ -788,8 +788,7 @@
 /* --- Footer --- */
 .portal-footer {
   border-top: 1px solid rgba(31, 31, 31, 0.08);
-  padding: 22px 16px 28px;
-  margin-top: 32px;
+  padding: 22px 16px calc(96px + env(safe-area-inset-bottom)); /* clears the floating booking button */
   background: var(--color-surface-card);
 }
 
@@ -875,6 +874,9 @@
 }
 .portal-footer-links-sep { color: rgba(31, 31, 31, 0.20); }
 
+@media (min-width: 640px) {
+  .portal-footer { padding: 24px 20px 28px; }
+}
 @media (min-width: 768px) {
   .portal-footer-inner {
     flex-direction: row;
@@ -977,9 +979,42 @@
   margin: 0;
   line-height: 1.5;
 }
+/* How soon it is, above the date. */
+.portal-booking-card-when {
+  font-family: 'Montserrat', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-brand-cyan);
+  margin: 0 0 2px;
+}
+.portal-booking-card-note {
+  font-family: 'Montserrat', sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--color-ink-muted);
+  margin: 0;
+}
+.portal-text-link {
+  color: var(--color-brand-cyan);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.portal-calendar-error { grid-column: 1 / -1; flex-basis: 100%; }
+
+/* What else you can do, under the appointments. */
+.portal-after-bookings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 20px;
+}
+
 .portal-booking-card-actions {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: stretch;
 }
@@ -988,6 +1023,7 @@
    space on wide screens. Stays full-width on mobile (unchanged there),
    capped to a sensible reading width from tablet up. */
 .portal-booking-card-actions--single {
+  display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
 @media (min-width: 640px) {
@@ -995,6 +1031,7 @@
 }
 @media (max-width: 480px) {
   .portal-booking-card-actions--request {
+    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .portal-booking-card-actions--request > :nth-child(2) {
@@ -1006,17 +1043,19 @@
    up. Declared after the three-column default so it wins. */
 @media (min-width: 768px) {
   .portal-booking-card-actions--stack {
+    display: grid;
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-/* Three equal-width pill actions on the booking card. */
+/* Pill actions on the booking card: they share a row and wrap when it is too narrow. */
 .portal-booking-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  width: 100%;
+  flex: 1 1 auto;
+  min-height: 44px;
   padding: 9px 8px;
   border-radius: 999px;
   border: 1.5px solid rgba(31, 31, 31, 0.16);
@@ -1029,6 +1068,13 @@
   cursor: pointer;
   white-space: nowrap;
   transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
+}
+/* Keep all three on one row on a phone, so Cancel is never the widest button. */
+@media (max-width: 479px) {
+  .portal-booking-action { gap: 5px; padding-inline: 5px; }
+}
+@media (max-width: 389px) {
+  .portal-booking-action svg { display: none; }
 }
 .portal-booking-action:hover:not(:disabled) {
   border-color: var(--color-ink);
