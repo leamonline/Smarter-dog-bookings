@@ -191,10 +191,8 @@ always takes the amount sent, so that rule rests on the automated tests and the
 rolled-back database check in [migrations.md](migrations.md). The existing
 deposit flow was not re-run.
 
-Two gaps were found, and are **fixed in code on #1537 but not yet on staging**.
-The fixes, and the check staff now make after ten minutes, need `20261224100000`
-and a new deployment of both functions there. Then run the second-screen,
-lost-answer and timeout cases above again, plus **Not paid on the Terminal**:
+Two gaps were found here. Both are fixed on #1537 and passed on staging on
+24 December 2026 (next section):
 
 1. **Double payment from a second screen.** Another screen, or the same page
    after a reload, still offered Cash, and the database accepted it. The
@@ -203,3 +201,33 @@ lost-answer and timeout cases above again, plus **Not paid on the Terminal**:
 2. **"Cancelled. Nothing was taken." could be untrue.** If the answer to `start`
    was lost, Cancel showed that line without asking the server. It now asks
    first, and says so when it cannot find out.
+
+### Staging results, 24 December 2026 (10:16 to 10:17 UTC)
+
+Run against `square-terminal` v12 and `square-deposit-webhook` v28, both built
+from `68a9cb0` and compared file by file after deployment, with
+`20261224100000` applied. Square sandbox, a temporary staff sign-in
+(`terminal-test-1537@example.invalid`) and 11 made-up bookings, called over HTTPS
+as the website calls it. The screens themselves were not driven, on the website
+or on an iPhone.
+
+| Case | Result |
+|---|---|
+| Paid £1, status polled / webhook only / start answer lost | Settled once each: Paid in Full, card, £1.00 |
+| Second session records cash or card while the amount is on the Terminal | Both refused (`terminal_in_progress`); a second start answers 409 |
+| Staff cancel, customer cancel, staff cancel after a lost answer | Attempt `CANCELED`, booking unpaid, then cash accepted |
+| Timeout, under ten minutes old | Cash and a new card payment refused; **Not paid on the Terminal** refused as too soon (409) |
+| Timeout, over ten minutes old | Still in `open`, cash and card refused; `checked` cleared it, then cash accepted |
+| Still waiting at Square, over ten minutes old | `checked` took it off the Terminal (`SELLER_CANCELED`), then cash accepted |
+| Square never answered, over ten minutes old | `checked` cleared it without sending it to Square; a new card payment then settled |
+| `checked` after a payment | Answered paid, changed nothing |
+
+The two staff checks that cleared an attempt recorded who checked and when. The
+over-ten-minutes cases were made by moving `created_at` back, not by waiting.
+Not covered: Square completing a payment after staff cleared it, and an outage at
+Square during the check. Both rest on the automated tests.
+
+The £10 deposit flow was re-run against the same webhook build: a declined card
+left the booking unpaid, a good card marked it Deposit Paid, a repeat was refused,
+and a staff refund went from `refund_pending` to `refunded`. Every Square
+delivery in the log answered 200.

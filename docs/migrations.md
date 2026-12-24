@@ -69,7 +69,7 @@ File SHA-256 `b13eb0004c38cbd4edb370d13c3b898d254af4820658328f09faf4fad36dad22`
 from `8d54517e`, ledger version `20261222020000`. Read back on 24 December 2026: the
 recorded SQL has the trimmed SHA-256 above.
 
-### Staff check — staging and production pending
+### Staff check — staging applied 24 December 2026, production pending
 
 `20261224100000_square_terminal_staff_check.sql` adds the nullable columns
 `staff_checked_at` and `staff_checked_by` and the service-role function
@@ -83,6 +83,13 @@ the columns can stay.
 
 File SHA-256 `ca9b4fd21010ae04765e97e9d481470c6e3d53e4355a3d500802b18be2174573`
 (trailing whitespace trimmed: `75cc8e6bebc0b56e90862a2881f4a6c8ea1bb3830fb8066864218a95f85ffac1`).
+
+**Staging** (`btjnxvgkpdbfrrqxvkfj`): applied through Supabase MCP under name
+`square_terminal_staff_check`, ledger version `20261224101103`. Read-back confirmed one
+ledger statement with the trimmed SHA-256 above, both columns, the enabled trigger,
+`SECURITY DEFINER`, an empty `search_path` and execute for `service_role` alone. Sandbox
+payments then ran against it; see the
+[staging results](square-terminal.md#staging-results-24-december-2026-1016-to-1017-utc).
 
 ## Inbox read marker permissions — pending release
 
