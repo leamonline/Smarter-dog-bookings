@@ -32,6 +32,7 @@ export interface UploadPhotoArgs {
 }
 
 export interface UseGroomPhotosResult {
+  fetchReferencePhoto: (dogId: string, bookingId: string) => Promise<GroomPhoto | null>;
   fetchPhotosForDog: (dogId: string) => Promise<GroomPhoto[]>;
   uploadPhoto: (args: UploadPhotoArgs) => Promise<GroomPhoto | null>;
   deletePhoto: (photoId: string, storagePath: string) => Promise<boolean>;
@@ -68,6 +69,22 @@ function toGroomPhoto(row: GroomPhotoRow, signedUrl: string | null): GroomPhoto 
  * Returns stable callback functions — no internal state to manage.
  */
 export function useGroomPhotos(): UseGroomPhotosResult {
+  // Sign just one file for the profile. A date alone cannot identify a visit.
+  const fetchReferencePhoto = useCallback(async (dogId: string, bookingId: string) => {
+    if (!supabase || !dogId || !bookingId) return null;
+    const { data, error } = await supabase
+      .from("groom_photos")
+      .select("*")
+      .eq("dog_id", dogId)
+      .eq("booking_id", bookingId)
+      .order("created_at", { ascending: false, nullsFirst: false })
+      .limit(1)
+      .maybeSingle();
+    if (error || !data || data.dog_id !== dogId || data.booking_id !== bookingId) return null;
+    const url = await signedUrlFor(supabase, data.storage_path);
+    return url ? toGroomPhoto(data, url) : null;
+  }, []);
+
   /**
    * Fetch all photos for a dog, newest first.
    * Each photo gets a 1-hour signed URL for display.
@@ -197,5 +214,5 @@ export function useGroomPhotos(): UseGroomPhotosResult {
     return true;
   }, []);
 
-  return { fetchPhotosForDog, uploadPhoto, deletePhoto, updatePhotoNotes };
+  return { fetchReferencePhoto, fetchPhotosForDog, uploadPhoto, deletePhoto, updatePhotoNotes };
 }

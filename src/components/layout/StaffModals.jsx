@@ -218,6 +218,10 @@ export function StaffModals({ data, nav, modals, session, ui }) {
           <Suspense fallback={<ProfileLoading label="Loading dog profile…" onClose={onCloseDogProfile} />}>
             <DogCardModal
               dogId={selectedDogId}
+              onRepeat={(booking) => requestNewBooking(rebookDraft(booking))}
+              onNewBooking={(initialHumanId, initialDogId) =>
+                requestNewBooking({ dateStr: currentDateStr, slot: "", initialHumanId, initialDogId })
+              }
               onClose={onCloseDogProfile}
               onOpenHuman={onOpenHuman}
               onOpenBooking={onOpenBooking}

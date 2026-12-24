@@ -10,6 +10,7 @@ import { ToastProvider } from "../../contexts/ToastContext.jsx";
 import { BOOKING_STATUS } from "../../constants/index";
 
 const groomPhotoMocks = vi.hoisted(() => ({
+  fetchReferencePhoto: vi.fn(async () => null),
   fetchPhotosForDog: vi.fn(() => Promise.resolve([])),
   uploadPhoto: vi.fn(),
   deletePhoto: vi.fn(),
