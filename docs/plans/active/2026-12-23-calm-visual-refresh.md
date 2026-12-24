@@ -1,6 +1,6 @@
 # Calm visual refresh
 
-Status: Active (steps 1 to 5 live; step 6, the staff Inbox in its existing look, in review)
+Status: Active (steps 1 to 6 live; step 7, the website FAQ, in review; Terms and Support remain)
 Issue: [#1593](https://github.com/leamonline/Smarter-dog-bookings/issues/1593)
 Base: `main` at `3e8295c`
 Last verified: 2026-12-24
@@ -193,6 +193,17 @@ are unchanged.
 - Send no longer looks ready on the unfolded Duo or iPad when there is nothing to send.
 - Errors are announced, rejection reasons are labelled, and the booking
   suggestion and retry buttons are 44px. Purple is gone from avatars and links.
+
+### Step 7: website FAQ
+
+- Questions are grouped (Booking, Your dog, Your visit) and use the browser's
+  own open and close control, so they work before JavaScript loads, say whether
+  they are open, and never cut an answer short at large text sizes.
+- The page and the data given to search engines come from one list,
+  `website/src/content/faqs.js`. They used to differ.
+- New questions explain, positively, why an account comes first and why contact
+  is by message, and state the cancellation and £10 deposit rule from
+  [ADR 015](../../architecture/decisions/015-same-day-cancellation-is-a-no-show.md).
 
 ## Security/privacy considerations
 
