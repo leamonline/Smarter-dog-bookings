@@ -4,7 +4,7 @@
 # Proves two Square Terminal concurrency invariants against real PostgreSQL
 # sessions:
 #   1. Canonical lock order (bookings -> square_terminal_checkouts): racing
-#      begin_square_terminal_checkout (lazily expiring an 11-minute-old
+#      begin_square_terminal_checkout (lazily expiring an 11-minute-old, staff-checked
 #      IN_PROGRESS attempt) against record_square_terminal_checkout (late
 #      verified COMPLETED on that same attempt) never deadlocks (40P01) and
 #      leaves consistent booking and attempt rows in both arrival orders.
@@ -91,7 +91,7 @@ sql "select public.record_square_terminal_checkout('$ATTEMPT_A1', 'sq_conc_a1', 
 
 ATTEMPT_A2="$(sql "select public.begin_square_terminal_checkout('$BOOKING_A2', 4700, 'dev', null);")"
 sql "select public.record_square_terminal_checkout('$ATTEMPT_A2', 'sq_conc_a2', 'IN_PROGRESS', '', null, '');
-     update public.square_terminal_checkouts set created_at = now() - interval '11 minutes' where id = '$ATTEMPT_A2';" >/dev/null
+     update public.square_terminal_checkouts set created_at = now() - interval '11 minutes', staff_checked_at = now() where id = '$ATTEMPT_A2';" >/dev/null
 
 ATTEMPT_B="$(sql "select public.begin_square_terminal_checkout('$BOOKING_B', 4700, 'dev', null);")"
 sql "select public.record_square_terminal_checkout('$ATTEMPT_B', 'sq_conc_b', 'CANCELED', '', null, 'cancelled: TIMED_OUT');

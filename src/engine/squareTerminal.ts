@@ -21,7 +21,7 @@ export type TerminalPhase =
   | { kind: "paid" }
   /** Square took the money, but the booking had already been paid another way. */
   | { kind: "paidTwice" }
-  /** Timed out on the Terminal or aged past the 10-minute hold; may still complete. */
+  /** Timed out, or no answer for ten minutes; may still complete. Staff check the Terminal and confirm. */
   | { kind: "timedOut"; holdExpiresAt: string | null; expired: boolean }
   /** Not taken (cancelled, declined or refused). The pay buttons return. */
   | { kind: "notTaken"; reason: string }
@@ -90,8 +90,8 @@ export function shouldPollTerminal(attempt: TerminalAttempt | null | undefined):
   return attempt.phase.kind === "waiting" || attempt.phase.kind === "cancelling";
 }
 
-/** Whether the 10-minute payment hold on a timed-out or expired attempt has ended. */
-export function hasTerminalHoldEnded(
+/** Whether staff can now confirm they checked the Terminal (ten minutes after it was sent). */
+export function canConfirmTerminalChecked(
   phase: Extract<TerminalPhase, { kind: "timedOut" }>,
   nowMs: number = Date.now(),
 ): boolean {
@@ -120,7 +120,7 @@ export function terminalHeadline(attempt: TerminalAttempt): string {
       return `The Terminal took ${money(attempt.taken ?? attempt.amount)}, but this booking was already paid. Refund one of them in Square.`;
     case "timedOut":
       return phase.expired
-        ? "This payment hold expired after 10 minutes. Check the Terminal before taking another payment."
+        ? "We still don't know if the card went through. Check the Terminal."
         : "The Terminal timed out — the payment may still go through.";
     case "notTaken":
       return phase.reason;
@@ -208,6 +208,25 @@ export function readOpenTerminalAttempts(
     return bookingId && reply.kind === "attempt" ? [{ bookingId, reply }] : [];
   });
 }
+
+/** What the server made of "Not paid on the Terminal". */
+export type TerminalCheck =
+  /** Saved: the pay buttons can come back on every screen. */
+  | { kind: "cleared" }
+  /** Square answered after all, so its answer is shown instead. */
+  | { kind: "answered"; reply: AttemptReply }
+  /** Not saved, so the database still holds the booking. */
+  | { kind: "failed" };
+
+export function readTerminalCheck(status: number | null, body: unknown): TerminalCheck {
+  const record = body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  if (status !== 200 || record?.ok !== true) return { kind: "failed" };
+  if (record.cleared === true) return { kind: "cleared" };
+  const reply = readTerminalReply(200, record);
+  return reply.kind === "attempt" ? { kind: "answered", reply } : { kind: "failed" };
+}
+
+export const TERMINAL_CHECKED = "Terminal checked. You can take the payment now.";
 
 export const NEVER_SENT = "It didn't reach the Terminal. Nothing was taken.";
 

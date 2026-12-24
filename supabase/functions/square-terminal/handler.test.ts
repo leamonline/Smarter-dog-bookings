@@ -43,11 +43,15 @@ function fakeWorld(options: { staff?: boolean; beginError?: string } = {}) {
             id: ATTEMPT, booking_id: String(args.p_booking_id), square_checkout_id: null,
             device_id: String(args.p_device_id), amount_pence: Number(args.p_amount_pence),
             status: "PENDING", taken_pence: null, outcome: null, error: null,
-            created_at: new Date().toISOString(),
+            created_at: new Date().toISOString(), staff_checked_at: null,
           });
           return Promise.resolve({ data: ATTEMPT, error: null });
         }
         const row = rows.get(String(args.p_checkout_id));
+        if (fn === "confirm_square_terminal_checked") {
+          if (row) row.staff_checked_at = new Date().toISOString();
+          return Promise.resolve({ data: row ? "checked" : "not_found", error: null });
+        }
         if (!row) return Promise.resolve({ data: { found: false }, error: null });
         const status = String(args.p_status || row.status);
         const finished = ["CANCELED", "COMPLETED", "FAILED"].includes(row.status);
@@ -79,8 +83,7 @@ function fakeWorld(options: { staff?: boolean; beginError?: string } = {}) {
       openAttempts: () =>
         Promise.resolve({
           data: [...rows.values()].filter((row) =>
-            ["PENDING", "IN_PROGRESS", "CANCEL_REQUESTED", "CANCELED"].includes(row.status) &&
-            Date.now() - Date.parse(row.created_at) < 10 * 60_000
+            ["PENDING", "IN_PROGRESS", "CANCEL_REQUESTED", "CANCELED"].includes(row.status)
           ),
           error: null,
         }),
@@ -303,7 +306,7 @@ Deno.test("open lists every payment still holding a booking, including active TI
   assertEquals(typeof open.attempts[0].holdExpiresAt, "string");
   assertEquals(open.attempts[0].expired, false);
 
-  // Active TIMED_OUT stays in open with cancelReason until 10 minutes after created_at.
+  // TIMED_OUT stays in open with cancelReason.
   world.rows.get(ATTEMPT)!.status = "CANCELED";
   world.rows.get(ATTEMPT)!.error = "cancelled: TIMED_OUT";
   const timedOutOpen = await (await handler(post({ action: "open" }))).json();
@@ -311,11 +314,15 @@ Deno.test("open lists every payment still holding a booking, including active TI
   assertEquals(timedOutOpen.attempts[0].cancelReason, "TIMED_OUT");
   assertEquals(timedOutOpen.attempts[0].expired, false);
 
-  // Past the database's ten-minute hold it no longer stands in the way of cash.
+  // Ten minutes on it is still listed, so a reloaded screen asks staff to check...
   world.rows.get(ATTEMPT)!.created_at = new Date(Date.now() - 11 * 60_000).toISOString();
+  assertEquals((await (await handler(post({ action: "open" }))).json()).attempts.length, 1);
+  // ...until somebody confirms.
+  world.rows.get(ATTEMPT)!.staff_checked_at = new Date().toISOString();
   assertEquals((await (await handler(post({ action: "open" }))).json()).attempts, []);
 
   // BUYER_CANCELED and SELLER_CANCELED release immediately.
+  world.rows.get(ATTEMPT)!.staff_checked_at = null;
   world.rows.get(ATTEMPT)!.created_at = new Date().toISOString();
   world.rows.get(ATTEMPT)!.error = "cancelled: BUYER_CANCELED";
   assertEquals((await (await handler(post({ action: "open" }))).json()).attempts, []);
@@ -371,9 +378,64 @@ Deno.test("status re-queries Square for TIMED_OUT and expired FAILED rows, while
   assertEquals(expStatus.expired, true);
 });
 
+/** A world with one attempt sent `minutes` ago. */
+async function agedWorld(minutes: number, patch: Partial<AttemptRow> = {}) {
+  const world = fakeWorld();
+  const handler = createSquareTerminalHandler(world.deps);
+  await handler(post({ action: "start", bookingId: BOOKING, amountPence: 4700 }));
+  const row = world.rows.get(ATTEMPT)!;
+  Object.assign(row, { created_at: new Date(Date.now() - minutes * 60_000).toISOString() }, patch);
+  world.calls.length = 0;
+  const checked = async () => {
+    const res = await handler(post({ action: "checked", checkoutId: ATTEMPT }));
+    return { status: res.status, body: await res.json() };
+  };
+  return { ...world, handler, row, checked };
+}
+const NO_ANSWER: TerminalCheckoutResult = { status: null, id: null, paymentId: null, amountPence: null, error: "square_unreachable" };
+
+Deno.test("checked is refused in the first ten minutes", async () => {
+  const world = await agedWorld(9);
+  assertEquals((await world.checked()).status, 409);
+  assertEquals(world.calls, []);
+  assertEquals(world.row.staff_checked_at, null);
+});
+
+Deno.test("checked takes a live attempt off the Terminal, then clears it, even with Square down", async () => {
+  const world = await agedWorld(11);
+  world.squareResults.push(NO_ANSWER, NO_ANSWER);
+  const { status, body } = await world.checked();
+  assertEquals([status, body.cleared], [200, true]);
+  assertEquals(world.calls.includes("cancel:sq_checkout"), true);
+  assertEquals(typeof world.row.staff_checked_at, "string");
+  // Every other screen lets go, and a new payment is not mistaken for this one.
+  assertEquals((await (await world.handler(post({ action: "open" }))).json()).attempts, []);
+  assertEquals((await (await world.handler(post({ action: "find", bookingId: BOOKING }))).json()).attempt, null);
+  // A second screen pressing it asks nobody anything.
+  world.calls.length = 0;
+  assertEquals((await world.checked()).body.cleared, true);
+  assertEquals(world.calls, []);
+});
+
+Deno.test("checked never clears a card Square says it took", async () => {
+  const world = await agedWorld(11, { status: "CANCELED", error: "cancelled: TIMED_OUT" });
+  world.squareResults.push({ status: "COMPLETED", id: "sq_checkout", paymentId: "pay_late", amountPence: 4700, error: null });
+  const { body } = await world.checked();
+  assertEquals([body.paid, body.cleared], [true, undefined]);
+  assertEquals(world.booking.payment, "Paid in Full");
+  assertEquals(world.row.staff_checked_at, null);
+});
+
+Deno.test("checked never sends a payment Square has no id for to the Terminal again", async () => {
+  const world = await agedWorld(11, { square_checkout_id: null });
+  assertEquals((await world.checked()).body.cleared, true);
+  assertEquals(world.calls, ["confirm_square_terminal_checked"]);
+});
+
 Deno.test("a customer cannot look payments up", async () => {
   const world = fakeWorld({ staff: false });
   const handler = createSquareTerminalHandler(world.deps);
   assertEquals((await handler(post({ action: "find", bookingId: BOOKING }))).status, 403);
   assertEquals((await handler(post({ action: "open" }))).status, 403);
+  assertEquals((await handler(post({ action: "checked", checkoutId: ATTEMPT }))).status, 403);
 });

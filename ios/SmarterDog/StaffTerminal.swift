@@ -23,7 +23,7 @@ struct StaffTerminalAttempt: Equatable, Sendable {
         case paid
         /// Square took the money, but the booking had already been paid another way.
         case paidTwice
-        /// Timed out on the Terminal or aged past the 10-minute hold; may still complete.
+        /// Timed out, or no answer for ten minutes; may still complete. Staff check the Terminal and confirm.
         case timedOut(holdExpiresAt: String?, expired: Bool)
         /// Not taken (cancelled, declined or refused). The pay buttons return.
         case notTaken(String)
@@ -56,7 +56,7 @@ struct StaffTerminalAttempt: Equatable, Sendable {
             "The Terminal took \(StaffCheckout.money(taken ?? amount)), but this booking was already paid. Refund one of them in Square."
         case .timedOut(_, let expired):
             expired
-                ? "This payment hold expired after 10 minutes. Check the Terminal before taking another payment."
+                ? "We still don't know if the card went through. Check the Terminal."
                 : "The Terminal timed out — the payment may still go through."
         case .notTaken(let reason): reason
         case .unknown: "We can't tell whether the Terminal took the card. Check the Terminal, then check again."
@@ -93,6 +93,16 @@ enum StaffTerminalLookup: Equatable, Sendable {
     case unknown
 }
 
+/// What the server made of "Not paid on the Terminal".
+enum StaffTerminalCheck: Equatable, Sendable {
+    /// Saved: the pay buttons can come back on every screen.
+    case cleared
+    /// Square answered after all, so its answer is shown instead.
+    case answered(StaffTerminalReply)
+    /// Not saved, so the database still holds the booking.
+    case failed
+}
+
 /// A payment still holding a booking, whichever screen sent it.
 struct StaffOpenTerminalPayment: Equatable, Sendable {
     let bookingId: String
@@ -107,6 +117,8 @@ protocol StaffTerminalClient: Sendable {
     func start(bookingId: String, amountPence: Int) async -> StaffTerminalReply
     func status(checkoutId: String) async -> StaffTerminalReply
     func cancel(checkoutId: String) async -> StaffTerminalReply
+    /// Staff looked at the Terminal and the card was not charged.
+    func confirmChecked(checkoutId: String) async -> StaffTerminalCheck
     /// The latest payment the server holds for this booking.
     func find(bookingId: String) async -> StaffTerminalLookup
     /// Every payment still holding a booking.
@@ -120,6 +132,7 @@ enum StaffTerminal {
     static let maxPolls = 160
 
     static let neverSentText = "It didn't reach the Terminal. Nothing was taken."
+    static let checkedText = "Terminal checked. You can take the payment now."
     private static let alreadyWaiting = "this booking is already waiting on the Terminal"
 
     private struct Reply: Decodable {
@@ -169,6 +182,10 @@ enum StaffTerminal {
     }
 
     private struct OpenReply: Decodable { let attempts: [Reply] }
+    private struct CheckReply: Decodable {
+        let ok: Bool?
+        let cleared: Bool?
+    }
 
     /// Parse ISO-8601 timestamps emitted by Edge Functions (with or without fractional seconds).
     static func parseISO8601(_ value: String?) -> Date? {
@@ -181,8 +198,8 @@ enum StaffTerminal {
         return plain.date(from: value)
     }
 
-    /// Whether the 10-minute payment hold on a timed-out or expired attempt has ended.
-    static func hasHoldEnded(holdExpiresAt: String?, expired: Bool, now: Date = Date()) -> Bool {
+    /// Whether staff can now confirm they checked the Terminal (ten minutes after it was sent).
+    static func canConfirmChecked(holdExpiresAt: String?, expired: Bool, now: Date = Date()) -> Bool {
         if expired { return true }
         guard let date = parseISO8601(holdExpiresAt) else { return true }
         return now >= date
@@ -214,6 +231,17 @@ enum StaffTerminal {
               decoded.ok == true, decoded.answered else { return .unknown }
         guard let row = decoded.attempt else { return .neverSent }
         return row.attempt.map(StaffTerminalLookup.found) ?? .unknown
+    }
+
+    /// Read the answer to `checked`. Anything unclear is not saved, never cleared.
+    static func check(status: Int, body: Data) -> StaffTerminalCheck {
+        guard status == 200,
+              let decoded = try? JSONDecoder().decode(CheckReply.self, from: body),
+              decoded.ok == true else { return .failed }
+        if decoded.cleared == true { return .cleared }
+        let answer = reply(status: status, body: body)
+        guard case .attempt = answer else { return .failed }
+        return .answered(answer)
     }
 
     /// Read the answer to `open`: the payments still holding a booking.

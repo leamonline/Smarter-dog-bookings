@@ -88,9 +88,9 @@ final class StaffTerminalTests: XCTestCase {
         XCTAssertEqual(aged.phase, .timedOut(holdExpiresAt: past, expired: true))
         XCTAssertFalse(aged.headline.localizedCaseInsensitiveContains("Nothing was taken"))
 
-        XCTAssertEqual(StaffTerminal.hasHoldEnded(holdExpiresAt: expires, expired: false, now: clock()), false)
-        XCTAssertEqual(StaffTerminal.hasHoldEnded(holdExpiresAt: past, expired: false, now: clock()), true)
-        XCTAssertEqual(StaffTerminal.hasHoldEnded(holdExpiresAt: expires, expired: true, now: clock()), true)
+        XCTAssertEqual(StaffTerminal.canConfirmChecked(holdExpiresAt: expires, expired: false, now: clock()), false)
+        XCTAssertEqual(StaffTerminal.canConfirmChecked(holdExpiresAt: past, expired: false, now: clock()), true)
+        XCTAssertEqual(StaffTerminal.canConfirmChecked(holdExpiresAt: expires, expired: true, now: clock()), true)
         XCTAssertEqual(StaffTerminal.apply(.unknown, to: waiting).phase, .unknown)
         XCTAssertEqual(waiting.headline, "Waiting for card on the Terminal… £47")
         XCTAssertEqual(StaffTerminal.pence(47.5), 4750)
@@ -279,7 +279,7 @@ final class StaffTerminalTests: XCTestCase {
     }
 
     func testARefusedCashPaymentShowsTheCardThatIsHoldingIt() async throws {
-        let day = FakeDayClient(row: makeRow(), refusal: "A card payment for this booking is still on the Terminal. Cancel it first. If it will not cancel, try again ten minutes after it was sent.")
+        let day = FakeDayClient(row: makeRow(), refusal: "A card payment for this booking is still on the Terminal. Cancel it first. If it will not cancel, check the Terminal and confirm it on Today ten minutes after it was sent.")
         // Nothing open when the screen loads; another till sends it afterwards.
         let terminal = FakeTerminal(script: ["COMPLETED"])
         let model = StaffTodayModel(client: day, terminal: terminal, clock: clock, sleep: noSleep)
@@ -293,15 +293,72 @@ final class StaffTerminalTests: XCTestCase {
         XCTAssertNotNil(model.terminalAttempt(for: "b1"))
         XCTAssertEqual(
             StaffDayActions.friendlyError(raw: "A card payment for this booking is still on the Terminal. Cancel it first.", fallback: "No."),
-            "A card payment for this booking is still on the Terminal. Cancel it first. If it won't cancel, try again ten minutes after it was sent."
+            "A card payment for this booking is still on the Terminal. Cancel it first. If it won't cancel, check the Terminal and confirm it on Today ten minutes after it was sent."
         )
         XCTAssertEqual(
             StaffDayActions.friendlyError(raw: "A card payment for this booking timed out on the Terminal and may still go through.", fallback: "No."),
-            "A card payment for this booking timed out on the Terminal and may still go through. Check the Terminal first, or try again ten minutes after it was sent."
+            "A card payment for this booking timed out on the Terminal and may still go through. Check the Terminal, then confirm it on Today ten minutes after it was sent."
         )
     }
 
+    // MARK: - Staff confirm they checked the Terminal
+
+    func testCheckAnswersAreClearedOnlyWhenTheServerSaysSo() async {
+        XCTAssertEqual(StaffTerminal.check(status: 200, body: Data(#"{"ok":true,"cleared":true,"checkoutId":"c1","status":"PENDING"}"#.utf8)), .cleared)
+        XCTAssertEqual(
+            StaffTerminal.check(status: 200, body: Data(#"{"ok":true,"checkoutId":"c1","status":"COMPLETED","outcome":"settled","amountPence":4700,"takenPence":4700}"#.utf8)),
+            .answered(FakeTerminal.reply("COMPLETED"))
+        )
+        XCTAssertEqual(StaffTerminal.check(status: 200, body: Data(#"{"ok":true}"#.utf8)), .failed)
+        XCTAssertEqual(StaffTerminal.check(status: 409, body: Data(#"{"ok":false,"cleared":true}"#.utf8)), .failed)
+        XCTAssertEqual(StaffTerminal.check(status: 500, body: Data()), .failed)
+    }
+
+    func testPayButtonsReturnOnlyOnceTheCheckIsSaved() async throws {
+        let terminal = FakeTerminal(script: [], openReplies: [agedPayment], checks: [.failed, .cleared])
+        let model = try await readyModel(terminal)
+        XCTAssertEqual(model.terminalAttempt(for: "b1")?.phase, .timedOut(holdExpiresAt: aged, expired: true))
+
+        await model.confirmTerminalChecked(bookingId: "b1")
+        XCTAssertTrue(model.terminalAttempt(for: "b1")?.isOpen == true)
+        XCTAssertEqual(model.banner?.tone, .error)
+
+        await model.confirmTerminalChecked(bookingId: "b1")
+        XCTAssertEqual(model.terminalAttempt(for: "b1")?.phase, .notTaken("Terminal checked. You can take the payment now."))
+        XCTAssertFalse(model.terminalAttempt(for: "b1")?.isOpen == true)
+    }
+
+    func testACheckSquareAnswersWithAPaymentShowsThePayment() async throws {
+        let terminal = FakeTerminal(script: [], openReplies: [agedPayment], checks: [.answered(FakeTerminal.reply("COMPLETED"))])
+        let model = try await readyModel(terminal)
+        await model.confirmTerminalChecked(bookingId: "b1")
+        XCTAssertEqual(model.terminalAttempt(for: "b1")?.phase, .paid)
+    }
+
+    func testARefusedPaymentCanBeClearedWithTheTerminalSwitchedOff() async throws {
+        let refusal = "We still do not know whether the Terminal took this card payment. Check the Terminal, then confirm it on Today."
+        let terminal = FakeTerminal(script: [], enabled: false, openReplies: [agedPayment], checks: [.cleared])
+        let model = StaffTodayModel(client: FakeDayClient(row: makeRow(), refusal: refusal), terminal: terminal, clock: clock, sleep: noSleep)
+        await model.load()
+        await model.checkTerminal()
+        XCTAssertNil(model.terminalAttempt(for: "b1"))
+
+        _ = await model.performCheckout(on: try XCTUnwrap(model.row(id: "b1")), method: .cash, amountTaken: 42)
+        XCTAssertEqual(model.terminalAttempt(for: "b1")?.phase, .timedOut(holdExpiresAt: aged, expired: true))
+        XCTAssertEqual(
+            StaffDayActions.friendlyError(raw: refusal, fallback: "No."),
+            "We still don't know whether the Terminal took this card payment. Check the Terminal, then confirm it on Today."
+        )
+        await model.confirmTerminalChecked(bookingId: "b1")
+        XCTAssertFalse(model.terminalAttempt(for: "b1")?.isOpen == true)
+    }
+
     // MARK: - Helpers
+
+    private let aged = "2020-01-01T00:00:00Z"
+    private var agedPayment: StaffTerminalReply {
+        .attempt(checkoutId: "c1", status: "PENDING", outcome: nil, amountPence: 4700, takenPence: nil, holdExpiresAt: aged)
+    }
 
     private func readyModel(_ terminal: FakeTerminal) async throws -> StaffTodayModel {
         let model = StaffTodayModel(client: FakeDayClient(row: makeRow()), terminal: terminal, clock: clock, sleep: noSleep)
@@ -371,12 +428,14 @@ private final class FakeTerminal: StaffTerminalClient, @unchecked Sendable {
     private var findScript: [StaffTerminalLookup]
     private var open: [String]
     private var openReplies: [StaffTerminalReply]
+    private var checks: [StaffTerminalCheck]
 
     init(
         script: [String], cancelScript: [String] = [], enabled: Bool = true, pollForever: Bool = false,
         startReply: StaffTerminalReply? = nil, find: [StaffTerminalLookup] = [], open: [String] = [],
-        openReplies: [StaffTerminalReply] = []
+        openReplies: [StaffTerminalReply] = [], checks: [StaffTerminalCheck] = []
     ) {
+        self.checks = checks
         self.startReply = startReply
         self.findScript = find
         self.open = open
@@ -388,6 +447,10 @@ private final class FakeTerminal: StaffTerminalClient, @unchecked Sendable {
     }
 
     func setOpen(_ statuses: [String]) { lock.withLock { open = statuses } }
+
+    func confirmChecked(checkoutId: String) async -> StaffTerminalCheck {
+        lock.withLock { checks.isEmpty ? .failed : checks.removeFirst() }
+    }
 
     func find(bookingId: String) async -> StaffTerminalLookup {
         lock.withLock { findScript.isEmpty ? .unknown : findScript.removeFirst() }

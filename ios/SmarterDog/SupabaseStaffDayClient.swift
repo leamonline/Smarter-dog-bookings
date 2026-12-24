@@ -349,6 +349,11 @@ final class SupabaseTerminalClient: StaffTerminalClient, Sendable {
         await send(TerminalBody(action: "cancel", checkoutId: checkoutId))
     }
 
+    func confirmChecked(checkoutId: String) async -> StaffTerminalCheck {
+        guard let answer = await post(TerminalBody(action: "checked", checkoutId: checkoutId)) else { return .failed }
+        return StaffTerminal.check(status: answer.status, body: answer.body)
+    }
+
     func find(bookingId: String) async -> StaffTerminalLookup {
         guard let answer = await post(TerminalBody(action: "find", bookingId: bookingId)) else { return .unknown }
         return StaffTerminal.lookup(status: answer.status, body: answer.body)

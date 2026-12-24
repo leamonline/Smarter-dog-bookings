@@ -170,7 +170,7 @@ struct StaffTodayView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task { await model.load() }
-                Task { await model.refreshTerminal() }
+                if model.usesTerminal { Task { await model.refreshTerminal() } }
             }
         }
         // The timing lines move on with the clock without another read.
@@ -1271,6 +1271,7 @@ struct StaffRowDetail: View {
                     attempt: attempt,
                     onCancel: { Task { await model.cancelTerminal(bookingId: row.id) } },
                     onCheckAgain: { Task { await model.checkTerminalAgain(bookingId: row.id) } },
+                    onConfirmNotPaid: { Task { await model.confirmTerminalChecked(bookingId: row.id) } },
                     onPayAnotherWay: { model.dismissTerminal(bookingId: row.id) }
                 )
             }
@@ -1480,6 +1481,7 @@ private struct StaffTerminalPanel: View {
     let attempt: StaffTerminalAttempt
     let onCancel: () -> Void
     let onCheckAgain: () -> Void
+    let onConfirmNotPaid: () -> Void
     let onPayAnotherWay: () -> Void
     @State private var elapsedFor: String?
 
@@ -1496,10 +1498,10 @@ private struct StaffTerminalPanel: View {
         return nil
     }
 
-    private func holdEnded(holdExpiresAt: String?, expired: Bool) -> Bool {
+    private func canConfirm(holdExpiresAt: String?, expired: Bool) -> Bool {
         expired ||
             (holdExpiresAt != nil && elapsedFor == holdExpiresAt) ||
-            StaffTerminal.hasHoldEnded(holdExpiresAt: holdExpiresAt, expired: expired)
+            StaffTerminal.canConfirmChecked(holdExpiresAt: holdExpiresAt, expired: expired)
     }
 
     var body: some View {
@@ -1523,21 +1525,18 @@ private struct StaffTerminalPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
                 quietButton("Cancel card payment", action: onCancel)
             case .timedOut(let holdExpiresAt, let expired):
-                let ended = holdEnded(holdExpiresAt: holdExpiresAt, expired: expired)
-                if !ended {
-                    Text("Check the Terminal before taking another payment. Other payments are held until 10 minutes after it was sent.")
-                        .font(.footnote)
-                        .foregroundStyle(AppColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else if !expired {
-                    Text("Check the Terminal before taking another payment.")
-                        .font(.footnote)
-                        .foregroundStyle(AppColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                let ready = canConfirm(holdExpiresAt: holdExpiresAt, expired: expired)
+                Text(
+                    ready
+                        ? "Look for \(StaffCheckout.money(attempt.amount)) on the Terminal. If it went through, press Check again. If it didn't, press Not paid on the Terminal to bring the pay buttons back."
+                        : "Check the Terminal before taking another payment. 10 minutes after it was sent, you can confirm what it shows."
+                )
+                .font(.footnote)
+                .foregroundStyle(AppColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
                 quietButton("Check again", action: onCheckAgain)
-                if ended {
-                    quietButton("Take payment another way", action: onPayAnotherWay)
+                if ready {
+                    quietButton("Not paid on the Terminal", action: onConfirmNotPaid)
                 }
             case .unknown:
                 quietButton("Check again", action: onCheckAgain)

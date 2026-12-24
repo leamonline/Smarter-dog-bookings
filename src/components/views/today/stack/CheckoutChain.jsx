@@ -31,7 +31,7 @@ import {
   nextCheckoutStep,
   parseCheckoutAmount,
 } from "../../../../engine/dayStack";
-import { hasTerminalHoldEnded, isTerminalAttemptOpen, terminalHeadline } from "../../../../engine/squareTerminal";
+import { canConfirmTerminalChecked, isTerminalAttemptOpen, terminalHeadline } from "../../../../engine/squareTerminal";
 import { useSquareTerminalContext } from "./terminalContext.js";
 
 const BASE =
@@ -141,8 +141,18 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
     return () => clearTimeout(timer);
   }, [attemptKind, holdExpiredFlag, holdExpiresAt]);
 
-  const timedOutHoldEnded = attemptKind === "timedOut" && (
-    elapsedFor === holdExpiresAt || hasTerminalHoldEnded(attempt.phase)
+  const [confirming, setConfirming] = useState(false);
+  const [confirmFailed, setConfirmFailed] = useState(false);
+  const confirmNotPaid = async () => {
+    setConfirming(true);
+    setConfirmFailed(false);
+    const saved = await terminal.confirmChecked(bookingId);
+    setConfirming(false);
+    setConfirmFailed(!saved);
+  };
+
+  const canConfirm = attemptKind === "timedOut" && (
+    elapsedFor === holdExpiresAt || canConfirmTerminalChecked(attempt.phase)
   );
 
   return (
@@ -160,9 +170,9 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
             </p>
           ) : attemptKind === "timedOut" ? (
             <p className="m-0 mt-1 text-[13.5px]" style={{ color: tone.meta }}>
-              {timedOutHoldEnded
-                ? (holdExpiredFlag ? null : "Check the Terminal before taking another payment.")
-                : "Check the Terminal before taking another payment. Other payments are held until 10 minutes after it was sent."}
+              {canConfirm
+                ? `Look for ${money(attempt.amount)} on the Terminal. If it went through, press Check again. If it didn't, press Not paid on the Terminal to bring the pay buttons back.`
+                : "Check the Terminal before taking another payment. 10 minutes after it was sent, you can confirm what it shows."}
             </p>
           ) : null}
           {attemptKind === "waiting" || attemptKind === "unknown" || attemptKind === "timedOut" ? (
@@ -179,13 +189,24 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
                   Cancel card payment
                 </Button>
               ) : null}
-              {attemptKind === "unknown" || (attemptKind === "timedOut" && timedOutHoldEnded) ? (
+              {canConfirm ? (
+                <Button variant="ghost" className="min-h-11" disabled={confirming} aria-label={`Not paid on the Terminal — ${dogName}`}
+                  onClick={(e) => { e.stopPropagation(); void confirmNotPaid(); }}>
+                  Not paid on the Terminal
+                </Button>
+              ) : null}
+              {attemptKind === "unknown" ? (
                 <Button variant="ghost" className="min-h-11" aria-label={`Take payment another way — ${dogName}`}
                   onClick={(e) => { e.stopPropagation(); terminal.dismiss(bookingId); }}>
                   Take payment another way
                 </Button>
               ) : null}
             </div>
+          ) : null}
+          {canConfirm && confirmFailed ? (
+            <p role="alert" className="m-0 mt-2 text-[13.5px] font-semibold text-brand-coral-text">
+              That wasn't saved. Try again.
+            </p>
           ) : null}
         </div>
       ) : null}

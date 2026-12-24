@@ -142,6 +142,7 @@ final class StaffTodayModel {
     /// Starts still waiting for their answer, and attempts already being polled.
     private var startingTerminal: [String: Task<Void, Never>] = [:]
     private var pollingTerminal: Set<String> = []
+    private var confirmingTerminal: Set<String> = []
     let collectionAttempts = StaffCollectionAttempts()
     private let clock: @Sendable () -> Date
     @ObservationIgnored private let sleep: @Sendable (Duration) async -> Void
@@ -381,7 +382,7 @@ final class StaffTodayModel {
             return
         }
         terminalEnabled = await terminal.isEnabled()
-        await refreshTerminal()
+        if terminalEnabled { await refreshTerminal() }
     }
 
     /// Send `amount` to the Terminal for this ready dog, then wait for the card.
@@ -451,10 +452,28 @@ final class StaffTodayModel {
         await pollTerminal(bookingId)
     }
 
+    /// Staff looked at the Terminal and the card was not charged, so the pay
+    /// buttons return on every screen. Until it is saved the wait stays.
+    func confirmTerminalChecked(bookingId: String) async {
+        guard let terminal, let checkoutId = terminalAttempts[bookingId]?.checkoutId,
+              confirmingTerminal.insert(bookingId).inserted else { return }
+        defer { confirmingTerminal.remove(bookingId) }
+        switch await terminal.confirmChecked(checkoutId: checkoutId) {
+        case .cleared:
+            terminalAttempts[bookingId]?.phase = .notTaken(StaffTerminal.checkedText)
+        case .answered(let reply):
+            await absorb(reply, bookingId: bookingId)
+        case .failed:
+            showError("That wasn't saved. Try again.", retry: nil)
+        }
+    }
+
     /// Look for payments another screen sent, or this phone before it restarted,
     /// so their dogs show the wait here too instead of the pay buttons.
+    /// Works with the Terminal switched off: after a refused payment staff must
+    /// be able to see and clear what holds the booking.
     func refreshTerminal() async {
-        guard let terminal, usesTerminal else { return }
+        guard let terminal, canWrite else { return }
         for payment in await terminal.openPayments() {
             let bookingId = payment.bookingId
             guard case let .attempt(checkoutId, _, _, amountPence, _, _, _, _) = payment.reply else { continue }

@@ -341,4 +341,51 @@ describe("useSquareTerminal", () => {
       .toEqual({ kind: "timedOut", holdExpiresAt: past, expired: true });
     expect(calls.filter((c) => c.action === "status")).toHaveLength(1);
   });
+
+  /** A screen opened eleven minutes after another one sent the card. */
+  const agedOpen = () => open(view("PENDING", { holdExpiresAt: new Date(Date.now() - 60_000).toISOString() }));
+
+  it("brings the pay buttons back only once the server has saved the check", async () => {
+    const { invoke, calls } = scripted({
+      config: [ENABLED],
+      open: [agedOpen()],
+      checked: [{ status: 500, body: { ok: false } }, view("PENDING", { cleared: true })],
+    });
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase.kind).toBe("timedOut"));
+
+    let saved: boolean | undefined;
+    await act(async () => { saved = await result.current.confirmChecked(BOOKING); });
+    expect(saved).toBe(false);
+    expect(result.current.attemptFor(BOOKING)?.phase.kind).toBe("timedOut");
+
+    await act(async () => { saved = await result.current.confirmChecked(BOOKING); });
+    expect(saved).toBe(true);
+    expect(calls).toContainEqual({ action: "checked", checkoutId: CHECKOUT });
+    expect(result.current.attemptFor(BOOKING)?.phase)
+      .toEqual({ kind: "notTaken", reason: "Terminal checked. You can take the payment now." });
+  });
+
+  it("shows the payment when Square answers the check with one", async () => {
+    const { invoke } = scripted({
+      config: [ENABLED],
+      open: [agedOpen()],
+      checked: [view("COMPLETED", { outcome: "settled", takenPence: 4700 })],
+    });
+    const onSettled = vi.fn();
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait, onSettled }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase.kind).toBe("timedOut"));
+    await act(async () => { await result.current.confirmChecked(BOOKING); });
+    expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "paid" });
+    expect(onSettled).toHaveBeenCalledTimes(1);
+  });
+
+  it("can still find what holds a booking after the Terminal is switched off", async () => {
+    const { invoke } = scripted({ config: [{ status: 200, body: { ok: true, enabled: false } }], open: [agedOpen()] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith({ action: "config" }));
+    expect(invoke).not.toHaveBeenCalledWith({ action: "open" });
+    await act(async () => { await result.current.refresh(); });
+    expect(result.current.attemptFor(BOOKING)?.phase.kind).toBe("timedOut");
+  });
 });

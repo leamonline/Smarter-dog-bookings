@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(44);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -29,6 +29,11 @@ create temp table old_attempt as
     '29600000-0000-4000-8000-000000000032', 4200, 'dev', null) as id;
 update public.square_terminal_checkouts set created_at = now() - interval '11 minutes'
   where id = (select id from old_attempt);
+-- Too soon: nobody can clear a payment Square may still be waiting on.
+select is(public.confirm_square_terminal_checked((select id from attempt), '29600000-0000-4000-8000-000000000001'),
+  'too_soon', 'staff cannot confirm a payment under ten minutes old');
+select is(public.confirm_square_terminal_checked('29600000-0000-4000-8000-0000000000ff', null),
+  'not_found', 'an unknown payment cannot be confirmed');
 
 -- As a second member of staff would, through RLS.
 set local request.jwt.claims='{"sub":"29600000-0000-4000-8000-000000000001","role":"authenticated"}';
@@ -36,13 +41,26 @@ set local role authenticated;
 prepare take_cash(uuid) as
   update public.bookings set status='Completed', payment='Paid in Full', payment_method='cash', paid_amount=47 where id=$1;
 select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000030')$$, 'P0001',
-  'A card payment for this booking is still on the Terminal. Cancel it first. If it will not cancel, try again ten minutes after it was sent.',
+  'A card payment for this booking is still on the Terminal. Cancel it first. If it will not cancel, check the Terminal and confirm it on Today ten minutes after it was sent.',
   'cash is refused while the card is on the Terminal');
 select lives_ok($$update public.bookings set notes='towel left behind' where id='29600000-0000-4000-8000-000000000030'$$,
   'the rest of the booking can still be edited');
 select lives_ok($$execute take_cash('29600000-0000-4000-8000-000000000031')$$, 'another booking is unaffected');
-select lives_ok($$execute take_cash('29600000-0000-4000-8000-000000000032')$$,
-  'an attempt too old to still be on the Terminal does not strand the till');
+select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000032')$$, 'P0001',
+  'We still do not know whether the Terminal took this card payment. Check the Terminal, then confirm it on Today.',
+  'after ten minutes cash is still refused until staff confirm they checked the Terminal');
+reset role;
+select throws_ok($$select public.begin_square_terminal_checkout(
+  '29600000-0000-4000-8000-000000000032', 4200, 'dev', null)$$, 'P0001', null,
+  'and so is sending the card again');
+select is(public.confirm_square_terminal_checked((select id from old_attempt), '29600000-0000-4000-8000-000000000001'),
+  'checked', 'staff confirm it was not paid on the Terminal');
+select is(public.confirm_square_terminal_checked((select id from old_attempt), null),
+  'checked', 'a second screen confirming changes nothing');
+select ok((select staff_checked_at is not null and staff_checked_by = '29600000-0000-4000-8000-000000000001'
+  from public.square_terminal_checkouts where id = (select id from old_attempt)), 'who confirmed is kept');
+set local role authenticated;
+select lives_ok($$execute take_cash('29600000-0000-4000-8000-000000000032')$$, 'then cash is accepted');
 reset role;
 
 select is((select payment from public.bookings where id='29600000-0000-4000-8000-000000000030'),
@@ -99,13 +117,13 @@ update public.square_terminal_checkouts set created_at = now() - interval '5 min
   where id = (select id from timed_out_fresh);
 
 select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000033')$$, 'P0001',
-  'A card payment for this booking timed out on the Terminal and may still go through. Check the Terminal first, or try again ten minutes after it was sent.',
+  'A card payment for this booking timed out on the Terminal and may still go through. Check the Terminal, then confirm it on Today ten minutes after it was sent.',
   'cash is refused while a TIMED_OUT attempt is under ten minutes old');
 select is(pg_temp.refusal_code('29600000-0000-4000-8000-000000000033'), 'terminal_in_progress',
   'TIMED_OUT hold carries detail code terminal_in_progress');
 select throws_ok($$select public.begin_square_terminal_checkout(
   '29600000-0000-4000-8000-000000000033', 4800, 'dev', null)$$, 'P0001',
-  'A card payment for this booking timed out on the Terminal and may still go through. Check the Terminal first, or try again ten minutes after it was sent.',
+  'A card payment for this booking timed out on the Terminal and may still go through. Check the Terminal, then confirm it on Today ten minutes after it was sent.',
   'a second Terminal Card press is refused while TIMED_OUT is under ten minutes old');
 select ok(
   ((select res from timed_out_reply) ? 'error')
@@ -137,7 +155,7 @@ select results_eq(
   $$values ('Paid in Full'::text, 'card'::text, 48::numeric, 'Completed'::text)$$,
   'booking row reflects the late card payment after TIMED_OUT');
 
--- Aged TIMED_OUT (>10 min) releases cash; subsequent late COMPLETED records already_paid and keeps cash.
+-- Aged TIMED_OUT (>10 min) releases cash once confirmed; subsequent late COMPLETED records already_paid and keeps cash.
 create temp table timed_out_old as
   select public.begin_square_terminal_checkout(
     '29600000-0000-4000-8000-000000000034', 4700, 'dev', null) as id;
@@ -145,8 +163,11 @@ select public.record_square_terminal_checkout(
   (select id from timed_out_old), 'sq_to_old', 'CANCELED', '', null, 'cancelled: TIMED_OUT');
 update public.square_terminal_checkouts set created_at = now() - interval '11 minutes'
   where id = (select id from timed_out_old);
+select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000034')$$, 'P0001', null,
+  'cash is refused after a TIMED_OUT attempt passes ten minutes unconfirmed');
+select is(public.confirm_square_terminal_checked((select id from timed_out_old), null), 'checked', 'staff confirm the timed-out one');
 select lives_ok($$execute take_cash('29600000-0000-4000-8000-000000000034')$$,
-  'cash succeeds once a TIMED_OUT attempt passes ten minutes');
+  'cash succeeds once staff confirm a TIMED_OUT attempt');
 select is((public.record_square_terminal_checkout(
   (select id from timed_out_old), 'sq_to_old', 'COMPLETED', 'pay_to_old', 4700, ''))->>'outcome',
   'already_paid', 'late COMPLETED on aged TIMED_OUT after cash is flagged already_paid');
@@ -164,6 +185,7 @@ select public.record_square_terminal_checkout(
   (select id from aged_with_error), 'sq_age_err', 'IN_PROGRESS', '', null, 'square_unreachable');
 update public.square_terminal_checkouts set created_at = now() - interval '11 minutes'
   where id = (select id from aged_with_error);
+select public.confirm_square_terminal_checked((select id from aged_with_error), null);
 select public.begin_square_terminal_checkout('29600000-0000-4000-8000-000000000035', 4600, 'dev', null);
 
 create temp table aged_empty_error as
@@ -173,6 +195,7 @@ select public.record_square_terminal_checkout(
   (select id from aged_empty_error), 'sq_age_empty', 'IN_PROGRESS', '', null, '');
 update public.square_terminal_checkouts set created_at = now() - interval '11 minutes'
   where id = (select id from aged_empty_error);
+select public.confirm_square_terminal_checked((select id from aged_empty_error), null);
 select public.begin_square_terminal_checkout('29600000-0000-4000-8000-000000000036', 4500, 'dev', null);
 
 select results_eq(
@@ -197,7 +220,7 @@ select results_eq(
 -- A non-COMPLETED settling marker must never bypass the hold trigger.
 select set_config('app.square_terminal_settling_checkout', (select id::text from aged_with_error), true);
 select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000035')$$, 'P0001',
-  'A card payment for this booking is still on the Terminal. Cancel it first. If it will not cancel, try again ten minutes after it was sent.',
+  'A card payment for this booking is still on the Terminal. Cancel it first. If it will not cancel, check the Terminal and confirm it on Today ten minutes after it was sent.',
   'settling marker fails closed when the referenced attempt is not COMPLETED');
 select set_config('app.square_terminal_settling_checkout', '', true);
 
@@ -213,6 +236,21 @@ select results_eq(
   $$values ('Paid in Full'::text, 'card'::text, 46::numeric, 'Completed'::text)$$,
   'booking row reflects the late card payment on the expired attempt');
 
+select is(public.confirm_square_terminal_checked((select id from aged_with_error), null),
+  'resolved', 'a payment Square has settled cannot be confirmed as unpaid');
+
+-- Today only offers the check for a dog that is ready to go home, so an
+-- unconfirmed attempt must not lock the payment of a booking in any other state.
+update public.bookings set status='Ready for collection', payment='Due at Pick-up' where id='29600000-0000-4000-8000-000000000031';
+create temp table left_ready as
+  select public.begin_square_terminal_checkout('29600000-0000-4000-8000-000000000031', 4700, 'dev', null) as id;
+update public.square_terminal_checkouts set created_at = now() - interval '11 minutes' where id = (select id from left_ready);
+update public.bookings set status='Completed' where id='29600000-0000-4000-8000-000000000031';
+select lives_ok($$execute take_cash('29600000-0000-4000-8000-000000000031')$$,
+  'an old unconfirmed attempt never locks a booking that has left Ready for collection');
+
+select ok(not has_function_privilege('authenticated','public.confirm_square_terminal_checked(uuid,uuid)','execute'),
+  'staff confirm through the Edge Function only');
 select ok(not has_function_privilege('authenticated','public.hold_payment_while_on_terminal()','execute'),
   'the trigger function cannot be called directly');
 select ok(

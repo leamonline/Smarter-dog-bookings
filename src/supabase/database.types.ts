@@ -3823,6 +3823,8 @@ export type Database = {
           outcome: string | null
           square_checkout_id: string | null
           square_payment_id: string | null
+          staff_checked_at: string | null
+          staff_checked_by: string | null
           status: string
           taken_pence: number | null
           updated_at: string
@@ -3839,6 +3841,8 @@ export type Database = {
           outcome?: string | null
           square_checkout_id?: string | null
           square_payment_id?: string | null
+          staff_checked_at?: string | null
+          staff_checked_by?: string | null
           status?: string
           taken_pence?: number | null
           updated_at?: string
@@ -3855,6 +3859,8 @@ export type Database = {
           outcome?: string | null
           square_checkout_id?: string | null
           square_payment_id?: string | null
+          staff_checked_at?: string | null
+          staff_checked_by?: string | null
           status?: string
           taken_pence?: number | null
           updated_at?: string
@@ -5094,6 +5100,10 @@ export type Database = {
       }
       confirm_customer_booking: {
         Args: { p_booking_id: string }
+        Returns: string
+      }
+      confirm_square_terminal_checked: {
+        Args: { p_checkout_id: string; p_staff_user_id: string }
         Returns: string
       }
       create_customer_booking_group: {

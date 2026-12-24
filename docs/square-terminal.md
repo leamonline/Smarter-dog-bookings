@@ -22,19 +22,19 @@ is recorded straight away as before.
 | Piece | What it does |
 |---|---|
 | `public.square_terminal_checkouts` | One row per attempt. Staff can read it; only the service role writes. One open attempt per booking (unique partial index) |
-| `begin_square_terminal_checkout` | Locks the booking, refuses one that is not Ready for collection, already Paid in Full, or held by an open or `TIMED_OUT` attempt younger than ten minutes, lazily expires aged open attempts (`created_at <= now() - interval '10 minutes'`) to `FAILED` with an `expired:` prefix so the unique index clears, and opens the new attempt. Stable `DETAIL` codes: `terminal_bad_amount`, `terminal_booking_not_found`, `terminal_not_ready`, `terminal_already_paid`, `terminal_in_progress` |
+| `begin_square_terminal_checkout` | Locks the booking, refuses one that is not Ready for collection, already Paid in Full, or held by an open or `TIMED_OUT` attempt staff have not confirmed, closes open attempts staff have confirmed as `FAILED` with an `expired:` prefix so the unique index clears, and opens the new attempt. Stable `DETAIL` codes: `terminal_bad_amount`, `terminal_booking_not_found`, `terminal_not_ready`, `terminal_already_paid`, `terminal_in_progress` |
 | `record_square_terminal_checkout` | Acquires locks in canonical order (`bookings FOR UPDATE`, then `square_terminal_checkouts FOR UPDATE`), records what Square says, and settles the booking the first time it reads `COMPLETED`. Safe to call any number of times, in any order. A finished attempt never reopens, but a late `COMPLETED` always wins, so money Square took always reaches the booking. Keeps all three settlement guards from `20261221210000`, protects `cancelled: TIMED_OUT`, `cancelled: ...`, and `expired:` error markers from non-`COMPLETED` overwrites, and adds `error` and `created_at` to its return JSON |
-| `hold_payment_while_on_terminal` | Trigger on `bookings`. Refuses to mark a booking Paid in Full while an open attempt or a `CANCELED` (`TIMED_OUT`) attempt younger than ten minutes exists on it. `DETAIL` code `terminal_in_progress` |
-| `square-terminal` Edge Function | Staff only. `config`, `start`, `status`, `cancel`, `find` (the latest attempt for one booking) and `open` (every open or active `TIMED_OUT` attempt holding a booking within ten minutes). Returns additive `cancelReason`, `expired`, and `holdExpiresAt` fields. `status` (**Check again**) still re-queries Square for `TIMED_OUT` and `expired:` rows so a late `COMPLETED` can be recovered; `cancel` never calls Square cancel on them. The attempt id is the Square idempotency key and `reference_id`, so a lost answer is resent without charging twice |
+| `confirm_square_terminal_checked` | Service role only. Stamps `staff_checked_at` and `staff_checked_by` on an unresolved attempt at least ten minutes old. Returns `checked`, `too_soon`, `resolved` or `not_found`. Safe to repeat |
+| `hold_payment_while_on_terminal` | Trigger on `bookings`. Refuses to mark a booking Paid in Full while an open or `CANCELED` (`TIMED_OUT`) attempt on it has not been confirmed by staff. For a booking that is not Ready for collection the hold ends by itself after ten minutes. `DETAIL` code `terminal_in_progress` |
+| `square-terminal` Edge Function | Staff only. `config`, `start`, `status`, `cancel`, `find` (the latest attempt for one booking), `open` (every open or `TIMED_OUT` attempt staff have not confirmed, whatever its age) and `checked` (staff looked at the Terminal and the card was not charged). `checked` asks Square once more first, takes an attempt it still has open off the Terminal, and shows a payment if Square reports one. If Square does not answer, the staff check still counts. Returns additive `cancelReason`, `expired`, and `holdExpiresAt` fields. `status` (**Check again**) still re-queries Square for `TIMED_OUT` and `expired:` rows so a late `COMPLETED` can be recovered; `cancel` never calls Square cancel on them. The attempt id is the Square idempotency key and `reference_id`, so a lost answer is resent without charging twice |
 | `square-deposit-webhook` | Also hears `terminal.checkout.updated` and calls the same record function, normalising `cancel_reason` to uppercase `cancelled: <REASON>`. Whichever of the phone's poll and the webhook arrives first settles the booking; the other changes nothing |
-| iPhone (`StaffTerminal.swift`) | Shows "Waiting for card on the Terminal… £47" with **Cancel card payment**, then the result. Shows a dedicated timed-out warning (never "Nothing was taken.") on `TIMED_OUT` and `expired:` attempts, stops polling, offers **Check again**, and reveals **Take payment another way** once the ten-minute hold passes. Polls every 2 seconds for up to about 5 minutes (stopping at `holdExpiresAt`) |
+| iPhone (`StaffTerminal.swift`) | Shows "Waiting for card on the Terminal… £47" with **Cancel card payment**, then the result. Shows a dedicated timed-out warning (never "Nothing was taken.") on `TIMED_OUT` and `expired:` attempts, stops polling, offers **Check again**, and ten minutes after sending offers **Not paid on the Terminal**. Polls every 2 seconds for up to about 5 minutes (stopping at `holdExpiresAt`) |
 | Website (`engine/squareTerminal.ts`, `supabase/hooks/useSquareTerminal.ts`, `CheckoutChain.jsx`) | The same wait, Cancel, timed-out/expired hold state, **Check again** and result on the dog's card, with the same rules (the engine mirrors the Swift). It writes no booking itself: Realtime moves the dog to Collected once the server has settled it. Offline or sample mode means switched off |
 
 ### One payment at a time
 
-While a card is on the Terminal, or has timed out within the last ten minutes,
-no screen can record another payment or start a second Terminal attempt for that
-booking. Square documents that a timed-out checkout can still transition from
+While a card is on the Terminal, or has timed out, no screen can record another
+payment or start a second Terminal attempt for that booking. Square documents that a timed-out checkout can still transition from
 `CANCELED` (`TIMED_OUT`) to `COMPLETED` if the reader was completing payment as
 the timeout landed, so `TIMED_OUT` keeps the hold and never says "Nothing was
 taken." `BUYER_CANCELED` and `SELLER_CANCELED` still release the hold straight
@@ -46,11 +46,21 @@ the pay buttons. A screen that is already open and in use does not change until
 one of those happens; the database still refuses the payment.
 
 The hold lets go when Square confirms a non-timeout cancellation (`BUYER_CANCELED`,
-`SELLER_CANCELED`), when a card fails definitively, or ten minutes after
-`created_at` (never `updated_at`, which polling advances). Both aged open
-attempts and unresolved `TIMED_OUT` attempts auto-expire at ten minutes so an
-outage at Square cannot strand the till. On the next Terminal **Card** press
-after minute ten, `begin_square_terminal_checkout` marks the aged open row
+`SELLER_CANCELED`), when a card fails definitively, or when staff say they have
+checked. The owner chose this on 24 December 2026: time alone does not bring the
+pay buttons back, because silence is not proof that the card was not charged.
+
+Ten minutes after `created_at` (never `updated_at`, which polling advances),
+every screen, including one that has just been reloaded, says "We still don't
+know if the card went through. Check the Terminal." Staff look for the amount on
+the Terminal, then press **Check again** if it went through or **Not paid on the
+Terminal** if it did not. One confirmation clears it for every screen. It works
+with Square down or the Terminal switched off, so an outage cannot strand the
+till. Today only offers it for a dog that is Ready for collection, so for a
+booking in any other status the hold ends by itself after ten minutes.
+
+On the next Terminal **Card** press after a confirmation,
+`begin_square_terminal_checkout` marks the open row
 `FAILED` with an `expired:` prefix so the one-open partial unique index clears;
 if Square later reports `COMPLETED`, `record_square_terminal_checkout` still
 records it (settling if unpaid or flagging `already_paid` if paid another way).
@@ -181,8 +191,9 @@ rolled-back database check in [migrations.md](migrations.md). The existing
 deposit flow was not re-run.
 
 Two gaps were found, and are **fixed in code on #1537 but not yet on staging**.
-The fixes need `20261222020000` and a new `square-terminal` deployment there,
-then the second-screen and lost-answer cases above run again:
+The fixes, and the check staff now make after ten minutes, need `20261222020000`
+and a new deployment of both functions there. Then run the second-screen,
+lost-answer and timeout cases above again, plus **Not paid on the Terminal**:
 
 1. **Double payment from a second screen.** Another screen, or the same page
    after a reload, still offered Cash, and the database accepted it. The

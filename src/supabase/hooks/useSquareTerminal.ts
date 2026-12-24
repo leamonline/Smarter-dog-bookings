@@ -29,6 +29,7 @@ import { logger } from "../../lib/logger";
 import { invokeWithSessionRetry } from "./inbox/helpers";
 import {
   NEVER_SENT,
+  TERMINAL_CHECKED,
   TERMINAL_MAX_POLLS,
   TERMINAL_POLL_MS,
   applyTerminalCancelReply,
@@ -37,6 +38,7 @@ import {
   isTerminalAttemptOpen,
   newTerminalAttempt,
   readOpenTerminalAttempts,
+  readTerminalCheck,
   readTerminalLookup,
   readTerminalReply,
   shouldPollTerminal,
@@ -91,6 +93,11 @@ export interface SquareTerminal {
   cancel: (bookingId: string) => Promise<void>;
   /** Ask again after an answer we could not read. */
   checkAgain: (bookingId: string) => Promise<void>;
+  /**
+   * Staff looked at the Terminal and the card was not charged, so the pay
+   * buttons return on every screen. False when it could not be saved.
+   */
+  confirmChecked: (bookingId: string) => Promise<boolean>;
   /**
    * Clear an attempt that is no longer on the Terminal (finished, or unknown
    * after staff have looked at the Terminal) so the pay buttons show again.
@@ -276,8 +283,22 @@ export function useSquareTerminal({
     await poll(bookingId);
   }, [absorb, invoke, lookUp, poll]);
 
+  const confirmChecked = useCallback(async (bookingId: string) => {
+    const checkoutId = attemptsRef.current[bookingId]?.checkoutId;
+    if (!invoke || !checkoutId) return false;
+    const { status, body } = await invoke({ action: "checked", checkoutId });
+    const check = readTerminalCheck(status, body);
+    if (check.kind === "failed") return false;
+    const current = attemptsRef.current[bookingId];
+    if (check.kind === "answered") absorb(bookingId, check.reply);
+    else if (current) put(bookingId, { ...current, phase: { kind: "notTaken", reason: TERMINAL_CHECKED } });
+    return true;
+  }, [absorb, invoke, put]);
+
+  // Not gated on `enabled`: after a refused payment staff must be able to see
+  // and clear what holds the booking, even once the Terminal is switched off.
   const refresh = useCallback(async () => {
-    if (!invoke || !enabled) return;
+    if (!invoke || !active) return;
     const { status, body } = await invoke({ action: "open" });
     if (!mounted.current) return;
     for (const { bookingId, reply } of readOpenTerminalAttempts(status, body)) {
@@ -290,7 +311,7 @@ export function useSquareTerminal({
       absorb(bookingId, reply);
       void poll(bookingId);
     }
-  }, [absorb, enabled, invoke, poll, put]);
+  }, [absorb, active, invoke, poll, put]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -314,5 +335,5 @@ export function useSquareTerminal({
 
   const attemptFor = useCallback((bookingId: string) => attempts[bookingId] ?? null, [attempts]);
 
-  return { enabled: enabled && !!invoke, attemptFor, start, cancel, checkAgain, dismiss, refresh };
+  return { enabled: enabled && !!invoke, attemptFor, start, cancel, checkAgain, confirmChecked, dismiss, refresh };
 }

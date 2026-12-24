@@ -136,7 +136,7 @@ export function isTimedOutAttempt(row: { status: string; error?: string | null }
   return row.status === "CANCELED" && cancelReasonFromError(row.error) === "TIMED_OUT";
 }
 
-/** True when an aged open attempt was auto-expired to FAILED after the 10-minute hold. */
+/** True when an aged open attempt was closed as FAILED (`expired:`) after staff confirmed it. */
 export function isExpiredAttempt(row: { status: string; error?: string | null }): boolean {
   return row.status === "FAILED" &&
     typeof row.error === "string" &&

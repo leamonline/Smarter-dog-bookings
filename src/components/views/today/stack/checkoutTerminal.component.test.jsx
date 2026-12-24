@@ -20,6 +20,7 @@ function fakeTerminal({ enabled = true, attempt = null } = {}) {
     start: vi.fn(async () => {}),
     cancel: vi.fn(async () => {}),
     checkAgain: vi.fn(async () => {}),
+    confirmChecked: vi.fn(async () => true),
     dismiss: vi.fn(),
   };
 }
@@ -158,7 +159,7 @@ describe("check-out with the card Terminal", () => {
     expect(onCollect).toHaveBeenCalledWith({ method: "card", amountDue: 42 });
   });
 
-  it("holds the card on TIMED_OUT until 10 minutes pass, then reveals Take payment another way", () => {
+  it("holds the card on TIMED_OUT until 10 minutes pass, then asks staff to confirm they checked it", () => {
     vi.useFakeTimers();
     try {
       const now = new Date("2026-12-23T14:20:00.000Z");
@@ -175,7 +176,7 @@ describe("check-out with the card Terminal", () => {
       expect(screen.queryByLabelText(/Card £42/)).toBeNull();
       expect(screen.queryByLabelText("Cancel card payment — Biscuit")).toBeNull();
       expect(screen.queryByLabelText("Card taken another way — Biscuit")).toBeNull();
-      expect(screen.queryByLabelText("Take payment another way — Biscuit")).toBeNull();
+      expect(screen.queryByLabelText("Not paid on the Terminal — Biscuit")).toBeNull();
 
       fireEvent.click(screen.getByLabelText("Check again — Biscuit"));
       expect(terminal.checkAgain).toHaveBeenCalledWith(BOOKING);
@@ -184,26 +185,39 @@ describe("check-out with the card Terminal", () => {
       act(() => {
         vi.advanceTimersByTime(60_000);
       });
-      fireEvent.click(screen.getByLabelText("Take payment another way — Biscuit"));
-      expect(terminal.dismiss).toHaveBeenCalledWith(BOOKING);
+      expect(screen.queryByLabelText(/Cash £42/)).toBeNull();
+      expect(screen.queryByLabelText("Take payment another way — Biscuit")).toBeNull();
+      expect(screen.getByLabelText("Not paid on the Terminal — Biscuit")).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("shows expired copy and Take payment another way immediately when expired is true", () => {
+  it("asks for the check straight away on a screen opened after ten minutes", () => {
     const terminal = fakeTerminal({
       attempt: attempt({ kind: "timedOut", holdExpiresAt: "2026-12-23T14:10:00.000Z", expired: true }),
     });
     renderChain(terminal);
     expect(screen.getByRole("status").textContent).toBe(
-      "This payment hold expired after 10 minutes. Check the Terminal before taking another payment.",
+      "We still don't know if the card went through. Check the Terminal.",
     );
     expect(screen.getByRole("status").textContent).not.toMatch(/Nothing was taken/i);
     expect(screen.queryByLabelText("Cancel card payment — Biscuit")).toBeNull();
     fireEvent.click(screen.getByLabelText("Check again — Biscuit"));
     expect(terminal.checkAgain).toHaveBeenCalledWith(BOOKING);
-    fireEvent.click(screen.getByLabelText("Take payment another way — Biscuit"));
-    expect(terminal.dismiss).toHaveBeenCalledWith(BOOKING);
+    expect(screen.queryByLabelText("Take payment another way — Biscuit")).toBeNull();
+    expect(screen.queryByLabelText(/Cash £42/)).toBeNull();
+    fireEvent.click(screen.getByLabelText("Not paid on the Terminal — Biscuit"));
+    expect(terminal.confirmChecked).toHaveBeenCalledWith(BOOKING);
+    expect(terminal.dismiss).not.toHaveBeenCalled();
+  });
+
+  it("says so when the check could not be saved", async () => {
+    const terminal = fakeTerminal({ attempt: attempt({ kind: "timedOut", holdExpiresAt: null, expired: true }) });
+    terminal.confirmChecked.mockResolvedValue(false);
+    renderChain(terminal);
+    fireEvent.click(screen.getByLabelText("Not paid on the Terminal — Biscuit"));
+    expect((await screen.findByRole("alert")).textContent).toBe("That wasn't saved. Try again.");
+    expect(screen.queryByLabelText(/Cash £42/)).toBeNull();
   });
 });

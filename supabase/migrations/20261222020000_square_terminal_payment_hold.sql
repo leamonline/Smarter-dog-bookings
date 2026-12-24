@@ -1,5 +1,5 @@
--- Square Terminal: payment hold on active and timed-out attempts, plus
--- ten-minute auto-expiry for aged open holds (follows 20261221210000).
+-- Square Terminal: payment hold on open and timed-out attempts, released by
+-- Square or by staff who have checked the Terminal (follows 20261221210000).
 --
 -- 1. A second till, or the same page after a reload, could mark a booking paid
 --    in cash while its card payment was still live on the counter Terminal, and
@@ -8,17 +8,18 @@
 --    attempt for it is held, whichever screen or function is writing.
 -- 2. Square documents that a timed-out checkout (`CANCELED` with
 --    `cancel_reason = TIMED_OUT`) can still transition to `COMPLETED` if the
---    reader was completing payment as the timeout hit. A `TIMED_OUT` attempt
---    therefore keeps the payment hold (both for other payment methods and for
---    a second Terminal Card attempt) until ten minutes after `created_at`.
---    `BUYER_CANCELED` and `SELLER_CANCELED` continue to release the hold.
--- 3. Ten minutes after `created_at` (immutable — never `updated_at`, which
---    polling advances), aged open attempts (`PENDING`, `IN_PROGRESS`,
---    `CANCEL_REQUESTED`) and unresolved `TIMED_OUT` attempts auto-expire so an
---    outage or stalled checkout can never strand the till. The trigger and
---    `begin_square_terminal_checkout` stop holding at ten minutes, and
---    `begin_square_terminal_checkout` transitions aged open rows to `FAILED`
+--    reader was completing payment as the timeout hit, so `TIMED_OUT` keeps the
+--    hold. `BUYER_CANCELED` and `SELLER_CANCELED` release it.
+-- 3. Silence is not proof that the card was not charged, so time alone never
+--    releases the hold for a dog that is ready to go home. From ten minutes
+--    after `created_at` (never `updated_at`, which polling advances), staff can
+--    confirm they checked the Terminal: `confirm_square_terminal_checked`
+--    stamps `staff_checked_at` and the hold lets go. It needs nothing from
+--    Square, so an outage there cannot strand the till. The next
+--    `begin_square_terminal_checkout` closes a confirmed open row as `FAILED`
 --    with an `expired:` prefix so the one-open partial unique index clears.
+--    Today only offers that step for a dog in Ready for collection, so in any
+--    other status the hold still ends by itself after ten minutes.
 -- 4. `record_square_terminal_checkout` acquires locks in the canonical order
 --    `bookings FOR UPDATE` then `square_terminal_checkouts FOR UPDATE`
 --    (matching `begin_square_terminal_checkout` and the trigger) so expiry
@@ -31,6 +32,10 @@
 --
 -- Additive and idempotent. Touches no booking gate, capacity rule or policy.
 
+alter table public.square_terminal_checkouts
+  add column if not exists staff_checked_at timestamptz,
+  add column if not exists staff_checked_by uuid;
+
 create or replace function public.hold_payment_while_on_terminal()
 returns trigger
 language plpgsql
@@ -39,6 +44,7 @@ set search_path = ''
 as $$
 declare
   v_hold_status text;
+  v_aged boolean;
 begin
   -- Allow Square's own verified COMPLETED settlement in
   -- record_square_terminal_checkout to reach the booking even when a
@@ -58,11 +64,12 @@ begin
     return new;
   end if;
 
-  select status
-    into v_hold_status
+  select status, created_at <= now() - interval '10 minutes'
+    into v_hold_status, v_aged
     from public.square_terminal_checkouts
    where booking_id = new.id
-     and created_at > now() - interval '10 minutes'
+     and staff_checked_at is null
+     and (created_at > now() - interval '10 minutes' or old.status = 'Ready for collection')
      and (
        status in ('PENDING', 'IN_PROGRESS', 'CANCEL_REQUESTED')
        or (status = 'CANCELED' and upper(trim(coalesce(error, ''))) = 'CANCELLED: TIMED_OUT')
@@ -73,11 +80,15 @@ begin
    limit 1;
 
   if found then
-    if v_hold_status = 'CANCELED' then
-      raise exception 'A card payment for this booking timed out on the Terminal and may still go through. Check the Terminal first, or try again ten minutes after it was sent.'
+    if v_aged then
+      raise exception 'We still do not know whether the Terminal took this card payment. Check the Terminal, then confirm it on Today.'
         using errcode = 'P0001', detail = 'terminal_in_progress';
     end if;
-    raise exception 'A card payment for this booking is still on the Terminal. Cancel it first. If it will not cancel, try again ten minutes after it was sent.'
+    if v_hold_status = 'CANCELED' then
+      raise exception 'A card payment for this booking timed out on the Terminal and may still go through. Check the Terminal, then confirm it on Today ten minutes after it was sent.'
+        using errcode = 'P0001', detail = 'terminal_in_progress';
+    end if;
+    raise exception 'A card payment for this booking is still on the Terminal. Cancel it first. If it will not cancel, check the Terminal and confirm it on Today ten minutes after it was sent.'
       using errcode = 'P0001', detail = 'terminal_in_progress';
   end if;
   return new;
@@ -94,10 +105,9 @@ create trigger trg_hold_payment_while_on_terminal
   execute function public.hold_payment_while_on_terminal();
 
 -- ------------------------------------------------------------
--- Begin: lock the booking, check it can be paid, expire any aged open
--- attempts (created_at <= now() - 10 min) so the unique index clears,
--- refuse active open or TIMED_OUT attempts younger than ten minutes,
--- then open one attempt.
+-- Begin: lock the booking, check it can be paid, close any open attempt
+-- staff have confirmed so the unique index clears, refuse any other open
+-- or TIMED_OUT attempt whatever its age, then open one attempt.
 -- ------------------------------------------------------------
 create or replace function public.begin_square_terminal_checkout(
   p_booking_id uuid,
@@ -112,6 +122,7 @@ as $$
 declare
   v_booking record;
   v_hold_status text;
+  v_aged boolean;
   v_id uuid;
 begin
   if p_amount_pence is null or p_amount_pence < 1 or p_amount_pence > 99900 then
@@ -131,7 +142,7 @@ begin
     raise exception 'This booking is already paid.' using errcode = 'P0001', detail = 'terminal_already_paid';
   end if;
 
-  -- Auto-expire aged open attempts before checking the hold and inserting,
+  -- Close open attempts staff have confirmed before checking the hold and inserting,
   -- releasing square_terminal_checkouts_one_open under the booking lock.
   -- Always lead with 'expired:' so clients never show "Nothing was taken."
   update public.square_terminal_checkouts
@@ -143,13 +154,13 @@ begin
          updated_at = now()
    where booking_id = p_booking_id
      and status in ('PENDING', 'IN_PROGRESS', 'CANCEL_REQUESTED')
-     and created_at <= now() - interval '10 minutes';
+     and staff_checked_at is not null;
 
-  select status
-    into v_hold_status
+  select status, created_at <= now() - interval '10 minutes'
+    into v_hold_status, v_aged
     from public.square_terminal_checkouts
    where booking_id = p_booking_id
-     and created_at > now() - interval '10 minutes'
+     and staff_checked_at is null
      and (
        status in ('PENDING', 'IN_PROGRESS', 'CANCEL_REQUESTED')
        or (status = 'CANCELED' and upper(trim(coalesce(error, ''))) = 'CANCELLED: TIMED_OUT')
@@ -160,8 +171,12 @@ begin
    limit 1;
 
   if found then
+    if v_aged then
+      raise exception 'We still do not know whether the Terminal took this card payment. Check the Terminal, then confirm it on Today.'
+        using errcode = 'P0001', detail = 'terminal_in_progress';
+    end if;
     if v_hold_status = 'CANCELED' then
-      raise exception 'A card payment for this booking timed out on the Terminal and may still go through. Check the Terminal first, or try again ten minutes after it was sent.'
+      raise exception 'A card payment for this booking timed out on the Terminal and may still go through. Check the Terminal, then confirm it on Today ten minutes after it was sent.'
         using errcode = 'P0001', detail = 'terminal_in_progress';
     end if;
     raise exception 'This booking is already waiting on the Terminal.'
@@ -317,6 +332,59 @@ begin
 end;
 $$;
 
+-- ------------------------------------------------------------
+-- Confirm: staff looked at the Terminal and the card was not charged.
+-- Same lock order as begin and record. Returns checked | too_soon |
+-- resolved (Square already answered) | not_found. Safe to repeat.
+-- ------------------------------------------------------------
+create or replace function public.confirm_square_terminal_checked(
+  p_checkout_id uuid,
+  p_staff_user_id uuid
+) returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_booking_id uuid;
+  v_row public.square_terminal_checkouts%rowtype;
+begin
+  select booking_id into v_booking_id
+    from public.square_terminal_checkouts where id = p_checkout_id;
+  if not found then
+    return 'not_found';
+  end if;
+  perform 1 from public.bookings where id = v_booking_id for update;
+  select * into v_row
+    from public.square_terminal_checkouts where id = p_checkout_id for update;
+  if not found then
+    return 'not_found';
+  end if;
+
+  if v_row.status = 'COMPLETED' then
+    return 'resolved';
+  end if;
+  if v_row.staff_checked_at is not null then
+    return 'checked';
+  end if;
+  if v_row.status not in ('PENDING', 'IN_PROGRESS', 'CANCEL_REQUESTED')
+     and not (v_row.status = 'CANCELED' and upper(trim(coalesce(v_row.error, ''))) = 'CANCELLED: TIMED_OUT') then
+    return 'resolved';
+  end if;
+  if v_row.created_at > now() - interval '10 minutes' then
+    return 'too_soon';
+  end if;
+
+  update public.square_terminal_checkouts
+     set staff_checked_at = now(), staff_checked_by = p_staff_user_id, updated_at = now()
+   where id = p_checkout_id;
+  return 'checked';
+end;
+$$;
+
+revoke execute on function public.confirm_square_terminal_checked(uuid, uuid)
+  from public, anon, authenticated;
+grant execute on function public.confirm_square_terminal_checked(uuid, uuid) to service_role;
 revoke execute on function public.begin_square_terminal_checkout(uuid, integer, text, uuid)
   from public, anon, authenticated;
 revoke execute on function public.record_square_terminal_checkout(uuid, text, text, text, integer, text)
