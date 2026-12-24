@@ -3,6 +3,8 @@
 // mutations live in the shared panel used by all profile cards.
 // the heavyweight flows (chain booking, photo gallery) are sibling
 // modals that only mount when staff open them.
+import { AboutDog, DogProfile, HandlingAlerts } from "./dog-card/DogProfile.jsx";
+import { useGroomingHistory } from "./dog-card/useGroomingHistory.js";
 import { StaffCare } from "../StaffCare.jsx";
 import { useState, useMemo, useEffect } from "react";
 import { SIZE_THEME, SIZE_FALLBACK } from "../../constants/index";
@@ -23,7 +25,7 @@ import {
   useDogEditForm,
   calcAge,
 } from "./dog-card/index.js";
-import { titleCase } from "./dog-card/helpers.js";
+import { currentAppointment, titleCase } from "./dog-card/helpers.js";
 import { TrustedHumansPanel } from "./shared/TrustedHumansPanel.jsx";
 import { useToast } from "../../contexts/ToastContext.jsx";
 import { useStaffDogPhotoUpload } from "../../supabase/hooks/useStaffDogPhotoUpload";
@@ -36,6 +38,8 @@ export function DogCardModal({
   onClose,
   onOpenHuman,
   onOpenBooking,
+  onNewBooking,
+  onRepeat,
   dogs,
   humans = {},
   onUpdateDog,
@@ -150,7 +154,14 @@ export function DogCardModal({
 
   const sizeTheme = SIZE_THEME[resolvedDog.size] || SIZE_FALLBACK;
 
-  const displayAlerts = isEditing ? editAlerts : resolvedDog.alerts || [];
+  const visits = useGroomingHistory(isLoadingDog || notFound ? null : resolvedDog.id, fetchBookingHistoryForDog);
+  const [discard, setDiscard] = useState(false);
+  const [notesOnly, setNotesOnly] = useState(false);
+  const requestClose = () => isEditing ? setDiscard(true) : onClose();
+  const enterEdit = (notes) => {
+    setNotesOnly(notes);
+    setIsEditing(true);
+  };
 
   // Staff add or replace the dog's photo on the owner's behalf. Upload first,
   // then point the dog at it; if that save fails the new upload is deleted, and
@@ -192,19 +203,36 @@ export function DogCardModal({
   if (isLoadingDog) return <DogCardLoading onClose={onClose} />;
   if (notFound) return <DogCardNotFound onClose={onClose} />;
 
+  const current = currentAppointment(resolvedDog, visits.history, bookingsByDate);
+  const trustedHumans = (
+    <TrustedHumansPanel
+      human={owner}
+      humans={humans}
+      onClose={onClose}
+      onOpenHuman={onOpenHuman}
+      onUpdateHuman={onUpdateHuman}
+      onAddHuman={onAddHuman}
+      findHumanByFullName={findHumanByFullName}
+      searchHumansByTerm={searchHumansByTerm}
+      embedded={!isEditing}
+      className={isEditing ? "mb-3" : ""}
+      missingHumanMessage="Set an owner on this dog before adding a trusted human."
+    />
+  );
+
   return (
     <>
     <ModalShell
-      onClose={onClose}
+      onClose={requestClose}
       titleId="dog-card-title"
-      accent={sizeTheme.primary}
-      widthClass="w-[min(520px,95vw)]"
+      rootClassName="focus-visible:outline-1! focus-visible:outline-brand-cyan! focus-visible:outline-offset-0!"
+      widthClass="w-[min(640px,95vw)]"
       maxHeightClass="max-h-[90vh]"
-      bodyClassName="px-4 pt-1 pb-2"
+      bodyClassName="px-4 sm:px-6 pt-1 pb-4 text-brand-ink [overflow-wrap:anywhere]"
       header={
         <DogCardHeader
           titleId="dog-card-title"
-          isEditing={isEditing}
+          isEditing={isEditing && !notesOnly}
           resolvedDog={resolvedDog}
           displayAge={displayAge}
           editName={editName}
@@ -215,20 +243,10 @@ export function DogCardModal({
           setEditDobMonth={setEditDobMonth}
           editDobYear={editDobYear}
           setEditDobYear={setEditDobYear}
-          sizeTheme={sizeTheme}
-          ownerLabel={ownerLabel}
-          onOpenOwner={
-            ownerOpenValue
-              ? () => {
-                  onClose();
-                  onOpenHuman?.(ownerOpenValue);
-                }
-              : undefined
-          }
-          onClose={onClose}
-          onEnterEdit={() => setIsEditing(true)}
+          onClose={requestClose}
+          onEnterEdit={isEditing ? undefined : () => enterEdit(false)}
           onOpenGallery={() => setShowGallery(true)}
-          onPhotoFile={onUpdateDog ? handlePhotoFile : undefined}
+          onPhotoFile={!isEditing && onUpdateDog ? handlePhotoFile : undefined}
           photoBusy={photoBusy}
           incomplete={
             !resolvedDog.size ||
@@ -243,7 +261,7 @@ export function DogCardModal({
           <>
             <DogCardActions
               isEditing={isEditing}
-              onSave={handleSave}
+              onSave={() => handleSave(notesOnly)}
               onCancel={handleCancel}
             />
             {/* Archive (primary, reversible) + permanent delete (secondary).
@@ -251,7 +269,7 @@ export function DogCardModal({
                 booking history and groom photos; delete is the irreversible
                 removal (moved here in task 4 of the May 2026 review pass —
                 bulk delete from the /dogs grid was too easy to mis-fire). */}
-            {(onUpdateDog || onDeleteDog) && (
+            {!notesOnly && (onUpdateDog || onDeleteDog) && (
               <div className="px-6 pb-4 -mt-1 bg-white flex items-center gap-4">
                 {onUpdateDog && (
                   <button
@@ -282,7 +300,8 @@ export function DogCardModal({
       }
     >
       <div>
-        <StaffCare dogId={resolvedDog.id} manage />
+        {(!isEditing || notesOnly) && <HandlingAlerts dog={resolvedDog} />}
+        <StaffCare dogId={resolvedDog.id} bookingId={current?.id} manage />
         {!isEditing && (
           <ConfirmReportedSize
             dog={resolvedDog}
@@ -293,15 +312,8 @@ export function DogCardModal({
             }
           />
         )}
-        <DogDetailsSection
-          isEditing={isEditing}
-          resolvedDog={resolvedDog}
-          ownerLabel={ownerLabel}
-          ownerOpenValue={ownerOpenValue}
-          owner={owner}
-          hasLinkedOwner={hasLinkedOwner}
-          onClose={onClose}
-          onOpenHuman={onOpenHuman}
+        {isEditing && <DogDetailsSection
+          notesOnly={notesOnly}
           editOwnerLabel={editOwnerLabel}
           showOwnerSearch={showOwnerSearch}
           setShowOwnerSearch={setShowOwnerSearch}
@@ -323,7 +335,6 @@ export function DogCardModal({
           setEditMicrochip={setEditMicrochip}
           editVet={editVet}
           setEditVet={setEditVet}
-          displayAlerts={displayAlerts}
           editAlerts={editAlerts}
           setEditAlerts={setEditAlerts}
           hasAllergy={hasAllergy}
@@ -336,26 +347,38 @@ export function DogCardModal({
           setEditSize={handleEditSizeChange}
           sizeAutoSet={sizeAutoSet}
           sizeOverridden={sizeOverridden}
-        />
+        />}
 
-        <TrustedHumansPanel
-          human={owner}
-          humans={humans}
-          onClose={onClose}
-          onOpenHuman={onOpenHuman}
-          onUpdateHuman={onUpdateHuman}
-          onAddHuman={onAddHuman}
-          findHumanByFullName={findHumanByFullName}
-          searchHumansByTerm={searchHumansByTerm}
-          className="mb-3"
-          missingHumanMessage="Set an owner on this dog before adding a trusted human."
-        />
+        {isEditing ? (notesOnly ? null : trustedHumans) : (
+          <DogProfile
+            dog={resolvedDog}
+            history={visits.history}
+            galleryOpen={showGallery}
+            current={current}
+            owner={owner}
+            ownerLabel={ownerLabel}
+            onOpenOwner={ownerOpenValue && onOpenHuman ? () => {
+              onClose();
+              onOpenHuman(ownerOpenValue);
+            } : undefined}
+            onBook={!visits.loading && ownerId && resolvedDog.id && onNewBooking ? () => {
+              onClose();
+              onNewBooking(ownerId, resolvedDog.id);
+            } : undefined}
+            onRepeat={ownerId && onRepeat ? (booking) => {
+              onClose();
+              onRepeat(booking);
+            } : undefined}
+            onOpenBooking={onOpenBooking}
+            onGallery={() => setShowGallery(true)}
+            onEditNotes={() => enterEdit(true)}
+          >
+            {trustedHumans}
+          </DogProfile>
+        )}
 
-        <GroomingHistory
-          dogId={resolvedDog.id}
-          fetchBookingHistoryForDog={fetchBookingHistoryForDog}
-          onOpenBooking={onOpenBooking}
-        />
+        {!isEditing && <GroomingHistory {...visits} onOpenBooking={onOpenBooking} />}
+        {!isEditing && <AboutDog dog={resolvedDog} />}
 
         {lastBooking && !isEditing && (
           <button
@@ -368,6 +391,17 @@ export function DogCardModal({
 
       </div>
     </ModalShell>
+
+    {discard && (
+      <ConfirmDialog
+        title="Discard profile changes?"
+        message="Any unsaved edits will be lost."
+        confirmLabel="Discard changes"
+        cancelLabel="Keep editing"
+        onConfirm={onClose}
+        onCancel={() => setDiscard(false)}
+      />
+    )}
 
     {pendingDelete && (
       <ConfirmDialog

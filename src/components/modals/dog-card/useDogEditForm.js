@@ -125,7 +125,7 @@ export function useDogEditForm({ resolvedDog, ownerOpenValue, humans, onUpdateDo
     setSizeAutoSet(false);
   };
 
-  const handleSave = async () => {
+  const handleSave = async (notesOnly = false) => {
     const finalAlerts = editAlerts.filter((a) => !a.startsWith("Allergic to "));
     if (hasAllergy && allergyInput.trim()) {
       finalAlerts.push(`Allergic to ${allergyInput.trim()}`);
@@ -164,7 +164,16 @@ export function useDogEditForm({ resolvedDog, ownerOpenValue, humans, onUpdateDo
     const nextVet = editVet.trim() || null;
     if (nextVet !== (resolvedDog.vet || null)) updates.vet = nextVet;
 
-    await onUpdateDog(resolvedDog.id || resolvedDog.name, updates);
+    try {
+      const saved = await onUpdateDog(resolvedDog.id || resolvedDog.name, notesOnly === true ? { groomNotes: editNotes } : updates);
+      if (saved === null || saved === false) {
+        toast.show("Couldn’t save the profile. Please try again.", "error");
+        return;
+      }
+    } catch {
+      toast.show("Couldn’t save the profile. Please try again.", "error");
+      return;
+    }
     setIsEditing(false);
     toast.show("Dog profile saved", "success");
   };

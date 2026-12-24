@@ -21,6 +21,7 @@ const ACCENTS = {
 };
 
 export function PanelShell({
+  embedded = false,
   eyebrow,
   icon: Icon,
   accent = "slate",
@@ -30,6 +31,14 @@ export function PanelShell({
   headerSlot,
   children,
 }) {
+  if (embedded) {
+    return (
+      <section aria-label={ariaLabel || eyebrow} className="border-t border-brand-paper-line min-h-11 flex flex-wrap items-center justify-between gap-x-3">
+        <h3 className="text-sm font-bold">{eyebrow}</h3>
+        <div className="min-w-0">{children}</div>
+      </section>
+    );
+  }
   const theme = ACCENTS[accent] || ACCENTS.slate;
   return (
     <section

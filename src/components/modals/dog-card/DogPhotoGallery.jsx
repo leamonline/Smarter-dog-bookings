@@ -3,8 +3,7 @@ import { PhotoGalleryModal } from "../PhotoGalleryModal.jsx";
 
 /**
  * Sibling modal wrapper for the groom-photo gallery. Owns the
- * useGroomPhotos wiring so the dog card itself never touches photo
- * storage — the hook only runs once staff open the gallery.
+ * full gallery query. The profile requests only a single reference photo.
  */
 export function DogPhotoGallery({ dog, sizeTheme, onClose }) {
   const { fetchPhotosForDog, deletePhoto, updatePhotoNotes } = useGroomPhotos();

@@ -21,6 +21,29 @@ An empty search lists up to eight recently viewed records in the current
 staff session. Opening a booking outside the loaded diary loads its week
 and verifies the booking before showing the appointment.
 
+Open a dog in **Dogs** to check handling alerts, private care information
+and grooming notes. Tap **Photos** or the portrait for groom photos or the camera to
+change the profile picture. **Edit notes** saves only the grooming notes.
+**About** reveals the vet, microchip and other details.
+
+The profile shows up to ten recent appointments. Lists of five or more
+start with three rows. When a dog has arrived or is ready for collection,
+**Open current appointment** or **Open collection details** takes priority. The profile checks today’s loaded
+diary for active visits outside the recent records, matching by dog ID.
+Tap a row to open the appointment. **Manage appointment** opens the earliest
+upcoming booking in those records. Otherwise **New appointment** opens a
+draft for the linked customer and dog. **Book same service** also carries
+over the previous service and extras when the dog and customer still match.
+The usual price is separate from amounts recorded as paid.
+
+The latest photo linked to both the dog and its previous groom opens in a
+read-only viewer. Staff can use the gallery for other photos. Current booking
+notes appear separately from the dog’s standing instructions. When there is
+no active or upcoming appointment in the records, four distinct completed
+groom dates provide three gaps for a return estimate. The shortest and
+longest observed gaps in calendar days set the displayed range. It never
+creates a booking or sends a reminder.
+
 In **Bookings**, tap the date to choose from a month, swipe horizontally
 on the mobile schedule or use the day arrows. Use **Jump to now** on the
 current day. Daily capacity is beside **Week overview**, which opens
