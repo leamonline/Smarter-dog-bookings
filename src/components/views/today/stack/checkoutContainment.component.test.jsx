@@ -7,12 +7,13 @@ const b='11111111-1111-4111-8111-111111111111',other='33333333-3333-4333-8333-33
 const TONE={ink:'#123',tint:'#fff',meta:'#555'}, fail={status:500,body:{ok:false}}, clear={status:200,body:{ok:true,containment:true,attempt:null}};
 const held={ok:true,bookingId:b,checkoutId:id,status:'UNRESOLVED',providerStatus:'PENDING',holding:true,expired:true,finished:false,paid:false,amountPence:4700};
 const holding={status:200,body:{ok:true,containment:true,attempt:held}};
-function setup(find,{amount=47,active=true,invokeNull=false,statusReply=fail}={}){
+function setup(find,{amount=47,active=true,invokeNull=false,statusReply=fail,cancelReply=fail}={}){
  const collect=vi.fn(); const invoke=vi.fn(async body=>{
   if(body.action==='config')return {status:200,body:{ok:true,enabled:false}};
   if(body.action==='open')return fail;
   if(body.action==='find'){const r=await find(body.bookingId);return {...r,body:{bookingId:body.bookingId,...r.body}};}
   if(body.action==='status')return statusReply;
+  if(body.action==='cancel')return cancelReply;
   return fail;
  });
  function App(){const t=useSquareTerminal({invoke:invokeNull?null:invoke,active});return <SquareTerminalContext.Provider value={t}>
@@ -88,4 +89,42 @@ it('missing verified payment amount never reveals tender',async()=>{
  const paid={...held,status:'COMPLETED',holding:false,finished:true,paid:true,takenPence:null,outcome:'settled'};
  setup(booking=>booking===b?{status:200,body:{ok:true,containment:true,attempt:paid}}:clear);
  await waitFor(()=>expect(screen.getByLabelText('Check payment status — Biscuit')).toBeTruthy());expect(screen.queryByLabelText('Cash £47 — Biscuit')).toBeNull();
+});
+it('a delayed open list must not erase a verified paid-twice warning',async()=>{
+ let finishOpen;
+ const pending=new Promise(resolve=>{finishOpen=resolve});
+ const paid={...held,status:'COMPLETED',providerStatus:'COMPLETED',holding:false,finished:true,paid:true,takenPence:4800,outcome:'already_paid'};
+ const invoke=vi.fn(async body=>body.action==='open'?pending:{status:200,body:{ok:true,containment:true,bookingId:b,attempt:paid}});
+ const collect=vi.fn();
+ function App(){const t=useSquareTerminal({invoke});return <SquareTerminalContext.Provider value={t}>
+  <CheckoutChain bookingId={b} amountDue={47} dogName="Biscuit" tone={TONE} onCollect={collect}/>
+ </SquareTerminalContext.Provider>}
+ render(<App/>);
+ await waitFor(()=>expect(screen.getByText(/Refund one of them in Square/)).toBeTruthy());
+ await act(async()=>finishOpen({status:200,body:{ok:true,attempts:[held]}}));
+ expect(screen.getByText(/Refund one of them in Square/)).toBeTruthy();
+ expect(screen.queryByLabelText('Cash £47 — Biscuit')).toBeNull();
+ expect(collect).not.toHaveBeenCalled();
+});
+
+it('a bound open checkout can be cancelled without releasing tender',async()=>{
+ let row={...held,canCancel:true};
+ const cancelled={...row,providerStatus:'CANCELED',canCancel:false};
+ const h=setup(booking=>booking===b?{status:200,body:{ok:true,containment:true,attempt:row}}:clear,
+  {cancelReply:{status:200,body:cancelled}});
+ await waitFor(()=>expect(screen.getByLabelText('Cancel card payment — Biscuit')).toBeTruthy());
+ row=cancelled;
+ fireEvent.click(screen.getByLabelText('Cancel card payment — Biscuit'));
+ await waitFor(()=>expect(h.invoke).toHaveBeenCalledWith({action:'cancel',checkoutId:id}));
+ await waitFor(()=>expect(screen.queryByLabelText('Cancel card payment — Biscuit')).toBeNull());
+ expect(screen.getByLabelText('Check again — Biscuit')).toBeTruthy();
+ expect(screen.queryByLabelText('Cash £47 — Biscuit')).toBeNull();
+ expect(h.collect).not.toHaveBeenCalled();
+});
+it('unbound and closed checkouts cannot offer a misleading cancellation action',async()=>{
+ const row={...held,providerStatus:'CANCELED',canCancel:true}; // inconsistent response: fail closed
+ setup(booking=>booking===b?{status:200,body:{ok:true,containment:true,attempt:row}}:clear);
+ await waitFor(()=>expect(screen.getByLabelText('Check again — Biscuit')).toBeTruthy());
+ expect(screen.queryByLabelText('Cancel card payment — Biscuit')).toBeNull();
+ expect(screen.queryByLabelText('Cash £47 — Biscuit')).toBeNull();
 });

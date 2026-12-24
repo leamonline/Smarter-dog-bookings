@@ -90,14 +90,15 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
     if (token !== checkSerial.current) return "unknown";
     setVerified({bookingId,result});
     return result;
-  },[bookingId,checkPayment,amountDue]);
+  },[bookingId,checkPayment]);
+  const invalidateCheck = useCallback(() => { ++checkSerial.current; }, []);
   useEffect(()=>{
     if(!needsCheck)return undefined;
     void refreshPayment();
     const onReturn=()=>{if(document.visibilityState!=="hidden")void refreshPayment();};
     window.addEventListener("focus",onReturn);document.addEventListener("visibilitychange",onReturn);
-    return()=>{++checkSerial.current;window.removeEventListener("focus",onReturn);document.removeEventListener("visibilitychange",onReturn);};
-  },[needsCheck,refreshPayment]);
+    return()=>{invalidateCheck();window.removeEventListener("focus",onReturn);document.removeEventListener("visibilitychange",onReturn);};
+  },[needsCheck,refreshPayment,amountDue,invalidateCheck]);
   const verifiedResult=verified?.bookingId===bookingId?verified.result:null;
   const verifiedReady=!needsCheck || verifiedResult==="clear" || (noMoney&&verifiedResult==="paid");
   const hideButtons=onTerminal || (!noMoney&&(attemptKind==="paid"||attemptKind==="paidTwice")) || !verifiedReady;
@@ -185,7 +186,7 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
                   Check again
                 </Button>
               ) : null}
-              {attemptKind !== "timedOut" ? (
+              {attempt.canCancel === true ? (
                 <Button variant="ghost" className="min-h-11" aria-label={`Cancel card payment — ${dogName}`}
                   onClick={(e) => { e.stopPropagation(); void terminal.cancel(bookingId); }}>
                   Cancel card payment

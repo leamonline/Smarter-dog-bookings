@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(44);
+select plan(57);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -18,20 +18,33 @@ insert into public.bookings(id,booking_date,slot,dog_id,size,service,status,paym
  ('29600000-0000-4000-8000-000000000033',current_date,'10:30','29600000-0000-4000-8000-000000000020','small','full-groom','Ready for collection','Due at Pick-up'),
  ('29600000-0000-4000-8000-000000000034',current_date,'11:00','29600000-0000-4000-8000-000000000020','small','full-groom','Ready for collection','Due at Pick-up'),
  ('29600000-0000-4000-8000-000000000035',current_date,'11:30','29600000-0000-4000-8000-000000000020','small','full-groom','Ready for collection','Due at Pick-up'),
- ('29600000-0000-4000-8000-000000000036',current_date,'12:00','29600000-0000-4000-8000-000000000020','small','full-groom','Ready for collection','Due at Pick-up');
+ ('29600000-0000-4000-8000-000000000036',current_date,'12:00','29600000-0000-4000-8000-000000000020','small','full-groom','Ready for collection','Due at Pick-up'),
+ ('29600000-0000-4000-8000-000000000037',current_date,'12:30','29600000-0000-4000-8000-000000000020','small','full-groom','Ready for collection','Due at Pick-up'),
+ ('29600000-0000-4000-8000-000000000038',current_date,'13:00','29600000-0000-4000-8000-000000000020','small','full-groom','Ready for collection','Due at Pick-up'),
+ ('29600000-0000-4000-8000-000000000039',current_date,'13:30','29600000-0000-4000-8000-000000000020','small','full-groom','Ready for collection','Due at Pick-up'),
+ ('29600000-0000-4000-8000-000000000040',current_date,'14:00','29600000-0000-4000-8000-000000000020','small','full-groom','Ready for collection','Due at Pick-up');
 set local session_replication_role=origin;
 
+-- These attempts were admitted before containment. Seed historical rows
+-- directly as the test administrator; never bypass the new start RPC in app code.
+create function pg_temp.historical_attempt(b uuid, amount integer, device text, staff uuid)
+returns uuid language sql as $$
+  insert into public.square_terminal_checkouts(booking_id, amount_pence, device_id, created_by)
+  values(b, amount, device, staff) returning id
+$$;
+
+
 create temp table attempt as
-  select public.begin_square_terminal_checkout(
+  select pg_temp.historical_attempt(
     '29600000-0000-4000-8000-000000000030', 4700, 'dev', null) as id;
 create temp table old_attempt as
-  select public.begin_square_terminal_checkout(
+  select pg_temp.historical_attempt(
     '29600000-0000-4000-8000-000000000032', 4200, 'dev', null) as id;
 update public.square_terminal_checkouts set created_at = now() - interval '11 minutes'
   where id = (select id from old_attempt);
 -- Too soon: nobody can clear a payment Square may still be waiting on.
-select is(public.confirm_square_terminal_checked((select id from attempt), '29600000-0000-4000-8000-000000000001'),
-  'too_soon', 'staff cannot confirm a payment under ten minutes old');
+select throws_ok($$select public.confirm_square_terminal_checked((select id from attempt), '29600000-0000-4000-8000-000000000001')$$,
+  'P0001', 'A staff check is not provider confirmation. The payment remains unresolved.', 'staff cannot clear a fresh uncertain payment');
 select is(public.confirm_square_terminal_checked('29600000-0000-4000-8000-0000000000ff', null),
   'not_found', 'an unknown payment cannot be confirmed');
 
@@ -41,26 +54,29 @@ set local role authenticated;
 prepare take_cash(uuid) as
   update public.bookings set status='Completed', payment='Paid in Full', payment_method='cash', paid_amount=47 where id=$1;
 select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000030')$$, 'P0001',
-  'A card payment for this booking is still on the Terminal. Cancel it first. If it will not cancel, check the Terminal and confirm it on Today ten minutes after it was sent.',
+  'A Terminal payment is unresolved. Do not take another payment until the provider confirms the outcome.',
   'cash is refused while the card is on the Terminal');
 select lives_ok($$update public.bookings set notes='towel left behind' where id='29600000-0000-4000-8000-000000000030'$$,
   'the rest of the booking can still be edited');
 select lives_ok($$execute take_cash('29600000-0000-4000-8000-000000000031')$$, 'another booking is unaffected');
 select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000032')$$, 'P0001',
-  'We still do not know whether the Terminal took this card payment. Check the Terminal, then confirm it on Today.',
-  'after ten minutes cash is still refused until staff confirm they checked the Terminal');
+  'A Terminal payment is unresolved. Do not take another payment until the provider confirms the outcome.',
+  'after ten minutes cash is still refused');
 reset role;
 select throws_ok($$select public.begin_square_terminal_checkout(
   '29600000-0000-4000-8000-000000000032', 4200, 'dev', null)$$, 'P0001', null,
   'and so is sending the card again');
-select is(public.confirm_square_terminal_checked((select id from old_attempt), '29600000-0000-4000-8000-000000000001'),
-  'checked', 'staff confirm it was not paid on the Terminal');
-select is(public.confirm_square_terminal_checked((select id from old_attempt), null),
-  'checked', 'a second screen confirming changes nothing');
-select ok((select staff_checked_at is not null and staff_checked_by = '29600000-0000-4000-8000-000000000001'
-  from public.square_terminal_checkouts where id = (select id from old_attempt)), 'who confirmed is kept');
+select throws_ok($$select public.confirm_square_terminal_checked((select id from old_attempt), '29600000-0000-4000-8000-000000000001')$$,
+  'P0001', 'A staff check is not provider confirmation. The payment remains unresolved.', 'staff cannot clear an aged uncertain payment');
+select throws_ok($$select public.confirm_square_terminal_checked((select id from old_attempt), null)$$,
+  'P0001', 'A staff check is not provider confirmation. The payment remains unresolved.', 'a second screen cannot clear it either');
+select ok((select staff_checked_at is null and staff_checked_by is null
+  from public.square_terminal_checkouts where id=(select id from old_attempt)), 'denied checks record no clearance');
+-- A legacy staff-check timestamp is audit evidence only.
+update public.square_terminal_checkouts set staff_checked_at=now(), staff_checked_by='29600000-0000-4000-8000-000000000001'
+where id=(select id from old_attempt);
 set local role authenticated;
-select lives_ok($$execute take_cash('29600000-0000-4000-8000-000000000032')$$, 'then cash is accepted');
+select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000032')$$, 'P0001', 'A Terminal payment is unresolved. Do not take another payment until the provider confirms the outcome.', 'historically checked attempts still hold cash');
 reset role;
 
 select is((select payment from public.bookings where id='29600000-0000-4000-8000-000000000030'),
@@ -83,32 +99,27 @@ select is((public.record_square_terminal_checkout((select id from attempt), 'sq_
   'settled', 'the Terminal payment itself still settles');
 select is((select payment_method from public.bookings where id='29600000-0000-4000-8000-000000000030'), 'card', 'as card');
 
--- Once cancelled without timeout (empty, BUYER_CANCELED, SELLER_CANCELED), cash is accepted again.
-update public.bookings set payment='Due at Pick-up', status='Ready for collection' where id='29600000-0000-4000-8000-000000000031';
+-- All cancellations remain unresolved in temporary containment, even those
+-- with a buyer/seller reason; do not infer absence of a completed Payment.
 create temp table cancelled_empty as
-  select public.begin_square_terminal_checkout(
-    '29600000-0000-4000-8000-000000000031', 4700, 'dev', null) as id;
-select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000031')$$, 'P0001', null, 'held while waiting');
+  select pg_temp.historical_attempt('29600000-0000-4000-8000-000000000037', 4700, 'dev', null) as id;
+select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000037')$$, 'P0001', null, 'held while waiting');
 select public.record_square_terminal_checkout((select id from cancelled_empty), 'sq_c', 'CANCELED', '', null, '');
-select lives_ok($$execute take_cash('29600000-0000-4000-8000-000000000031')$$, 'cash is accepted once the card is cancelled with empty reason');
+select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000037')$$, 'P0001', 'A Terminal payment is unresolved. Do not take another payment until the provider confirms the outcome.', 'empty cancellation reason cannot release cash');
 
-update public.bookings set payment='Due at Pick-up', status='Ready for collection' where id='29600000-0000-4000-8000-000000000031';
 create temp table cancelled_buyer as
-  select public.begin_square_terminal_checkout(
-    '29600000-0000-4000-8000-000000000031', 4700, 'dev', null) as id;
+  select pg_temp.historical_attempt('29600000-0000-4000-8000-000000000038', 4700, 'dev', null) as id;
 select public.record_square_terminal_checkout((select id from cancelled_buyer), 'sq_b', 'CANCELED', '', null, 'cancelled: BUYER_CANCELED');
-select lives_ok($$execute take_cash('29600000-0000-4000-8000-000000000031')$$, 'cash is accepted once the customer cancels');
+select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000038')$$, 'P0001', 'A Terminal payment is unresolved. Do not take another payment until the provider confirms the outcome.', 'buyer cancellation cannot release cash');
 
-update public.bookings set payment='Due at Pick-up', status='Ready for collection' where id='29600000-0000-4000-8000-000000000031';
 create temp table cancelled_seller as
-  select public.begin_square_terminal_checkout(
-    '29600000-0000-4000-8000-000000000031', 4700, 'dev', null) as id;
+  select pg_temp.historical_attempt('29600000-0000-4000-8000-000000000039', 4700, 'dev', null) as id;
 select public.record_square_terminal_checkout((select id from cancelled_seller), 'sq_s', 'CANCELED', '', null, 'cancelled: SELLER_CANCELED');
-select lives_ok($$execute take_cash('29600000-0000-4000-8000-000000000031')$$, 'cash is accepted once staff cancel');
+select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000039')$$, 'P0001', 'A Terminal payment is unresolved. Do not take another payment until the provider confirms the outcome.', 'seller cancellation cannot release cash');
 
 -- TIMED_OUT under 10 minutes retains the hold for both cash and a second Card attempt.
 create temp table timed_out_fresh as
-  select public.begin_square_terminal_checkout(
+  select pg_temp.historical_attempt(
     '29600000-0000-4000-8000-000000000033', 4800, 'dev', null) as id;
 create temp table timed_out_reply as
   select public.record_square_terminal_checkout(
@@ -117,13 +128,13 @@ update public.square_terminal_checkouts set created_at = now() - interval '5 min
   where id = (select id from timed_out_fresh);
 
 select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000033')$$, 'P0001',
-  'A card payment for this booking timed out on the Terminal and may still go through. Check the Terminal, then confirm it on Today ten minutes after it was sent.',
+  'A Terminal payment is unresolved. Do not take another payment until the provider confirms the outcome.',
   'cash is refused while a TIMED_OUT attempt is under ten minutes old');
 select is(pg_temp.refusal_code('29600000-0000-4000-8000-000000000033'), 'terminal_in_progress',
   'TIMED_OUT hold carries detail code terminal_in_progress');
 select throws_ok($$select public.begin_square_terminal_checkout(
   '29600000-0000-4000-8000-000000000033', 4800, 'dev', null)$$, 'P0001',
-  'A card payment for this booking timed out on the Terminal and may still go through. Check the Terminal, then confirm it on Today ten minutes after it was sent.',
+  'A Terminal payment is unresolved. Do not take another payment until the provider confirms the outcome.',
   'a second Terminal Card press is refused while TIMED_OUT is under ten minutes old');
 select ok(
   ((select res from timed_out_reply) ? 'error')
@@ -155,57 +166,53 @@ select results_eq(
   $$values ('Paid in Full'::text, 'card'::text, 48::numeric, 'Completed'::text)$$,
   'booking row reflects the late card payment after TIMED_OUT');
 
--- Aged TIMED_OUT (>10 min) releases cash once confirmed; subsequent late COMPLETED records already_paid and keeps cash.
+-- Old timeout remains held even when a staff member had checked it before containment.
 create temp table timed_out_old as
-  select public.begin_square_terminal_checkout(
-    '29600000-0000-4000-8000-000000000034', 4700, 'dev', null) as id;
-select public.record_square_terminal_checkout(
-  (select id from timed_out_old), 'sq_to_old', 'CANCELED', '', null, 'cancelled: TIMED_OUT');
-update public.square_terminal_checkouts set created_at = now() - interval '11 minutes'
-  where id = (select id from timed_out_old);
-select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000034')$$, 'P0001', null,
-  'cash is refused after a TIMED_OUT attempt passes ten minutes unconfirmed');
-select is(public.confirm_square_terminal_checked((select id from timed_out_old), null), 'checked', 'staff confirm the timed-out one');
-select lives_ok($$execute take_cash('29600000-0000-4000-8000-000000000034')$$,
-  'cash succeeds once staff confirm a TIMED_OUT attempt');
-select is((public.record_square_terminal_checkout(
-  (select id from timed_out_old), 'sq_to_old', 'COMPLETED', 'pay_to_old', 4700, ''))->>'outcome',
-  'already_paid', 'late COMPLETED on aged TIMED_OUT after cash is flagged already_paid');
+  select pg_temp.historical_attempt('29600000-0000-4000-8000-000000000034', 4700, 'dev', null) as id;
+select public.record_square_terminal_checkout((select id from timed_out_old), 'sq_to_old', 'CANCELED', '', null, 'cancelled: TIMED_OUT');
+update public.square_terminal_checkouts set created_at=now()-interval '11 minutes', staff_checked_at=now()
+where id=(select id from timed_out_old);
+select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000034')$$, 'P0001', null, 'aged previously checked timeout still holds cash');
+select throws_ok($$select public.confirm_square_terminal_checked((select id from timed_out_old), null)$$,
+  'P0001', 'A staff check is not provider confirmation. The payment remains unresolved.', 'staff cannot release an aged timeout');
+select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000034')$$, 'P0001', 'A Terminal payment is unresolved. Do not take another payment until the provider confirms the outcome.', 'cash remains blocked after a refused check');
+select is((public.record_square_terminal_checkout((select id from timed_out_old), 'sq_to_old', 'COMPLETED', 'pay_to_old', 4800, ''))->>'outcome',
+  'settled', 'late verified COMPLETED on aged TIMED_OUT settles');
 select results_eq(
   $$select payment, payment_method, paid_amount, status from public.bookings where id='29600000-0000-4000-8000-000000000034'$$,
-  $$values ('Paid in Full'::text, 'cash'::text, 47::numeric, 'Completed'::text)$$,
-  'booking row keeps the cash payment');
+  $$values ('Paid in Full'::text, 'card'::text, 48::numeric, 'Completed'::text)$$,
+  'booking row records the verified late card payment rather than cash');
 
--- Aged IN_PROGRESS (>10 min) auto-expires to FAILED with expired: prefix on next begin,
--- preserving any prior diagnostic error and resisting non-COMPLETED downgrades.
+-- Seed historical expired rows exactly as earlier versions wrote them.
 create temp table aged_with_error as
-  select public.begin_square_terminal_checkout(
-    '29600000-0000-4000-8000-000000000035', 4600, 'dev', null) as id;
-select public.record_square_terminal_checkout(
-  (select id from aged_with_error), 'sq_age_err', 'IN_PROGRESS', '', null, 'square_unreachable');
-update public.square_terminal_checkouts set created_at = now() - interval '11 minutes'
-  where id = (select id from aged_with_error);
-select public.confirm_square_terminal_checked((select id from aged_with_error), null);
-select public.begin_square_terminal_checkout('29600000-0000-4000-8000-000000000035', 4600, 'dev', null);
+  select pg_temp.historical_attempt('29600000-0000-4000-8000-000000000035', 4600, 'dev', null) as id;
+select public.record_square_terminal_checkout((select id from aged_with_error), 'sq_age_err', 'IN_PROGRESS', '', null, 'square_unreachable');
+update public.square_terminal_checkouts set status='FAILED', created_at=now()-interval '11 minutes',
+  error='expired: hold exceeded 10 minutes (square_unreachable)', staff_checked_at=now() where id=(select id from aged_with_error);
 
 create temp table aged_empty_error as
-  select public.begin_square_terminal_checkout(
-    '29600000-0000-4000-8000-000000000036', 4500, 'dev', null) as id;
-select public.record_square_terminal_checkout(
-  (select id from aged_empty_error), 'sq_age_empty', 'IN_PROGRESS', '', null, '');
-update public.square_terminal_checkouts set created_at = now() - interval '11 minutes'
-  where id = (select id from aged_empty_error);
-select public.confirm_square_terminal_checked((select id from aged_empty_error), null);
-select public.begin_square_terminal_checkout('29600000-0000-4000-8000-000000000036', 4500, 'dev', null);
-
+  select pg_temp.historical_attempt('29600000-0000-4000-8000-000000000036', 4500, 'dev', null) as id;
+select public.record_square_terminal_checkout((select id from aged_empty_error), 'sq_age_empty', 'IN_PROGRESS', '', null, '');
+update public.square_terminal_checkouts set status='FAILED', created_at=now()-interval '11 minutes',
+  error='expired: hold exceeded 10 minutes', staff_checked_at=now() where id=(select id from aged_empty_error);
+select throws_ok($$select public.begin_square_terminal_checkout('29600000-0000-4000-8000-000000000035',4600,'dev',null)$$,
+  'P0001','A Terminal payment is unresolved. Do not take another payment until the provider confirms the outcome.','an expired attempt cannot start a replacement');
+select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000036')$$,
+  'P0001','A Terminal payment is unresolved. Do not take another payment until the provider confirms the outcome.','an expired attempt cannot take cash');
 select results_eq(
   $$select status, error from public.square_terminal_checkouts where id = (select id from aged_empty_error)$$,
   $$values ('FAILED'::text, 'expired: hold exceeded 10 minutes'::text)$$,
-  'aged IN_PROGRESS with empty error lazily expires to FAILED with expired: prefix');
+  'historical expired marker remains intact');
 select results_eq(
   $$select status, error from public.square_terminal_checkouts where id = (select id from aged_with_error)$$,
   $$values ('FAILED'::text, 'expired: hold exceeded 10 minutes (square_unreachable)'::text)$$,
-  'aged IN_PROGRESS with prior error keeps expired: prefix and prior diagnostic');
+  'historical expiry and diagnostic error remain intact');
+
+-- A replacement admitted by the old system before containment is possible.
+create temp table younger_replacement as
+  select pg_temp.historical_attempt('29600000-0000-4000-8000-000000000035',4600,'dev',null) as id;
+select is((select id from public.find_square_terminal_containment_attempt('29600000-0000-4000-8000-000000000035')),
+  (select id from aged_with_error), 'oldest uncertain row wins over younger replacement');
 
 -- Non-COMPLETED record calls must not revert or overwrite an expired FAILED row.
 select public.record_square_terminal_checkout(
@@ -220,7 +227,7 @@ select results_eq(
 -- A non-COMPLETED settling marker must never bypass the hold trigger.
 select set_config('app.square_terminal_settling_checkout', (select id::text from aged_with_error), true);
 select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000035')$$, 'P0001',
-  'A card payment for this booking is still on the Terminal. Cancel it first. If it will not cancel, check the Terminal and confirm it on Today ten minutes after it was sent.',
+  'A Terminal payment is unresolved. Do not take another payment until the provider confirms the outcome.',
   'settling marker fails closed when the referenced attempt is not COMPLETED');
 select set_config('app.square_terminal_settling_checkout', '', true);
 
@@ -239,15 +246,43 @@ select results_eq(
 select is(public.confirm_square_terminal_checked((select id from aged_with_error), null),
   'resolved', 'a payment Square has settled cannot be confirmed as unpaid');
 
--- Today only offers the check for a dog that is ready to go home, so an
--- unconfirmed attempt must not lock the payment of a booking in any other state.
-update public.bookings set status='Ready for collection', payment='Due at Pick-up' where id='29600000-0000-4000-8000-000000000031';
+-- A booking that left Ready for collection still cannot take another payment.
 create temp table left_ready as
-  select public.begin_square_terminal_checkout('29600000-0000-4000-8000-000000000031', 4700, 'dev', null) as id;
-update public.square_terminal_checkouts set created_at = now() - interval '11 minutes' where id = (select id from left_ready);
-update public.bookings set status='Completed' where id='29600000-0000-4000-8000-000000000031';
-select lives_ok($$execute take_cash('29600000-0000-4000-8000-000000000031')$$,
-  'an old unconfirmed attempt never locks a booking that has left Ready for collection');
+  select pg_temp.historical_attempt('29600000-0000-4000-8000-000000000040', 4700, 'dev', null) as id;
+update public.square_terminal_checkouts set created_at=now()-interval '11 minutes' where id=(select id from left_ready);
+update public.bookings set status='Completed' where id='29600000-0000-4000-8000-000000000040';
+select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000040')$$, 'P0001','A Terminal payment is unresolved. Do not take another payment until the provider confirms the outcome.',
+  'leaving Ready for collection does not release the hold');
+select is((select id from public.find_square_terminal_containment_attempt('29600000-0000-4000-8000-000000000035')),
+  (select id from younger_replacement), 'unresolved replacement takes precedence over completed older payment');
+select is((select id from public.list_square_terminal_containment_attempts() where booking_id='29600000-0000-4000-8000-000000000035'),
+  (select id from younger_replacement), 'open listing also chooses unresolved replacement');
+select is((select count(*) from public.find_square_terminal_containment_attempt('29600000-0000-4000-8000-000000000031')),
+  0::bigint, 'unaffected booking has no recovery row');
+select ok(not has_function_privilege('authenticated','public.find_square_terminal_containment_attempt(uuid)','execute')
+  and not has_function_privilege('authenticated','public.list_square_terminal_containment_attempts()','execute'),
+  'containment lookups are not directly callable by authenticated clients');
+-- A concurrent stale manual checkout can reach a booking after Square settled.
+-- Paid in Full -> Paid in Full must not overwrite its payment method or amount.
+select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000030')$$,'P0001',
+  'A Terminal payment is already recorded. Reconcile it before taking another payment.',
+  'a stale manual cash write cannot replace a verified Terminal settlement');
+select results_eq(
+  $$select payment, payment_method, paid_amount, status from public.bookings where id='29600000-0000-4000-8000-000000000030'$$,
+  $$values ('Paid in Full'::text, 'card'::text, 47::numeric, 'Completed'::text)$$,
+  'the verified card method and amount remain intact');
+select lives_ok($$update public.bookings set notes='collected' where id='29600000-0000-4000-8000-000000000030'$$,
+  'ordinary non-payment edits remain allowed after Terminal settlement');
+select throws_ok($$update public.bookings set paid_amount=49 where id='29600000-0000-4000-8000-000000000030'$$,
+  'P0001','A Terminal payment is already recorded. Reconcile it before taking another payment.',
+  'changing only the amount cannot overwrite a verified Terminal settlement');
+select lives_ok($$update public.bookings set payment='Paid in Full',payment_method='card',paid_amount=47 where id='29600000-0000-4000-8000-000000000030'$$,
+  'an identical payment projection is idempotent');
+-- Undo must not permit a new payment to a completed Terminal booking.
+update public.bookings set payment='Due at Pick-up',status='Ready for collection' where id='29600000-0000-4000-8000-000000000030';
+select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000030')$$,'P0001',
+  'A Terminal payment is already recorded. Reconcile it before taking another payment.',
+  'historical completed attempt prevents a new tender after Undo');
 
 select ok(not has_function_privilege('authenticated','public.confirm_square_terminal_checked(uuid,uuid)','execute'),
   'staff confirm through the Edge Function only');

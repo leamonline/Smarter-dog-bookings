@@ -38,6 +38,8 @@ struct StaffTerminalAttempt: Equatable, Sendable {
     var phase: Phase
     /// What Square took, in pounds, once paid.
     var taken: Double?
+    /// A bound existing checkout is known open; cancelling never clears the hold.
+    var canCancel: Bool = false
 
     var isOpen: Bool {
         switch phase {
@@ -107,12 +109,13 @@ enum StaffTerminalCheck: Equatable, Sendable {
 struct StaffOpenTerminalPayment: Equatable, Sendable {
     let bookingId: String
     let reply: StaffTerminalReply
+    var canCancel: Bool = false
 }
 
 /// Temporary containment: only the exact new recovery contract can clear a payment.
 enum StaffTerminalContainment: Equatable, Sendable {
     case clear
-    case held(StaffTerminalReply)
+    case held(StaffTerminalReply, canCancel: Bool = false)
     case paid(StaffTerminalReply)
     case unknown
 }
@@ -171,13 +174,15 @@ enum StaffTerminal {
         let holding: Bool?
         let paid: Bool?
         let finished: Bool?
+        let canCancel: Bool?
+        let providerStatus: String?
         var exactContainment: StaffTerminalContainment {
             guard ok == true, let checkoutId, UUID(uuidString: checkoutId) != nil,
                   let bookingId, UUID(uuidString: bookingId) != nil,
                   let amountPence, amountPence > 0,
                   let attempt else { return .unknown }
             if status == "UNRESOLVED", holding == true, paid == false, finished == false, expired == true {
-                return .held(attempt)
+                return .held(attempt, canCancel: canCancel == true && ["PENDING", "IN_PROGRESS"].contains(providerStatus ?? ""))
             }
             if status == "COMPLETED", holding == false, paid == true, finished == true,
                let takenPence, takenPence > 0, let outcome,
@@ -294,8 +299,8 @@ enum StaffTerminal {
     static func containmentOpen(status: Int, body: Data) -> [StaffOpenTerminalPayment] {
         guard status == 200, let decoded = try? JSONDecoder().decode(OpenReply.self, from: body) else { return [] }
         return decoded.attempts.compactMap { row in
-            guard let bookingId = row.bookingId, case .held(let reply) = row.exactContainment else { return nil }
-            return StaffOpenTerminalPayment(bookingId: bookingId, reply: reply)
+            guard let bookingId = row.bookingId, case .held(let reply, let canCancel) = row.exactContainment else { return nil }
+            return StaffOpenTerminalPayment(bookingId: bookingId, reply: reply, canCancel: canCancel)
         }
     }
 

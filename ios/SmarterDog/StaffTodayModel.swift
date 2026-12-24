@@ -406,8 +406,8 @@ final class StaffTodayModel {
         case .clear:
             // Disappearance of an already known attempt is not clearance.
             result = terminalAttempts[bookingId] == nil ? .clear : .unknown
-        case .held(let reply):
-            await adoptContainment(reply, bookingId: bookingId)
+        case .held(let reply, let canCancel):
+            await adoptContainment(reply, bookingId: bookingId, canCancel: canCancel)
             result = .held
         case .paid(let reply):
             await adoptContainment(reply, bookingId: bookingId)
@@ -419,13 +419,15 @@ final class StaffTodayModel {
         return result
     }
 
-    private func adoptContainment(_ reply: StaffTerminalReply, bookingId: String) async {
-        guard case let .attempt(checkoutId, _, _, amountPence, _, _, _, _) = reply else { return }
+    private func adoptContainment(_ reply: StaffTerminalReply, bookingId: String, canCancel: Bool = false) async {
+        guard case let .attempt(checkoutId, status, _, amountPence, _, _, _, _) = reply else { return }
+        if let known = terminalAttempts[bookingId], known.checkoutId == checkoutId,
+           known.phase == .paidTwice || (known.phase == .paid && status != "COMPLETED") { return }
         if terminalAttempts[bookingId]?.checkoutId != checkoutId {
             terminalAttempts[bookingId] = StaffTerminalAttempt(checkoutId: checkoutId, bookingId: bookingId,
                 amount: Double(amountPence ?? 0) / 100, phase: .waiting, taken: nil)
         }
-        await absorb(reply, bookingId: bookingId)
+        await absorb(reply, bookingId: bookingId, canCancel: canCancel)
     }
 
     func sendToTerminal(_ row: StaffDayRow, amount: Double) async {
@@ -433,7 +435,10 @@ final class StaffTodayModel {
         await checkPayment(bookingId: row.id)
     }
 
-    func cancelTerminal(bookingId: String) async { await recheckTerminal(bookingId: bookingId, cancel: true) }
+    func cancelTerminal(bookingId: String) async {
+        guard terminalAttempts[bookingId]?.canCancel == true else { return }
+        await recheckTerminal(bookingId: bookingId, cancel: true)
+    }
     func checkTerminalAgain(bookingId: String) async { await recheckTerminal(bookingId: bookingId, cancel: false) }
 
     private func recheckTerminal(bookingId: String, cancel: Bool) async {
@@ -441,7 +446,8 @@ final class StaffTodayModel {
             let found = await terminal.containmentStatus(checkoutId: id, bookingId: bookingId, cancel: cancel)
             if terminalAttempts[bookingId]?.checkoutId == id {
                 switch found {
-                case .held(let reply), .paid(let reply): await adoptContainment(reply, bookingId: bookingId)
+                case .held(let reply, let canCancel): await adoptContainment(reply, bookingId: bookingId, canCancel: canCancel)
+                case .paid(let reply): await adoptContainment(reply, bookingId: bookingId)
                 default: break
                 }
             }
@@ -458,7 +464,7 @@ final class StaffTodayModel {
             guard case let .attempt(checkoutId, _, _, _, _, _, _, _) = item.reply else { continue }
             let known = terminalAttempts[bookingId]
             if known?.checkoutId == checkoutId && (known?.phase == .paid || known?.phase == .paidTwice) { continue }
-            await adoptContainment(item.reply, bookingId: bookingId)
+            await adoptContainment(item.reply, bookingId: bookingId, canCancel: item.canCancel)
             paymentChecks[bookingId] = .held
         }
     }
@@ -469,10 +475,12 @@ final class StaffTodayModel {
     private func absorb(
         _ reply: StaffTerminalReply,
         bookingId: String,
+        canCancel: Bool = false,
         fold: ((StaffTerminalReply, StaffTerminalAttempt) -> StaffTerminalAttempt)? = nil
     ) async {
         guard let current = terminalAttempts[bookingId] else { return }
-        let next = fold?(reply, current) ?? StaffTerminal.apply(reply, to: current, now: clock())
+        var next = fold?(reply, current) ?? StaffTerminal.apply(reply, to: current, now: clock())
+        next.canCancel = next.isOpen && canCancel
         terminalAttempts[bookingId] = next
         guard current.phase != next.phase else { return }
         switch next.phase {

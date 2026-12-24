@@ -54,6 +54,20 @@ $$;
 
 revoke execute on function public.hold_payment_while_on_terminal() from public, anon, authenticated;
 
+-- The prior trigger only ran on a transition into Paid in Full. A stale
+-- manual checkout racing a completed Square settlement can instead change
+-- method or amount while payment is already Paid in Full. Guard those writes
+-- too; unrelated edits and exact idempotent writes remain unaffected.
+drop trigger if exists trg_hold_payment_while_on_terminal on public.bookings;
+create trigger trg_hold_payment_while_on_terminal
+  before update on public.bookings
+  for each row
+  when (new.payment = 'Paid in Full' and
+    (old.payment is distinct from new.payment
+      or old.payment_method is distinct from new.payment_method
+      or old.paid_amount is distinct from new.paid_amount))
+  execute function public.hold_payment_while_on_terminal();
+
 create or replace function public.begin_square_terminal_checkout(
   p_booking_id uuid,
   p_amount_pence integer,

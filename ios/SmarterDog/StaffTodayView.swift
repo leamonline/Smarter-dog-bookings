@@ -1493,6 +1493,7 @@ private struct StaffTerminalPanel: View {
                     .foregroundStyle(AppColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 quietButton("Check again", action: onCheckAgain)
+                if attempt.canCancel { quietButton("Cancel card payment", action: onCancel) }
             default:
                 EmptyView()
             }

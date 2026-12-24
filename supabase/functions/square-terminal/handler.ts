@@ -1,7 +1,7 @@
 // Staff card payment on the counter Square Terminal.
 //
-//   config  → is the Terminal switched on and paired?
-//   start   → open one attempt for a ready dog, send the amount to the Terminal
+//   config  → report disabled during temporary containment
+//   start   → deny new admission, or show an existing attempt
 //   status  → read the attempt (and Square), settle the booking once paid
 //   cancel  → ask Square to take the amount off the Terminal
 //   find    → the latest attempt for one booking, for a screen that lost the
@@ -16,8 +16,8 @@
 //
 // Auth: the caller's own session via auth.getUser(), then is_staff() under
 // that same token. A missing Origin is allowed (the iPhone app). A present
-// Origin that is not on the allowlist is refused. Nothing reaches a Terminal
-// during temporary containment; new starts and resend are disabled.
+// Origin that is not on the allowlist is refused. No new payment reaches a Terminal
+// during temporary containment; read and bound cancel stay available.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
@@ -26,7 +26,6 @@ import {
   cancelTerminalCheckout,
   getTerminalCheckout,
   TERMINAL_MAX_PENCE,
-  TERMINAL_OPEN_STATUSES,
   type TerminalCheckoutResult,
 } from "../_shared/squareTerminal.ts";
 
@@ -172,8 +171,10 @@ const defaultDeps: TerminalDeps = {
   cancel: (checkoutId) => cancelTerminalCheckout(checkoutId),
 };
 
-function isOpen(status: string): boolean {
-  return (TERMINAL_OPEN_STATUSES as readonly string[]).includes(status);
+function canRequestCancel(status: string): boolean {
+  // CANCEL_REQUESTED already has a cancellation in flight. Read again; do not
+  // issue another cancel from a stale screen. The payment remains on hold.
+  return status === "PENDING" || status === "IN_PROGRESS";
 }
 
 /** Compatibility projection: an unresolved closed or aged payment must not
@@ -189,6 +190,8 @@ function view(row: Record<string, unknown>, checkoutId: string) {
   return {
     ok: true, checkoutId, bookingId: row.booking_id ?? null,
     status, providerStatus, holding, finished: !holding, paid: !holding,
+    canCancel: holding && typeof row.square_checkout_id === "string" && row.square_checkout_id.length > 0 &&
+      canRequestCancel(providerStatus),
     amountPence: row.amount_pence ?? null, takenPence: row.taken_pence ?? null,
     outcome: row.outcome ?? null,
     providerCancelReason: providerStatus === "CANCELED" ? cancelReasonFromError(error) : null,
@@ -295,7 +298,7 @@ export function createSquareTerminalHandler(deps: TerminalDeps = defaultDeps) {
     const first = await deps.get(row.square_checkout_id);
     if (first.id !== row.square_checkout_id || !first.status) return json(req, rowView(row));
     let fresh = first;
-    if (body.action === "cancel" && isOpen(first.status)) {
+    if (body.action === "cancel" && canRequestCancel(first.status)) {
       await deps.cancel(row.square_checkout_id);
       fresh = await deps.get(row.square_checkout_id);
       if (fresh.id !== row.square_checkout_id || !fresh.status) return json(req, rowView(row));

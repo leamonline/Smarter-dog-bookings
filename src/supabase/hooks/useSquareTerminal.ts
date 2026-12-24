@@ -68,11 +68,13 @@ export async function invokeSquareTerminal(body: Record<string, unknown>): Promi
 }
 
 export type ContainmentCheck = "clear" | "held" | "paid" | "unknown";
+type ContainmentAttempt = TerminalAttempt & { canCancel?: boolean };
+
 export interface SquareTerminal {
   enabled: boolean;
   requiresPaymentCheck: boolean;
   checkPayment: (bookingId: string) => Promise<ContainmentCheck>;
-  attemptFor: (bookingId: string) => TerminalAttempt | null;
+  attemptFor: (bookingId: string) => ContainmentAttempt | null;
   start: (bookingId: string, amount: number) => Promise<void>;
   cancel: (bookingId: string) => Promise<void>;
   checkAgain: (bookingId: string) => Promise<void>;
@@ -98,7 +100,7 @@ export interface UseSquareTerminalOptions {
 // A fresh per-booking find is mandatory with a real connection, regardless
 // of the global open-list or config result. The exact containment contract
 // distinguishes old unsafe null results from an actual empty new lookup.
-function exactAttempt(raw: unknown, bookingId: string): { reply: TerminalReply; result: ContainmentCheck } | null {
+function exactAttempt(raw: unknown, bookingId: string): { reply: TerminalReply; result: ContainmentCheck; canCancel: boolean } | null {
   if (!raw || typeof raw !== "object") return null;
   const row = raw as Record<string, unknown>;
   if (row.ok !== true || row.bookingId !== bookingId ||
@@ -108,27 +110,35 @@ function exactAttempt(raw: unknown, bookingId: string): { reply: TerminalReply; 
   const reply = readTerminalReply(200, row);
   if (reply.kind !== "attempt") return null;
   if (row.holding === true && row.status === "UNRESOLVED" && row.paid === false && row.finished === false) {
-    return { reply, result: "held" };
+    return { reply, result: "held", canCancel: row.canCancel === true && ["PENDING", "IN_PROGRESS"].includes(String(row.providerStatus)) };
   }
   if (row.holding === false && row.status === "COMPLETED" && row.paid === true && row.finished === true &&
       typeof row.takenPence === "number" && Number.isInteger(row.takenPence) && row.takenPence > 0 &&
-      ["settled", "already_paid", "booking_gone"].includes(String(row.outcome))) return { reply, result: "paid" };
+      ["settled", "already_paid", "booking_gone"].includes(String(row.outcome))) return { reply, result: "paid", canCancel: false };
   return null;
 }
 
 export function useSquareTerminal({
   invoke = supabase ? invokeSquareTerminal : null, onSettled, onNotice, active = true,
 }: UseSquareTerminalOptions = {}): SquareTerminal {
-  const [attempts, setAttempts] = useState<Record<string, TerminalAttempt>>({});
-  const attemptsRef = useRef<Record<string, TerminalAttempt>>({});
+  const [attempts, setAttempts] = useState<Record<string, ContainmentAttempt>>({});
+  const attemptsRef = useRef<Record<string, ContainmentAttempt>>({});
   const generations = useRef(new Map<string, number>());
   const mounted = useRef(true);
   const callbacks = useRef({ onSettled, onNotice });
   callbacks.current = { onSettled, onNotice };
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; generations.current.clear(); }; }, []);
-  const adopt = useCallback((bookingId: string, reply: TerminalReply) => {
+  useEffect(() => {
+    mounted.current = true;
+    const activeGenerations = generations.current;
+    return () => { mounted.current = false; activeGenerations.clear(); };
+  }, []);
+  const adopt = useCallback((bookingId: string, reply: TerminalReply, canCancel = false) => {
     const current = attemptsRef.current[bookingId];
-    const next = applyTerminalReply(current ?? newTerminalAttempt(bookingId, 0), reply);
+    // A delayed list/status read cannot erase a verified payment or refund warning
+    // for this exact checkout. A different attempt still needs reconciliation.
+    if (current && reply.kind === "attempt" && current.checkoutId === reply.checkoutId &&
+        (current.phase.kind === "paidTwice" || (current.phase.kind === "paid" && reply.status !== "COMPLETED"))) return;
+    const next = {...applyTerminalReply(current ?? newTerminalAttempt(bookingId, 0), reply), canCancel};
     attemptsRef.current = {...attemptsRef.current,[bookingId]:next};
     if (mounted.current) setAttempts(attemptsRef.current);
     if (current?.phase.kind === next.phase.kind && current.checkoutId === next.checkoutId) return;
@@ -151,7 +161,7 @@ export function useSquareTerminal({
     }
     const exact=exactAttempt(row.attempt,bookingId);
     if (!exact) return "unknown";
-    adopt(bookingId,exact.reply);
+    adopt(bookingId,exact.reply,exact.canCancel);
     return exact.result;
   },[invoke,active,adopt]);
   const refresh=useCallback(async()=>{
@@ -163,7 +173,7 @@ export function useSquareTerminal({
       const bookingId=raw?.bookingId;
       if(typeof bookingId!=="string")continue;
       const exact=exactAttempt(raw,bookingId);
-      if(exact?.result==="held"&&!(attemptsRef.current[bookingId]?.phase.kind==="paid"&&attemptsRef.current[bookingId]?.checkoutId===raw.checkoutId))adopt(bookingId,exact.reply);
+      if(exact?.result==="held")adopt(bookingId,exact.reply,exact.canCancel);
     }
   },[invoke,active,adopt]);
   useEffect(()=>{
@@ -179,13 +189,13 @@ export function useSquareTerminal({
     if(id){
       try {const {status,body}=await invoke({action,checkoutId:id});
         const exact=status===200?exactAttempt(body,bookingId):null;
-        if(exact?.reply.kind==="attempt"&&exact.reply.checkoutId===id&&attemptsRef.current[bookingId]?.checkoutId===id)adopt(bookingId,exact.reply);
+        if(exact?.reply.kind==="attempt"&&exact.reply.checkoutId===id&&attemptsRef.current[bookingId]?.checkoutId===id)adopt(bookingId,exact.reply,exact.canCancel);
       } catch { /* retain unresolved row; a failed read does not release it */ }
     }
     await checkPayment(bookingId);
   },[invoke,active,adopt,checkPayment]);
   const checkAgain=useCallback((bookingId:string)=>recheck(bookingId),[recheck]);
-  const cancel=useCallback((bookingId:string)=>recheck(bookingId,"cancel"),[recheck]);
+  const cancel=useCallback((bookingId:string)=>attemptsRef.current[bookingId]?.canCancel ? recheck(bookingId,"cancel") : Promise.resolve(),[recheck]);
   const confirmChecked=useCallback(async(bookingId:string)=>{await checkAgain(bookingId);return false;},[checkAgain]);
   const start=useCallback(async(_bookingId:string,_amount:number)=>{},[]);
   const dismiss=useCallback((_bookingId:string)=>{},[]);
