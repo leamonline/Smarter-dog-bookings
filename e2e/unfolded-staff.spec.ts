@@ -146,6 +146,27 @@ test("Today keeps the selected visit beside a usable queue and through rotation"
   await expect(details.getByText("Bites / Nips")).toBeVisible();
 });
 
+test("the open booking uses the full height beside the queue, with its payment in view", async ({ page }) => {
+  await page.setViewportSize(landscape);
+  await page.goto("/staff/today?date=2026-07-13");
+  const queue = page.locator("[data-day-stack]");
+  const details = queue.locator('[data-lifted="true"] [data-stack-details]');
+  await expect(details).toBeVisible();
+  await queue.getByRole("button", { name: /^Mark ready Bella/ }).click();
+  await page.getByRole("button", { name: "Not now" }).click();
+  await queue.getByRole("button", { name: /^Check out Bella/ }).click();
+  await expect(details).toHaveAccessibleName(/Bella/);
+  await expect(details.getByRole("button", { name: /^Cash £/ })).toBeInViewport({ ratio: 1 });
+  await expect(details.getByText("£10 paid")).toHaveCount(1);
+  // Level with the day's figures, and clear of them and of the Undo message.
+  const pane = (await details.boundingBox())!;
+  const figures = (await page.getByRole("group", { name: "Needs attention" }).boundingBox())!;
+  const message = (await page.getByText(/ready to go home/).boundingBox())!;
+  expect(Math.abs(pane.y - figures.y)).toBeLessThanOrEqual(2);
+  expect(pane.x).toBeGreaterThanOrEqual(figures.x + figures.width);
+  expect(message.x + message.width).toBeLessThan(pane.x);
+});
+
 test("a private alert stays with Luna and leaves the unsent reply alone", async ({ page }) => {
   await page.setViewportSize(landscape);
   await page.goto("/inbox");

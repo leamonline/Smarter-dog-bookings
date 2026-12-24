@@ -72,10 +72,11 @@ export function useToast() {
 
 /* ── Toaster (renders the toast stack) ────────────────────────────── */
 
+// White text needs 4.5:1, so these use the darker teal and coral.
 const VARIANT_STYLES = {
   info: "bg-slate-800 text-white",
-  success: "bg-brand-teal text-white",
-  error: "bg-brand-coral text-white",
+  success: "bg-brand-teal-text text-white",
+  error: "bg-brand-coral-dark text-white",
 };
 
 function Toaster({ toasts, onDismiss }) {
@@ -99,7 +100,7 @@ function Toaster({ toasts, onDismiss }) {
         <button
           type="button"
           onClick={() => { t.action.onClick(); onDismiss(t.id); }}
-          className="bg-white/20 hover:bg-white/30 text-inherit border-none rounded-md px-2 py-0.5 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap"
+          className="bg-black/20 hover:bg-black/30 text-inherit border-none rounded-md px-2 py-0.5 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap"
         >
           {t.action.label}
         </button>
@@ -108,7 +109,7 @@ function Toaster({ toasts, onDismiss }) {
       <button
         type="button"
         onClick={() => onDismiss(t.id)}
-        className="bg-transparent border-none text-white/60 hover:text-white cursor-pointer text-base leading-none ml-1"
+        className="bg-transparent border-none text-white/90 hover:text-white cursor-pointer text-base leading-none ml-1"
         aria-label="Dismiss notification"
       >
         &times;
@@ -121,7 +122,7 @@ function Toaster({ toasts, onDismiss }) {
     // a message sits on one short line instead of a tall narrow block over the
     // controls (#1001). Desktop: bottom-right, out of the content column so a
     // confirmation never covers the next control.
-    <div className="fixed bottom-20 left-4 right-4 md:bottom-6 md:left-auto md:right-6 z-[2000] flex flex-col items-stretch md:items-end gap-2 pointer-events-none">
+    <div data-toasts className="fixed bottom-20 left-4 right-4 md:bottom-6 md:left-auto md:right-6 z-[2000] flex flex-col items-stretch md:items-end gap-2 pointer-events-none">
       <div aria-live="polite" aria-atomic="false" className="flex flex-col gap-2">
         {politeToasts.map(renderToast)}
       </div>
