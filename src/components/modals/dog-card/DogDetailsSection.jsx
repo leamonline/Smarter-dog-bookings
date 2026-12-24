@@ -63,7 +63,7 @@ export function DogDetailsSection({
       />
     </div>
   );
-  if (notesOnly) return <section className="bg-white px-4 rounded-2xl">{notes}</section>;
+  if (notesOnly) return <section className="bg-white px-4 rounded-card">{notes}</section>;
 
   const alertsEdit = (
     <div className="mb-3">

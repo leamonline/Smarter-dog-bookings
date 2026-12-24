@@ -1,3 +1,4 @@
+import { Button } from "../../ui";
 import { CalendarPlus, ChevronDown, ChevronRight, Images, Info, MessageCircle, Pencil, Phone, RotateCcw, TriangleAlert } from "lucide-react";
 import { ALERT_OPTIONS, BOOKING_STATUS } from "../../../constants/index";
 import { formatPhoneForDisplay } from "../../../utils/phone.js";
@@ -7,7 +8,7 @@ import { LastGroomPhoto } from "./LastGroomPhoto.jsx";
 import { returnWindow } from "./returnWindow";
 import { formatBookingDate, isGroomed, serviceName, telLink, titleCase, waLink } from "./helpers.js";
 
-const card = "bg-white border border-brand-paper-line rounded-2xl mb-2 sm:mb-3 px-3 sm:px-4";
+const card = "bg-white border border-brand-paper-line rounded-card mb-2 sm:mb-3 px-3 sm:px-4";
 const contact = "inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 min-w-11 min-h-11 rounded-full bg-sd-sky-tint text-brand-cyan-dark font-semibold text-sm hover:underline";
 
 export function HandlingAlerts({ dog }) {
@@ -23,17 +24,17 @@ export function HandlingAlerts({ dog }) {
   return (
     <div className="grid gap-1.5 mb-2 sm:mb-3">
       {groups.individual.map((label) => (
-        <div key={label} className="flex items-center gap-2 rounded-xl px-4 py-2 font-bold border bg-[#FDE8E7] border-rose-200 text-[#982F32]">
+        <div key={label} className="flex items-center gap-2 rounded-tile px-4 py-2 font-bold border bg-brand-coral-light border-rose-200 text-brand-coral-deep">
           <TriangleAlert size={19} className="shrink-0" aria-hidden="true" />{label}
         </div>
       ))}
       {groups.caution.length > 0 && (
-        <div className="flex items-center gap-2 rounded-xl px-4 py-2 font-semibold border bg-[#FFF3DC] border-[#F3D29A] text-[#8A4500]">
+        <div className="flex items-center gap-2 rounded-tile px-4 py-2 font-semibold border bg-feedback-warning-tint border-brand-mustard-tint text-feedback-warning-ink">
           <TriangleAlert size={19} className="shrink-0" aria-hidden="true" />{groups.caution.join(" · ")}
         </div>
       )}
       {groups.information.length > 0 && (
-        <div className="flex items-center gap-2 rounded-xl px-4 py-2 font-semibold bg-sd-sky-tint text-brand-cyan-dark">
+        <div className="flex items-center gap-2 rounded-tile px-4 py-2 font-semibold bg-sd-sky-tint text-brand-cyan-dark">
           <Info size={19} className="shrink-0" aria-hidden="true" />{groups.information.join(" · ")}
         </div>
       )}
@@ -71,12 +72,12 @@ export function DogProfile({ dog, history, current, galleryOpen, onBook, onRepea
         <div className="flex items-center justify-between gap-x-2 flex-wrap">
           <h3 className="font-bold text-base max-[380px]:pt-2">Grooming notes</h3>
           <div className="flex gap-3 text-brand-cyan font-semibold text-sm">
-            <button type="button" onClick={onGallery} className="inline-flex items-center gap-1 min-h-11 cursor-pointer hover:underline">
+            <Button variant="link" onClick={onGallery} className="gap-1! min-h-11 text-brand-cyan! no-underline! hover:underline!">
               <Images size={16} aria-hidden="true" />Photos
-            </button>
-            <button type="button" onClick={onEditNotes} aria-label={dog.groomNotes?.trim() ? "Edit notes" : "Add notes"} className="inline-flex items-center gap-1 min-h-11 cursor-pointer hover:underline">
+            </Button>
+            <Button variant="link" onClick={onEditNotes} aria-label={dog.groomNotes?.trim() ? "Edit notes" : "Add notes"} className="gap-1! min-h-11 text-brand-cyan! no-underline! hover:underline!">
               <Pencil size={15} aria-hidden="true" />{dog.groomNotes?.trim() ? <span>Edit<span className="max-sm:hidden"> notes</span></span> : "Add notes"}
-            </button>
+            </Button>
           </div>
         </div>
         <div className="flex items-start gap-3">
@@ -121,18 +122,18 @@ export function DogProfile({ dog, history, current, galleryOpen, onBook, onRepea
         )}
         <div className={`flex flex-col sm:flex-row sm:gap-3 pt-2 ${repeat && !manage ? "sm:pb-3" : "pb-3"}`}>
           {(manage || onBook) && (
-            <button type="button" onClick={manage ? () => onOpenBooking(appointment.id, appointment) : onBook}
-              className="grow rounded-full flex items-center justify-center gap-2 min-h-11 px-3 py-2 text-base max-[360px]:text-sm font-bold bg-action text-on-action hover:bg-brand-yellow-dark cursor-pointer transition-colors">
+            <Button variant="primary" onClick={manage ? () => onOpenBooking(appointment.id, appointment) : onBook}
+              className="grow min-h-11 px-3! text-base! max-[360px]:text-sm! font-bold! shadow-none! whitespace-normal!">
               {manage ? (
                 <>{current ? (collecting ? "Open collection details" : "Open current appointment") : `Manage appointment · ${formatBookingDate(upcoming.date)} ${upcoming.slot || ""}`}<ChevronRight size={18} /></>
               ) : <><CalendarPlus size={18} />New appointment</>}
-            </button>
+            </Button>
           )}
           {repeat && !manage && (
-            <button type="button" onClick={() => onRepeat(last)}
+            <Button variant="unstyled" onClick={() => onRepeat(last)}
               className="inline-flex items-center justify-center gap-2 px-3 min-h-11 text-sm font-semibold text-brand-cyan rounded-full sm:border sm:border-brand-cyan cursor-pointer hover:bg-sd-sky-tint">
               <RotateCcw size={16} aria-hidden="true" />Book same service
-            </button>
+            </Button>
           )}
         </div>
       </section>
@@ -142,10 +143,10 @@ export function DogProfile({ dog, history, current, galleryOpen, onBook, onRepea
         <div className="flex flex-wrap items-center justify-between gap-1 pb-2">
           <div>
             {onOpenOwner ? (
-              <button type="button" onClick={onOpenOwner} className="block min-h-11 text-left cursor-pointer text-brand-cyan hover:underline">
+              <Button variant="unstyled" onClick={onOpenOwner} className="block min-h-11 text-left cursor-pointer text-brand-cyan hover:underline">
                 <span className="flex items-center gap-1 text-base font-semibold [overflow-wrap:anywhere]">{customer}<ChevronRight size={16} /></span>
                 {owner?.phone && <span className="block text-sm text-slate-700 tabular-nums">{formatPhoneForDisplay(owner.phone)}</span>}
-              </button>
+              </Button>
             ) : customer}
           </div>
           {owner?.phone && (

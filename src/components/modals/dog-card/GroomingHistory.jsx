@@ -10,7 +10,7 @@ export function GroomingHistory({ history, loading, error, handleRetry, onOpenBo
   const hasMore = history.length > 4;
   const [expanded, setExpanded] = useState(false);
   return (
-    <section className="bg-white rounded-2xl border border-brand-paper-line px-3 sm:px-4 py-2 mb-2 sm:mb-3" aria-label="Recent appointments">
+    <section className="bg-white rounded-card border border-brand-paper-line px-3 sm:px-4 py-2 mb-2 sm:mb-3" aria-label="Recent appointments">
       <div className="flex flex-wrap items-center justify-between gap-x-2">
         <h3 className="font-bold text-base">Recent appointments</h3>
         {hasMore && !loading && !error && (
@@ -59,7 +59,7 @@ export function GroomingHistory({ history, loading, error, handleRetry, onOpenBo
                     {paid && <span className="font-medium tabular-nums sm:mr-2"><span aria-hidden="true" className="sm:hidden">· </span>Paid {paid}</span>}
                   </div>
                   <span
-                    className="font-semibold text-[13px] shrink-0 text-center sm:min-w-24 rounded-full px-2 py-1"
+                    className="font-semibold text-body shrink-0 text-center sm:min-w-24 rounded-full px-2 py-1"
                     style={{ color: tone.ink, background: tone.key === "cancelled" ? `color-mix(in srgb, ${tone.tint} 55%, white)` : tone.tint }}
                   >
                     {tone.label}

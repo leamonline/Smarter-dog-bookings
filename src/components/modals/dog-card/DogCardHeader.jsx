@@ -1,3 +1,4 @@
+import { Button } from "../../ui";
 import { useRef } from "react";
 import { Camera, Pencil, X } from "lucide-react";
 import { titleCase } from "./helpers.js";
@@ -33,12 +34,12 @@ export function DogCardHeader({
     <header className="flex items-start gap-2 sm:gap-4 px-4 sm:px-6 py-3 sm:py-4 text-brand-ink">
       {!isEditing && (
         <div className="relative shrink-0">
-          <button type="button" aria-label="View groom photos" title="View groom photos" onClick={onOpenGallery}
+          <Button variant="unstyled" aria-label="View groom photos" title="View groom photos" onClick={onOpenGallery}
             className="flex size-[72px] sm:size-20 rounded-full bg-sd-sky-tint ring-2 ring-white items-center justify-center cursor-pointer hover:ring-2 hover:ring-brand-cyan">
             {resolvedDog.photoPath
               ? <StaffDogPhoto path={resolvedDog.photoPath} dogName={name} size={80} className="max-h-full max-w-full" />
               : <span aria-hidden="true" className="sd-dog-mark size-10 sm:size-11" />}
-          </button>
+          </Button>
           {onPhotoFile && (
             <>
               {/* No `capture`: phones offer both the camera and the photo library. */}
@@ -129,12 +130,12 @@ export function DogCardHeader({
       </div>
       <div className="flex gap-1 items-center">
         {!isEditing && onEnterEdit && (
-          <button type="button" aria-label={`Edit ${resolvedDog.name || "dog"}`} onClick={onEnterEdit}
-            className="flex min-w-11 min-h-11 items-center justify-center gap-2 rounded-xl border border-black/10 bg-white sm:px-4 text-sm font-semibold cursor-pointer hover:bg-sd-sky-tint">
+          <Button variant="unstyled" aria-label={`Edit ${resolvedDog.name || "dog"}`} onClick={onEnterEdit}
+            className="flex min-w-11 min-h-11 items-center justify-center gap-2 rounded-tile border border-black/10 bg-white sm:px-4 text-sm font-semibold cursor-pointer hover:bg-sd-sky-tint">
             <Pencil size={16} aria-hidden="true" /><span className="max-sm:hidden">Edit</span>
-          </button>
+          </Button>
         )}
-        <HeaderIconButton label="Close" onClick={onClose} className="min-w-11 min-h-11 bg-white! border-black/10! rounded-xl! text-brand-ink!">
+        <HeaderIconButton label="Close" onClick={onClose} className="min-w-11 min-h-11 bg-white! border-black/10! rounded-tile! text-brand-ink!">
           <X size={21} aria-hidden="true" />
         </HeaderIconButton>
       </div>
