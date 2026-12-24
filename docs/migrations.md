@@ -230,6 +230,23 @@ unchanged and pass. Visits booked through `create_staff_booking_group` carry no
 47876590586; receipt `applied`, ledger verified, postcondition true). It is listed
 under `outOfOrder` because `20261206154954_cross_breed_signup.sql` merged first.
 
+## ChatGPT booking isolation (#1588) — staging only
+
+Pull request #1592's three migrations are on staging (`btjnxvgkpdbfrrqxvkfj`) and **not on
+production**. Each receipt says `applied` with the ledger verified, and each file SHA-256 matches
+the committed file:
+
+| Migration | staging-apply-migrations run | File SHA-256 |
+|---|---|---|
+| `20261222180000_mcp_oauth_isolation_and_confirmations.sql` | 51172977984 | `52ff1a7eb1b327fb6a49ba43fded4024688840bf6b8ec835db124c29c93d155a` |
+| `20261223134500_mcp_customer_context_unassigned_grant.sql` | 51354162803 | `781301066580be7de5e7ec51a0bf55c1452343f6d3927a4c4c7bbae9ce6d9409` |
+| `20261223160000_mcp_oauth_default_deny.sql` | 51415200763 | `e352d755d12c5a894a04d8a1cbb92f590cde9287845a303e9314bdf1758eb047` |
+
+They are listed under `outOfOrder` because #1537's `20261224100000_square_terminal_staff_check.sql`
+merged first. Neither set defines an object the other defines. Apply all three to production
+together, after the Terminal migrations, so that `20261223160000` covers `square_terminal_checkouts`.
+Production needs separate owner approval.
+
 ## Staging and production ledgers diverged (#1384) — production applied 7 December 2026 (#1415)
 
 Reported 5 December 2026: production has `20261128120000_staff_collection_notice_claims.sql`
