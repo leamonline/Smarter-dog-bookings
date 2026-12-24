@@ -24,9 +24,10 @@ struct StaffDiaryView: View {
     /// `clock` is the real time in the app. Debug sample mode pins it.
     init(
         client: StaffDiaryClient? = SupabaseStaffDayClient.shared,
+        terminal: StaffTerminalClient? = nil,
         clock: @escaping @Sendable () -> Date = { Date() }
     ) {
-        _model = State(initialValue: StaffDiaryModel(client: client, clock: clock))
+        _model = State(initialValue: StaffDiaryModel(client: client, terminal: terminal ?? (client is SupabaseStaffDayClient ? SupabaseTerminalClient.shared : nil), clock: clock))
     }
 
     private var dateControls: some View {
@@ -157,9 +158,10 @@ struct StaffDiaryView: View {
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.actions.banner?.id)
         .task { await model.load() }
+        .task { await model.actions.checkTerminal() }
         .task { await model.listenForRealtimeUpdates() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await model.refreshQuietly() } }
+            if phase == .active { Task { await model.refreshQuietly(); await model.actions.refreshTerminal() } }
         }
         // The now line, past slots and timings move on with the clock without another read.
         .task(id: model.date) {

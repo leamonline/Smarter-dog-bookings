@@ -7,6 +7,7 @@ protocol StaffDayClient: Sendable {
     func loadDay(_ date: String) async throws -> StaffDayRead
     /// Whether status moves are enabled on this client.
     var supportsWrites: Bool { get }
+    var requiresTerminalPaymentCheck: Bool { get }
     /// Whether live collection-notice messaging (`whatsapp-send` / `sms-send`) is enabled.
     var supportsMessaging: Bool { get }
     /// Update only the columns named in `request.patch` on `public.bookings`.
@@ -33,6 +34,7 @@ enum StaffDayClientError: LocalizedError, Equatable, Sendable {
 
 extension StaffDayClient {
     var supportsWrites: Bool { false }
+    var requiresTerminalPaymentCheck: Bool { false }
     var supportsMessaging: Bool { false }
 
     func updateBooking(_ request: StaffBookingWriteRequest) async throws -> StaffBookingWriteOutcome {
@@ -139,10 +141,8 @@ final class StaffTodayModel {
     private(set) var terminalEnabled = false
     /// Card payments sent to the Terminal, by booking id.
     private(set) var terminalAttempts: [String: StaffTerminalAttempt] = [:]
-    /// Starts still waiting for their answer, and attempts already being polled.
-    private var startingTerminal: [String: Task<Void, Never>] = [:]
-    private var pollingTerminal: Set<String> = []
-    private var confirmingTerminal: Set<String> = []
+    private(set) var paymentChecks: [String: StaffPaymentCheck] = [:]
+    private var paymentCheckGeneration: [String: UUID] = [:]
     let collectionAttempts = StaffCollectionAttempts()
     private let clock: @Sendable () -> Date
     @ObservationIgnored private let sleep: @Sendable (Duration) async -> Void
@@ -294,6 +294,13 @@ final class StaffTodayModel {
         busyBookingIDs.insert(bookingId)
         defer { busyBookingIDs.remove(bookingId) }
 
+        // A fresh exact check is mandatory on all live checkout entry points.
+        let paymentCheck = await checkPayment(bookingId: bookingId)
+        guard paymentCheck == .clear || (paymentCheck == .paid && method == nil && row.amountDue <= 0) else {
+            showError("Payment status is unresolved. Check the Terminal before taking another payment.", retry: nil)
+            return false
+        }
+
         do {
             let outcome = try await client.updateBooking(plan.request)
             switch outcome {
@@ -366,157 +373,98 @@ final class StaffTodayModel {
         }
     }
 
-    // MARK: - Card Terminal
+    // MARK: - Temporary Terminal payment containment
 
-    /// Whether "Card" sends the amount to the counter Terminal on this screen.
-    var usesTerminal: Bool { canWrite && terminal != nil && terminalEnabled }
+    var requiresPaymentCheck: Bool { terminal != nil || client?.requiresTerminalPaymentCheck == true }
+    var usesTerminal: Bool { false }
 
-    func terminalAttempt(for bookingId: String) -> StaffTerminalAttempt? {
-        terminalAttempts[bookingId]
+    func terminalAttempt(for bookingId: String) -> StaffTerminalAttempt? { terminalAttempts[bookingId] }
+
+    func paymentCheck(for bookingId: String) -> StaffPaymentCheck {
+        requiresPaymentCheck ? (paymentChecks[bookingId] ?? .checking) : .clear
     }
 
-    /// Ask the server once whether the Terminal is switched on and paired, and what is on it.
     func checkTerminal() async {
+        terminalEnabled = false
+        await refreshTerminal()
+    }
+
+    @discardableResult
+    func checkPayment(bookingId: String) async -> StaffPaymentCheck {
+        guard requiresPaymentCheck else { return .clear }
+        let token = UUID()
+        paymentCheckGeneration[bookingId] = token
+        paymentChecks[bookingId] = .checking
         guard let terminal, canWrite else {
-            terminalEnabled = false
-            return
+            paymentChecks[bookingId] = .unknown
+            return .unknown
         }
-        terminalEnabled = await terminal.isEnabled()
-        if terminalEnabled { await refreshTerminal() }
+        let found = await terminal.containmentLookup(bookingId: bookingId)
+        guard !Task.isCancelled, paymentCheckGeneration[bookingId] == token else { return .unknown }
+        let result: StaffPaymentCheck
+        switch found {
+        case .clear:
+            // Disappearance of an already known attempt is not clearance.
+            result = terminalAttempts[bookingId] == nil ? .clear : .unknown
+        case .held(let reply):
+            await adoptContainment(reply, bookingId: bookingId)
+            result = .held
+        case .paid(let reply):
+            await adoptContainment(reply, bookingId: bookingId)
+            result = .paid
+        case .unknown: result = .unknown
+        }
+        guard !Task.isCancelled, paymentCheckGeneration[bookingId] == token else { return .unknown }
+        paymentChecks[bookingId] = result
+        return result
     }
 
-    /// Send `amount` to the Terminal for this ready dog, then wait for the card.
-    /// The server settles the booking; this only shows the wait and the result.
+    private func adoptContainment(_ reply: StaffTerminalReply, bookingId: String) async {
+        guard case let .attempt(checkoutId, _, _, amountPence, _, _, _, _) = reply else { return }
+        if terminalAttempts[bookingId]?.checkoutId != checkoutId {
+            terminalAttempts[bookingId] = StaffTerminalAttempt(checkoutId: checkoutId, bookingId: bookingId,
+                amount: Double(amountPence ?? 0) / 100, phase: .waiting, taken: nil)
+        }
+        await absorb(reply, bookingId: bookingId)
+    }
+
     func sendToTerminal(_ row: StaffDayRow, amount: Double) async {
-        guard let terminal, usesTerminal else { return }
-        let bookingId = row.booking.id
-        guard !busyBookingIDs.contains(bookingId), terminalAttempts[bookingId]?.isOpen != true else { return }
-        guard StaffCheckout.isTakeable(amount) else { return }
+        // New automatic starts are disabled during containment.
+        await checkPayment(bookingId: row.id)
+    }
 
-        busyBookingIDs.insert(bookingId)
-        terminalAttempts[bookingId] = StaffTerminalAttempt(
-            checkoutId: nil, bookingId: bookingId, amount: amount, phase: .waiting, taken: nil
-        )
-        let sending = Task {
-            var reply = await terminal.start(bookingId: bookingId, amountPence: StaffTerminal.pence(amount))
-            if reply == .unknown {
-                // Give a request whose answer was lost time to land before asking.
-                await sleep(StaffTerminal.pollInterval)
-                reply = await lookUpTerminal(bookingId, with: terminal)
-            } else if reply == .inProgress {
-                reply = await lookUpTerminal(bookingId, with: terminal)
+    func cancelTerminal(bookingId: String) async { await recheckTerminal(bookingId: bookingId, cancel: true) }
+    func checkTerminalAgain(bookingId: String) async { await recheckTerminal(bookingId: bookingId, cancel: false) }
+
+    private func recheckTerminal(bookingId: String, cancel: Bool) async {
+        if let terminal, let id = terminalAttempts[bookingId]?.checkoutId {
+            let found = await terminal.containmentStatus(checkoutId: id, bookingId: bookingId, cancel: cancel)
+            if terminalAttempts[bookingId]?.checkoutId == id {
+                switch found {
+                case .held(let reply), .paid(let reply): await adoptContainment(reply, bookingId: bookingId)
+                default: break
+                }
             }
-            busyBookingIDs.remove(bookingId)
-            await absorb(reply, bookingId: bookingId)
         }
-        startingTerminal[bookingId] = sending
-        await sending.value
-        startingTerminal[bookingId] = nil
-        await pollTerminal(bookingId)
+        await checkPayment(bookingId: bookingId)
     }
 
-    /// Ask the server which payment, if any, it holds for this booking.
-    private func lookUpTerminal(_ bookingId: String, with terminal: StaffTerminalClient) async -> StaffTerminalReply {
-        switch await terminal.find(bookingId: bookingId) {
-        case .found(let reply): reply
-        case .neverSent: .refused(StaffTerminal.neverSentText)
-        case .unknown: .unknown
-        }
-    }
+    func confirmTerminalChecked(bookingId: String) async { await checkTerminalAgain(bookingId: bookingId) }
 
-    /// Take the amount off the Terminal. Square may answer that the card already went through.
-    /// Only says "nothing was taken" when the server says so.
-    func cancelTerminal(bookingId: String) async {
-        guard let terminal, let pressed = terminalAttempts[bookingId], pressed.isOpen else { return }
-        if case .timedOut = pressed.phase { return }
-        terminalAttempts[bookingId]?.phase = .cancelling
-        // Until a start has its answer, "the server has no payment" proves nothing.
-        await startingTerminal[bookingId]?.value
-        if let attempt = terminalAttempts[bookingId], attempt.checkoutId == nil {
-            let reply = await lookUpTerminal(bookingId, with: terminal)
-            await absorb(reply, bookingId: bookingId, fold: reply == .unknown ? StaffTerminal.applyCancel : StaffTerminal.apply(_:to:))
-        }
-        guard let attempt = terminalAttempts[bookingId], attempt.isOpen, let checkoutId = attempt.checkoutId else { return }
-        await absorb(await terminal.cancel(checkoutId: checkoutId), bookingId: bookingId, fold: StaffTerminal.applyCancel)
-        await pollTerminal(bookingId)
-    }
-
-    /// Ask again after an answer we could not read.
-    func checkTerminalAgain(bookingId: String) async {
-        guard let terminal, let attempt = terminalAttempts[bookingId] else { return }
-        if let checkoutId = attempt.checkoutId {
-            await absorb(StaffTerminal.followUp(await terminal.status(checkoutId: checkoutId)), bookingId: bookingId)
-        } else {
-            await absorb(await lookUpTerminal(bookingId, with: terminal), bookingId: bookingId)
-        }
-        await pollTerminal(bookingId)
-    }
-
-    /// Staff looked at the Terminal and the card was not charged, so the pay
-    /// buttons return on every screen. Until it is saved the wait stays.
-    func confirmTerminalChecked(bookingId: String) async {
-        guard let terminal, let checkoutId = terminalAttempts[bookingId]?.checkoutId,
-              confirmingTerminal.insert(bookingId).inserted else { return }
-        defer { confirmingTerminal.remove(bookingId) }
-        switch await terminal.confirmChecked(checkoutId: checkoutId) {
-        case .cleared:
-            terminalAttempts[bookingId]?.phase = .notTaken(StaffTerminal.checkedText)
-        case .answered(let reply):
-            await absorb(reply, bookingId: bookingId)
-        case .failed:
-            showError("That wasn't saved. Try again.", retry: nil)
-        }
-    }
-
-    /// Look for payments another screen sent, or this phone before it restarted,
-    /// so their dogs show the wait here too instead of the pay buttons.
-    /// Works with the Terminal switched off: after a refused payment staff must
-    /// be able to see and clear what holds the booking.
     func refreshTerminal() async {
         guard let terminal, canWrite else { return }
-        for payment in await terminal.openPayments() {
-            let bookingId = payment.bookingId
-            guard case let .attempt(checkoutId, _, _, amountPence, _, _, _, _) = payment.reply else { continue }
+        for item in await terminal.containmentOpen() {
+            let bookingId = item.bookingId
+            guard case let .attempt(checkoutId, _, _, _, _, _, _, _) = item.reply else { continue }
             let known = terminalAttempts[bookingId]
-            // Already being followed here, or this answer is older than what we know.
-            if known?.phase == .waiting || known?.phase == .cancelling { continue }
-            if let known, known.phase != .unknown, known.checkoutId == checkoutId { continue }
-            if known?.phase != .unknown {
-                terminalAttempts[bookingId] = StaffTerminalAttempt(
-                    checkoutId: checkoutId, bookingId: bookingId,
-                    amount: Double(amountPence ?? 0) / 100, phase: .waiting, taken: nil
-                )
-            }
-            await absorb(payment.reply, bookingId: bookingId)
-            Task { [weak self] in await self?.pollTerminal(bookingId) }
+            if known?.checkoutId == checkoutId && (known?.phase == .paid || known?.phase == .paidTwice) { continue }
+            await adoptContainment(item.reply, bookingId: bookingId)
+            paymentChecks[bookingId] = .held
         }
     }
 
-    /// Clear an attempt that is no longer on the Terminal (finished, or unknown after
-    /// staff have looked at the Terminal) so the pay buttons show again.
-    func dismissTerminal(bookingId: String) {
-        let phase = terminalAttempts[bookingId]?.phase
-        guard phase != .waiting, phase != .cancelling else { return }
-        terminalAttempts[bookingId] = nil
-    }
-
-    private func pollTerminal(_ bookingId: String) async {
-        guard let terminal, pollingTerminal.insert(bookingId).inserted else { return }
-        defer { pollingTerminal.remove(bookingId) }
-        var polls = 0
-        while polls < StaffTerminal.maxPolls, !Task.isCancelled,
-              let attempt = terminalAttempts[bookingId],
-              attempt.phase == .waiting || attempt.phase == .cancelling,
-              let checkoutId = attempt.checkoutId {
-            polls += 1
-            await sleep(StaffTerminal.pollInterval)
-            guard !Task.isCancelled else { return }
-            await absorb(StaffTerminal.followUp(await terminal.status(checkoutId: checkoutId)), bookingId: bookingId)
-        }
-        if polls >= StaffTerminal.maxPolls, terminalAttempts[bookingId]?.isOpen == true {
-            terminalAttempts[bookingId]?.phase = .unknown
-        }
-    }
+    // Neither staff acknowledgement nor a local dismiss releases an uncertain payment.
+    func dismissTerminal(bookingId: String) {}
 
     private func absorb(
         _ reply: StaffTerminalReply,

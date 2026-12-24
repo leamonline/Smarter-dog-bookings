@@ -353,6 +353,68 @@ final class StaffTerminalTests: XCTestCase {
         XCTAssertFalse(model.terminalAttempt(for: "b1")?.isOpen == true)
     }
 
+    // MARK: - Temporary payment containment
+    func testContainmentLookupRejectsLegacyAndWrongBooking() {
+        let booking = "11111111-1111-4111-8111-111111111111"
+        let legacy = Data(#"{"ok":true,"attempt":null}"#.utf8)
+        XCTAssertEqual(StaffTerminal.containmentLookup(status: 200, body: legacy, bookingId: booking), .unknown)
+        let clear = Data(#"{"ok":true,"bookingId":"11111111-1111-4111-8111-111111111111","containment":true,"attempt":null}"#.utf8)
+        XCTAssertEqual(StaffTerminal.containmentLookup(status: 200, body: clear, bookingId: booking), .clear)
+        XCTAssertEqual(StaffTerminal.containmentLookup(status: 200, body: clear, bookingId: "other"), .unknown)
+    }
+
+    func testContainmentStatusRequiresExactBindingAndVerifiedTotal() {
+        let booking = "11111111-1111-4111-8111-111111111111"
+        let checkout = "22222222-2222-4222-8222-222222222222"
+        let body = Data(#"{"ok":true,"bookingId":"11111111-1111-4111-8111-111111111111","checkoutId":"22222222-2222-4222-8222-222222222222","status":"COMPLETED","holding":false,"paid":true,"finished":true,"amountPence":4700,"takenPence":4800,"outcome":"settled"}"#.utf8)
+        guard case .paid = StaffTerminal.containmentStatus(status: 200, body: body, bookingId: booking, checkoutId: checkout) else {
+            return XCTFail("Expected exact verified payment")
+        }
+        XCTAssertEqual(StaffTerminal.containmentStatus(status: 200, body: body, bookingId: booking, checkoutId: "other"), .unknown)
+        let missing = Data(#"{"ok":true,"bookingId":"11111111-1111-4111-8111-111111111111","checkoutId":"22222222-2222-4222-8222-222222222222","status":"COMPLETED","holding":false,"paid":true,"finished":true,"amountPence":4700,"outcome":"settled"}"#.utf8)
+        XCTAssertEqual(StaffTerminal.containmentStatus(status: 200, body: missing, bookingId: booking, checkoutId: checkout), .unknown)
+    }
+
+    func testContainmentRechecksBeforeManualTenderAndCannotDismissHold() async throws {
+        let held: StaffTerminalReply = .attempt(checkoutId: "c1", status: "UNRESOLVED", outcome: nil,
+            amountPence: 4700, takenPence: nil, expired: true)
+        let terminal = FakeTerminal(script: [], enabled: false, containment: [.clear, .held(held)])
+        let day = FakeDayClient(row: makeRow())
+        let model = StaffTodayModel(client: day, terminal: terminal, clock: clock, sleep: noSleep)
+        await model.load()
+        let row = try XCTUnwrap(model.row(id: "b1"))
+        let initial = await model.checkPayment(bookingId: row.id)
+        XCTAssertEqual(initial, .clear)
+        let saved = await model.performCheckout(on: row, method: .cash, amountTaken: 47)
+        XCTAssertFalse(saved)
+        XCTAssertEqual(day.writeCount, 0)
+        model.dismissTerminal(bookingId: row.id)
+        XCTAssertTrue(model.terminalAttempt(for: row.id)?.isOpen == true)
+        XCTAssertFalse(model.usesTerminal)
+        await model.sendToTerminal(row, amount: 47)
+        XCTAssertTrue(terminal.started.isEmpty)
+    }
+
+    func testContainmentUnrelatedBookingAllowsManualWriteWithSwitchOff() async throws {
+        let day = FakeDayClient(row: makeRow())
+        let terminal = FakeTerminal(script: [], enabled: false, containment: [.clear])
+        let model = StaffTodayModel(client: day, terminal: terminal, clock: clock, sleep: noSleep)
+        await model.load()
+        let row = try XCTUnwrap(model.row(id: "b1"))
+        _ = await model.performCheckout(on: row, method: .cash, amountTaken: 47)
+        XCTAssertEqual(day.writeCount, 1) // fake returns notMatched after recording the requested write
+    }
+
+    func testContainmentMissingTerminalOnLiveClientFailsClosed() async throws {
+        let day = FakeDayClient(row: makeRow(), requiresTerminalPaymentCheck: true)
+        let model = StaffTodayModel(client: day, clock: clock, sleep: noSleep)
+        await model.load()
+        let row = try XCTUnwrap(model.row(id: "b1"))
+        let saved = await model.performCheckout(on: row, method: .card, amountTaken: 47)
+        XCTAssertFalse(saved)
+        XCTAssertEqual(day.writeCount, 0)
+    }
+
     // MARK: - Helpers
 
     private let aged = "2020-01-01T00:00:00Z"
@@ -390,12 +452,14 @@ final class StaffTerminalTests: XCTestCase {
 
 private final class FakeDayClient: StaffDayClient, @unchecked Sendable {
     let supportsWrites = true
+    let requiresTerminalPaymentCheck: Bool
     private let row: StaffBookingRow
     private(set) var writeCount = 0
 
     private let refusal: String?
 
-    init(row: StaffBookingRow, refusal: String? = nil) {
+    init(row: StaffBookingRow, refusal: String? = nil, requiresTerminalPaymentCheck: Bool = false) {
+        self.requiresTerminalPaymentCheck = requiresTerminalPaymentCheck
         self.row = row
         self.refusal = refusal
     }
@@ -429,13 +493,15 @@ private final class FakeTerminal: StaffTerminalClient, @unchecked Sendable {
     private var open: [String]
     private var openReplies: [StaffTerminalReply]
     private var checks: [StaffTerminalCheck]
+    private var containment: [StaffTerminalContainment]
 
     init(
         script: [String], cancelScript: [String] = [], enabled: Bool = true, pollForever: Bool = false,
         startReply: StaffTerminalReply? = nil, find: [StaffTerminalLookup] = [], open: [String] = [],
-        openReplies: [StaffTerminalReply] = [], checks: [StaffTerminalCheck] = []
+        openReplies: [StaffTerminalReply] = [], checks: [StaffTerminalCheck] = [], containment: [StaffTerminalContainment] = []
     ) {
         self.checks = checks
+        self.containment = containment
         self.startReply = startReply
         self.findScript = find
         self.open = open
@@ -444,6 +510,10 @@ private final class FakeTerminal: StaffTerminalClient, @unchecked Sendable {
         self.cancelScript = cancelScript
         self.enabled = enabled
         self.pollForever = pollForever
+    }
+
+    func containmentLookup(bookingId: String) async -> StaffTerminalContainment {
+        lock.withLock { containment.isEmpty ? .unknown : containment.removeFirst() }
     }
 
     func setOpen(_ statuses: [String]) { lock.withLock { open = statuses } }

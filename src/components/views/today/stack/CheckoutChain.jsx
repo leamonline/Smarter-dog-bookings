@@ -8,12 +8,9 @@
 // small editor when the customer hands over more (a tip, simply added to the
 // total) or less, and the Cash/Card buttons follow the figure set there.
 //
-// When the counter Square Terminal is switched on (docs/square-terminal.md),
-// "Card £42" sends £42 to the Terminal instead of recording it here. While
-// the card is on the Terminal the buttons give way to a line saying so, with
-// Cancel; the server marks the booking paid once Square confirms, and the
-// card then moves to Collected by itself. If the Terminal does not take it,
-// the buttons come back, plus "Card taken another way".
+// Temporary payment containment: only the existing manual payment buttons
+// are offered, after an exact per-booking recovery lookup. Never collect
+// again on an unresolved attempt, including after staff looked at the reader.
 //
 // The rules live in engine/dayStack.ts; this renders them and remembers
 // whether the editor is open and what is in it.
@@ -31,7 +28,7 @@ import {
   nextCheckoutStep,
   parseCheckoutAmount,
 } from "../../../../engine/dayStack";
-import { canConfirmTerminalChecked, isTerminalAttemptOpen, terminalHeadline } from "../../../../engine/squareTerminal";
+import { isTerminalAttemptOpen, terminalHeadline } from "../../../../engine/squareTerminal";
 import { useSquareTerminalContext } from "./terminalContext.js";
 
 const BASE =
@@ -74,13 +71,36 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
   const [text, setText] = useState("");
   const amount = step === "adjust" ? parseCheckoutAmount(text) : null;
   const terminal = useSquareTerminalContext();
-  const viaTerminal = !!terminal?.enabled && !!bookingId;
   const attempt = terminal && bookingId ? terminal.attemptFor(bookingId) : null;
   const onTerminal = isTerminalAttemptOpen(attempt);
   const attemptKind = attempt?.phase.kind ?? null;
   // Paid on the Terminal: the card leaves for Collected as soon as the
   // booking update arrives, so no pay buttons in the meantime.
-  const hideButtons = onTerminal || attemptKind === "paid" || attemptKind === "paidTwice";
+  const needsCheck = !!terminal?.requiresPaymentCheck;
+  const noMoney = (amountDue ?? 0) <= 0;
+  const [verified, setVerified] = useState(null);
+  const checkSerial = useRef(0);
+  const collecting = useRef(false);
+  const checkPayment = terminal?.checkPayment;
+  const refreshPayment = useCallback(async () => {
+    const token = ++checkSerial.current;
+    setVerified({bookingId,result:"checking"});
+    let result = "unknown";
+    try { if (checkPayment) result=await checkPayment(bookingId); } catch { /* fail closed */ }
+    if (token !== checkSerial.current) return "unknown";
+    setVerified({bookingId,result});
+    return result;
+  },[bookingId,checkPayment,amountDue]);
+  useEffect(()=>{
+    if(!needsCheck)return undefined;
+    void refreshPayment();
+    const onReturn=()=>{if(document.visibilityState!=="hidden")void refreshPayment();};
+    window.addEventListener("focus",onReturn);document.addEventListener("visibilitychange",onReturn);
+    return()=>{++checkSerial.current;window.removeEventListener("focus",onReturn);document.removeEventListener("visibilitychange",onReturn);};
+  },[needsCheck,refreshPayment]);
+  const verifiedResult=verified?.bookingId===bookingId?verified.result:null;
+  const verifiedReady=!needsCheck || verifiedResult==="clear" || (noMoney&&verifiedResult==="paid");
+  const hideButtons=onTerminal || (!noMoney&&(attemptKind==="paid"||attemptKind==="paidTwice")) || !verifiedReady;
 
   // Say when the card is on the Terminal, and when the Terminal is done with it:
   // the price must not move under a payment that is being taken.
@@ -98,72 +118,46 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
   const formatHintId = useId();
   const hasComma = step === "adjust" && text.includes(",");
 
-  const press = useCallback((button) => {
+  const press = useCallback(async (button) => {
     const target = nextCheckoutStep(button.id);
     if (target === "done") {
       const taken = button.method ? takenNow() : null;
       if (button.method && taken == null) return;
-      if (button.method === "card" && viaTerminal) {
-        // The server records the payment once Square confirms the card.
-        terminal.dismiss(bookingId);
-        void terminal.start(bookingId, taken);
-        return;
-      }
-      onCollect({ method: button.method ?? null, amountDue: taken ?? 0 });
+      if (collecting.current || onTerminal || !verifiedReady) return;
+      collecting.current=true;
+      try {
+        if(needsCheck){
+          const current=await refreshPayment();
+          if(current!=="clear" && !(current==="paid"&&!button.method&&noMoney))return;
+        }
+        await onCollect({ method: button.method ?? null, amountDue: taken ?? 0 });
+      } finally {collecting.current=false;}
       return;
     }
     if (target === "adjust") setText(fieldText(amountDue ?? 0));
     setStep(target);
     onStepChange?.(target);
-  }, [amountDue, bookingId, onCollect, onStepChange, takenNow, terminal, viaTerminal]);
-
-  const cardTakenAnotherWay = useCallback(() => {
-    const taken = takenNow();
-    if (taken == null) return;
-    terminal?.dismiss(bookingId);
-    onCollect({ method: "card", amountDue: taken });
-  }, [bookingId, onCollect, takenNow, terminal]);
+  }, [amountDue,onCollect,onStepChange,takenNow,onTerminal,verifiedReady,needsCheck,refreshPayment,noMoney]);
 
   const buttons = checkoutChain({ step, amountDue, amount: step === "adjust" ? amount ?? NaN : null });
   const note = step === "adjust" ? checkoutAmountNote(amountDue, amount) : null;
   const current = amount ?? amountDue ?? 0;
 
 
-  const holdExpiresAt = attemptKind === "timedOut" ? attempt.phase.holdExpiresAt : null;
-  const holdExpiredFlag = attemptKind === "timedOut" && attempt.phase.expired;
-  const [elapsedFor, setElapsedFor] = useState(null);
-
-  useEffect(() => {
-    if (attemptKind !== "timedOut" || holdExpiredFlag || !holdExpiresAt) return undefined;
-    const remaining = Date.parse(holdExpiresAt) - Date.now();
-    if (!Number.isFinite(remaining) || remaining <= 0) return undefined;
-    const timer = setTimeout(() => setElapsedFor(holdExpiresAt), Math.min(remaining, 2_147_483_647));
-    return () => clearTimeout(timer);
-  }, [attemptKind, holdExpiredFlag, holdExpiresAt]);
-
   const [checking, setChecking] = useState(false);
+  const rechecking = useRef(false);
   const checkAgain = async () => {
+    if (rechecking.current) return;
+    rechecking.current = true;
     setChecking(true);
     try {
       await terminal.checkAgain(bookingId);
+      await refreshPayment();
     } finally {
       setChecking(false);
+      rechecking.current = false;
     }
   };
-
-  const [confirming, setConfirming] = useState(false);
-  const [confirmFailed, setConfirmFailed] = useState(false);
-  const confirmNotPaid = async () => {
-    setConfirming(true);
-    setConfirmFailed(false);
-    const saved = await terminal.confirmChecked(bookingId);
-    setConfirming(false);
-    setConfirmFailed(!saved);
-  };
-
-  const canConfirm = attemptKind === "timedOut" && (
-    elapsedFor === holdExpiresAt || canConfirmTerminalChecked(attempt.phase)
-  );
 
   return (
     <div data-checkout-chain data-checkout-step={onTerminal ? "terminal" : step ?? "pay"} className="mt-3.5">
@@ -180,9 +174,7 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
             </p>
           ) : attemptKind === "timedOut" ? (
             <p className="m-0 mt-1 text-[13.5px]" style={{ color: tone.meta }}>
-              {canConfirm
-                ? `Look for ${money(attempt.amount)} on the Terminal. If it went through, press Check again. If it didn't, press Not paid on the Terminal to bring the pay buttons back.`
-                : "Check the Terminal before taking another payment. 10 minutes after it was sent, you can confirm what it shows."}
+              Do not take another payment until the provider confirms what happened. Check the Terminal, then press Check again.
             </p>
           ) : null}
           {attemptKind === "waiting" || attemptKind === "unknown" || attemptKind === "timedOut" ? (
@@ -199,27 +191,17 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
                   Cancel card payment
                 </Button>
               ) : null}
-              {canConfirm ? (
-                <Button variant="ghost" className="min-h-11" disabled={confirming} aria-label={`Not paid on the Terminal — ${dogName}`}
-                  onClick={(e) => { e.stopPropagation(); void confirmNotPaid(); }}>
-                  Not paid on the Terminal
-                </Button>
-              ) : null}
-              {attemptKind === "unknown" ? (
-                <Button variant="ghost" className="min-h-11" aria-label={`Take payment another way — ${dogName}`}
-                  onClick={(e) => { e.stopPropagation(); terminal.dismiss(bookingId); }}>
-                  Take payment another way
-                </Button>
-              ) : null}
             </div>
-          ) : null}
-          {canConfirm && confirmFailed ? (
-            <p role="alert" className="m-0 mt-2 text-[13.5px] font-semibold text-brand-coral-text">
-              That wasn't saved. Try again.
-            </p>
           ) : null}
         </div>
       ) : null}
+      {needsCheck && !verifiedReady && !onTerminal && (
+        <div role="status" className="mb-2">
+          {verifiedResult==="checking"||verifiedResult===null ? "Checking payment status…" :
+            verifiedResult==="paid" ? "Payment already recorded." :
+            <Button variant="ghost" aria-label={`Check payment status — ${dogName}`} onClick={(e)=>{e.stopPropagation();void refreshPayment();}}>Check payment status</Button>}
+        </div>
+      )}
       {hideButtons ? null : (<>
       {step === "adjust" ? (
         <div data-checkout-editor className="mb-2 flex flex-wrap items-center gap-2">
@@ -266,10 +248,7 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
           <button
             key={button.id}
             type="button"
-            aria-label={button.method === "card" && viaTerminal
-              ? `${button.label} on the Terminal — ${dogName}`
-              : `${button.label} — ${dogName}`}
-            title={button.method === "card" && viaTerminal ? "Sends the amount to the card Terminal" : undefined}
+            aria-label={`${button.label} — ${dogName}`}
             disabled={busy || !!button.disabled}
             aria-busy={busy || undefined}
             onClick={(e) => {
@@ -282,20 +261,6 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
             {button.label}
           </button>
         ))}
-        {viaTerminal && attemptKind === "notTaken" && takenNow() != null ? (
-          <Button
-            variant="link"
-            className="min-h-11"
-            aria-label={`Card taken another way — ${dogName}`}
-            disabled={busy}
-            onClick={(e) => {
-              e.stopPropagation();
-              cardTakenAnotherWay();
-            }}
-          >
-            Card taken another way
-          </Button>
-        ) : null}
       </div>
       </>)}
     </div>

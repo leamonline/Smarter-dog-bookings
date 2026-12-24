@@ -8,6 +8,7 @@ final class SupabaseStaffDayClient: StaffDayClient, Sendable {
     let supabase: SupabaseClient
 
     let supportsWrites = true
+    let requiresTerminalPaymentCheck = true
     let supportsMessaging: Bool
 
     init(supabase: SupabaseClient, supportsMessaging: Bool = true) {
@@ -362,6 +363,21 @@ final class SupabaseTerminalClient: StaffTerminalClient, Sendable {
     func openPayments() async -> [StaffOpenTerminalPayment] {
         guard let answer = await post(TerminalBody(action: "open")) else { return [] }
         return StaffTerminal.openPayments(status: answer.status, body: answer.body)
+    }
+
+    func containmentLookup(bookingId: String) async -> StaffTerminalContainment {
+        guard let answer = await post(TerminalBody(action: "find", bookingId: bookingId)) else { return .unknown }
+        return StaffTerminal.containmentLookup(status: answer.status, body: answer.body, bookingId: bookingId)
+    }
+
+    func containmentStatus(checkoutId: String, bookingId: String, cancel: Bool) async -> StaffTerminalContainment {
+        guard let answer = await post(TerminalBody(action: cancel ? "cancel" : "status", checkoutId: checkoutId)) else { return .unknown }
+        return StaffTerminal.containmentStatus(status: answer.status, body: answer.body, bookingId: bookingId, checkoutId: checkoutId)
+    }
+
+    func containmentOpen() async -> [StaffOpenTerminalPayment] {
+        guard let answer = await post(TerminalBody(action: "open")) else { return [] }
+        return StaffTerminal.containmentOpen(status: answer.status, body: answer.body)
     }
 
     private func send(_ body: TerminalBody) async -> StaffTerminalReply {
