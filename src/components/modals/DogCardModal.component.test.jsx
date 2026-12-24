@@ -201,7 +201,28 @@ describe("DogCardModal", () => {
     const onOpenBooking = vi.fn();
     renderModal({ onOpenBooking, bookingsByDate: { [dateStr]: [other, current] } });
     fireEvent.click(await screen.findByText("Open collection details"));
-    expect(onOpenBooking).toHaveBeenCalledWith(current.id, current);
+    expect(onOpenBooking).toHaveBeenCalledWith(current.id, { ...current, date: dateStr });
+  });
+
+  it("follows live check-in, handover and collection while the same profile stays open", async () => {
+    const date = londonNowParts().dateStr;
+    const visit = { id: "live", _dogId: dog.id, date, status: "Booked", slot: "10:00" };
+    const { props, rerender } = renderModal({ onOpenBooking: vi.fn(), fetchBookingHistoryForDog: async () => [visit] });
+    await screen.findByRole("button", { name: /Open appointment on/ });
+    function update(status, notes) {
+      const bookingsByDate = { [date]: [{ ...visit, status, notes }] };
+      rerender(<ToastProvider><DogCardModal {...props} bookingsByDate={bookingsByDate} /></ToastProvider>);
+    }
+    update("Arrived", "New handover");
+    expect(screen.getByText("New handover")).toBeVisible();
+    expect(screen.getByText("Open current appointment")).toBeVisible();
+    update("Ready for collection", "Ready now");
+    expect(screen.queryByText("New handover")).toBeNull();
+    fireEvent.click(screen.getByText("Open collection details"));
+    expect(props.onOpenBooking).toHaveBeenCalledWith("live", expect.objectContaining({ notes: "Ready now" }));
+    update("Completed", "");
+    expect(screen.queryByText("Open collection details")).toBeNull();
+    expect(screen.getAllByRole("button", { name: /Open appointment on/ })).toHaveLength(1);
   });
 
   it("opens the earliest upcoming booking and avoids repeating a previous owner's groom", async () => {

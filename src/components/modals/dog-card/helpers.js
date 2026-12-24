@@ -33,12 +33,23 @@ export function formatBookingDate(iso) {
   return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }).replace("Sept", "Sep");
 }
 
-export function currentAppointment(dog, history, bookingsByDate) {
+// The history fetch is a snapshot. Reconcile by booking ID before choosing
+// the active visit so a live check-in, collection or move replaces stale data.
+export function profileVisits(dogId, history, bookingsByDate) {
   const { dateStr } = londonNowParts();
-  // Recurring visits can push today outside the ten most recent rows.
-  // Only supplement the result with the same dog's loaded diary records.
-  const active = (row) => row.id && [BOOKING_STATUS.ARRIVED, BOOKING_STATUS.READY_FOR_COLLECTION].includes(row.status);
-  return history.find((row) => row.date === dateStr && active(row))
-    || bookingsByDate?.[dateStr]?.find((row) => dog.id && row._dogId === dog.id && active(row)
-      && !history.some((record) => record.id === row.id));
+  const live = new Map();
+  for (const [date, rows] of Object.entries(bookingsByDate || {})) {
+    for (const row of rows) {
+      if (row.id) live.set(row.id, { ...row, date });
+    }
+  }
+  const visits = history.filter(row => !live.has(row.id));
+  for (const row of live.values()) {
+    if (dogId && row._dogId === dogId) visits.push(row);
+  }
+  visits.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  // Recurring bookings can push today outside the latest ten rows.
+  const current = visits.find(row => row.id && row.date === dateStr &&
+    [BOOKING_STATUS.ARRIVED, BOOKING_STATUS.READY_FOR_COLLECTION].includes(row.status));
+  return { current, history: visits.slice(0, 10) };
 }

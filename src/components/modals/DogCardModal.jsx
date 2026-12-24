@@ -25,7 +25,7 @@ import {
   useDogEditForm,
   calcAge,
 } from "./dog-card/index.js";
-import { currentAppointment, titleCase } from "./dog-card/helpers.js";
+import { profileVisits, titleCase } from "./dog-card/helpers.js";
 import { TrustedHumansPanel } from "./shared/TrustedHumansPanel.jsx";
 import { useToast } from "../../contexts/ToastContext.jsx";
 import { useStaffDogPhotoUpload } from "../../supabase/hooks/useStaffDogPhotoUpload";
@@ -203,7 +203,7 @@ export function DogCardModal({
   if (isLoadingDog) return <DogCardLoading onClose={onClose} />;
   if (notFound) return <DogCardNotFound onClose={onClose} />;
 
-  const current = currentAppointment(resolvedDog, visits.history, bookingsByDate);
+  const { current, history } = profileVisits(resolvedDog.id, visits.history, bookingsByDate);
   const trustedHumans = (
     <TrustedHumansPanel
       human={owner}
@@ -352,7 +352,7 @@ export function DogCardModal({
         {isEditing ? (notesOnly ? null : trustedHumans) : (
           <DogProfile
             dog={resolvedDog}
-            history={visits.history}
+            history={history}
             galleryOpen={showGallery}
             current={current}
             owner={owner}
@@ -377,7 +377,7 @@ export function DogCardModal({
           </DogProfile>
         )}
 
-        {!isEditing && <GroomingHistory {...visits} onOpenBooking={onOpenBooking} />}
+        {!isEditing && <GroomingHistory {...visits} history={history} onOpenBooking={onOpenBooking} />}
         {!isEditing && <AboutDog dog={resolvedDog} />}
 
         {lastBooking && !isEditing && (

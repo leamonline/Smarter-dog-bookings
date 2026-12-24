@@ -28,8 +28,8 @@ change the profile picture. **Edit notes** saves only the grooming notes.
 
 The profile shows up to ten recent appointments. Lists of five or more
 start with three rows. When a dog has arrived or is ready for collection,
-**Open current appointment** or **Open collection details** takes priority. The profile checks today’s loaded
-diary for active visits outside the recent records, matching by dog ID.
+**Open current appointment** or **Open collection details** takes priority. Live diary rows replace history entries with the same booking ID. The profile
+checks for active visits by dog ID before limiting the list to ten records.
 Tap a row to open the appointment. **Manage appointment** opens the earliest
 upcoming booking in those records. Otherwise **New appointment** opens a
 draft for the linked customer and dog. **Book same service** also carries
