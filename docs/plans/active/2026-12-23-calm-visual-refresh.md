@@ -1,6 +1,6 @@
 # Calm visual refresh
 
-Status: Active (steps 1 and 2 live; step 3, booking wizard in its existing look, in review)
+Status: Active (steps 1 to 3 live; step 4, customer dashboard in its existing look, in review)
 Issue: [#1593](https://github.com/leamonline/Smarter-dog-bookings/issues/1593)
 Base: `main` at `3e8295c`
 Last verified: 2026-12-24
@@ -61,8 +61,8 @@ One pull request per step, stopping for owner review after each.
 1. Design system: tokens, the new shared pieces and a reference page. Merged in #1595.
 2. Homepage and services, in their existing look: a clearer opening strip, a
    closure line and guide prices by size. Merged in #1596.
-3. Booking wizard, in its existing look: fewer taps and no dead ends.
-4. Customer dashboard, next appointment first.
+3. Booking wizard, in its existing look: fewer taps and no dead ends. Merged in #1599.
+4. Customer dashboard, in its existing look: next appointment first.
 5. Staff Today and check-out.
 6. Inbox, FAQ, Terms and Support.
 
@@ -77,8 +77,7 @@ wording in the Terms.
 - `src/hooks/useCalmLook.js`: turns it on while a screen is mounted.
 - `src/components/ui/`: `SegmentedControl`, `ListGroup`/`ListRow`, `Sheet`,
   `ListSkeleton` and `Button size="lg"` are new.
-- `src/customer-portal.css`: names Montserrat directly in several rules, so step 3
-  must move those to `var(--font-sans)`.
+- `src/customer-portal.css`: the customer portal's own look, kept as it is.
 - `website/`: a separate application that keeps its own look; nothing is shared at
   code level.
 
@@ -147,6 +146,21 @@ The look, the five steps, the write path and the funnel events are unchanged.
   Changing dogs or date clears the time and walks the remaining steps.
 - Review adds Edit time, and Add or change dogs (not for a reschedule).
 - A failed time check offers Try again. The selected dog's name was white on pale blue.
+
+### Step 4: customer dashboard
+
+The look, the cancel path and every write are unchanged. Behaviour is in
+[FLOW-02](../../product/user-flows.md).
+
+- The next card leads with how soon the groom is. Arrival instructions appear once.
+- Reschedule is offered only while the server would accept it.
+- On the day the card follows the dog, and a finished groom moves to the past.
+- Book another groom sits under the appointments at every size. Before this, a
+  tablet or computer had no way to book again until the first groom was over.
+- WhatsApp is the only contact shown. The phone number and email are gone
+  (approved decision 4).
+- My dogs comes before My details, and cards sit two across from 640px.
+- The empty state has one yellow button. A failed calendar download says so.
 
 ## Security/privacy considerations
 

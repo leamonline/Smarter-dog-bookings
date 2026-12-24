@@ -196,6 +196,8 @@ keep the channel and reply window above both. Restore navigation on dismissal.
 While customers edit My details, keep the mobile booking bar out of the way.
 Use full-width rows for the name, address and contact preference.
 Restore the bar after editing only when bookings have loaded successfully.
+Also hide it while the page's own booking button is in view, so there is never
+a second copy of the same action on screen.
 
 ## Calendar navigation
 

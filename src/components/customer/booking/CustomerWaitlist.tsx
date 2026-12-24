@@ -2,7 +2,7 @@ import { Button } from "../../ui/Button";
 import { ToggleChip } from "../../ui/ToggleChip";
 import { useNavigate } from "react-router-dom";
 import "./waitlist.css";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BellRing } from "lucide-react";
 import { SERVICES } from "../../../constants";
 import {
@@ -162,27 +162,37 @@ type VisitLine = {
   groupId?: string;
   staffCapacityOverride?: boolean;
 };
+const isHeld = (entry: Waiting) =>
+  Boolean(entry.time && entry.until && Date.parse(entry.until) > Date.now());
+
+/**
+ * `children` are the appointments. A held time runs out, so it goes above
+ * them; an ordinary waitlist entry can wait below.
+ */
 export function CustomerWaitlist({
   humanId,
   dogs,
   upcoming = [],
+  children,
 }: {
   humanId: string;
   dogs: Dog[];
   upcoming?: VisitLine[];
+  children?: ReactNode;
 }) {
   const navigate = useNavigate();
   const { entries, change, failed, reload } = useCustomerWaitlist(humanId);
   const [editing, edit] = useState<Waiting>();
-  if (!entries.length && !failed && !editing) return null;
-  return (
+  if (!entries.length && !failed && !editing) return <>{children}</>;
+  const offerFirst = entries.some(isHeld);
+  const waitlist = (
     <section className="portal-section--full rounded-2xl bg-white p-5">
       <h2 className="font-display text-xl font-bold">Your waitlist</h2>
       {failed && (
         <Button variant="unstyled" onClick={reload}>Couldn’t load waitlist. Retry</Button>
       )}
       {entries.map((e) => {
-        const active = e.time && e.until && Date.parse(e.until) > Date.now();
+        const active = isHeld(e);
         const later = upcoming.find((line) => {
           if (line.bookingDate <= e.date) return false;
           const group = line.groupId
@@ -219,6 +229,7 @@ export function CustomerWaitlist({
                     })}{" "}
                     UK time
                   </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
                   {later && (
                     <Button variant="unstyled"
                       className="portal-btn portal-btn--cta"
@@ -237,6 +248,7 @@ export function CustomerWaitlist({
                   >
                     Review as a new booking
                   </Button>
+                  </div>
                 </>
               ) : e.until ? (
                 "Offer ended"
@@ -264,5 +276,12 @@ export function CustomerWaitlist({
         />
       )}
     </section>
+  );
+  return (
+    <>
+      {offerFirst && waitlist}
+      {children}
+      {!offerFirst && waitlist}
+    </>
   );
 }
