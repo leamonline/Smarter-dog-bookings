@@ -190,7 +190,7 @@ are unchanged.
 - Wording no longer promises what is not so: a template does not reopen free
   replies until the customer responds, there is no "AI auto" selector, and a
   loading error does not say when it will clear.
-- Send no longer looks ready on the wide Duo when there is nothing to send.
+- Send no longer looks ready on the unfolded Duo or iPad when there is nothing to send.
 - Errors are announced, rejection reasons are labelled, and the booking
   suggestion and retry buttons are 44px. Purple is gone from avatars and links.
 
