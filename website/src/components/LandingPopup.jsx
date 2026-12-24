@@ -4,19 +4,33 @@ import { useHolidayNoticeStatus } from '../hooks/useHolidayNotices';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import usePrefersReducedMotion from '../hooks/usePrefersReducedMotion';
 import { trackEvent } from '../utils/analytics';
-import { fetchBankHolidayEvents, isInBankHolidayWindow } from '../utils/bankHolidayWindow';
+import { useOpenDays } from '../hooks/useOpenDays';
+import { fetchBankHolidayEvents, bankHolidayMondayInWindow } from '../utils/bankHolidayWindow';
+import { addDays, dayState, toDateKey } from '../utils/openDays';
 
 const SHOW_DELAY_MS = 1200;
 
+// The popup promises three things: closed on the Monday, open on the Tuesday,
+// open on the Thursday. Only say so when the diary agrees. At Christmas it does
+// not, and the calendar's closure line gives the real dates instead. The diary
+// lists today onwards, so a day that has passed cannot be checked and is skipped.
+// The Thursday is the last day of the popup's window, so it is always checked.
+const diaryAgrees = (monday, overrides, today = new Date()) =>
+    [[0, 'holiday-closed'], [1, 'open'], [3, 'extra-open']].every(([offset, expected]) => {
+        const date = addDays(monday, offset);
+        return toDateKey(date) < toDateKey(today) || dayState(date, overrides) === expected;
+    });
+
 const LandingPopup = ({ onBookClick }) => {
     const { notices, verified } = useHolidayNoticeStatus();
+    const diary = useOpenDays();
     // A scheduled diary notice outranks the generic bank-holiday copy.
     // Do not flash the popup while the diary response is still pending.
-    if (!verified || notices.length > 0) return null;
-    return <BankHolidayPopup onBookClick={onBookClick} />;
+    if (!verified || !diary || notices.length > 0) return null;
+    return <BankHolidayPopup overrides={diary.overrides} onBookClick={onBookClick} />;
 };
 
-const BankHolidayPopup = ({ onBookClick }) => {
+const BankHolidayPopup = ({ overrides, onBookClick }) => {
     const [isOpen, setIsOpen] = useState(false);
     const prefersReducedMotion = usePrefersReducedMotion();
 
@@ -39,7 +53,8 @@ const BankHolidayPopup = ({ onBookClick }) => {
         fetchBankHolidayEvents()
             .then((events) => {
                 if (cancelled) return;
-                if (!isInBankHolidayWindow(events)) return;
+                const monday = bankHolidayMondayInWindow(events);
+                if (!monday || !diaryAgrees(monday, overrides)) return;
 
                 timer = setTimeout(() => {
                     if (cancelled) return;
@@ -55,7 +70,7 @@ const BankHolidayPopup = ({ onBookClick }) => {
             cancelled = true;
             if (timer) clearTimeout(timer);
         };
-    }, []);
+    }, [overrides]);
 
     const handleBookNow = () => {
         trackEvent('Engagement', 'Landing Popup Book Now', 'Bank Holiday');

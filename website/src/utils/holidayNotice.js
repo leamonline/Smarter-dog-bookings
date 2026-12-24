@@ -45,6 +45,16 @@ export function formatHolidayDate(dateKey) {
     return LONG_DATE.format(new Date(`${dateKey}T12:00:00Z`));
 }
 
+const SHORT_DATE = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+
+/** One line for above the calendar. Takes the local dates from nextClosure(). */
+export function closureLine({ from, reopens }, today) {
+    const back = `reopen on ${SHORT_DATE.format(reopens)}`;
+    if (from <= today) return `We’re closed for a holiday and ${back}.`;
+    const singleDay = Math.round((reopens - from) / 86_400_000) === 1;
+    return `We’re closed ${singleDay ? 'on' : 'from'} ${SHORT_DATE.format(from)} and ${back}.`;
+}
+
 /** Public wording agreed with the booking app, so both surfaces say the same thing. */
 export function holidayCopy(notice) {
     const closedLine = notice.phase === 'upcoming'

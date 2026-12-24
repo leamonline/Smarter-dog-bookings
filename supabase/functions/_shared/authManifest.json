@@ -749,10 +749,24 @@
       "emptySecretBehaviour": "n/a — no shared secret",
       "notes": "Waive is refused while IOS_DEPOSITS_ENABLED is not true, so the switch cannot cancel the existing bank-transfer hold. Refund of money Square has already taken still runs when the flag is off. A missing Origin is allowed because the iOS app does not send one."
     },
+    "square-terminal": {
+      "authFamily": "staff-jwt",
+      "authSource": "handler.ts",
+      "caller": "staff, from the check-out (Card) on the iPhone Today screen and the website's /staff/today",
+      "role": "staff",
+      "gatewayVerifyJwt": false,
+      "configToml": "declared-false",
+      "serviceRole": true,
+      "originPolicy": "SQUARE_TERMINAL_ALLOWED_ORIGINS",
+      "replayDefence": "one open attempt per booking (unique partial index), the attempt id is the Square idempotency key, and the booking is settled once (applied_at) and never over an existing Paid in Full",
+      "unauthorizedResponse": "401 missing or invalid token, 403 not staff, origin not allowed, or start while SQUARE_TERMINAL_ENABLED is not true",
+      "emptySecretBehaviour": "n/a — no shared secret; an unset SQUARE_ACCESS_TOKEN or SQUARE_TERMINAL_DEVICE_ID answers 503 to start and sends nothing",
+      "notes": "Sandbox unless SQUARE_ENVIRONMENT is production. Status, cancel, find and open still run with the switch off so an attempt already on the Terminal can finish. A missing Origin is allowed because the iOS app does not send one."
+    },
     "square-deposit-webhook": {
       "authFamily": "square-signature",
       "authSource": "handler.ts",
-      "caller": "Square payment and refund webhooks",
+      "caller": "Square payment, refund and Terminal checkout webhooks",
       "role": "external",
       "gatewayVerifyJwt": false,
       "configToml": "declared-false",

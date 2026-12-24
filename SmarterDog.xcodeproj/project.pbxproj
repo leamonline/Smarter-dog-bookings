@@ -28,6 +28,7 @@
 		D1A700000000000000000014 /* SupabaseStaffDiaryClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A700000000000000000004 /* SupabaseStaffDiaryClient.swift */; };
 		5DA100000000000000000018 /* StaffDayActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA100000000000000000008 /* StaffDayActions.swift */; };
 		5DA10000000000000000001B /* StaffCheckout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA10000000000000000000B /* StaffCheckout.swift */; };
+		5DA1000000000000000000F1 /* StaffTerminal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA1000000000000000000F0 /* StaffTerminal.swift */; };
 		5DA10000000000000000001C /* StaffPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA10000000000000000000C /* StaffPush.swift */; };
 		5DA10000000000000000001D /* SupabasePushClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA10000000000000000000D /* SupabasePushClient.swift */; };
 		5DA10000000000000000001E /* AppPushDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA10000000000000000000E /* AppPushDelegate.swift */; };
@@ -121,6 +122,7 @@
 		D1A700000000000000000004 /* SupabaseStaffDiaryClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseStaffDiaryClient.swift; sourceTree = "<group>"; };
 		5DA100000000000000000008 /* StaffDayActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffDayActions.swift; sourceTree = "<group>"; };
 		5DA10000000000000000000B /* StaffCheckout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffCheckout.swift; sourceTree = "<group>"; };
+		5DA1000000000000000000F0 /* StaffTerminal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffTerminal.swift; sourceTree = "<group>"; };
 		5DA10000000000000000000C /* StaffPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaffPush.swift; sourceTree = "<group>"; };
 		5DA10000000000000000000D /* SupabasePushClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabasePushClient.swift; sourceTree = "<group>"; };
 		5DA10000000000000000000E /* AppPushDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPushDelegate.swift; sourceTree = "<group>"; };
@@ -303,6 +305,7 @@
 				D1A700000000000000000004 /* SupabaseStaffDiaryClient.swift */,
 				5DA100000000000000000008 /* StaffDayActions.swift */,
 				5DA10000000000000000000B /* StaffCheckout.swift */,
+				5DA1000000000000000000F0 /* StaffTerminal.swift */,
 				5DA10000000000000000000C /* StaffPush.swift */,
 				5DA10000000000000000000D /* SupabasePushClient.swift */,
 				5DA10000000000000000000E /* AppPushDelegate.swift */,
@@ -497,6 +500,7 @@
 				D1A700000000000000000014 /* SupabaseStaffDiaryClient.swift in Sources */,
 				5DA100000000000000000018 /* StaffDayActions.swift in Sources */,
 				5DA10000000000000000001B /* StaffCheckout.swift in Sources */,
+				5DA1000000000000000000F1 /* StaffTerminal.swift in Sources */,
 				5DA10000000000000000001C /* StaffPush.swift in Sources */,
 				5DA10000000000000000001D /* SupabasePushClient.swift in Sources */,
 				5DA10000000000000000001E /* AppPushDelegate.swift in Sources */,

@@ -33,6 +33,7 @@ describe('colors constants', () => {
       navy: '#1F4E8C',
       yellow: '#FECC13',
       whatsapp: '#25D366',
+      openDay: '#4CC776',
       darkGray: '#4A4A4A',
       cyanLight: '#EAF4FF',
       yellowLight: '#FFF9DB',
@@ -75,6 +76,7 @@ describe('published contrast ratios', () => {
   it.each([
     ['plum on white', colors.plum, WHITE, 16.5],
     ['plum on yellow', colors.plum, colors.yellow, 10.9],
+    ['plum on openDay', colors.plum, colors.openDay, 7.6],
     ['plum on sky blue', colors.plum, colors.cyan, 5.3],
     ['inkMuted on white', colors.inkMuted, WHITE, 5.8],
     ['inkMuted on offWhite', colors.inkMuted, colors.offWhite, 5.1],

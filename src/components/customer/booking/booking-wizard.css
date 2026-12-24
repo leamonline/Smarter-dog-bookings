@@ -838,7 +838,10 @@
 .journey-services,.journey-times,.journey-dogs { display:grid; gap:10px; }
 .journey-dogs { grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr)); }
 .journey-dogs button { text-align:left; border:2px solid transparent; background:white; border-radius:16px; padding:12px; overflow-wrap:anywhere; }
-.journey-dogs button[aria-pressed=true] { border-color:#275fa4; background:#eaf4ff; }
+.journey-dogs button { flex-direction:column; align-items:flex-start; gap:2px; white-space:normal; }
+.journey-dogs button[aria-pressed=true] { border-color:#275fa4; background:#eaf4ff; color:var(--color-ink); }
+/* The chip's tick would say "done" for a dog that still needs a service. */
+.journey-dogs button > svg { display:none; }
 .journey-dogs span { display:block; color:var(--color-ink-muted); font-size:13px; }
 .journey-times { grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr)); }
 .journey-times .wizard-option { padding:14px 6px; gap:5px; justify-content:center; }
@@ -851,7 +854,8 @@
 .wizard-day { aspect-ratio:auto; min-height:48px; display:flex; align-items:center; justify-content:center; gap:4px; }
 .wizard-day[data-state=full]:enabled,.wizard-calendar-legend-swatch--full { background:#fff3d2; border-color:#edc560; color:#704500; cursor:pointer; text-decoration:none; }
 .wizard-date-summary { padding:10px 14px; }
-.booking-wizard .wizard-note { text-align:left; max-width:none; margin:0; font-size:14px; }
+.wizard-date-footer { display:flex; flex-direction:column; gap:12px; }
+.booking-wizard .wizard-note { width:100%; padding-inline:0; text-align:left; max-width:none; margin:0; font-size:14px; }
 .booking-wizard .wizard-note-title { font-size:16px; }
 @media(min-width:700px) {
   .journey-services { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -866,7 +870,18 @@
     position:sticky; bottom:0; background:var(--color-brand-paper); z-index:10;
     padding:10px 0 calc(12px + env(safe-area-inset-bottom)); margin:0;
   }
+  /* The chosen date travels with the button it belongs to. */
+  .wizard-date-footer { position:sticky; bottom:0; z-index:10; gap:0; background:var(--color-brand-paper); }
+  .booking-wizard .wizard-date-footer .wizard-actions { position:static; }
+  .wizard-date-footer .wizard-date-summary { padding:8px 14px; }
+  .wizard-date-footer [role=status] { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; }
   .booking-wizard button { scroll-margin-bottom:140px; }
+}
+/* A folded phone or one on its side: give the height to the choices. */
+@media(max-width:1023px) and (max-height:720px) {
+  .booking-wizard .booking-wizard-main { gap:10px; }
+  .booking-wizard .journey-date { padding-block:8px; }
+  .wizard-calendar-nav { margin-bottom:0; }
 }
 @media(max-width:639px) {
   .booking-wizard { padding:18px 12px 60px; }

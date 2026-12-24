@@ -116,6 +116,9 @@ These files remain authoritative for their bounded topics:
 - [`ios-deposits.md`](ios-deposits.md) — £10 card and Apple Pay deposits from the
   iPhone app: when the money is refunded, kept or carried, and how to switch
   the feature on in Square's sandbox.
+- [`square-terminal.md`](square-terminal.md) — staff card payments on the counter
+  Square Terminal from the iPhone check-out: how the booking settles, and how
+  to switch it on and pair the Terminal.
 - [`messaging-policy.md`](messaging-policy.md) — who may be messaged on which
   channel, STOP, and the audit of existing customers.
 - [`app-inbox.md`](app-inbox.md) — in-app messages beside WhatsApp, the staff

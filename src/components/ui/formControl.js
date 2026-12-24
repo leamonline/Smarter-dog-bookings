@@ -10,7 +10,7 @@
 // literal string in the maps below — never interpolated.
 //
 // Decisions worth knowing:
-//  - Border is `border-ink-muted` (the one muted grey, #57677C, 5.8:1 on white). The old
+//  - Border is `border-control-border` (the one muted grey, #57677C, 5.8:1 on white). The old
 //    `border-slate-200` is about 1.2:1, which does not meet the 3:1 WCAG 1.4.11
 //    asks of a control's outline.
 //  - Text is 16px on touch screens (below that iOS Safari zooms the page on
@@ -31,7 +31,7 @@ const BASE =
   "disabled:border-slate-300 disabled:hover:border-slate-300";
 
 const BORDER = {
-  default: "border-ink-muted",
+  default: "border-control-border",
   invalid: "border-brand-coral-dark hover:border-brand-coral-deep focus:border-brand-coral-deep",
 };
 

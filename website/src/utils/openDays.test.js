@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { defaultIsOpen, toDateKey, dayState, buildOverridesMap, planOpenDaysStrip } from './openDays';
+import {
+  buildFullDays, buildOverridesMap, dayState, defaultIsOpen, nextClosure, planOpenDaysStrip, toDateKey,
+} from './openDays';
 
 describe('defaultIsOpen', () => {
   it('is true for Monday, Tuesday and Wednesday', () => {
@@ -38,6 +40,18 @@ describe('dayState', () => {
 
   it('classifies a default-open day closed by an override as holiday-closed', () => {
     expect(dayState(new Date(2026, 7, 3), { '2026-08-03': false })).toBe('holiday-closed');
+  });
+
+  it('marks an open day at its daily limit as full, extra openings included', () => {
+    const full = new Set(['2026-08-03', '2026-08-06']);
+    expect(dayState(new Date(2026, 7, 3), {}, full)).toBe('full');
+    expect(dayState(new Date(2026, 7, 6), { '2026-08-06': true }, full)).toBe('full');
+  });
+
+  it('never calls a closed day full', () => {
+    const full = new Set(['2026-08-03', '2026-08-06']);
+    expect(dayState(new Date(2026, 7, 3), { '2026-08-03': false }, full)).toBe('holiday-closed');
+    expect(dayState(new Date(2026, 7, 6), {}, full)).toBe('closed');
   });
 
   it('treats a missing overrides map the same as no override for that date', () => {
@@ -97,5 +111,43 @@ describe('planOpenDaysStrip', () => {
   it('ignores holidays that have already reopened', () => {
     const plan = planOpenDaysStrip({ today: monday, count: 14, overrides: closedFortnight, holidays: [{ ...holiday, reopens_on: '2026-09-07' }] });
     expect(plan.holiday).toBeNull();
+  });
+});
+
+describe('buildFullDays', () => {
+  it('keeps only open days the diary marks as fully booked', () => {
+    expect(buildFullDays([
+      { setting_date: '2026-08-03', is_open: true, is_fully_booked: true },
+      { setting_date: '2026-08-04', is_open: true, is_fully_booked: false },
+      { setting_date: '2026-08-05', is_open: false, is_fully_booked: true },
+    ])).toEqual(new Set(['2026-08-03']));
+    expect(buildFullDays(undefined)).toEqual(new Set());
+  });
+});
+
+describe('nextClosure', () => {
+  const today = new Date(2026, 11, 23); // Wed 23 Dec 2026
+  const closed = { '2026-12-28': false, '2026-12-29': false, '2026-12-30': false };
+  const keys = (closure) => closure && [toDateKey(closure.from), toDateKey(closure.reopens)];
+
+  it('reads the closure and the reopening day from the diary', () => {
+    expect(keys(nextClosure({ today, overrides: closed, holidays: [] }))).toEqual(['2026-12-28', '2027-01-04']);
+  });
+
+  it('prefers the verified holiday notice', () => {
+    const holidays = [{ closed_from: '2026-12-24', reopens_on: '2027-01-11' }];
+    expect(keys(nextClosure({ today, overrides: closed, holidays }))).toEqual(['2026-12-24', '2027-01-11']);
+  });
+
+  it('ignores a holiday that has already reopened', () => {
+    const holidays = [{ closed_from: '2026-12-01', reopens_on: '2026-12-23' }];
+    expect(nextClosure({ today, overrides: {}, holidays })).toBeNull();
+  });
+
+  it('says nothing about closures too far off, or with no reopening day to promise', () => {
+    expect(nextClosure({ today, overrides: { '2027-03-01': false }, holidays: [] })).toBeNull();
+    const forever = {};
+    for (let i = 0; i < 120; i += 1) forever[toDateKey(new Date(2026, 11, 28 + i))] = false;
+    expect(nextClosure({ today, overrides: forever, holidays: [] })).toBeNull();
   });
 });

@@ -9,6 +9,9 @@ Dependencies: None in-repo. Builds on the [brand reskin](2026-09-20-brand-reskin
 Related requirements: `REQ-A11Y-001`
 Related ADRs: [ADR 009](../../architecture/decisions/009-independent-applications-in-one-repository.md). The website and the iPhone app follow in their own codebases; nothing is shared at code level.
 
+> Decision 1 ("equally bold") and Montserrat as the body font were replaced on
+> 23 December 2026 by the [calm visual refresh](2026-12-23-calm-visual-refresh.md), screen by screen.
+
 ## Goal
 
 The staff dashboard and the customer portal share one visual language taken from

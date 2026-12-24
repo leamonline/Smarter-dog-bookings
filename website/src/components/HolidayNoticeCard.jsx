@@ -24,7 +24,7 @@ const HolidayNoticeCard = ({ onBookClick, children = null }) => {
                             backgroundColor: '#FFFFFF',
                             color: colors.plum,
                             borderLeft: `8px solid ${colors.yellow}`,
-                            boxShadow: '0 8px 24px rgba(45, 0, 75, 0.18)',
+                            boxShadow: '0 8px 24px rgba(31, 31, 31, 0.18)',
                         }}
                     >
                         <span className="handwriting text-2xl block" style={{ color: colors.cyanText }}>

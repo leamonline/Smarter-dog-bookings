@@ -92,6 +92,7 @@ let package = Package(
                 "StaffDayModels.swift",
                 "StaffDayActions.swift",
                 "StaffCheckout.swift",
+                "StaffTerminal.swift",
                 "StaffPush.swift",
                 "StaffCollectionNotice.swift",
                 "StaffTodayModel.swift",

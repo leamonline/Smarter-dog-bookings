@@ -15,11 +15,14 @@ export function toDateKey(date) {
     return `${y}-${m}-${d}`;
 }
 
-export function dayState(date, overridesByDate) {
+// `fullDays` is a Set of date keys at the salon's daily limit. Only an open day
+// can be full; the same rule holds in the database.
+export function dayState(date, overridesByDate, fullDays) {
     const key = toDateKey(date);
     const override = overridesByDate ? overridesByDate[key] : undefined;
     const isDefaultOpen = defaultIsOpen(date);
     const isOpen = override === undefined ? isDefaultOpen : override;
+    if (isOpen && fullDays?.has(key)) return 'full';
     if (isOpen && !isDefaultOpen) return 'extra-open';
     if (!isOpen && isDefaultOpen) return 'holiday-closed';
     return isOpen ? 'open' : 'closed';
@@ -31,6 +34,42 @@ export function buildOverridesMap(rows) {
         if (row?.setting_date) map[row.setting_date] = Boolean(row.is_open);
     }
     return map;
+}
+
+export function buildFullDays(rows) {
+    const full = new Set();
+    for (const row of rows || []) {
+        if (row?.setting_date && row.is_open && row.is_fully_booked) full.add(row.setting_date);
+    }
+    return full;
+}
+
+const isOpenState = (state) => state === 'open' || state === 'extra-open' || state === 'full';
+
+export function addDays(date, count) {
+    const d = new Date(date);
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() + count);
+    return d;
+}
+
+/**
+ * The next closure to tell visitors about: a verified holiday notice, or else
+ * the first normally-open day the diary has closed within `within` days, with
+ * the next open day after it. Null when there is nothing to say, or when the
+ * diary does not show a reopening day to promise.
+ */
+export function nextClosure({ today, overrides, holidays, within = 28 }) {
+    const todayKey = toDateKey(today);
+    const notice = (holidays || [])
+        .filter((h) => h?.closed_from && h?.reopens_on > todayKey)
+        .sort((a, b) => (a.closed_from < b.closed_from ? -1 : 1))[0];
+    if (notice) return { from: fromDateKey(notice.closed_from), reopens: fromDateKey(notice.reopens_on) };
+
+    const from = nextDaysFrom(today, within).find((date) => dayState(date, overrides) === 'holiday-closed');
+    if (!from) return null;
+    const reopens = nextDaysFrom(from, 60).find((date) => isOpenState(dayState(date, overrides)));
+    return reopens ? { from, reopens } : null;
 }
 
 export function nextDaysFrom(start, count) {
