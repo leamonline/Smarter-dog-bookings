@@ -17,12 +17,11 @@ import { intentLabel } from "../helpers.js";
 //   1. draft.handoff_required        → AI explicitly asked for human
 //   2. draft.risk_level === 'high'   → high-risk content
 //   3. draft.risk_level === 'medium' → medium-risk content
-//   4. conversation.state ===
-//      'human_takeover'              → AI mode is Human only
-//   5. !conversation.auto_send_enabled → AI mode is AI drafts
-//   6. draft.auto_send_eligible
+//   4. conversation.state === 'human_takeover', or
+//      auto_send_enabled === false   → this chat never auto-sends
+//   5. draft.auto_send_eligible
 //      === false                     → intent off the allowlist
-//   7. (fallback)                    → global auto-send setting off
+//   6. (fallback)                    → global auto-send setting off
 // ============================================================
 
 export function whyHeld(draft, conversation) {
@@ -49,17 +48,11 @@ export function whyHeld(draft, conversation) {
     };
   }
 
-  if (conversation?.state === "human_takeover") {
+  // No control in the app changes either of these, so do not point at one.
+  if (conversation?.state === "human_takeover" || conversation?.auto_send_enabled === false) {
     return {
       tone: "info",
-      text: "Held because the AI mode is 'Human only' — switch the selector above to 'AI auto' if you'd like low-risk replies to go automatically.",
-    };
-  }
-
-  if (conversation?.auto_send_enabled === false) {
-    return {
-      tone: "info",
-      text: "Held because the AI mode is 'AI drafts' — every reply waits for your nod. Flip the selector to 'AI auto' to let low-risk ones send themselves.",
+      text: "Every reply in this chat waits for you. Check the wording, then approve it.",
     };
   }
 
@@ -70,12 +63,10 @@ export function whyHeld(draft, conversation) {
     };
   }
 
-  // auto_send_eligible === true on a still-pending draft means the
-  // global env flag (AI_AUTO_SEND_LOW_RISK) is off, OR the send is
-  // mid-flight. We can't read the env flag from the client, so the
-  // honest answer is "the global setting is off".
+  // Eligible but still pending: automatic sending is off for the whole salon
+  // (AI_AUTO_SEND_LOW_RISK), which the browser cannot read.
   return {
     tone: "info",
-    text: "Eligible to auto-send — but the global auto-send setting is off, so every reply still waits for you. Anthropic's salon team can flip this when you're ready.",
+    text: "Automatic sending is off, so this reply waits for you.",
   };
 }

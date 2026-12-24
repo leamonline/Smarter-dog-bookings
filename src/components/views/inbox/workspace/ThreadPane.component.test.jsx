@@ -82,8 +82,12 @@ describe("ThreadPane", () => {
     render(<ThreadPane {...props} />);
     const trigger = screen.getAllByRole("button", { name: /High risk.*Human review.*Review AI draft/ })
       .find(button => !button.closest("header"));
+    // The closed strip gives the start of the suggestion; the panel has it all.
+    const preview = trigger.querySelector("[data-draft-preview]");
+    expect(preview).toHaveTextContent("Please call us.");
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(trigger.querySelector("[data-draft-preview]")).toBeNull();
     expect(screen.getByText("Please call us.")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Write a reply" })).toHaveValue("Separate manual reply");
     expect(props.onApproveDraft).not.toHaveBeenCalled();

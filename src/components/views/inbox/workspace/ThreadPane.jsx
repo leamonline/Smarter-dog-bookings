@@ -526,12 +526,17 @@ export function ThreadPane({
 
       {reviewCount > 0 && (
         <Button variant="quiet" size="sm" type="button" aria-expanded={reviewIsOpen} aria-controls={reviewPanelId}
-          className="review-toggle thread-optional-compact min-h-11 shrink-0 justify-start rounded-none border-t border-brand-paper-line bg-white px-2 text-left text-caption font-bold text-brand-ink md:hidden"
+          className="review-toggle thread-optional-compact min-h-11 shrink-0 justify-start rounded-none border-t border-brand-paper-line bg-brand-mustard-tint! px-2 text-left text-caption font-bold text-brand-ink md:hidden"
           onClick={() => setExpandedReviewId(reviewIsOpen ? null : selectedId)}
         >
           <ReviewWarning draft={draft} />
-          {reviewIsOpen ? "Hide" : "Review"} {reviewCount === 1 && draft ? "AI draft" : `${reviewCount} pending items`}
-          <ChevronDown size={16} aria-hidden="true" className={`ml-auto ${reviewIsOpen ? "rotate-180" : ""}`} />
+          <span className="shrink-0">
+            {reviewIsOpen ? "Hide" : "Review"} {reviewCount === 1 && draft ? "AI draft" : `${reviewCount} pending items`}
+          </span>
+          {!reviewIsOpen && draft?.proposed_text ? (
+            <span data-draft-preview className="min-w-0 truncate font-normal">{draft.proposed_text}</span>
+          ) : null}
+          <ChevronDown size={16} aria-hidden="true" className={`ml-auto shrink-0 ${reviewIsOpen ? "rotate-180" : ""}`} />
         </Button>
       )}
       <div data-review-open={reviewIsOpen} id={reviewPanelId} className={`thread-optional-compact ${reviewIsOpen ? "flex" : "hidden md:flex"} max-h-[45%] min-h-0 shrink flex-col overflow-y-auto`}>

@@ -1,6 +1,6 @@
 # Calm visual refresh
 
-Status: Active (steps 1 to 4 live; step 5, staff Today and check-out in their existing look, in review)
+Status: Active (steps 1 to 5 live; step 6, the staff Inbox in its existing look, in review)
 Issue: [#1593](https://github.com/leamonline/Smarter-dog-bookings/issues/1593)
 Base: `main` at `3e8295c`
 Last verified: 2026-12-24
@@ -178,6 +178,21 @@ Behaviour is in [today-command-centre.md](../../today-command-centre.md).
 - A deposit already paid is shown, and an unknown payment is said plainly.
 - Message colours are darker, so their white text passes AA. This is shared by
   every staff screen.
+
+### Step 6: staff Inbox
+
+Presentation and wording only. Sending, approval, STOP, permissions and data
+are unchanged.
+
+- How long a customer has waited now shows on phones and the Duo, beside the
+  row's status. It was hidden below 48rem.
+- A folded-away AI draft has a tinted strip that starts with the suggested words.
+- Wording no longer promises what is not so: a template does not reopen free
+  replies until the customer responds, there is no "AI auto" selector, and a
+  loading error does not say when it will clear.
+- Send no longer looks ready on the unfolded Duo or iPad when there is nothing to send.
+- Errors are announced, rejection reasons are labelled, and the booking
+  suggestion and retry buttons are 44px. Purple is gone from avatars and links.
 
 ## Security/privacy considerations
 
