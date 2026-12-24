@@ -24,6 +24,9 @@ export const colors = {
     yellow: '#FECC13',      // Lead booking actions, the swash and the stripe. Charcoal on yellow 10.9:1
     whatsapp: '#25D366',    // WhatsApp's own green, only on WhatsApp links (with charcoal text)
 
+    // === OPENING DAYS ===
+    openDay: '#4CC776',     // "Open" on the opening strip, at the owner's request. Nowhere else. Charcoal on it 7.6:1
+
     // === UTILITY ===
     darkGray: '#4A4A4A',    // Price text
 
