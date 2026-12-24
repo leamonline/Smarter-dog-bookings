@@ -88,12 +88,12 @@ Single append-only migration `20261222180000_mcp_oauth_isolation_and_confirmatio
 - New endpoints (all `404` unless `MCP_CUSTOMER_AUTH_ENABLED=true`):
   - `GET /.well-known/oauth-protected-resource` (and `/:path*`)
   - `GET /oauth/consent`
-- Extended endpoint: `POST /api/mcp/customer` (preserves public-only behaviour when `MCP_CUSTOMER_AUTH_ENABLED !== "true"`; enforces OAuth 2.1 Bearer auth + exposes 12 customer tools + `ui://smarter-dog/booking-widget.html` when enabled).
+- Extended endpoint: `POST /api/mcp/customer` (preserves public-only behaviour when `MCP_CUSTOMER_AUTH_ENABLED !== "true"`; enforces OAuth 2.1 Bearer auth + exposes 12 customer tools + `ui://smarter-dog/booking-widget-v2.html`, retaining `ui://smarter-dog/booking-widget.html` as a backwards-compatible alias, when enabled).
 
 ## UI changes
 
 - Self-contained `/oauth/consent` sign-in, consent (`read` vs `write`) and disconnect page (UK English, strict CSP, no third-party scripts).
-- Self-contained MCP Apps booking widget (`ui://smarter-dog/booking-widget.html`) covering `loading`, `empty`, `unavailable`, `expired`, `conflict`, `review_create`, `review_reschedule`, `review_cancel`, `booked`, `rescheduled`, `cancelled`, `disconnected` and `portal_fallback` states.
+- Self-contained MCP Apps booking widget (`ui://smarter-dog/booking-widget-v2.html`, with `ui://smarter-dog/booking-widget.html` retained as a backwards-compatible alias) covering `loading`, `empty`, `unavailable`, `expired`, `conflict`, `review_create`, `review_reschedule`, `review_cancel`, `booked`, `rescheduled`, `cancelled`, `disconnected` and `portal_fallback` states.
 
 ## Security/privacy considerations
 
@@ -135,7 +135,7 @@ Zero new npm dependencies (uses Node 24 built-in `node:crypto`, existing `@model
 
 - Local pgTAP (`294_mcp_oauth_isolation.test.sql`) covering website/staff non-regression, staff OAuth lockout, ungranted denial, read-only vs write grants, cross-customer denial, direct RPC write denial, 2-dog create/reschedule/cancel atomicity, idempotent replay, tampered/expired confirmations, ADR 015 same-day no-show + 2nd-no-show deposit trigger, and immediate revocation.
 - Local two-session PostgreSQL concurrency (`scripts/verify-mcp-concurrency.sh` and `npm run test:db:capacity-concurrency`).
-- Vitest suites: `mcp/booking.test.ts`, `mcp/oauth.test.ts`, `mcp/customerTools.test.ts`, `mcp/availabilityParity.test.ts`, `mcp/consentPage.test.ts`, `mcp/widget.test.ts`, plus full `npm run test`, `npm run check:docs`, `npm run lint`, `npm run typecheck`, `npm run check:migrations`, `npm run build` and `npm run build:combined`.
+- Vitest suites: `mcp/booking.test.ts`, `mcp/oauth.test.ts`, `mcp/oauthAllowlist.test.ts`, `mcp/customerTools.test.ts`, `mcp/availabilityParity.test.ts`, `mcp/consentPage.test.ts`, `mcp/widget.test.ts`, `mcp/vercelRuntime.test.ts`, plus full `npm run test`, `npm run check:docs`, `npm run lint`, `npm run typecheck`, `npm run check:migrations`, `npm run build` and `npm run build:combined`.
 
 ## Observability
 

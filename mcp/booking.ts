@@ -9,7 +9,114 @@ import {
   verifyOAuthBearerToken,
   type VerifiedOAuthToken,
 } from "./oauth.js";
-import { registerBookingWidget } from "./widget.js";
+import {
+  BOOKING_WIDGET_URI,
+  LEGACY_BOOKING_WIDGET_URI,
+  registerBookingWidget,
+} from "./widget.js";
+
+const ALLOWED_RPC_METHODS = new Set([
+  "initialize",
+  "notifications/initialized",
+  "tools/list",
+  "tools/call",
+  "resources/list",
+  "resources/read",
+  "prompts/list",
+  "ping",
+]);
+
+const ALLOWED_TOOL_NAMES = new Set([
+  "suggest_grooming_days",
+  "manage_bookings",
+  "get_salon_information",
+  "open_staff_diary",
+  "get_profile",
+  "list_my_dogs",
+  "list_services_and_prices",
+  "find_available_appointments",
+  "list_my_upcoming_bookings",
+  "prepare_booking",
+  "confirm_booking",
+  "prepare_reschedule",
+  "confirm_reschedule",
+  "prepare_cancel",
+  "confirm_cancel",
+  "disconnect_account",
+]);
+
+const ALLOWED_WIDGET_URIS = new Set([
+  BOOKING_WIDGET_URI,
+  LEGACY_BOOKING_WIDGET_URI,
+]);
+
+interface SafeRpcMetadata {
+  method: string;
+  resourceUri?: string;
+  tool?: string;
+}
+
+const ALLOWED_ERROR_NAMES = new Set([
+  "Error",
+  "TypeError",
+  "RangeError",
+  "SyntaxError",
+  "ReferenceError",
+  "URIError",
+  "EvalError",
+  "AbortError",
+  "TimeoutError",
+  "ZodError",
+  "McpError",
+  "CustomerApiError",
+  "ApiError",
+]);
+
+function extractSafeRpcMetadata(body: unknown): SafeRpcMetadata {
+  try {
+    if (Array.isArray(body)) return { method: "batch" };
+    if (!body || typeof body !== "object") return { method: "other" };
+    const record = body as { method?: unknown; params?: unknown };
+    const method = typeof record.method === "string" && ALLOWED_RPC_METHODS.has(record.method)
+      ? record.method
+      : "other";
+    if (method === "resources/read") {
+      const rawUri = record.params && typeof record.params === "object"
+        ? (record.params as { uri?: unknown }).uri
+        : undefined;
+      const resourceUri = typeof rawUri === "string" && ALLOWED_WIDGET_URIS.has(rawUri)
+        ? rawUri
+        : "other";
+      return { method, resourceUri };
+    }
+    if (method === "tools/call") {
+      const rawName = record.params && typeof record.params === "object"
+        ? (record.params as { name?: unknown }).name
+        : undefined;
+      const tool = typeof rawName === "string" && ALLOWED_TOOL_NAMES.has(rawName)
+        ? rawName
+        : "other";
+      return { method, tool };
+    }
+    return { method };
+  } catch {
+    return { method: "other" };
+  }
+}
+
+function sanitizeErrorName(err: unknown): string {
+  try {
+    if (err instanceof Error) {
+      const name = err.name;
+      if (typeof name === "string" && ALLOWED_ERROR_NAMES.has(name)) {
+        return name;
+      }
+    }
+  } catch {
+    // Fall back to a static name if inspecting err or err.name throws.
+  }
+  return "Error";
+}
 
 type Audience = "customer" | "staff";
 const day = z.iso.date();
@@ -271,15 +378,45 @@ export function bookingHandler(audience: Audience, env = process.env, request = 
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
     });
+    const startedAt = Date.now();
+    let rpcMeta: SafeRpcMetadata = { method: "other" };
+    let errorName: string | undefined;
     try {
-      await server.connect(transport);
       // Vercel parses JSON before invoking the handler. Node supplies a stream.
-      await transport.handleRequest(req, res, req.body);
-    } catch {
+      const parsedBody = req.body;
+      rpcMeta = extractSafeRpcMetadata(parsedBody);
+      await server.connect(transport);
+      await transport.handleRequest(req, res, parsedBody);
+    } catch (err) {
+      errorName = sanitizeErrorName(err);
       if (!res.headersSent) res.writeHead(500);
       res.end();
     } finally {
-      await server.close();
+      const durationMs = Math.max(0, Date.now() - startedAt);
+      const status = errorName && res.statusCode < 400 ? 500 : res.statusCode;
+      if (errorName) {
+        console.error(JSON.stringify({
+          event: "mcp_error",
+          audience,
+          ...rpcMeta,
+          status,
+          durationMs,
+          errorName,
+        }));
+      } else {
+        console.info(JSON.stringify({
+          event: "mcp_request",
+          audience,
+          ...rpcMeta,
+          status,
+          durationMs,
+        }));
+      }
+      try {
+        await server.close();
+      } catch {
+        // Ignore close errors after response handling has completed.
+      }
     }
   };
 }

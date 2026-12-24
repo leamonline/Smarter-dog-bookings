@@ -1,7 +1,24 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-export const BOOKING_WIDGET_URI = "ui://smarter-dog/booking-widget.html";
+export const BOOKING_WIDGET_URI = "ui://smarter-dog/booking-widget-v2.html";
+export const LEGACY_BOOKING_WIDGET_URI = "ui://smarter-dog/booking-widget.html";
 export const BOOKING_WIDGET_MIME_TYPE = "text/html;profile=mcp-app";
+export const BOOKING_WIDGET_TITLE = "Smarter Dog Bookings";
+const BOOKING_WIDGET_DESCRIPTION =
+  "Smarter Dog interactive booking review and appointment status widget.";
+
+function createBookingWidgetMeta() {
+  return {
+    ui: {
+      prefersBorder: true,
+      availableDisplayModes: ["inline"],
+      csp: {
+        connectDomains: [] as string[],
+        resourceDomains: [] as string[],
+      },
+    },
+  };
+}
 
 export function renderBookingWidgetHtml(): string {
   return `<!doctype html>
@@ -150,6 +167,21 @@ export function renderBookingWidgetHtml(): string {
   var rpcId = 0;
   var pendingRequests = Object.create(null);
   var bridgeInitialized = false;
+  var handshakeAcked = false;
+  var initializedNotified = false;
+  var hasRenderedState = false;
+  var showingHandshakeFallback = false;
+  var INIT_RETRY_DELAYS = [150, 400, 1000, 2000];
+  var INIT_MAX_ATTEMPTS = INIT_RETRY_DELAYS.length + 1;
+  var INIT_FINAL_WAIT_MS = 1200;
+  var INIT_LIFECYCLE_MIN_GAP_MS = 50;
+  var initAttempts = 0;
+  var initInFlightId = null;
+  var initRetryTimer = null;
+  var initTimeoutTimer = null;
+  var initExhausted = false;
+  var lastInitAttemptAt = 0;
+  var activeInitIds = Object.create(null);
   var lastBridgeHeight = 0;
   var lastOpenAiHeight = 0;
 
@@ -235,6 +267,7 @@ export function renderBookingWidgetHtml(): string {
   function renderRows(items) {
     if (!Array.isArray(items) || items.length === 0) return "";
     return '<ul class="rows">' + items.map(function (item) {
+      if (!item || typeof item !== "object") return "";
       var left = esc(item.dogName || item.name || item.label || "");
       var sub = item.service ? " · " + esc(item.service) : "";
       var rightParts = [];
@@ -251,7 +284,7 @@ export function renderBookingWidgetHtml(): string {
   }
   function extractToolResultState(params) {
     if (!params || typeof params !== "object") return null;
-    if (params.structuredContent && typeof params.structuredContent === "object") {
+    if (params.structuredContent && typeof params.structuredContent === "object" && !Array.isArray(params.structuredContent)) {
       return params.structuredContent;
     }
     if (params.widgetState) return params;
@@ -334,8 +367,160 @@ export function renderBookingWidgetHtml(): string {
       html += renderRows(s.dogs || s.rows || s.items);
       html += fallbackLink(s.portalUrl, "Open booking portal");
     }
+    hasRenderedState = true;
+    showingHandshakeFallback = false;
     app.innerHTML = html;
     reportSize();
+  }
+  function clearInitTimers() {
+    if (initRetryTimer !== null) {
+      clearTimeout(initRetryTimer);
+      initRetryTimer = null;
+    }
+    if (initTimeoutTimer !== null) {
+      clearTimeout(initTimeoutTimer);
+      initTimeoutTimer = null;
+    }
+  }
+  function removeInitLifecycleListeners() {
+    try { document.removeEventListener("DOMContentLoaded", onLifecycleReady); } catch (_) {}
+    try { window.removeEventListener("load", onLifecycleReady); } catch (_) {}
+  }
+  function stopInitLifecycle() {
+    clearInitTimers();
+    removeInitLifecycleListeners();
+  }
+  function clearPendingInitRequests() {
+    if (initInFlightId !== null && pendingRequests[initInFlightId]) {
+      delete pendingRequests[initInFlightId];
+    }
+    initInFlightId = null;
+    if (!activeInitIds) return;
+    for (var key in activeInitIds) {
+      if (pendingRequests[key]) delete pendingRequests[key];
+    }
+  }
+  function showInitFallback() {
+    if (handshakeAcked || hasRenderedState) return;
+    showingHandshakeFallback = true;
+    app.innerHTML =
+      '<p class="eyebrow">Smarter Dog Grooming</p>' +
+      "<h1>Booking card unavailable</h1>" +
+      '<div class="banner banner-warn">Unable to load the booking card right now. Check the booking summary in chat or continue in the booking portal.</div>';
+    reportSize();
+  }
+  function exhaustInitialize(allowLateRecovery) {
+    if (handshakeAcked || initExhausted) return;
+    initExhausted = true;
+    stopInitLifecycle();
+    clearPendingInitRequests();
+    if (!allowLateRecovery) activeInitIds = null;
+    showInitFallback();
+  }
+  function isUnrecoverableInitError(err) {
+    if (!err || typeof err !== "object") return false;
+    return err.code === -32600 || err.code === -32601 || err.code === -32602;
+  }
+  function handleInitializeSuccess(result) {
+    if (handshakeAcked) return;
+    handshakeAcked = true;
+    bridgeInitialized = true;
+    initExhausted = false;
+    stopInitLifecycle();
+    clearPendingInitRequests();
+    activeInitIds = null;
+    if (result && typeof result === "object" && result.hostContext) {
+      applyHostContext(result.hostContext);
+    }
+    if (showingHandshakeFallback && !hasRenderedState) {
+      showingHandshakeFallback = false;
+      app.innerHTML =
+        '<p class="eyebrow">Smarter Dog Grooming</p>' +
+        "<h1>Loading appointment details…</h1>" +
+        '<p class="meta">Waiting for structured booking details from ChatGPT.</p>';
+    }
+    if (!initializedNotified) {
+      initializedNotified = true;
+      rpcNotify("ui/notifications/initialized", {});
+      reportSize();
+    }
+  }
+  function handleInitializeError(err, attemptId) {
+    if (handshakeAcked || initExhausted) return;
+    if (initInFlightId === attemptId) initInFlightId = null;
+    if (isUnrecoverableInitError(err)) {
+      exhaustInitialize(false);
+      return;
+    }
+    if (initAttempts >= INIT_MAX_ATTEMPTS) {
+      exhaustInitialize(true);
+      return;
+    }
+    if (initRetryTimer === null && initTimeoutTimer === null) {
+      var delay = INIT_RETRY_DELAYS[initAttempts - 1];
+      initRetryTimer = setTimeout(function () {
+        initRetryTimer = null;
+        sendInitAttempt();
+      }, delay);
+    }
+  }
+  function sendInitAttempt() {
+    if (!isFramed || handshakeAcked || initExhausted) return;
+    if (initAttempts >= INIT_MAX_ATTEMPTS) {
+      exhaustInitialize(true);
+      return;
+    }
+    clearInitTimers();
+    if (initInFlightId !== null && pendingRequests[initInFlightId]) {
+      delete pendingRequests[initInFlightId];
+    }
+    initInFlightId = null;
+    initAttempts += 1;
+    lastInitAttemptAt = Date.now();
+    var id = ++rpcId;
+    initInFlightId = id;
+    if (activeInitIds) activeInitIds[id] = true;
+    pendingRequests[id] = {
+      resolve: function (res) { handleInitializeSuccess(res); },
+      reject: function (err) { handleInitializeError(err, id); },
+    };
+    try {
+      window.parent.postMessage({
+        jsonrpc: "2.0",
+        id: id,
+        method: "ui/initialize",
+        params: {
+          protocolVersion: "2026-01-26",
+          appInfo: { name: "smarter-dog-booking-widget", version: "1.0.0" },
+          appCapabilities: { availableDisplayModes: ["inline"] },
+        },
+      }, "*");
+    } catch (err) {
+      delete pendingRequests[id];
+      if (activeInitIds) delete activeInitIds[id];
+      if (initInFlightId === id) initInFlightId = null;
+      handleInitializeError(err, id);
+      return;
+    }
+    if (handshakeAcked || initExhausted) return;
+    if (initAttempts < INIT_MAX_ATTEMPTS) {
+      var delay = INIT_RETRY_DELAYS[initAttempts - 1];
+      initRetryTimer = setTimeout(function () {
+        initRetryTimer = null;
+        sendInitAttempt();
+      }, delay);
+    } else {
+      initTimeoutTimer = setTimeout(function () {
+        initTimeoutTimer = null;
+        exhaustInitialize(true);
+      }, INIT_FINAL_WAIT_MS);
+    }
+  }
+  function onLifecycleReady() {
+    if (!isFramed || handshakeAcked || initExhausted) return;
+    if (initAttempts >= INIT_MAX_ATTEMPTS) return;
+    if (lastInitAttemptAt && Date.now() - lastInitAttemptAt < INIT_LIFECYCLE_MIN_GAP_MS) return;
+    sendInitAttempt();
   }
   function onMessage(event) {
     if (isFramed && event.source !== window.parent) return;
@@ -347,20 +532,38 @@ export function renderBookingWidgetHtml(): string {
     }
     if (msg.jsonrpc !== "2.0") return;
     if ((typeof msg.id === "number" || typeof msg.id === "string") && typeof msg.method !== "string") {
+      var hasResult = Object.prototype.hasOwnProperty.call(msg, "result");
+      if (!msg.error && !hasResult) return;
       var pending = pendingRequests[msg.id];
-      if (!pending) return;
-      delete pendingRequests[msg.id];
-      if (msg.error) {
-        pending.reject(msg.error);
-      } else {
-        pending.resolve(msg.result);
+      if (pending) {
+        delete pendingRequests[msg.id];
+        if (msg.error) {
+          pending.reject(msg.error);
+        } else {
+          pending.resolve(msg.result);
+        }
+        return;
+      }
+      if (!handshakeAcked && activeInitIds && activeInitIds[msg.id]) {
+        if (msg.error) {
+          if (!initExhausted && isUnrecoverableInitError(msg.error)) {
+            exhaustInitialize(false);
+          }
+        } else if (hasResult) {
+          handleInitializeSuccess(msg.result);
+        }
       }
       return;
     }
-    if (msg.id !== undefined && msg.id !== null && typeof msg.method === "string") {
+    if (((typeof msg.id === "number" && isFinite(msg.id)) || typeof msg.id === "string") && typeof msg.method === "string") {
       if (msg.method === "ui/resource-teardown" || msg.method === "ping") {
         postToParent({ jsonrpc: "2.0", id: msg.id, result: {} });
+      } else {
+        postToParent({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "Method not found" } });
       }
+      return;
+    }
+    if (msg.method === "ui/notifications/tool-input" || msg.method === "ui/notifications/tool-input-partial") {
       return;
     }
     if (msg.method === "ui/notifications/tool-result" && msg.params) {
@@ -378,18 +581,9 @@ export function renderBookingWidgetHtml(): string {
   }
   function initializeBridge() {
     if (!isFramed) return;
-    rpcRequest("ui/initialize", {
-      protocolVersion: "2026-01-26",
-      appInfo: { name: "smarter-dog-booking-widget", version: "1.0.0" },
-      appCapabilities: { availableDisplayModes: ["inline"] },
-    }).then(function (result) {
-      bridgeInitialized = true;
-      if (result && typeof result === "object" && result.hostContext) {
-        applyHostContext(result.hostContext);
-      }
-      rpcNotify("ui/notifications/initialized", {});
-      reportSize();
-    }).catch(function () {});
+    try { document.addEventListener("DOMContentLoaded", onLifecycleReady); } catch (_) {}
+    try { window.addEventListener("load", onLifecycleReady); } catch (_) {}
+    sendInitAttempt();
   }
 
   window.addEventListener("message", onMessage);
@@ -417,10 +611,10 @@ export function renderBookingWidgetHtml(): string {
       new ResizeObserver(function () { reportSize(); }).observe(root);
     } catch (_) {}
   }
-  initializeBridge();
   if (window.openai && window.openai.toolOutput) {
     renderState(window.openai.toolOutput);
   }
+  initializeBridge();
 })();
 </script>
 </body>
@@ -429,30 +623,37 @@ export function renderBookingWidgetHtml(): string {
 
 export function registerBookingWidget(server: McpServer): void {
   const html = renderBookingWidgetHtml();
-  server.registerResource(
-    "booking-widget",
-    BOOKING_WIDGET_URI,
-    {
-      mimeType: BOOKING_WIDGET_MIME_TYPE,
-      description: "Smarter Dog interactive booking review and appointment status widget.",
+  server.server.registerCapabilities({
+    extensions: {
+      "io.modelcontextprotocol/ui": {
+        mimeTypes: [BOOKING_WIDGET_MIME_TYPE],
+      },
     },
-    async () => ({
-      contents: [
-        {
-          uri: BOOKING_WIDGET_URI,
-          mimeType: BOOKING_WIDGET_MIME_TYPE,
-          text: html,
-          _meta: {
-            ui: {
-              prefersBorder: true,
-              csp: {
-                connectDomains: [],
-                resourceDomains: [],
-              },
-            },
+  });
+
+  const registerUri = (name: string, uri: string) => {
+    server.registerResource(
+      name,
+      uri,
+      {
+        title: BOOKING_WIDGET_TITLE,
+        mimeType: BOOKING_WIDGET_MIME_TYPE,
+        description: BOOKING_WIDGET_DESCRIPTION,
+        _meta: createBookingWidgetMeta(),
+      },
+      async () => ({
+        contents: [
+          {
+            uri,
+            mimeType: BOOKING_WIDGET_MIME_TYPE,
+            text: html,
+            _meta: createBookingWidgetMeta(),
           },
-        },
-      ],
-    }),
-  );
+        ],
+      }),
+    );
+  };
+
+  registerUri("booking-widget-v2", BOOKING_WIDGET_URI);
+  registerUri("booking-widget", LEGACY_BOOKING_WIDGET_URI);
 }

@@ -203,6 +203,29 @@ it("exposes OpenAI profile tool metadata, dogs, services/prices, and widget reso
     expect(names).toContain(required);
   }
 
+  const capabilities = client.getServerCapabilities();
+  expect(capabilities?.extensions).toEqual({
+    "io.modelcontextprotocol/ui": {
+      mimeTypes: ["text/html;profile=mcp-app"],
+    },
+  });
+
+  for (const widgetToolName of [
+    "prepare_booking",
+    "confirm_booking",
+    "prepare_reschedule",
+    "confirm_reschedule",
+    "prepare_cancel",
+    "confirm_cancel",
+    "disconnect_account",
+  ]) {
+    const widgetTool = tools.tools.find((t) => t.name === widgetToolName);
+    expect(widgetTool?._meta).toMatchObject({
+      ui: { resourceUri: "ui://smarter-dog/booking-widget-v2.html" },
+      "openai/outputTemplate": "ui://smarter-dog/booking-widget-v2.html",
+    });
+  }
+
   const profileTool = tools.tools.find((t) => t.name === "get_profile");
   expect(profileTool?._meta).toMatchObject({ "openai/profile": true });
 
@@ -217,8 +240,45 @@ it("exposes OpenAI profile tool metadata, dogs, services/prices, and widget reso
     name: "Alice",
   });
 
+  const expectedUiMeta = {
+    ui: {
+      prefersBorder: true,
+      availableDisplayModes: ["inline"],
+      csp: { connectDomains: [], resourceDomains: [] },
+    },
+  };
   const resources = await client.listResources();
-  expect(resources.resources.map((r) => r.uri)).toContain("ui://smarter-dog/booking-widget.html");
+  const v2Resource = resources.resources.find((r) => r.uri === "ui://smarter-dog/booking-widget-v2.html");
+  const legacyResource = resources.resources.find((r) => r.uri === "ui://smarter-dog/booking-widget.html");
+  expect(v2Resource).toMatchObject({
+    name: "booking-widget-v2",
+    title: "Smarter Dog Bookings",
+    mimeType: "text/html;profile=mcp-app",
+    _meta: expectedUiMeta,
+  });
+  expect(legacyResource).toMatchObject({
+    name: "booking-widget",
+    title: "Smarter Dog Bookings",
+    mimeType: "text/html;profile=mcp-app",
+    _meta: expectedUiMeta,
+  });
+
+  const v2Read = await client.readResource({ uri: "ui://smarter-dog/booking-widget-v2.html" });
+  const legacyRead = await client.readResource({ uri: "ui://smarter-dog/booking-widget.html" });
+  expect(v2Read.contents[0]).toMatchObject({
+    uri: "ui://smarter-dog/booking-widget-v2.html",
+    mimeType: "text/html;profile=mcp-app",
+    _meta: expectedUiMeta,
+  });
+  expect(legacyRead.contents[0]).toMatchObject({
+    uri: "ui://smarter-dog/booking-widget.html",
+    mimeType: "text/html;profile=mcp-app",
+    _meta: expectedUiMeta,
+  });
+  const v2Text = (v2Read.contents[0] as { text: string }).text;
+  const legacyText = (legacyRead.contents[0] as { text: string }).text;
+  expect(v2Text).toBe(legacyText);
+  expect(v2Text).toContain("INIT_RETRY_DELAYS");
 
   const dogsRes = await client.callTool({ name: "list_my_dogs", arguments: {} });
   const dogsData = (dogsRes.structuredContent as { dogs: Array<{ id: string; bookableOnline: boolean; blockReason: string | null }> }).dogs;
