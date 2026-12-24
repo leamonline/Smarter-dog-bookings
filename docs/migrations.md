@@ -1,5 +1,96 @@
 # Migration history
 
+## Square Terminal check-out (#1537) — staging applied 21 December 2026, production pending
+
+`20261218120000_square_terminal_checkouts.sql` adds `public.square_terminal_checkouts`
+(one row per card attempt, staff read-only through RLS) and two service-role-only
+functions, `begin_square_terminal_checkout` and `record_square_terminal_checkout`.
+It is additive: no booking gate, capacity rule or existing policy changes. Nothing
+reaches a Terminal until the Edge Function secrets in [square-terminal.md](square-terminal.md)
+are set. Apply to production before merging the frontend.
+
+File SHA-256 `ba3ac15d306101104806270156a42a0b7acce6f069f436009776e6bfac59547c`
+(trailing whitespace trimmed: `745a836bd8c762e6c8bffca0bcb020f7bbb6060945251d35b758ab078bf3ac94`).
+
+**Staging** (`btjnxvgkpdbfrrqxvkfj`, `ACTIVE_HEALTHY`): applied on 21 December 2026
+through Supabase MCP under name `square_terminal_checkouts`, ledger version
+`20261221162455`, using the exact SQL from the branch head. The staging workflow
+permits only `main`, so this unmerged migration used the explicitly targeted MCP
+route. Independent read-back confirmed: the ledger row holds one statement whose
+trimmed SHA-256 equals the committed file's (above); the table exists with 14 columns,
+RLS on, one `SELECT` policy (`staff_read_terminal_checkouts`) and the unique one-open-attempt
+index; `authenticated` holds `SELECT` only and `anon` nothing; both functions are
+`SECURITY DEFINER` with `search_path` empty and executable by `service_role` alone.
+
+### Settlement guard — staging applied 21 December 2026, production pending
+
+`20261221210000_square_terminal_settlement_guard.sql` replaces
+`record_square_terminal_checkout` with the same signature and grants. It ignores a
+message for a different Square checkout, refuses `COMPLETED` without a Payment ID and a
+positive amount, and keeps the first Payment and amount once completed. Apply it straight
+after `20261218120000`.
+
+File SHA-256 `a3244ea0aab0c5a574c595251b289249f38973be8f07ae7d137e76da5ec71eaf`
+(trailing whitespace trimmed: `102b8b50bb465afa3512dbeea0e54d551e026f9a83b188752e3687b17f12a9b2`).
+
+**Staging** (`btjnxvgkpdbfrrqxvkfj`): applied through Supabase MCP under name
+`square_terminal_settlement_guard`, ledger version `20261221215937`. Read-back confirmed
+one ledger statement with the trimmed SHA-256 above, `SECURITY DEFINER`, an empty
+`search_path` and execute for `service_role` alone. A transaction that was always rolled
+back then confirmed each refusal, a verified £48 settlement, a harmless repeat and a late
+completion after a local cancel. Sandbox payments were then taken through the Edge
+Functions with this guard in place on the same day; see the
+[staging results](square-terminal.md#staging-results-21-december-2026-2213-to-2216-utc).
+
+### Payment hold — staging applied 23 December 2026, production pending
+
+`20261222020000_square_terminal_payment_hold.sql` replaces
+`hold_payment_while_on_terminal` (with trigger `trg_hold_payment_while_on_terminal` on
+`bookings`), `begin_square_terminal_checkout`, and `record_square_terminal_checkout`
+(same signatures and grants). It refuses to mark a booking Paid in Full or start a
+second Terminal checkout while an open attempt or a `CANCELED` (`TIMED_OUT`) attempt
+younger than ten minutes exists; `BUYER_CANCELED` and `SELLER_CANCELED` still release
+the hold immediately. Ten minutes after `created_at`, holds auto-expire and
+`begin_square_terminal_checkout` lazily transitions aged open rows to `FAILED` with
+an `expired:` prefix so the one-open unique index clears. `record_square_terminal_checkout`
+locks `bookings` before `square_terminal_checkouts`, keeps all three settlement guards
+from `20261221210000` and `COMPLETED`-always-wins (using a verified transaction-local
+`app.square_terminal_settling_checkout` marker so a late `COMPLETED` can still settle
+even when a replacement attempt is open), protects `cancelled:` and `expired:` error
+markers from non-`COMPLETED` overwrites, and adds `error` and `created_at` to its
+return JSON. Apply it after `20261221210000`. To undo it, drop the trigger and its
+function and restore the prior function definitions in a new migration.
+
+File SHA-256 `b13eb0004c38cbd4edb370d13c3b898d254af4820658328f09faf4fad36dad22`
+(trailing whitespace trimmed: `9908d74bcc7aceda54d7c720f3e8827ee56830d17f62459d7c81db193de448d0`).
+
+**Staging** (`btjnxvgkpdbfrrqxvkfj`): applied by the staging workflow
+([run 51371490009](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/51371490009))
+from `8d54517e`, ledger version `20261222020000`. Read back on 24 December 2026: the
+recorded SQL has the trimmed SHA-256 above.
+
+### Staff check — staging applied 24 December 2026, production pending
+
+`20261224100000_square_terminal_staff_check.sql` adds the nullable columns
+`staff_checked_at` and `staff_checked_by` and the service-role function
+`confirm_square_terminal_checked`, and replaces `hold_payment_while_on_terminal` and
+`begin_square_terminal_checkout` (same signatures and grants). For a dog that is Ready for
+collection the hold no longer ends by itself after ten minutes: staff confirm they checked
+the Terminal. In any other status it still ends at ten minutes. Apply it straight after
+`20261222020000`, before the matching `square-terminal` build. To undo it, restore the two
+earlier function definitions in a new migration and drop `confirm_square_terminal_checked`;
+the columns can stay.
+
+File SHA-256 `ca9b4fd21010ae04765e97e9d481470c6e3d53e4355a3d500802b18be2174573`
+(trailing whitespace trimmed: `75cc8e6bebc0b56e90862a2881f4a6c8ea1bb3830fb8066864218a95f85ffac1`).
+
+**Staging** (`btjnxvgkpdbfrrqxvkfj`): applied through Supabase MCP under name
+`square_terminal_staff_check`, ledger version `20261224101103`. Read-back confirmed one
+ledger statement with the trimmed SHA-256 above, both columns, the enabled trigger,
+`SECURITY DEFINER`, an empty `search_path` and execute for `service_role` alone. Sandbox
+payments then ran against it; see the
+[staging results](square-terminal.md#staging-results-24-december-2026-1016-to-1017-utc).
+
 ## Inbox read marker permissions — pending release
 
 `20261216220100_restrict_inbox_read_marker.sql` removes the direct anonymous

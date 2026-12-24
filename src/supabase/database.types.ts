@@ -3810,6 +3810,71 @@ export type Database = {
           },
         ]
       }
+      square_terminal_checkouts: {
+        Row: {
+          amount_pence: number
+          applied_at: string | null
+          booking_id: string
+          created_at: string
+          created_by: string | null
+          device_id: string
+          error: string | null
+          id: string
+          outcome: string | null
+          square_checkout_id: string | null
+          square_payment_id: string | null
+          staff_checked_at: string | null
+          staff_checked_by: string | null
+          status: string
+          taken_pence: number | null
+          updated_at: string
+        }
+        Insert: {
+          amount_pence: number
+          applied_at?: string | null
+          booking_id: string
+          created_at?: string
+          created_by?: string | null
+          device_id: string
+          error?: string | null
+          id?: string
+          outcome?: string | null
+          square_checkout_id?: string | null
+          square_payment_id?: string | null
+          staff_checked_at?: string | null
+          staff_checked_by?: string | null
+          status?: string
+          taken_pence?: number | null
+          updated_at?: string
+        }
+        Update: {
+          amount_pence?: number
+          applied_at?: string | null
+          booking_id?: string
+          created_at?: string
+          created_by?: string | null
+          device_id?: string
+          error?: string | null
+          id?: string
+          outcome?: string | null
+          square_checkout_id?: string | null
+          square_payment_id?: string | null
+          staff_checked_at?: string | null
+          staff_checked_by?: string | null
+          status?: string
+          taken_pence?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "square_terminal_checkouts_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       staff_alert_prefs: {
         Row: {
           cancellation: boolean
@@ -4861,6 +4926,15 @@ export type Database = {
         Args: { p_payment_id: string }
         Returns: Json
       }
+      begin_square_terminal_checkout: {
+        Args: {
+          p_amount_pence: number
+          p_booking_id: string
+          p_device_id: string
+          p_staff_user_id: string
+        }
+        Returns: string
+      }
       booking_event_party: {
         Args: { p_booking: Database["public"]["Tables"]["bookings"]["Row"] }
         Returns: {
@@ -5026,6 +5100,10 @@ export type Database = {
       }
       confirm_customer_booking: {
         Args: { p_booking_id: string }
+        Returns: string
+      }
+      confirm_square_terminal_checked: {
+        Args: { p_checkout_id: string; p_staff_user_id: string }
         Returns: string
       }
       create_customer_booking_group: {
@@ -5691,6 +5769,17 @@ export type Database = {
           p_idempotency_key: string
           p_reason: string
           p_visit_id: string
+        }
+        Returns: Json
+      }
+      record_square_terminal_checkout: {
+        Args: {
+          p_checkout_id: string
+          p_error: string
+          p_square_checkout_id: string
+          p_square_payment_id: string
+          p_status: string
+          p_taken_pence: number
         }
         Returns: Json
       }

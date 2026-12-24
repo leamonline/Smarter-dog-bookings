@@ -303,3 +303,84 @@ private struct SmsTemplateBody: Encodable {
     let template_name: String
     let human_id: String
 }
+
+/// Staff card payments on the counter Square Terminal, through `square-terminal`.
+/// The staff member's own sign-in goes with every call; the server checks `is_staff()`.
+final class SupabaseTerminalClient: StaffTerminalClient, Sendable {
+    private let supabase: SupabaseClient
+
+    static let shared: SupabaseTerminalClient? = SalonClient.shared.map(SupabaseTerminalClient.init)
+
+    init(supabase: SupabaseClient) {
+        self.supabase = supabase
+    }
+
+    /// One body for every action; fields an action does not use are left out.
+    private struct TerminalBody: Encodable, Sendable {
+        let action: String
+        var bookingId: String?
+        var amountPence: Int?
+        var checkoutId: String?
+    }
+    private struct ConfigReply: Decodable { let enabled: Bool? }
+
+    func isEnabled() async -> Bool {
+        do {
+            let data: Data = try await supabase.functions.invoke(
+                "square-terminal",
+                options: FunctionInvokeOptions(body: TerminalBody(action: "config"))
+            )
+            return (try? JSONDecoder().decode(ConfigReply.self, from: data))?.enabled == true
+        } catch {
+            // Not deployed, offline or not staff: Card stays a manual record.
+            return false
+        }
+    }
+
+    func start(bookingId: String, amountPence: Int) async -> StaffTerminalReply {
+        await send(TerminalBody(action: "start", bookingId: bookingId, amountPence: amountPence))
+    }
+
+    func status(checkoutId: String) async -> StaffTerminalReply {
+        await send(TerminalBody(action: "status", checkoutId: checkoutId))
+    }
+
+    func cancel(checkoutId: String) async -> StaffTerminalReply {
+        await send(TerminalBody(action: "cancel", checkoutId: checkoutId))
+    }
+
+    func confirmChecked(checkoutId: String) async -> StaffTerminalCheck {
+        guard let answer = await post(TerminalBody(action: "checked", checkoutId: checkoutId)) else { return .failed }
+        return StaffTerminal.check(status: answer.status, body: answer.body)
+    }
+
+    func find(bookingId: String) async -> StaffTerminalLookup {
+        guard let answer = await post(TerminalBody(action: "find", bookingId: bookingId)) else { return .unknown }
+        return StaffTerminal.lookup(status: answer.status, body: answer.body)
+    }
+
+    func openPayments() async -> [StaffOpenTerminalPayment] {
+        guard let answer = await post(TerminalBody(action: "open")) else { return [] }
+        return StaffTerminal.openPayments(status: answer.status, body: answer.body)
+    }
+
+    private func send(_ body: TerminalBody) async -> StaffTerminalReply {
+        guard let answer = await post(body) else { return .unknown }
+        return StaffTerminal.reply(status: answer.status, body: answer.body)
+    }
+
+    /// The HTTP answer, or nil when there was none (offline, timed out).
+    private func post(_ body: TerminalBody) async -> (status: Int, body: Data)? {
+        do {
+            let data: Data = try await supabase.functions.invoke(
+                "square-terminal",
+                options: FunctionInvokeOptions(body: body)
+            )
+            return (200, data)
+        } catch FunctionsError.httpError(let status, let data) {
+            return (status, data)
+        } catch {
+            return nil
+        }
+    }
+}

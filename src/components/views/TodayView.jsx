@@ -47,6 +47,8 @@ import { useBookingActions } from "./today/useBookingActions.ts";
 import { EndOfDayFacts } from "./today/EndOfDayFacts.jsx";
 import { DayStack } from "./today/stack/DayStack.jsx";
 import { CollectedSummary } from "./today/stack/CollectedSummary.jsx";
+import { SquareTerminalContext } from "./today/stack/terminalContext.js";
+import { useSquareTerminal } from "../../supabase/hooks/useSquareTerminal";
 import { UnknownStatusRecovery } from "./today/UnknownStatusRecovery.jsx";
 import { WaitlistStrip } from "./today/WaitlistStrip.jsx";
 import { requestDiaryWaitlist } from "../../hooks/waitlistIntents";
@@ -352,11 +354,23 @@ export function TodayView({
     amountDueFor,
   });
 
+  // The counter card Terminal: "Card £X" goes to it when it is switched on.
+  // The server marks the booking paid; Realtime (or this refresh) then moves
+  // the dog to Collected.
+  const terminal = useSquareTerminal({
+    active: isOnline !== false,
+    onSettled: (attempt, message) => {
+      toast.show(message, attempt.phase.kind === "paid" ? "success" : "error");
+      onRefresh?.();
+    },
+  });
+
   // The chain hands back a method and the amount taken; the pricing inputs it
   // needs to record the payment are resolved here, where the dog is in scope.
-  const collectWithPayment = useCallback((booking, { method, amountTaken }) => {
+  const refreshTerminal = terminal.refresh;
+  const collectWithPayment = useCallback(async (booking, { method, amountTaken }) => {
     const dog = getDogByIdOrName(dogs, booking._dogId || booking.dogName);
-    return actions.collectWithPayment(
+    const saved = await actions.collectWithPayment(
       booking,
       {
         service: booking.service,
@@ -371,7 +385,11 @@ export function TodayView({
       method,
       amountTaken,
     );
-  }, [actions, dogs, configPricing]);
+    // The database refuses a second payment while the card is on the Terminal.
+    // Another screen may have sent it, so look, and show the wait here too.
+    if (!saved) void refreshTerminal();
+    return saved;
+  }, [actions, dogs, configPricing, refreshTerminal]);
 
   useEffect(() => {
     setAttentionReason(null);
@@ -623,6 +641,7 @@ export function TodayView({
               )}
             </div>
             <div className={isRefreshing ? "opacity-70 motion-safe:transition-opacity" : "motion-safe:transition-opacity"}>
+              <SquareTerminalContext.Provider value={terminal}>
               <DayStack
                 nextArrivalId={reasons.next[0] ?? reasons.expected[0]}
                 key={dateStr}
@@ -647,6 +666,7 @@ export function TodayView({
                 busyIds={actions.busyIds}
                 focusRequest={stackFocus}
               />
+              </SquareTerminalContext.Provider>
             </div>
             <section data-wallet-background aria-label="Day summary" className="rounded-card border border-brand-paper-line bg-white/65">
               {!bookingsError && !bookingsLoading && dateStr <= realTodayStr && (
