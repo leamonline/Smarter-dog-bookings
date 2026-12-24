@@ -1,33 +1,14 @@
 import { Dog as DogIcon } from "lucide-react";
 import { ALERT_OPTIONS } from "../../../constants/index";
 import { IconSearch } from "../../icons/index.jsx";
-import { titleCase, waLink, telLink } from "./helpers.js";
-import { CardRow } from "../booking-detail/shared.jsx";
 import { PanelShell } from "../shell/index.js";
-import { alertTint } from "../shell/alertTints.js";
 import { Input, Select, Textarea } from "../../ui/index.js";
 
 const SECTION_LABEL_CLS = "font-extrabold text-xs uppercase tracking-wide text-ink-muted";
 const INPUT_CLS = "w-full px-3 py-2 rounded-lg border border-slate-200 text-body outline-none font-inherit text-slate-800 box-border";
 
-// "YYYY-MM-DD" → "Mon 1 Jun 2026" (noon-anchored to dodge TZ rollover).
-function formatGroomDate(iso) {
-  if (!iso) return "";
-  const d = new Date(`${iso}T12:00:00`);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-}
-
 export function DogDetailsSection({
-  isEditing,
-  resolvedDog,
-  // Owner display (view mode)
-  ownerLabel,
-  ownerOpenValue,
-  owner,
-  hasLinkedOwner,
-  onClose,
-  onOpenHuman,
+  notesOnly,
   // Owner edit
   editOwnerLabel,
   showOwnerSearch,
@@ -53,7 +34,6 @@ export function DogDetailsSection({
   editVet,
   setEditVet,
   // Alerts
-  displayAlerts,
   editAlerts,
   setEditAlerts,
   hasAllergy,
@@ -69,21 +49,23 @@ export function DogDetailsSection({
   sizeAutoSet,
   sizeOverridden,
 }) {
-  /* ── Alerts (shown above cards, like BookingAlerts) ── */
-  const alertsView = !isEditing && displayAlerts.length > 0 && (
-    <div className="flex flex-wrap gap-1.5 mb-3">
-      {displayAlerts.map((alert) => (
-        <span
-          key={alert}
-          className={`px-3 py-1.5 rounded-full text-xs font-bold ${alertTint(alert)}`}
-        >
-          {alert}
-        </span>
-      ))}
+  const notes = (
+    <div className="py-2.5 border-b border-slate-100">
+      <div className={`${SECTION_LABEL_CLS} mb-1.5`}>
+        Grooming notes · All visits
+      </div>
+      <Textarea
+        autoFocus={notesOnly}
+        aria-label="Grooming notes"
+        value={editNotes}
+        onChange={(e) => setEditNotes(e.target.value)}
+        className="resize-y min-h-[60px]"
+      />
     </div>
   );
+  if (notesOnly) return <section className="bg-white px-4 rounded-card">{notes}</section>;
 
-  const alertsEdit = isEditing && (
+  const alertsEdit = (
     <div className="mb-3">
       <div
         className={`${SECTION_LABEL_CLS} mb-2.5 text-center`}
@@ -143,57 +125,11 @@ export function DogDetailsSection({
     </div>
   );
 
-  /* ── Owner row with contact links ── */
-  // Three states matter:
-  //   1. No owner linked (humanId null in DB): "No owner assigned"
-  //   2. Owner linked but row not in the map (deleted human, or the
-  //      hydration race that motivated the useHumans merge fix): the
-  //      formatOwnerLabel helper returns "Unknown owner" - show it
-  //      italic so it reads as a placeholder, not a real name.
-  //   3. Owner resolved: name + phone WA links, row is clickable.
-  const ownerNameNode = !hasLinkedOwner ? (
-    <span className="italic text-slate-400">No owner assigned</span>
-  ) : !owner ? (
-    <span className="italic text-slate-400">{ownerLabel || "Unknown owner"}</span>
-  ) : (
-    <span>{titleCase(ownerLabel)}</span>
-  );
-
-  const ownerValue = (
-    <span className="inline-flex items-baseline gap-2 flex-wrap justify-end">
-      {ownerNameNode}
-      {owner?.phone && (
-        <>
-          <a
-            href={telLink(owner.phone)}
-            className="text-caption text-slate-400 no-underline hover:text-brand-teal"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {owner.phone}
-          </a>
-          <a
-            href={waLink(owner.phone)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-micro font-bold text-green-600 no-underline hover:text-green-700"
-            onClick={(e) => e.stopPropagation()}
-            title="WhatsApp"
-          >
-            WA
-          </a>
-        </>
-      )}
-    </span>
-  );
-
   return (
     <>
-      {alertsView}
       {alertsEdit}
-
-      {/* ── Card: Dog Details ── */}
-      {isEditing ? (
         <PanelShell eyebrow="Dog details" icon={DogIcon} accent="slate" className="mb-3">
+          {notes}
           {/* Owner edit */}
           <div className="py-2.5 border-b border-slate-100">
             <div className={`${SECTION_LABEL_CLS} mb-1.5`}>Customer</div>
@@ -320,7 +256,7 @@ export function DogDetailsSection({
           {/* Colour edit */}
           <div className="py-2.5 border-b border-slate-100">
             <div className={`${SECTION_LABEL_CLS} mb-1.5`}>
-              Colour / Markings
+              Colour & markings
             </div>
             <Input
               type="text"
@@ -359,22 +295,10 @@ export function DogDetailsSection({
             />
           </div>
 
-          {/* Groom Notes edit */}
-          <div className="py-2.5 border-b border-slate-100">
-            <div className={`${SECTION_LABEL_CLS} mb-1.5`}>
-              Groom Notes
-            </div>
-            <Textarea
-              value={editNotes}
-              onChange={(e) => setEditNotes(e.target.value)}
-              className="resize-y min-h-[60px]"
-            />
-          </div>
-
           {/* Price edit */}
           <div className="py-2.5">
             <div className={`${SECTION_LABEL_CLS} mb-1.5`}>
-              Custom Price ({"\u00a3"})
+              Usual price ({"\u00a3"})
             </div>
             <Input
               type="number"
@@ -387,51 +311,6 @@ export function DogDetailsSection({
             />
           </div>
         </PanelShell>
-      ) : (
-        <PanelShell eyebrow="Dog details" icon={DogIcon} accent="slate" className="mb-3">
-          <CardRow
-            label="Customer"
-            value={ownerValue}
-            onClick={ownerOpenValue ? () => {
-              onClose();
-              onOpenHuman?.(ownerOpenValue);
-            } : undefined}
-          />
-          <CardRow
-            label="Sex"
-            value={resolvedDog.sex ? titleCase(resolvedDog.sex) : "\u2014"}
-          />
-          <CardRow
-            label="Colour / Markings"
-            value={resolvedDog.colour || "\u2014"}
-          />
-          <CardRow
-            label="Neutered"
-            value={resolvedDog.neutered === true ? "Neutered" : resolvedDog.neutered === false ? "Not neutered" : "\u2014"}
-          />
-          <CardRow
-            label="Microchip"
-            value={resolvedDog.microchip || "\u2014"}
-          />
-          <CardRow
-            label="Vet"
-            value={resolvedDog.vet || "\u2014"}
-          />
-          <CardRow
-            label="Groom Notes"
-            value={resolvedDog.groomNotes || "\u2014"}
-          />
-          <CardRow
-            label="Last groomed"
-            value={resolvedDog.lastGroomedDate ? formatGroomDate(resolvedDog.lastGroomedDate) : "Never"}
-          />
-          <CardRow
-            label="Custom Price"
-            value={resolvedDog.customPrice != null ? `\u00a3${resolvedDog.customPrice}` : "\u2014"}
-            last
-          />
-        </PanelShell>
-      )}
     </>
   );
 }

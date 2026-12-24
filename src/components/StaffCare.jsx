@@ -42,7 +42,7 @@ export function CareList({ care, dogId, bookingId, name, manage = false }) {
               {welfare ? "Welfare alert" : row.bookingId ? "This appointment only" : "All future visits"} · Staff only
             </strong>
             <div className="wrap-anywhere whitespace-pre-wrap">{row.body}</div>
-            {manage && (confirm === row.id ? (
+            {manage && row.bookingId == null && (confirm === row.id ? (
               <div>
                 <p>Remove this {welfare ? "alert" : "note"} from all future visits?</p>
                 <Button variant="danger" size="sm" disabled={busy} onClick={() => remove(row.id)}>Yes, remove</Button>

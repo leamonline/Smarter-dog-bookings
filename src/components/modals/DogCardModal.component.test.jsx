@@ -4,10 +4,14 @@
 // extraction can be verified end-to-end, not to cover every branch.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { londonNowParts } from "../../engine/londonTime";
 import { ToastProvider } from "../../contexts/ToastContext.jsx";
+
+const fetchReferencePhoto = vi.hoisted(() => vi.fn(async () => null));
 
 vi.mock("../../hooks/useGroomPhotos", () => ({
   useGroomPhotos: () => ({
+    fetchReferencePhoto,
     fetchPhotosForDog: vi.fn(() => Promise.resolve([])),
     uploadPhoto: vi.fn(),
     deletePhoto: vi.fn(),
@@ -137,11 +141,172 @@ describe("DogCardModal", () => {
 
     fireEvent.click(
       await screen.findByRole("button", {
-        name: "Open appointment on 20-04-2026",
+        name: /^Open appointment on 20 Apr 2026, /,
       }),
     );
 
     expect(onOpenBooking).toHaveBeenCalledWith("history-1", historyBooking);
+  });
+
+  it("keeps alerts, notes and contact actions visible and preselects the dog and owner", async () => {
+    const onNewBooking = vi.fn();
+    renderModal({ onNewBooking, dogs: { Bella: { ...dog, alerts: ["Sensitive paws"], customPrice: 42.5 } } });
+    expect(screen.getByText("Sensitive paws")).toBeVisible();
+    expect(screen.getByText(dog.groomNotes)).toBeVisible();
+    expect(screen.getByText("£42.50")).toBeVisible();
+    expect(screen.getByText("07700 900111")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Call" })).toHaveAttribute("href", "tel:+447700900111");
+    expect(screen.getByRole("link", { name: "WhatsApp" })).toHaveAttribute("href", "https://wa.me/447700900111");
+    expect(screen.getByText("Microchip")).not.toBeVisible();
+    fireEvent.click(screen.getByText("About Bella"));
+    expect(screen.getByText("Microchip")).toBeVisible();
+    fireEvent.click(await screen.findByRole("button", { name: "New appointment" }));
+    expect(onNewBooking).toHaveBeenCalledWith(human.id, dog.id);
+  });
+
+  it("repeats the last completed groom, skipping cancellations and showing recorded payments", async () => {
+    const onRepeat = vi.fn();
+    const visit = { id: "v", _ownerId: human.id, _dogId: dog.id, date: "2026-09-01", status: "Completed", service: "full-groom", paidAmount: 38.5 };
+    const history = [{ ...visit, date: "2026-09-12", status: "Cancelled", paidAmount: null }, visit,
+      { ...visit, date: "2026-08-01", status: "Ready for collection" }, { ...visit, date: "2026-07-01" }];
+    renderModal({ onRepeat, fetchBookingHistoryForDog: async () => history });
+    fireEvent.click(await screen.findByText("Book same service"));
+    expect(onRepeat).toHaveBeenCalledWith(visit);
+    expect(screen.queryByText(/Usually every/)).toBeNull();
+    expect(screen.queryByText("Show 4")).toBeNull();
+    expect(screen.getByText("1 Jul 2026")).toBeVisible();
+    expect(screen.getAllByText(/Paid £38.50/)).toHaveLength(3);
+  });
+
+  it("expands longer lists and opens the current visit ahead of future appointments", async () => {
+    const { dateStr } = londonNowParts();
+    const current = { id: "active", date: dateStr, status: "Arrived", slot: "09:00", service: "full-groom" };
+    const history = Array.from({ length: 4 }, (_, i) => ({
+      ...current, id: String(i), status: "Booked", date: `2099-02-0${5 - i}`,
+    }));
+    const onOpenBooking = vi.fn();
+    renderModal({ onOpenBooking, fetchBookingHistoryForDog: async () => [...history, current] });
+    expect(await screen.findByText("Today · 09:00")).toBeVisible();
+    expect(screen.queryByText("2 Feb 2099")).toBeNull();
+    fireEvent.click(screen.getByText("Show 5"));
+    expect(screen.getByText("2 Feb 2099")).toBeVisible();
+    fireEvent.click(screen.getByText("Open current appointment"));
+    expect(onOpenBooking).toHaveBeenCalledWith(current.id, current);
+  });
+
+  it("checks today's diary by dog ID when repeat bookings push today outside history", async () => {
+    const { dateStr } = londonNowParts();
+    const current = { id: "active", _dogId: dog.id, dogName: dog.name, status: "Ready for collection", slot: "10:00" };
+    const other = { ...current, id: "other", _dogId: "another-dog" };
+    const onOpenBooking = vi.fn();
+    renderModal({ onOpenBooking, bookingsByDate: { [dateStr]: [other, current] } });
+    fireEvent.click(await screen.findByText("Open collection details"));
+    expect(onOpenBooking).toHaveBeenCalledWith(current.id, { ...current, date: dateStr });
+  });
+
+  it("follows live check-in, handover and collection while the same profile stays open", async () => {
+    const date = londonNowParts().dateStr;
+    const visit = { id: "live", _dogId: dog.id, date, status: "Booked", slot: "10:00" };
+    const { props, rerender } = renderModal({ onOpenBooking: vi.fn(), fetchBookingHistoryForDog: async () => [visit] });
+    await screen.findByRole("button", { name: /Open appointment on/ });
+    function update(status, notes) {
+      const bookingsByDate = { [date]: [{ ...visit, status, notes }] };
+      rerender(<ToastProvider><DogCardModal {...props} bookingsByDate={bookingsByDate} /></ToastProvider>);
+    }
+    update("Arrived", "New handover");
+    expect(screen.getByText("New handover")).toBeVisible();
+    expect(screen.getByText("Open current appointment")).toBeVisible();
+    update("Ready for collection", "Ready now");
+    expect(screen.queryByText("New handover")).toBeNull();
+    fireEvent.click(screen.getByText("Open collection details"));
+    expect(props.onOpenBooking).toHaveBeenCalledWith("live", expect.objectContaining({ notes: "Ready now" }));
+    update("Completed", "");
+    expect(screen.queryByText("Open collection details")).toBeNull();
+    expect(screen.getAllByRole("button", { name: /Open appointment on/ })).toHaveLength(1);
+  });
+
+  it("opens the earliest upcoming booking and avoids repeating a previous owner's groom", async () => {
+    const onOpenBooking = vi.fn();
+    const next = { id: "next", date: "2099-01-02", slot: "09:00", status: "Reconfirmed" };
+    renderModal({ onOpenBooking, onRepeat: vi.fn(), onNewBooking: vi.fn(), fetchBookingHistoryForDog: async () => [
+      { ...next, id: "later", date: "2099-02-02" }, next,
+      { _dogId: dog.id, _ownerId: "former", service: "full-groom", date: "2025-01-03", status: "Completed" },
+    ] });
+    fireEvent.click(await screen.findByText(/Manage appointment/));
+    expect(onOpenBooking).toHaveBeenCalledWith(next.id, next);
+    expect(screen.queryByText("New appointment")).toBeNull();
+    expect(screen.queryByText("Book same service")).toBeNull();
+  });
+
+  it("does not infer a service from a different date or offer a mismatched repeat", async () => {
+    renderModal({
+      dogs: { Bella: { ...dog, lastGroomedDate: "2026-02-02" } },
+      onRepeat: vi.fn(),
+      fetchBookingHistoryForDog: async () => [
+        { _dogId: dog.id, _ownerId: human.id, date: "2026-01-01", status: "Completed", service: "full-groom" },
+      ],
+    });
+    expect(await screen.findByText("1 Jan 2026")).toBeVisible();
+    expect(screen.getByText("2 Feb 2026")).toBeVisible();
+    expect(screen.queryByText("Service")).toBeNull();
+    expect(screen.queryByText("Book same service")).toBeNull();
+  });
+
+  it("enlarges only a photo from the last groom and keeps visit notes separate", async () => {
+    const last = { id: "previous", _dogId: dog.id, date: "2024-01-01", status: "Completed", service: "full-groom" };
+    const current = { ...last, id: "current", status: "Arrived", date: londonNowParts().dateStr, notes: "Collect at noon" };
+    fetchReferencePhoto.mockResolvedValueOnce({ dogId: dog.id, bookingId: last.id, signedUrl: "/test.jpg" });
+    renderModal({ fetchBookingHistoryForDog: async () => [current, last] });
+    fireEvent.click(await screen.findByRole("button", { name: "Enlarge last groom photo" }));
+    expect(fetchReferencePhoto).toHaveBeenCalledWith(dog.id, last.id);
+    expect(screen.getByRole("img", { name: "Last groom" })).toHaveAttribute("src", "/test.jpg");
+    fireEvent.click(screen.getByText("Close photo"));
+    expect(screen.getByText("This appointment only")).toBeVisible();
+    expect(screen.getByText("Collect at noon")).toBeVisible();
+    expect(screen.getByText(dog.groomNotes)).toBeVisible();
+  });
+
+  it("rejects a mismatched photo and keeps the gallery available", async () => {
+    fetchReferencePhoto.mockResolvedValueOnce({ dogId: "other", bookingId: "v", signedUrl: "/wrong.jpg" });
+    renderModal({ fetchBookingHistoryForDog: async () => [
+      { id: "v", _dogId: dog.id, date: "2024-01-01", status: "Completed" },
+    ] });
+    await waitFor(() => expect(fetchReferencePhoto).toHaveBeenCalledWith(dog.id, "v"));
+    expect(screen.queryByRole("button", { name: "Enlarge last groom photo" })).toBeNull();
+    expect(screen.getByText("Photos")).toBeVisible();
+  });
+
+  it("groups cautions while keeping separate handling and allergy warnings", () => {
+    renderModal({ dogs: { Bella: { ...dog, alerts: ["Sensitive paws", "Bites / Nips", "Fear of dryer", "Allergic to chicken"] } } });
+    expect(screen.getByText("Sensitive paws · Fear of dryer")).toBeVisible();
+    expect(screen.getByText("Bites / Nips")).toBeVisible();
+    expect(screen.getByText("Allergic to chicken")).toBeVisible();
+  });
+
+  it("keeps a failed note edit for retry and protects it on close", async () => {
+    const { onClose } = renderModal({ onUpdateDog: async () => null });
+    fireEvent.click(screen.getByRole("button", { name: "Edit notes" }));
+    const field = screen.getByRole("textbox", { name: "Grooming notes" });
+    fireEvent.change(field, { target: { value: "Trim tail" } });
+    fireEvent.click(screen.getByText("Save Changes"));
+    expect(await screen.findByText(/Couldn’t save the profile/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByText("Keep editing"));
+    expect(field).toHaveValue("Trim tail");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("changes only notes in the saved dog record from quick edit", async () => {
+    let saved = { ...dog, alerts: ["Nervous"] };
+    renderModal({ onUpdateDog: async (id, patch) => {
+      saved = { ...saved, ...patch, id };
+      return saved;
+    } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit notes" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Grooming notes" }), { target: { value: "Short ears" } });
+    fireEvent.click(screen.getByText("Save Changes"));
+    expect(await screen.findByText("Dog profile saved")).toBeVisible();
+    expect(saved).toEqual({ ...dog, alerts: ["Nervous"], groomNotes: "Short ears" });
   });
 
   it("archiving from edit mode soft-archives via onUpdateDog and closes", async () => {

@@ -88,6 +88,7 @@ export function TrustedHumansPanel({
   onAddHuman,
   findHumanByFullName,
   searchHumansByTerm,
+  embedded = false,
   className = "",
   missingHumanMessage = "No owner linked",
 }) {
@@ -258,6 +259,7 @@ export function TrustedHumansPanel({
   // the customer-added list to have loaded; until then only the staff-linked
   // list is known.
   const customerAddedKnown = customerAddedStatus === "loaded";
+  const compactEmpty = embedded && canManage && customerAddedKnown && !hasCustomerAdded;
 
   const confirmRemoveCustomerAdded = async () => {
     const target = customerAddedToRemove;
@@ -273,6 +275,7 @@ export function TrustedHumansPanel({
   return (
     <>
       <PanelShell
+        embedded={embedded}
         eyebrow="Trusted humans"
         icon={Users}
         accent="sky"
@@ -390,18 +393,19 @@ export function TrustedHumansPanel({
           </>
         ) : (
           <div className="text-sm text-slate-500 flex items-center flex-wrap gap-1.5">
-            <span className="text-slate-400 italic">
+            <span className={compactEmpty ? "sr-only" : "text-slate-600"}>
               {hasCustomerAdded || !customerAddedKnown ? "None added by staff" : "No trusted humans"}
             </span>
-            {canManage && (
+            {canManage && !compactEmpty && (
               <span aria-hidden="true" className="text-slate-300">·</span>
             )}
             {canManage && (
               <button
                 type="button"
                 onClick={() => setShowAdd((v) => !v)}
-                className="text-brand-teal-text font-semibold underline cursor-pointer bg-transparent border-none p-0 font-inherit hover:text-brand-teal transition-colors"
+                className={`min-h-11 min-w-11 inline-flex items-center justify-center gap-1 font-semibold cursor-pointer hover:underline ${embedded ? "text-brand-cyan" : "text-brand-teal-text underline"}`}
               >
+                {embedded && !showAdd && <Plus size={16} aria-hidden="true" />}
                 {showAdd ? "Cancel" : "Add"}
               </button>
             )}

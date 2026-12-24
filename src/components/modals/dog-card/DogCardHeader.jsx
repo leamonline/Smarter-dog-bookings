@@ -1,20 +1,10 @@
+import { Button } from "../../ui";
 import { useRef } from "react";
-import { Camera, Images, Pencil, X } from "lucide-react";
+import { Camera, Pencil, X } from "lucide-react";
 import { titleCase } from "./helpers.js";
 import { BreedCombobox } from "../../shared/BreedCombobox.jsx";
 import { HeaderIconButton } from "../shell/index.js";
 import { StaffDogPhoto } from "../../shared/StaffDogPhoto.jsx";
-
-// Quiet shell header for the dog card — same anatomy as the human
-// card's header (eyebrow + badge row, display name, subtitle, icon
-// cluster). The old size-coloured gradient bar is gone; the size now
-// reads from the ModalShell accent bar plus the tinted pill here.
-
-const SIZE_PILL_TEXT = {
-  small: "var(--color-brand-ink)",
-  medium: "var(--color-brand-ink)",
-  large: "var(--color-brand-cyan-dark)",
-};
 
 export function DogCardHeader({
   isEditing,
@@ -28,9 +18,6 @@ export function DogCardHeader({
   setEditDobMonth,
   editDobYear,
   setEditDobYear,
-  sizeTheme,
-  ownerLabel,
-  onOpenOwner,
   onClose,
   onEnterEdit,
   onOpenGallery,
@@ -40,48 +27,55 @@ export function DogCardHeader({
   incomplete = false,
 }) {
   const photoInput = useRef(null);
-  const subtitleParts = [
-    titleCase(resolvedDog.breed),
-    displayAge ? displayAge.replace(" yrs", "yo") : "",
-  ].filter(Boolean);
+  const name = titleCase(resolvedDog.name);
+  const attributes = [titleCase(resolvedDog.size), titleCase(resolvedDog.sex), resolvedDog.colour].filter(Boolean);
 
   return (
-    <header className="flex items-start justify-between gap-3 px-5 pt-5 pb-4 bg-[var(--color-brand-paper)]">
-      {/* The owner's own photo, so staff can match the dog at the door. */}
-      <StaffDogPhoto path={resolvedDog.photoPath} dogName={titleCase(resolvedDog.name)} className="text-brand-ink" />
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-label text-ink-muted">
-            Dog profile
-          </span>
-          {resolvedDog.size && (
-            <span
-              className="inline-flex items-center gap-1.5 text-micro font-bold px-2 py-0.5 rounded-full uppercase tracking-wider"
-              style={{
-                background: sizeTheme.light,
-                color: SIZE_PILL_TEXT[resolvedDog.size] || "#475569",
-              }}
-            >
-              <span
-                aria-hidden="true"
-                className="w-1.5 h-1.5 rounded-full"
-                style={{ background: sizeTheme.primary }}
+    <header className="flex items-start gap-2 sm:gap-4 px-4 sm:px-6 py-3 sm:py-4 text-brand-ink">
+      {!isEditing && (
+        <div className="relative shrink-0">
+          <Button variant="unstyled" aria-label="View groom photos" title="View groom photos" onClick={onOpenGallery}
+            className="flex size-[72px] sm:size-20 rounded-full bg-sd-sky-tint ring-2 ring-white items-center justify-center cursor-pointer hover:ring-2 hover:ring-brand-cyan">
+            {resolvedDog.photoPath
+              ? <StaffDogPhoto path={resolvedDog.photoPath} dogName={name} size={80} className="max-h-full max-w-full" />
+              : <span aria-hidden="true" className="sd-dog-mark size-10 sm:size-11" />}
+          </Button>
+          {onPhotoFile && (
+            <>
+              {/* No `capture`: phones offer both the camera and the photo library. */}
+              <input
+                ref={photoInput}
+                type="file"
+                accept="image/*"
+                hidden
+                data-dog-photo-input
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) onPhotoFile(file);
+                }}
               />
-              {titleCase(resolvedDog.size)}
-            </span>
-          )}
-          {incomplete && (
-            <span
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-micro font-bold uppercase tracking-wider bg-feedback-warning-tint text-feedback-warning-ink border border-brand-mustard-tint"
-              title="Missing size, breed or owner — please complete this profile"
-            >
-              Incomplete profile
-            </span>
+              <HeaderIconButton className="absolute -bottom-2.5 -right-2.5 rounded-full! min-h-11 min-w-11 bg-transparent! border-none!"
+                label={
+                  photoBusy
+                    ? "Saving photo…"
+                    : resolvedDog.photoPath
+                      ? `Change ${resolvedDog.name || "dog"}'s photo`
+                      : `Add a photo of ${resolvedDog.name || "the dog"}`
+                }
+                onClick={() => photoInput.current?.click()}
+                disabled={photoBusy}
+              >
+                <span className="rounded-full bg-brand-cyan text-white p-2 border-2 border-white"><Camera size={16} aria-hidden="true" /></span>
+              </HeaderIconButton>
+            </>
           )}
         </div>
-
+      )}
+      <div className="flex-1 min-w-0 [overflow-wrap:anywhere]">
         {isEditing ? (
           <>
+            <span id={titleId} className="sr-only">Edit {name}</span>
             <input
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
@@ -89,16 +83,16 @@ export function DogCardHeader({
               aria-label="Dog name"
               className="mt-1 text-lg font-bold font-display text-brand-ink bg-white border border-slate-200 rounded-lg px-2.5 py-1 w-full box-border outline-none font-inherit focus:border-brand-teal"
             />
-            <div className="flex gap-2 mt-2 items-center">
+            <div className="flex flex-wrap gap-2 mt-2 items-center">
               <BreedCombobox
                 value={editBreed}
                 onChange={setEditBreed}
                 ariaLabel="Breed"
                 placeholder="Select or search breed"
-                wrapperClassName="flex-1"
+                wrapperClassName="flex-1 min-w-32 max-sm:basis-full"
                 inputClassName="text-body bg-white border border-slate-200 rounded-md px-2 py-1 w-full outline-none font-inherit text-slate-700 focus:border-brand-teal"
               />
-              <span className="text-xs text-slate-400">Born</span>
+              <span className="text-sm text-slate-600">Born</span>
               <select
                 value={editDobMonth}
                 onChange={(e) => setEditDobMonth(e.target.value)}
@@ -125,83 +119,24 @@ export function DogCardHeader({
           </>
         ) : (
           <>
-            <h2
-              id={titleId}
-              className="text-xl md:text-2xl font-bold font-display text-brand-ink leading-tight mt-1 truncate"
-            >
-              {titleCase(resolvedDog.name)}
-            </h2>
-            {(subtitleParts.length > 0 || ownerLabel) && (
-              <div className="text-body text-slate-500 font-semibold mt-1.5 min-w-0">
-                {subtitleParts.join(" · ")}
-                {ownerLabel && (
-                  <>
-                    {subtitleParts.length > 0 && " · "}
-                    {onOpenOwner ? (
-                      <button
-                        type="button"
-                        onClick={onOpenOwner}
-                        className="text-brand-teal-text font-semibold bg-transparent border-none p-0 cursor-pointer font-inherit text-body hover:underline underline-offset-2"
-                      >
-                        {titleCase(ownerLabel)}
-                      </button>
-                    ) : (
-                      titleCase(ownerLabel)
-                    )}
-                  </>
-                )}
-              </div>
-            )}
+            <h2 id={titleId} className="text-[28px] font-bold font-display leading-tight">{name}</h2>
+            <div className="text-base font-semibold">{titleCase(resolvedDog.breed)}
+              {displayAge && <span className="inline-block ms-1 text-sm text-slate-700 font-medium">{resolvedDog.breed ? " · " : ""}{displayAge}</span>}
+            </div>
+            <div className="text-sm text-slate-700 font-medium mt-0.5">{attributes.join(" · ")}</div>
           </>
         )}
+        {incomplete && <span className="text-sm font-bold text-feedback-warning-ink">Incomplete profile</span>}
       </div>
-
-      <div className="flex items-center gap-1.5 shrink-0">
-        {!isEditing && onPhotoFile && (
-          <>
-            {/* No `capture`: phones offer both the camera and the photo library. */}
-            <input
-              ref={photoInput}
-              type="file"
-              accept="image/*"
-              hidden
-              data-dog-photo-input
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (file) onPhotoFile(file);
-              }}
-            />
-            <HeaderIconButton
-              label={
-                photoBusy
-                  ? "Saving photo…"
-                  : resolvedDog.photoPath
-                    ? `Change ${resolvedDog.name || "dog"}'s photo`
-                    : `Add a photo of ${resolvedDog.name || "the dog"}`
-              }
-              onClick={() => photoInput.current?.click()}
-              disabled={photoBusy}
-            >
-              <Camera size={15} strokeWidth={2.2} aria-hidden="true" />
-            </HeaderIconButton>
-          </>
-        )}
-        {!isEditing && onOpenGallery && (
-          <HeaderIconButton label="View groom photos" onClick={onOpenGallery}>
-            <Images size={15} strokeWidth={2.2} aria-hidden="true" />
-          </HeaderIconButton>
-        )}
+      <div className="flex gap-1 items-center">
         {!isEditing && onEnterEdit && (
-          <HeaderIconButton
-            label={`Edit ${resolvedDog?.name || "dog"}`}
-            onClick={onEnterEdit}
-          >
-            <Pencil size={14} strokeWidth={2.2} aria-hidden="true" />
-          </HeaderIconButton>
+          <Button variant="unstyled" aria-label={`Edit ${resolvedDog.name || "dog"}`} onClick={onEnterEdit}
+            className="flex min-w-11 min-h-11 items-center justify-center gap-2 rounded-tile border border-black/10 bg-white sm:px-4 text-sm font-semibold cursor-pointer hover:bg-sd-sky-tint">
+            <Pencil size={16} aria-hidden="true" /><span className="max-sm:hidden">Edit</span>
+          </Button>
         )}
-        <HeaderIconButton label="Close" onClick={onClose}>
-          <X size={16} strokeWidth={2.2} aria-hidden="true" />
+        <HeaderIconButton label="Close" onClick={onClose} className="min-w-11 min-h-11 bg-white! border-black/10! rounded-tile! text-brand-ink!">
+          <X size={21} aria-hidden="true" />
         </HeaderIconButton>
       </div>
     </header>
