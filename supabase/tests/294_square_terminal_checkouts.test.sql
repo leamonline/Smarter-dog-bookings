@@ -55,7 +55,7 @@ select is((public.record_square_terminal_checkout((select id from attempt), 'sq_
 select is((select count(*) from public.square_terminal_checkouts where applied_at is not null), 1::bigint,
   'a repeat webhook settles nothing twice');
 
--- Paid another way once staff have confirmed the Terminal (20261222020000) and
+-- Paid another way once staff have confirmed the Terminal (20261224100000) and
 -- Square then reports the card taken as well: flagged, never overwritten.
 create temp table second_attempt as
   select public.begin_square_terminal_checkout(

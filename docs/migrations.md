@@ -42,29 +42,47 @@ completion after a local cancel. Sandbox payments were then taken through the Ed
 Functions with this guard in place on the same day; see the
 [staging results](square-terminal.md#staging-results-21-december-2026-2213-to-2216-utc).
 
-### Payment hold — staging and production pending
+### Payment hold — staging applied 23 December 2026, production pending
 
 `20261222020000_square_terminal_payment_hold.sql` replaces
 `hold_payment_while_on_terminal` (with trigger `trg_hold_payment_while_on_terminal` on
 `bookings`), `begin_square_terminal_checkout`, and `record_square_terminal_checkout`
-(same signatures and grants). It adds `confirm_square_terminal_checked` (service role
-only) and the nullable columns `staff_checked_at` and `staff_checked_by`. It refuses to mark a booking Paid in Full or start a
-second Terminal checkout while an open or `CANCELED` (`TIMED_OUT`) attempt has not been
-confirmed by staff; `BUYER_CANCELED` and `SELLER_CANCELED` still release the hold
-immediately. Staff can confirm from ten minutes after `created_at`. A booking that is not
-Ready for collection is released by itself at ten minutes.
-`begin_square_terminal_checkout` moves confirmed open rows to `FAILED` with
+(same signatures and grants). It refuses to mark a booking Paid in Full or start a
+second Terminal checkout while an open attempt or a `CANCELED` (`TIMED_OUT`) attempt
+younger than ten minutes exists; `BUYER_CANCELED` and `SELLER_CANCELED` still release
+the hold immediately. Ten minutes after `created_at`, holds auto-expire and
+`begin_square_terminal_checkout` lazily transitions aged open rows to `FAILED` with
 an `expired:` prefix so the one-open unique index clears. `record_square_terminal_checkout`
 locks `bookings` before `square_terminal_checkouts`, keeps all three settlement guards
 from `20261221210000` and `COMPLETED`-always-wins (using a verified transaction-local
 `app.square_terminal_settling_checkout` marker so a late `COMPLETED` can still settle
 even when a replacement attempt is open), protects `cancelled:` and `expired:` error
 markers from non-`COMPLETED` overwrites, and adds `error` and `created_at` to its
-return JSON. Apply it after `20261221210000`. To undo it, drop the trigger, its
-function and `confirm_square_terminal_checked`, and restore the prior function definitions in a new migration.
+return JSON. Apply it after `20261221210000`. To undo it, drop the trigger and its
+function and restore the prior function definitions in a new migration.
 
-File SHA-256 `0ef813f4cef057044b8495996cc8998d2c26a218abed20c7d9126d5fb9464b48`
-(trailing whitespace trimmed: `8492531483c7e739d761a504caa25ed6b0ea155f6403ff2b4e36009cdb3d9ab8`).
+File SHA-256 `b13eb0004c38cbd4edb370d13c3b898d254af4820658328f09faf4fad36dad22`
+(trailing whitespace trimmed: `9908d74bcc7aceda54d7c720f3e8827ee56830d17f62459d7c81db193de448d0`).
+
+**Staging** (`btjnxvgkpdbfrrqxvkfj`): applied by the staging workflow
+([run 51371490009](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/51371490009))
+from `8d54517e`, ledger version `20261222020000`. Read back on 24 December 2026: the
+recorded SQL has the trimmed SHA-256 above.
+
+### Staff check — staging and production pending
+
+`20261224100000_square_terminal_staff_check.sql` adds the nullable columns
+`staff_checked_at` and `staff_checked_by` and the service-role function
+`confirm_square_terminal_checked`, and replaces `hold_payment_while_on_terminal` and
+`begin_square_terminal_checkout` (same signatures and grants). For a dog that is Ready for
+collection the hold no longer ends by itself after ten minutes: staff confirm they checked
+the Terminal. In any other status it still ends at ten minutes. Apply it straight after
+`20261222020000`, before the matching `square-terminal` build. To undo it, restore the two
+earlier function definitions in a new migration and drop `confirm_square_terminal_checked`;
+the columns can stay.
+
+File SHA-256 `ca9b4fd21010ae04765e97e9d481470c6e3d53e4355a3d500802b18be2174573`
+(trailing whitespace trimmed: `75cc8e6bebc0b56e90862a2881f4a6c8ea1bb3830fb8066864218a95f85ffac1`).
 
 ## Inbox read marker permissions — pending release
 

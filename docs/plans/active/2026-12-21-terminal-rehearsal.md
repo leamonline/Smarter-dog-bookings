@@ -32,7 +32,7 @@ See `supabase/functions/_shared/squareTerminal.ts`, `square-terminal/handler.ts`
 Both callers verify Payment evidence before invoking the existing record RPC. The database remains the sole settlement writer.
 
 ### Data/database changes
-`20261222020000_square_terminal_payment_hold.sql` (unapplied on staging and production) extends the payment hold to `CANCELED` (`TIMED_OUT`) attempts until staff confirm they checked the Terminal (possible from ten minutes after `created_at`), closes confirmed open attempts as `FAILED` with an `expired:` prefix on the next `begin_square_terminal_checkout`, enforces `bookings -> square_terminal_checkouts` lock ordering in `record_square_terminal_checkout`, protects `cancelled:` / `expired:` error markers from non-`COMPLETED` overwrites, and keeps all three settlement guards from `20261221210000`.
+`20261222020000_square_terminal_payment_hold.sql` (on staging since 23 December 2026) holds other payments while an attempt is open or `CANCELED` (`TIMED_OUT`), enforces `bookings -> square_terminal_checkouts` lock ordering, protects `cancelled:` / `expired:` error markers and keeps all three settlement guards from `20261221210000`. `20261224100000_square_terminal_staff_check.sql` replaces its ten-minute auto-expiry with a staff confirmation: from ten minutes after `created_at`, and for a Ready for collection booking only then, the hold ends when staff say they checked the Terminal.
 
 ### API changes
 Unverified completion returns a retriable 503 to Square. A failed status read leaves the staff attempt open. `square-terminal` returns additive `cancelReason`, `expired`, and `holdExpiresAt` fields, includes every unconfirmed `TIMED_OUT` or open attempt in `open`, adds `checked` for the staff confirmation, and lets `status` (**Check again**) re-query Square on `TIMED_OUT` and `expired:` rows.
@@ -50,7 +50,7 @@ Both handlers must run the same verified revision and the seller token must perm
 A timed-out checkout can still transition to `COMPLETED` while the reader is finishing payment; holding until staff confirm, from ten minutes after `created_at`, covers that window, and the confirmation works without Square so an outage cannot strand the till (a late `COMPLETED` after that is recorded as `already_paid` for manual Square refund). A mismatched Payment or multiple payment IDs require reconciliation. Keep live activation blocked pending evidence.
 
 ### Migration/rollout
-Follow the [sandbox sequence and recovery procedure](../../square-terminal.md#staging-rehearsal-for-1537). Preserve the existing staging-applied migrations (`20261218120000`, `20261221210000`) and history.
+Follow the [sandbox sequence and recovery procedure](../../square-terminal.md#staging-rehearsal-for-1537). Preserve the existing staging-applied migrations (`20261218120000`, `20261221210000`, `20261222020000`) and history.
 
 ### Implementation sequence
 Reproduce with fixtures, verify Payment identity and total in both callers, protect pending and `TIMED_OUT` attempts until staff confirm, then rehearse with approval.

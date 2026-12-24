@@ -156,7 +156,7 @@ const RESEND_WINDOW_MS = 5 * 60_000;
 
 /**
  * How old an unresolved attempt must be before staff can confirm they checked
- * the Terminal. The database (20261222020000) holds other payments until then,
+ * the Terminal. The database (20261224100000) holds other payments until then,
  * and after it until they do.
  */
 const PAYMENT_HOLD_MS = 10 * 60_000;

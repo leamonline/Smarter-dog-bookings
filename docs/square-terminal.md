@@ -99,8 +99,9 @@ preview needs `SQUARE_TERMINAL_ALLOWED_ORIGINS` (comma-separated) to include it.
 The iPhone sends no Origin and is allowed by its staff sign-in alone.
 
 The migrations `20261218120000_square_terminal_checkouts.sql`,
-`20261221210000_square_terminal_settlement_guard.sql` and
-`20261222020000_square_terminal_payment_hold.sql` must be applied first, in that order, and the Square webhook subscription needs the
+`20261221210000_square_terminal_settlement_guard.sql`,
+`20261222020000_square_terminal_payment_hold.sql` and
+`20261224100000_square_terminal_staff_check.sql` must be applied first, in that order, and the Square webhook subscription needs the
 `terminal.checkout.updated` event added (same URL as the deposit events).
 
 ### Sandbox
@@ -191,7 +192,7 @@ rolled-back database check in [migrations.md](migrations.md). The existing
 deposit flow was not re-run.
 
 Two gaps were found, and are **fixed in code on #1537 but not yet on staging**.
-The fixes, and the check staff now make after ten minutes, need `20261222020000`
+The fixes, and the check staff now make after ten minutes, need `20261224100000`
 and a new deployment of both functions there. Then run the second-screen,
 lost-answer and timeout cases above again, plus **Not paid on the Terminal**:
 
