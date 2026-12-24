@@ -43,8 +43,13 @@ describe("WaitlistStrip", () => {
       entry("3", "2026-12-22", "Cat"),
     ];
     const { onOpenHuman } = renderStrip();
-    expect(screen.getByText("2 waiting for a space today")).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole("button", { name: /Ann Smith.*Morning/ }));
+    const user = userEvent.setup();
+    const line = screen.getByRole("button", { name: /2 waiting for a space today.*Ann Smith · Bob Smith/ });
+    expect(line).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Manage waitlist" })).not.toBeInTheDocument();
+    await user.click(line);
+    expect(line).toHaveAttribute("aria-expanded", "true");
+    await user.click(screen.getByRole("button", { name: /Ann Smith.*Morning/ }));
     expect(onOpenHuman).toHaveBeenCalledWith("h-1");
   });
 
@@ -53,7 +58,8 @@ describe("WaitlistStrip", () => {
     const { onGoToDate, onManage } = renderStrip();
     expect(screen.getByText("Nobody waiting today")).toBeInTheDocument();
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /2 waiting/ }));
+    await user.click(screen.getByRole("button", { name: /Nobody waiting today.*2 waiting soon/ }));
+    await user.click(screen.getByRole("button", { name: /22 Dec, 2 waiting/ }));
     expect(onGoToDate).toHaveBeenCalledWith("2026-12-22");
     await user.click(screen.getByRole("button", { name: "Manage waitlist" }));
     expect(onManage).toHaveBeenCalledWith("2026-12-21");

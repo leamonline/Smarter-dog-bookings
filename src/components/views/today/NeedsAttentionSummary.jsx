@@ -43,7 +43,7 @@ export function NeedsAttentionSummary({ overview, isToday, activeReason, onSelec
             disabled={!count}
             onClick={() => onSelectReason(active ? null : reason)}
             className={[
-              "flex min-h-14 min-w-0 flex-col-reverse items-start justify-end rounded-tile border px-2.5 py-2 text-left tabular-nums sm:px-3",
+              "flex min-h-14 min-w-0 flex-col-reverse items-start justify-end rounded-tile border px-2.5 py-2 text-left tabular-nums max-[359px]:px-1.5 sm:px-3",
               "shadow-[0_1px_2px_rgb(30_20_40/6%)] transition-colors",
               "focus-visible:outline-2 focus-visible:outline-offset-2",
               active
@@ -53,7 +53,7 @@ export function NeedsAttentionSummary({ overview, isToday, activeReason, onSelec
           >
             <span className="sr-only">{active ? "Stop highlighting" : "Highlight"}</span>{" "}
             <strong
-              className={`max-w-full whitespace-nowrap text-lg font-bold leading-7 sm:text-xl ${
+              className={`max-w-full whitespace-nowrap text-lg font-bold leading-7 max-[359px]:text-base sm:text-xl ${
                 !active && !count ? "text-ink-muted" : ""
               } ${urgent && !active ? "text-brand-coral-text" : ""}`}
             >

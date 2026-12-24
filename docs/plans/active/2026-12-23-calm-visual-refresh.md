@@ -1,11 +1,11 @@
 # Calm visual refresh
 
-Status: Active (steps 1 to 3 live; step 4, customer dashboard in its existing look, in review)
+Status: Active (steps 1 to 4 live; step 5, staff Today and check-out in their existing look, in review)
 Issue: [#1593](https://github.com/leamonline/Smarter-dog-bookings/issues/1593)
 Base: `main` at `3e8295c`
 Last verified: 2026-12-24
 Owners: `src/calm-look.css`, `src/hooks/useCalmLook.js`, `src/components/ui/**`, `src/components/dev/DesignReference.jsx`, `docs/ux/**`
-Dependencies: #1537 overlaps staff check-out (step 5). None for step 1
+Dependencies: None. #1537 (Square Terminal), which step 5 builds on, has merged
 Related requirements: `REQ-A11Y-001`
 Related ADRs: [ADR 009](../../architecture/decisions/009-independent-applications-in-one-repository.md)
 
@@ -63,7 +63,8 @@ One pull request per step, stopping for owner review after each.
    closure line and guide prices by size. Merged in #1596.
 3. Booking wizard, in its existing look: fewer taps and no dead ends. Merged in #1599.
 4. Customer dashboard, in its existing look: next appointment first.
-5. Staff Today and check-out.
+   Merged in #1600.
+5. Staff Today and check-out, in their existing look.
 6. Inbox, FAQ, Terms and Support.
 
 ## Non-goals
@@ -161,6 +162,22 @@ The look, the cancel path and every write are unchanged. Behaviour is in
   (approved decision 4).
 - My dogs comes before My details, and cards sit two across from 640px.
 - The empty state has one yellow button. A failed calendar download says so.
+
+### Step 5: staff Today and check-out
+
+The look, the day's order, every status move and every write are unchanged.
+Behaviour is in [today-command-centre.md](../../today-command-centre.md).
+
+- The waitlist is one line until pressed, so the dogs start higher up the page.
+- Beside the queue, the open booking uses the full height of its column and its
+  payment buttons stay in view. Messages no longer cover it.
+- A changed amount is no longer lost without asking when staff choose another
+  dog beside the queue, or when two dogs from one home share a card.
+- A card on the Terminal no longer triggers "nothing has been saved yet", which
+  was untrue. The closed card says where the payment is, and messages name the dog.
+- A deposit already paid is shown, and an unknown payment is said plainly.
+- Message colours are darker, so their white text passes AA. This is shared by
+  every staff screen.
 
 ## Security/privacy considerations
 

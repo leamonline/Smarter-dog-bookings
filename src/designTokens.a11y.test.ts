@@ -86,6 +86,14 @@ describe("design system: WCAG AA text pairs", () => {
     expect(portal).toMatch(/\.portal-btn--cta\s*\{\s*background: var\(--color-brand-yellow\);\s*color: var\(--color-ink\)/);
     expect(portal).toMatch(/\.portal-btn--whatsapp\s*\{\s*background: var\(--color-brand-whatsapp\);\s*color: var\(--color-ink\)/);
   });
+  it("keeps white text on staff messages readable", () => {
+    const toast = readFileSync("src/contexts/ToastContext.jsx", "utf8");
+    expect(toast).toContain('success: "bg-brand-teal-text text-white"');
+    expect(toast).toContain('error: "bg-brand-coral-dark text-white"');
+    // Darkens the button behind its white label; a white wash would fail.
+    expect(toast).toContain("bg-black/20");
+  });
+
 
   it("does not hide the only inline-link cue until hover", () => {
     expect(css).toContain("a:not([class]) { text-decoration: underline");

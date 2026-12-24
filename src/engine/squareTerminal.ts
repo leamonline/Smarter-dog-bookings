@@ -129,6 +129,27 @@ export function terminalHeadline(attempt: TerminalAttempt): string {
   }
 }
 
+/**
+ * What a card in the stack says about its payment while it is not open, or null
+ * when there is nothing to say. `check` marks the ones staff must act on.
+ */
+export function terminalStripNote(
+  attempt: TerminalAttempt | null | undefined,
+): { text: string; check: boolean } | null {
+  switch (attempt?.phase.kind) {
+    case "waiting":
+    case "cancelling":
+      return { text: "Card on the Terminal", check: false };
+    case "timedOut":
+    case "unknown":
+      return { text: "Check the Terminal", check: true };
+    case "paidTwice":
+      return { text: "Paid twice: refund one", check: true };
+    default:
+      return null;
+  }
+}
+
 export function terminalRefusalText(reason: string | null | undefined, status: number | null | undefined): string {
   switch (reason) {
     case "the card Terminal is switched off":

@@ -82,8 +82,8 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
   // booking update arrives, so no pay buttons in the meantime.
   const hideButtons = onTerminal || attemptKind === "paid" || attemptKind === "paidTwice";
 
-  // A card on the Terminal holds the card open, like the amount editor does,
-  // and lets go again once the Terminal is done with it.
+  // Say when the card is on the Terminal, and when the Terminal is done with it:
+  // the price must not move under a payment that is being taken.
   const wasOnTerminal = useRef(false);
   useEffect(() => {
     if (onTerminal === wasOnTerminal.current) return;
@@ -141,6 +141,16 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
     return () => clearTimeout(timer);
   }, [attemptKind, holdExpiredFlag, holdExpiresAt]);
 
+  const [checking, setChecking] = useState(false);
+  const checkAgain = async () => {
+    setChecking(true);
+    try {
+      await terminal.checkAgain(bookingId);
+    } finally {
+      setChecking(false);
+    }
+  };
+
   const [confirming, setConfirming] = useState(false);
   const [confirmFailed, setConfirmFailed] = useState(false);
   const confirmNotPaid = async () => {
@@ -178,8 +188,8 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
           {attemptKind === "waiting" || attemptKind === "unknown" || attemptKind === "timedOut" ? (
             <div className="mt-2 flex flex-wrap gap-2">
               {attemptKind === "unknown" || attemptKind === "timedOut" ? (
-                <Button variant="ghost" className="min-h-11" aria-label={`Check again — ${dogName}`}
-                  onClick={(e) => { e.stopPropagation(); void terminal.checkAgain(bookingId); }}>
+                <Button variant="ghost" className="min-h-11" disabled={checking} aria-label={`Check again — ${dogName}`}
+                  onClick={(e) => { e.stopPropagation(); void checkAgain(); }}>
                   Check again
                 </Button>
               ) : null}

@@ -12,7 +12,9 @@ import { firstName, telephoneHref } from "../parts.jsx";
 import { titleCase } from "../../../../utils/text";
 import { StaffDogPhoto } from "../../../shared/StaffDogPhoto.jsx";
 import { StackActions } from "./StackActions.jsx";
+import { terminalStripNote } from "../../../../engine/squareTerminal";
 import { CheckoutChain } from "./CheckoutChain.jsx";
+import { useSquareTerminalContext } from "./terminalContext.js";
 import { ConfirmDialog } from "../../../modals/ConfirmDialog.jsx";
 import { PriceField } from "./PriceField.jsx";
 import {
@@ -164,6 +166,7 @@ export function StackCard({
   onUnsavedChange,
 }) {
   const { booking, timing, urgent, readyOverdue } = row;
+  const terminalNote = terminalStripNote(useSquareTerminalContext()?.attemptFor(booking.id));
   const undelivered = useUndeliveredNotice(booking);
   // The token's entry includes typed replies and failed reminders.
   const confirmation = stackConfirmation(token?.entry ?? null);
@@ -198,14 +201,19 @@ export function StackCard({
   // Legality lives in the engine. This card asks what is allowed and renders
   // the answer; it never decides, and it never adds a transition of its own.
   const [chainOpen, setChainOpen] = useState(false);
+  // Only a changed amount is lost by leaving. A card on the Terminal is not: the
+  // payment carries on, and the strip says so.
+  const [amountOpen, setAmountOpen] = useState(false);
   useEffect(() => {
-    onUnsavedChange?.(chainOpen);
+    onUnsavedChange?.(amountOpen);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the callback is rebuilt every render
-  }, [chainOpen]);
+  }, [amountOpen]);
   // Putting the card away drops a half-done check-out: the chain restarts
   // from "Check out" next time, so it never reopens mid-payment.
   useEffect(() => {
-    if (!lifted) setChainOpen(false);
+    if (lifted) return;
+    setChainOpen(false);
+    setAmountOpen(false);
   }, [lifted]);
   useEffect(() => () => onUnsavedChange?.(false),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount only
@@ -347,6 +355,12 @@ export function StackCard({
             />
           </DetailRow>
         ) : null}
+        {/* Why "due" is less than the price. */}
+        {!noShow && payment?.depositPaid > 0 ? (
+          <DetailRow label="Deposit">
+            <span data-stack-deposit className="tabular-nums">{money(payment.depositPaid)} paid</span>
+          </DetailRow>
+        ) : null}
       </div>
 
       <StackActions
@@ -361,6 +375,11 @@ export function StackCard({
         busy={busy}
       />
 
+      {showChain && unknownBalance ? (
+        <p data-payment-unknown className="m-0 mt-3 text-[13.5px] font-semibold" style={{ color: "var(--card-ink)" }}>
+          We don&apos;t know if this has been paid. Check before you hand {dogName} back.
+        </p>
+      ) : null}
       {showChain ? (
         <CheckoutChain
           key={lifted ? "lifted" : "resting"}
@@ -369,9 +388,13 @@ export function StackCard({
           tone={tone}
           dogName={dogName}
           busy={busy}
-          onStepChange={(step) => setChainOpen(step !== null)}
+          onStepChange={(step) => {
+            setChainOpen(step !== null);
+            setAmountOpen(step === "adjust");
+          }}
           onCollect={({ method, amountDue: taken }) => {
             setChainOpen(false);
+            setAmountOpen(false);
             onCollectWithPayment?.(booking, { method, amountTaken: taken });
           }}
         />
@@ -487,9 +510,9 @@ export function StackCard({
       dogName={dogName}
       ownerName={ownerName}
       subtitle={row.subtitle}
-      timing={timing}
-      countdown={!!row.countdown}
-      urgent={urgent}
+      timing={lifted ? timing : terminalNote?.text ?? timing}
+      countdown={!!row.countdown && !terminalNote}
+      urgent={urgent || !!terminalNote?.check}
       readyOverdue={readyOverdue}
       onTheWay={onTheWay}
       balance={balance}

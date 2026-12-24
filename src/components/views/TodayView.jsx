@@ -354,14 +354,25 @@ export function TodayView({
     amountDueFor,
   });
 
+  // Several dogs can be going home at once: name the one the message is about.
+  const terminalMessage = (attempt, message) => {
+    const booking = selectedBookings.find((entry) => String(entry.id) === attempt.bookingId);
+    const display = booking ? resolve(booking) : null;
+    return display && !display.dogMissing ? `${display.dogName}: ${message}` : message;
+  };
+
   // The counter card Terminal: "Card £X" goes to it when it is switched on.
   // The server marks the booking paid; Realtime (or this refresh) then moves
   // the dog to Collected.
   const terminal = useSquareTerminal({
     active: isOnline !== false,
     onSettled: (attempt, message) => {
-      toast.show(message, attempt.phase.kind === "paid" ? "success" : "error");
+      toast.show(terminalMessage(attempt, message), attempt.phase.kind === "paid" ? "success" : "error");
       onRefresh?.();
+    },
+    // The dog's card may be closed by now, so say it here too.
+    onNotice: (attempt, message) => {
+      toast.show(terminalMessage(attempt, message), attempt.phase.kind === "notTaken" ? "info" : "error");
     },
   });
 

@@ -4,7 +4,7 @@ import { UNFOLDED_LANDSCAPE } from "../../../layout/unfolded";
 import { usePullToRefresh } from "../../../shared/PullToRefresh.jsx";
 import { StackPile } from "../../../ui";
 import { stackLayout, STACK_OVERLAP, STACK_STRIP_HEIGHT, PILE_TAP_MIN } from "./stackLayout";
-import { measureLiftFrame, useScrollportHeight, useStripHeights } from "./useStackGeometry.js";
+import { measureLiftFrame, useSplitPane, useStripHeights } from "./useStackGeometry.js";
 import { useReducedMotion } from "./useReducedMotion.js";
 import "./dayStack.css";
 import { StackCard } from "./StackCard.jsx";
@@ -74,10 +74,11 @@ export function DayStack({
 }) {
   const [liftedId, setLiftedId] = useState(null);
   const [frame, setFrame] = useState(null);
-  // Cards with a check-out under way, by group id. Nothing is saved until the
-  // last press of the chain, so putting such a card away loses the step: ask.
+  // Cards with a changed amount open, by group id. Putting such a card away
+  // loses the figure, so ask first.
   const unsavedRef = useRef(new Set());
-  const [confirmLeave, setConfirmLeave] = useState(false);
+  // What to do if staff choose Leave, or null while nothing is being asked.
+  const [leave, setLeave] = useState(null);
   const listRef = useRef(null);
   const headRefs = useRef(new Map());
   const detailsRefs = useRef(new Map());
@@ -109,9 +110,9 @@ export function DayStack({
   const selected = chosen ?? preview?.id ?? groups[0]?.id;
   const lifted = split ? null : chosen;
   const heights = useStripHeights(listRef, groups);
-  // Beside the queue the details stay put, so they must fit between the header
-  // and the bottom of the screen, or their last action could never be reached.
-  const scrollportHeight = useScrollportHeight(listRef, split);
+  // Beside the queue the details fill the right-hand column from the top of the
+  // page, and must fit the screen there or their last action would be cut off.
+  const pane = useSplitPane(listRef, split);
   const layout = stackLayout({
     heights: groups.map((group) => heights[group.id]?.resting || STACK_STRIP_HEIGHT),
     liftedIndex: split ? -1 : liftedIndex,
@@ -203,18 +204,26 @@ export function DayStack({
 
   /**
    * A close the person asked for (Close, the pile, a swipe down, Escape).
-   * With a check-out under way it asks first. Back is not asked: the browser
+   * With a changed amount open it asks first. Back is not asked: the browser
    * has already left the entry by the time we hear of it.
    */
   const requestClose = useCallback(() => {
     if (!liftedId) return;
     const group = groups.find((entry) => entry.rows.some((row) => row.id === liftedId));
     if (group && unsavedRef.current.has(group.id)) {
-      setConfirmLeave(true);
+      setLeave({ run: () => close() });
       return;
     }
     close();
   }, [liftedId, groups, close]);
+
+  // The card whose details are on screen, chosen or shown automatically.
+  const openId = split ? selected : lifted;
+  /** Move on from the open card, asking first if a changed amount would go. */
+  const moveOn = useCallback((targetId, run) => {
+    if (openId && openId !== targetId && unsavedRef.current.has(openId)) setLeave({ run });
+    else run();
+  }, [openId]);
 
   // After a close commits: scroll back first, then return focus without
   // scrolling, so the focus move cannot undo the restore.
@@ -298,9 +307,14 @@ export function DayStack({
   useLayoutEffect(() => {
     const id = focusRequest?.id;
     if (!id || !rows.some((row) => row.id === id)) return;
-    if (split) lift(id);
-    else if (liftedId) close({ restoreFocus: false });
-    revealIdRef.current = id;
+    // Beside the queue the dog's own card stays open; on its own, a lifted card
+    // is always put back to show the strip.
+    const target = split ? groups.find((group) => group.rows.some((row) => row.id === id))?.id : null;
+    moveOn(target, () => {
+      if (split) lift(id);
+      else if (liftedId) close({ restoreFocus: false });
+      revealIdRef.current = id;
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reacts to a new request only, not to every row refresh
   }, [focusRequest]);
 
@@ -330,13 +344,13 @@ export function DayStack({
     // Pile cards are inert, so another card's strip cannot be pressed while
     // one is lifted; if it is reached some other way it puts the day back.
     if (split) {
-      lift(id);
+      moveOn(id, () => lift(id));
       return;
     }
     if (liftedId === id) requestClose();
     else if (liftedId) close({ restoreFocus: false });
     else lift(id);
-  }, [liftedId, close, requestClose, lift, split]);
+  }, [liftedId, close, requestClose, lift, split, moveOn]);
 
   if (rows.length === 0) {
     return (
@@ -362,7 +376,7 @@ export function DayStack({
         data-dragging={refresh.dragging ? "true" : "false"}
         className="day-wallet-stack m-0 list-none p-0"
         style={{ height: split ? undefined : layout.height, "--queue-rows": groups.length, "--wallet-overlap": `${STACK_OVERLAP}px`,
-          "--wallet-split-limit": scrollportHeight ? `${scrollportHeight - 16}px` : undefined }}
+          "--wallet-split-limit": pane ? `${pane.limit}px` : undefined, "--wallet-split-rise": pane ? `${pane.rise}px` : undefined }}
       >
         {groups.map((group, index) => {
           const isLifted = group.id === (split ? selected : lifted);
@@ -395,6 +409,8 @@ export function DayStack({
             onToggle: () => toggle(group.id),
             onClose: split ? undefined : requestClose,
             onUnsavedChange: (unsaved) => {
+              // Keep a card that opened by itself from changing under the editor.
+              if (unsaved && split && !liftedId) lift(group.id);
               if (unsaved) unsavedRef.current.add(group.id);
               else unsavedRef.current.delete(group.id);
             },
@@ -431,16 +447,16 @@ export function DayStack({
           onClose={requestClose}
         />
       ) : null}
-      {confirmLeave ? (
+      {leave ? (
         <ConfirmDialog
           title="Leave check-out?"
           body="The check-out isn't finished, so nothing has been saved yet."
           confirmLabel="Leave"
           cancelLabel="Keep checking out"
-          onClose={() => setConfirmLeave(false)}
+          onClose={() => setLeave(null)}
           onConfirm={() => {
-            setConfirmLeave(false);
-            close();
+            setLeave(null);
+            leave.run();
           }}
         />
       ) : null}
