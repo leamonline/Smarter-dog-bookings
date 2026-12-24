@@ -113,7 +113,7 @@ export function TemplatePicker({ conversation, dogNames, onSend, customerFirstNa
           id="wa-template-select"
           aria-label="Template"
           title={template?.description}
-          className="flex-1 min-w-0 text-body h-11 pointer-fine:h-8 border border-slate-300 rounded-lg px-2 bg-white focus:outline-none focus:border-brand-yellow"
+          className="flex-1 min-w-0 text-body h-11 pointer-fine:h-8 border border-slate-300 rounded-lg px-2 bg-white"
           value={selectedTemplateName}
           onChange={(e) => setSelectedTemplateName(e.target.value)}
         >
@@ -160,7 +160,7 @@ export function TemplatePicker({ conversation, dogNames, onSend, customerFirstNa
                     {isDogSelect ? (
                       <select
                         id={fieldId}
-                        className="w-full text-body h-11 pointer-fine:h-8 border border-slate-300 rounded-lg px-2 bg-white focus:outline-none focus:border-brand-yellow"
+                        className="w-full text-body h-11 pointer-fine:h-8 border border-slate-300 rounded-lg px-2 bg-white"
                         value={paramValues[param.key] ?? ""}
                         onChange={(e) => setParamValues((prev) => ({ ...prev, [param.key]: e.target.value }))}
                       >
@@ -173,7 +173,7 @@ export function TemplatePicker({ conversation, dogNames, onSend, customerFirstNa
                       <input
                         id={fieldId}
                         type="text"
-                        className="w-full text-body h-11 pointer-fine:h-8 border border-slate-300 rounded-lg px-2 focus:outline-none focus:border-brand-yellow"
+                        className="w-full text-body h-11 pointer-fine:h-8 border border-slate-300 rounded-lg px-2"
                         value={paramValues[param.key] ?? ""}
                         onChange={(e) => setParamValues((prev) => ({ ...prev, [param.key]: e.target.value }))}
                         placeholder={param.label.replace(/\s*\(.+\)\s*$/, "")}
@@ -186,13 +186,14 @@ export function TemplatePicker({ conversation, dogNames, onSend, customerFirstNa
           )}
 
           <div
+            role="group"
             aria-label="Template preview"
             className="text-xs leading-snug text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 max-h-20 overflow-y-auto whitespace-pre-wrap"
           >
             {preview}
           </div>
 
-          {error && <p className="text-caption text-red-700">{error}</p>}
+          {error && <p role="alert" className="text-caption text-red-700">{error}</p>}
         </>
       )}
     </div>

@@ -130,8 +130,6 @@ export function ConversationListItem({
           )}
         </div>
 
-        {waitingLabel && <p className={`inbox-row-extra mt-1 text-xs font-semibold ${waitingLabel === "Waiting time unavailable" ? "text-ink-muted" : "text-feedback-warning-ink"}`}>{waitingLabel}</p>}
-
         <div className="inbox-row-preview mt-1 flex min-w-0 flex-col items-start gap-1">
           {preview ? (
             <span className={`block w-full min-w-0 truncate text-left text-xs ${unread ? "font-semibold text-brand-ink" : "text-ink-muted"}`}>
@@ -142,7 +140,17 @@ export function ConversationListItem({
             <span className="min-w-0 flex-1" />
           )}
 
-          <div className="flex max-w-full flex-wrap items-center gap-1 empty:hidden">
+          <div className="flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 empty:hidden">
+            {/* Beside the status, not on its own line, so phones have room for it. */}
+            {waitingLabel && (
+              <span
+                className={`whitespace-nowrap text-xs font-semibold ${waitingLabel === "Waiting time unavailable" ? "text-ink-muted" : "text-feedback-warning-ink"}`}
+                title={waitingLabel}
+              >
+                {waitingLabel.replace(/ working time$/, "")}
+                {waitingLabel.endsWith(" working time") && <span className="sr-only"> working time</span>}
+              </span>
+            )}
             {channelMarker && (
               <span
                 className="inbox-row-extra inline-flex h-5 items-center whitespace-nowrap rounded-full border border-brand-ink/20 bg-brand-yellow/40 px-1.5 text-xs font-semibold text-brand-ink"

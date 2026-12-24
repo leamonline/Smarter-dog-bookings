@@ -20,6 +20,14 @@ it("keeps unsent drafts waiting and refreshes after focus", async () => {
   expect(result.current.labels.a).toBeNull();
   unmount();
 });
+it("leaves out the hours in the first hour", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-06-15T07:48:00Z"));
+  mocks.fetch.mockResolvedValue({ from: "2026-06-15", to: "2026-06-15", days: {}, holidays: [] });
+  const { result, unmount } = renderHook(() => useInboxWaitingTimes([request]));
+  await waitFor(() => expect(result.current.labels.a).toBe("Waiting 18m working time"));
+  unmount();
+});
 it("does not publish a response after unmount", async () => {
   let resolve;
   mocks.fetch.mockReturnValue(new Promise((r) => { resolve = r; }));

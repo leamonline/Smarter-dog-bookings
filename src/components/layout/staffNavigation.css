@@ -1,6 +1,6 @@
 .staff-unfolded {
   --app-gutter: 0.75rem;
-  & .compose-actions > button { background: var(--color-brand-ink); color: white; box-shadow: none; }
+  & .compose-actions > button:enabled { background: var(--color-brand-ink); color: white; box-shadow: none; }
   & .staff-main-track { padding-block: 0.5rem; }
   & .staff-main-track:has([data-inbox-pane]) { height: 100%; }
   & .inbox-workspace, & [data-inbox-pane] { height: 100%; min-height: 0; }

@@ -134,6 +134,13 @@ Give each row a separate 44px overflow target. Keep compact rows at least
 56px high except on short phones below 600 × 720 CSS pixels (44px).
 See [Inbox triage](../product/user-flows.md#inbox-triage) for queue semantics.
 
+Show how long a customer has waited beside the row's status at every width, in
+salon working time ("Waiting 18m", with "working time" for screen readers).
+When the AI draft is folded away, its strip is tinted and starts with the
+suggested words. Say only what a control on the screen can do: a held draft
+"waits for you", and a template does not reopen free replies until the customer
+responds. Keep purple out of names, avatars and links.
+
 Use one pane below 600 CSS pixels, on a coarse-pointer cover below 520px
 layout height, on coarse-pointer portrait screens below 48rem, or with less
 than 560px left after navigation, gutters and reported safe insets. This
