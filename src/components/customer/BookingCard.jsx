@@ -12,7 +12,7 @@ import { SERVICE_LABELS, formatSlot, formatDate } from "./dashboardConstants.js"
 import { Input, Select } from "../ui/index.js";
 import { BOOKING_STATUS } from "../../constants/salon";
 import { SALON_WHATSAPP_URL } from "../../constants/salonContact";
-import { appointmentCountdown, daysBetween, visitStage } from "../../engine/customerAppointments";
+import { appointmentCountdown, daysBetween, isAwaited, visitStage } from "../../engine/customerAppointments";
 import { useOnlineMove } from "../../supabase/hooks/useOnlineMove";
 import { toDateStr } from "../../supabase/transforms";
 
@@ -188,8 +188,9 @@ function AppointmentCard({ humanId, upcomingBookings, visitBookings, bookings, d
     status === BOOKING_STATUS.BOOKED || status === BOOKING_STATUS.RECONFIRMED;
   const canChangeOnline =
     bookings.length > 0 && visitRows.every((booking) => isCancellableStatus(booking.status));
-  const dogName = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" })
-    .format(bookings.map((booking) => booking.dog?.name || "your dog"));
+  const namesOf = (rows) => new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" })
+    .format(rows.map((booking) => booking.dog?.name || "your dog"));
+  const dogName = namesOf(bookings);
   const requiresStaffApproval = upcomingBookings.some((booking) => {
     const sameVisit =
       next?.visitId && booking.visitId && booking.visitId === next.visitId;
@@ -204,6 +205,9 @@ function AppointmentCard({ humanId, upcomingBookings, visitBookings, bookings, d
   });
 
   const stage = visitStage(bookings);
+  // Dogs in one visit can arrive at different times.
+  const here = bookings.filter((booking) => !isAwaited(booking));
+  const awaited = bookings.filter(isAwaited);
   // The server measures the deadline from the earliest dog in the visit.
   const move = useOnlineMove(
     canChangeOnline && !requiresStaffApproval ? next.bookingDate : null,
@@ -332,7 +336,7 @@ function AppointmentCard({ humanId, upcomingBookings, visitBookings, bookings, d
               </>
             ) : (
               <h2 className="portal-booking-card-title">
-                {dogName} {several ? "are" : "is"} {stage === "ready" ? "nearly ready to go home" : "with us"}
+                {namesOf(here)} {here.length > 1 ? "are" : "is"} {stage === "ready" ? "nearly ready to go home" : "with us"}
               </h2>
             )}
           </div>
@@ -355,7 +359,9 @@ function AppointmentCard({ humanId, upcomingBookings, visitBookings, bookings, d
             <li key={booking.id}>
               <strong>{booking.dog?.name || "Your dog"}</strong>
               {booking.service && <> · {SERVICE_LABELS[booking.service] || booking.service}</>}
-              {stage === "booked" && <>{" · Drop off at "}{formatSlot(booking.slot)}</>}
+              {isAwaited(booking)
+                ? <>{" · Drop off at "}{formatSlot(booking.slot)}</>
+                : awaited.length > 0 && " · With us"}
             </li>
           ))}
         </ul>
@@ -365,7 +371,10 @@ function AppointmentCard({ humanId, upcomingBookings, visitBookings, bookings, d
           </p>
         )}
         {stage === "arrived" && (
-          <p className="portal-booking-card-body">We&apos;ll message you when it&apos;s time to collect.</p>
+          <p className="portal-booking-card-body">
+            {awaited.length > 0 && <>Please ring the doorbell when you bring {namesOf(awaited)}. </>}
+            We&apos;ll message you when it&apos;s time to collect.
+          </p>
         )}
         {stage === "ready" && (
           <p className="portal-booking-card-body">Please check your messages for your collection time.</p>

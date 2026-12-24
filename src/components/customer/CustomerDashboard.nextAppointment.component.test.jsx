@@ -94,6 +94,19 @@ describe("what the card says", () => {
     expect(within(card).getByRole("link", { name: "Message us on WhatsApp" })).toBeInTheDocument();
   });
 
+  it("keeps the drop-off time of a dog who is still to come", async () => {
+    await show([
+      booking({ groupId: "g", bookingDate: "2026-12-24", status: "Arrived" }),
+      booking({ id: "b2", groupId: "g", bookingDate: "2026-12-24", slot: "11:00", dogId: "d2", dog: { name: "Biscuit" } }),
+    ]);
+    const card = screen.getByRole("region", { name: /Appointment for/ });
+    expect(within(card).getByRole("heading")).toHaveTextContent(/^Alfie is with us$/);
+    const [alfie, biscuit] = within(card).getAllByRole("listitem");
+    expect(alfie).toHaveTextContent(/With us$/);
+    expect(biscuit).toHaveTextContent(/Drop off at 11:00am$/);
+    expect(card).toHaveTextContent("Please ring the doorbell when you bring Biscuit.");
+  });
+
   it("offers the next groom as soon as today's is finished", async () => {
     await show([booking({ bookingDate: "2026-12-24", status: "Completed" })]);
     expect(screen.queryByRole("region", { name: /Appointment for/ })).not.toBeInTheDocument();
@@ -113,6 +126,17 @@ describe("moving an appointment", () => {
     await waitFor(() => expect(within(card).queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument());
     expect(card).toHaveTextContent(copy);
     expect(within(card).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+  });
+
+  it("stops offering it when the deadline passes with the page open", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-04T09:20:00Z"));
+    await show([booking()]);
+    expect(screen.getByRole("button", { name: "Reschedule" })).toBeInTheDocument();
+    answer(preview({ passed: true }));
+    await act(() => vi.advanceTimersByTimeAsync(10 * 60_000 + 2000));
+    expect(screen.queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument();
+    expect(screen.getByText(/too close to move this online/)).toBeInTheDocument();
   });
 
   it("asks about the earliest dog in the visit", async () => {

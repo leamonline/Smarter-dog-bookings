@@ -169,11 +169,14 @@ until when it can be moved online. That deadline comes from
 `customer_change_deadline_preview`, asked for the earliest dog in the visit.
 Once it has passed, or when online rescheduling is off, the card explains this
 and links to WhatsApp instead of offering Reschedule. If the check fails,
-Reschedule stays and the database decides. **Request a change**, for times staff
+Reschedule stays and the database decides. An open page asks again when the
+deadline passes. **Request a change**, for times staff
 approved by hand, has no such deadline. Cancel is unaffected.
 
 On the day the card follows the dog: with us, then nearly ready to go home once
-every dog in the visit is ready. It never gives a collection time. A dog marked
+every dog in the visit is ready. If dogs in
+one visit have different drop-off times, each keeps its own until it arrives.
+It never gives a collection time. A dog marked
 completed moves to Past appointments at once. A deposit due comes straight
 after the date. A held waitlist time appears above the appointments; an
 ordinary waitlist entry stays below them.

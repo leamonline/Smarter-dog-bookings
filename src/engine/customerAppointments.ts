@@ -1,6 +1,7 @@
 // What the customer dashboard says about an appointment: which list it belongs
 // in, how soon it is, and where the dogs are on the day. Pure, no React.
 import { BOOKING_STATUS } from "../constants/salon";
+import { londonWallClockToUtcMs } from "./londonTime";
 
 interface AppointmentRow {
   bookingDate: string;
@@ -53,6 +54,11 @@ export function timeSince(date: string, today: string): string {
   return `${weeks} ${weeks === 1 ? "week" : "weeks"} ago`;
 }
 
+/** Booked, and not brought in yet. */
+export function isAwaited(row: { status?: string | null }): boolean {
+  return row.status === BOOKING_STATUS.BOOKED || row.status === BOOKING_STATUS.RECONFIRMED;
+}
+
 export type VisitStage = "booked" | "arrived" | "ready";
 
 /**
@@ -71,6 +77,19 @@ export type OnlineMove =
   | { state: "unknown" }
   | { state: "open"; until: string }
   | { state: "closed"; reason: "tooLate" | "switchedOff" };
+
+const MINUTE = 60_000;
+
+/**
+ * How long to wait before asking the server again: until just after its
+ * deadline, but never sooner than a minute (this device's clock may be fast)
+ * nor later than an hour (or slow).
+ */
+export function recheckDelay(until: string, now: number): number {
+  const [date, time = ""] = until.split("T");
+  const wait = londonWallClockToUtcMs(date, time.slice(0, 5)) + 1000 - now;
+  return Number.isFinite(wait) ? Math.min(Math.max(wait, MINUTE), 60 * MINUTE) : 60 * MINUTE;
+}
 
 /** Reads the server's answer. Never works out a deadline; see changeDeadline.ts. */
 export function onlineMove(

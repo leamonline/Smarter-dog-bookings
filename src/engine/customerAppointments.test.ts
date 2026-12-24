@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appointmentCountdown, onlineMove, splitAppointments, timeSince, visitStage } from "./customerAppointments";
+import { appointmentCountdown, onlineMove, recheckDelay, splitAppointments, timeSince, visitStage } from "./customerAppointments";
 
 const row = (id: string, bookingDate: string, status: string, slot = "09:00") => ({ id, bookingDate, slot, status });
 const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
@@ -53,6 +53,16 @@ it("calls a visit ready only when every dog is", () => {
   expect(s("Ready for collection", "Arrived")).toBe("arrived");
   expect(s("Ready for collection", "Ready for collection")).toBe("ready");
   expect(s()).toBe("booked");
+});
+
+it("asks again just after the deadline, within a minute-to-an-hour range", () => {
+  const at = (iso: string) => Date.parse(iso);
+  expect(recheckDelay("2027-01-04T09:30:00", at("2027-01-04T09:20:00Z"))).toBe(601_000);
+  expect(recheckDelay("2027-01-04T09:30:00", at("2026-12-24T09:00:00Z"))).toBe(3_600_000);
+  expect(recheckDelay("2027-01-04T09:30:00", at("2027-01-04T09:31:00Z"))).toBe(60_000);
+  // British Summer Time: 09:30 in London is 08:30 UTC.
+  expect(recheckDelay("2027-06-07T09:30:00", at("2027-06-07T08:20:00Z"))).toBe(601_000);
+  expect(recheckDelay("nonsense", 0)).toBe(3_600_000);
 });
 
 describe("onlineMove", () => {
