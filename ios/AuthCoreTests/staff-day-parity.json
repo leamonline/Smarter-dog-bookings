@@ -2258,6 +2258,25 @@
     "isDepositPaid": true
    },
    {
+    "id": "small-full-anal-glands",
+    "service": "full-groom",
+    "size": "small",
+    "addons": [
+     "Anal Glands"
+    ],
+    "payment": "Due at Pick-up",
+    "depositAmount": null,
+    "priceOverride": null,
+    "customPrice": null,
+    "basePrice": 42,
+    "addonsTotal": 10,
+    "subtotal": 52,
+    "depositPaid": 0,
+    "amountDue": 52,
+    "isPaidInFull": false,
+    "isDepositPaid": false
+   },
+   {
     "id": "large-bath-custom",
     "service": "bath-and-brush",
     "size": "large",

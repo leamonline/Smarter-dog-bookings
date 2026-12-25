@@ -122,6 +122,7 @@ export const AVAILABLE_ADDONS = ["Flea Bath", "Sensitive Shampoo", "Anal Glands"
 
 export const ADDON_PRICES: Record<string, number> = {
   "Flea Bath": 10,
+  "Anal Glands": 10,
 };
 
 export function getAddonPrice(addon: string): number {

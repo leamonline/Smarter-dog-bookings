@@ -165,6 +165,7 @@ enum StaffCheckout {
 
     static let addonPrices: [String: Double] = [
         "Flea Bath": 10,
+        "Anal Glands": 10,
     ]
 
     /// The one way a figure on Today is written (`money` in `src/engine/dayStack.ts`):
