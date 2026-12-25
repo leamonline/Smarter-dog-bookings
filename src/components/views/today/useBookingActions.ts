@@ -651,7 +651,7 @@ export function useBookingActions({
     method: string,
   ) => {
     const result = await runHousehold(balances, ({ booking, amount }) =>
-      patch(booking, buildMarkPaidPatch(booking, method, amount), null, undefined, { showFailureToast: false }),
+      patch(booking, buildMarkPaidPatch({ ...booking, bookingDate: booking._bookingDate }, method, amount), null, undefined, { showFailureToast: false }),
     );
     if (!result) return null;
     const failed = result.failed.map(({ booking }) => ({

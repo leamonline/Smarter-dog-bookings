@@ -442,7 +442,7 @@ describe("Daily Brief status board", () => {
 
 describe("buildMiniInvoicePatch", () => {
   const input = {
-    booking: booking({ service: "full-groom", size: "small" }),
+    booking: { ...booking({ service: "full-groom", size: "small" }), bookingDate: "2026-07-15" },
     basePrice: 42,
     addons: [],
     depositAmount: 10,

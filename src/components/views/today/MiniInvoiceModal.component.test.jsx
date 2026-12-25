@@ -334,8 +334,6 @@ describe("ModalShell mobile presentation", () => {
     expect(dialog.parentElement).toHaveClass("items-center");
   });
 });
-<<<<<<< Updated upstream
-=======
 
 // Runs the invoice through the real save, so the assertions are on the booking
 // row handed to the writer and not on what the modal passed along.
@@ -389,4 +387,3 @@ describe("MiniInvoiceModal Anal Glands price", () => {
     });
   });
 });
->>>>>>> Stashed changes

@@ -2223,6 +2223,7 @@
   "pricing": [
    {
     "id": "small-full-due",
+    "bookingDate": "2026-11-24",
     "service": "full-groom",
     "size": "small",
     "addons": [],
@@ -2240,6 +2241,7 @@
    },
    {
     "id": "medium-full-flea-deposit",
+    "bookingDate": "2026-11-24",
     "service": "full-groom",
     "size": "medium",
     "addons": [
@@ -2258,7 +2260,48 @@
     "isDepositPaid": true
    },
    {
+    "id": "small-full-anal-glands-day-before",
+    "bookingDate": "2026-12-24",
+    "service": "full-groom",
+    "size": "small",
+    "addons": [
+     "Anal Glands"
+    ],
+    "payment": "Due at Pick-up",
+    "depositAmount": null,
+    "priceOverride": null,
+    "customPrice": null,
+    "basePrice": 42,
+    "addonsTotal": 0,
+    "subtotal": 42,
+    "depositPaid": 0,
+    "amountDue": 42,
+    "isPaidInFull": false,
+    "isDepositPaid": false
+   },
+   {
+    "id": "small-full-anal-glands-from-start-date",
+    "bookingDate": "2026-12-25",
+    "service": "full-groom",
+    "size": "small",
+    "addons": [
+     "Anal Glands"
+    ],
+    "payment": "Due at Pick-up",
+    "depositAmount": null,
+    "priceOverride": null,
+    "customPrice": null,
+    "basePrice": 42,
+    "addonsTotal": 10,
+    "subtotal": 52,
+    "depositPaid": 0,
+    "amountDue": 52,
+    "isPaidInFull": false,
+    "isDepositPaid": false
+   },
+   {
     "id": "large-bath-custom",
+    "bookingDate": "2026-11-24",
     "service": "bath-and-brush",
     "size": "large",
     "addons": [],
@@ -2276,6 +2319,7 @@
    },
    {
     "id": "override-beats-custom",
+    "bookingDate": "2026-11-24",
     "service": "full-groom",
     "size": "small",
     "addons": [
@@ -2295,6 +2339,7 @@
    },
    {
     "id": "paid-in-full",
+    "bookingDate": "2026-11-24",
     "service": "full-groom",
     "size": "medium",
     "addons": [],
@@ -2312,6 +2357,7 @@
    },
    {
     "id": "puppy-large-normalises",
+    "bookingDate": "2026-11-24",
     "service": "puppy-groom",
     "size": "large",
     "addons": [],

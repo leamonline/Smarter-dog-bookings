@@ -386,6 +386,7 @@ export function TodayView({
       {
         service: booking.service,
         size: booking.size,
+        bookingDate: booking._bookingDate,
         addons: booking.addons,
         payment: booking.payment,
         depositAmount: booking.depositAmount,

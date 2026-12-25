@@ -49,6 +49,7 @@ export function StepFirstBooking({
                       size={d.size}
                       service={sel.service}
                       addons={sel.addons}
+                      bookingDate={dateStr}
                       onServiceChange={(v) => onServiceChange(d.clientKey, v)}
                       onAddonsChange={(a) => onAddonsChange(d.clientKey, a)}
                     />

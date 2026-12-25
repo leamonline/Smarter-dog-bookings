@@ -226,6 +226,7 @@ export function BookingCardNew({ booking, requestNewBooking, onClick, searchDimm
   const pricing = computeBookingPricing({
     service: booking.service,
     size: booking.size,
+    bookingDate: booking._bookingDate || currentDateStr,
     addons: booking.addons,
     payment: booking.payment,
     depositAmount: booking.depositAmount,
@@ -249,6 +250,7 @@ export function BookingCardNew({ booking, requestNewBooking, onClick, searchDimm
           {
             service: booking.service,
             size: booking.size,
+            bookingDate: booking._bookingDate || currentDateStr,
             addons: booking.addons,
             priceOverride: booking.priceOverride,
             customPrice: dogRecord?.customPrice,

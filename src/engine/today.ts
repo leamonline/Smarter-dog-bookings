@@ -190,6 +190,7 @@ export function paymentState(
   const pricing = computeBookingPricing({
     service: b.service ?? "",
     size: b.size ?? DOG_SIZE.SMALL,
+    bookingDate: b._bookingDate,
     addons: b.addons ?? null,
     payment: b.payment ?? null,
     depositAmount: b.depositAmount ?? null,
@@ -1076,6 +1077,7 @@ export function buildTakingsByMethod(
         : computeBookingPricing({
             service: b.service ?? "",
             size: b.size ?? DOG_SIZE.SMALL,
+            bookingDate: b._bookingDate,
             addons: b.addons ?? null,
             payment: b.payment ?? null,
             priceOverride: b.priceOverride ?? null,

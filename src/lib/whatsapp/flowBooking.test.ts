@@ -144,7 +144,8 @@ describe("option builders", () => {
   it("labels add-on prices", () => {
     const opts = addonOptions();
     expect(opts.find((a) => a.id === "Flea Bath")?.description).toBe("+£10");
-    expect(opts.find((a) => a.id === "Anal Glands")?.description).toBe("");
+    expect(opts.find((a) => a.id === "Anal Glands")?.description).toBe("+£10");
+    expect(opts.find((a) => a.id === "Sensitive Shampoo")?.description).toBe("");
   });
 
   it("builds a pet list through FlowDb", async () => {

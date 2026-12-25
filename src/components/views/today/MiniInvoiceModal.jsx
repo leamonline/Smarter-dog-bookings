@@ -19,6 +19,7 @@ export function MiniInvoiceModal({ booking, dog, configPricing, onSave, onClose 
   const [initial] = useState(() => {
     const pricing = computeBookingPricing({
       ...booking,
+      bookingDate: booking._bookingDate,
       customPrice: dog?.customPrice ?? null,
       configPricing,
     });
@@ -46,7 +47,7 @@ export function MiniInvoiceModal({ booking, dog, configPricing, onSave, onClose 
   const [error, setError] = useState("");
 
   const numericBase = Number(basePrice);
-  const subtotal = (Number.isFinite(numericBase) ? numericBase : 0) + getAddonsTotal(addons);
+  const subtotal = (Number.isFinite(numericBase) ? numericBase : 0) + getAddonsTotal(addons, booking._bookingDate);
   const numericDeposit = Number(depositAmount);
   const amountDue = Math.max(
     0,
@@ -105,7 +106,7 @@ export function MiniInvoiceModal({ booking, dog, configPricing, onSave, onClose 
     event.preventDefault();
     setError("");
     const result = buildMiniInvoicePatch({
-      booking: { ...booking, customPrice: dog?.customPrice ?? null, configPricing },
+      booking: { ...booking, bookingDate: booking._bookingDate, customPrice: dog?.customPrice ?? null, configPricing },
       basePrice,
       addons,
       depositAmount,
@@ -250,7 +251,7 @@ export function MiniInvoiceModal({ booking, dog, configPricing, onSave, onClose 
           <div className="grid grid-cols-3 gap-1.5">
             {AVAILABLE_ADDONS.map((addon) => {
               const selected = addons.includes(addon);
-              const price = getAddonPrice(addon);
+              const price = getAddonPrice(addon, booking._bookingDate);
               return (
                 <button
                   key={addon}

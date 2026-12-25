@@ -10,12 +10,21 @@ import {
   toLocalDateStr,
   getHumanByIdOrName,
   getDogByIdOrName,
-  computeBookingPricing,
+  computeBookingPricing as priceBooking,
   validateDepositAmount,
-  buildMarkPaidPatch,
+  buildMarkPaidPatch as markPaidPatch,
   resolveBookingDisplay,
   looksLikeUuid,
 } from "./bookingRules";
+import type { BookingPricingInput } from "./bookingRules";
+
+// The date only matters to the Anal Glands price (addonPriceDate.test.ts), so
+// the cases here leave it out.
+type UndatedInput = Omit<BookingPricingInput, "bookingDate">;
+const computeBookingPricing = (input: UndatedInput) =>
+  priceBooking({ ...input, bookingDate: undefined });
+const buildMarkPaidPatch = (input: UndatedInput, ...rest: [string | null, (number | null)?]) =>
+  markPaidPatch({ ...input, bookingDate: undefined }, ...rest);
 
 describe("validateDepositAmount", () => {
   it("accepts non-deposit states and a positive deposit below the total", () => {
