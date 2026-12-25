@@ -5356,6 +5356,33 @@ export type Database = {
         Args: { p_date: string; p_human_id: string; p_key: string }
         Returns: string
       }
+      find_square_terminal_containment_attempt: {
+        Args: { p_booking_id: string }
+        Returns: {
+          amount_pence: number
+          applied_at: string | null
+          booking_id: string
+          created_at: string
+          created_by: string | null
+          device_id: string
+          error: string | null
+          id: string
+          outcome: string | null
+          square_checkout_id: string | null
+          square_payment_id: string | null
+          staff_checked_at: string | null
+          staff_checked_by: string | null
+          status: string
+          taken_pence: number | null
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "square_terminal_checkouts"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       get_ai_whatsapp_settings: {
         Args: never
         Returns: {
@@ -5575,6 +5602,33 @@ export type Database = {
         }[]
       }
       list_emergency_closures: { Args: { p_limit?: number }; Returns: Json }
+      list_square_terminal_containment_attempts: {
+        Args: never
+        Returns: {
+          amount_pence: number
+          applied_at: string | null
+          booking_id: string
+          created_at: string
+          created_by: string | null
+          device_id: string
+          error: string | null
+          id: string
+          outcome: string | null
+          square_checkout_id: string | null
+          square_payment_id: string | null
+          staff_checked_at: string | null
+          staff_checked_by: string | null
+          status: string
+          taken_pence: number | null
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "square_terminal_checkouts"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       list_staff_booking_policy_attention: { Args: never; Returns: Json }
       list_staff_booking_visit: { Args: { p_visit_id: string }; Returns: Json }
       list_staff_unified_inbox: {

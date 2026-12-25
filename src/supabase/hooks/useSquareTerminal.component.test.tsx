@@ -4,388 +4,272 @@ import { useSquareTerminal, type TerminalAnswer } from "./useSquareTerminal";
 
 const BOOKING = "11111111-1111-4111-8111-111111111111";
 const CHECKOUT = "22222222-2222-4222-8222-222222222222";
+const OTHER = "33333333-3333-4333-8333-333333333333";
+const LOST: TerminalAnswer = { status: null, body: null };
+const FAIL: TerminalAnswer = { status: 500, body: { ok: false } };
 
-/** A stand-in for `square-terminal` that answers from a script, in order, per action. */
+// During containment an already admitted payment is a hold, not a reason
+// to auto-start, retry Create, poll indefinitely, or allow another tender.
 function scripted(script: Record<string, TerminalAnswer[]>) {
   const calls: Record<string, unknown>[] = [];
   const invoke = vi.fn(async (body: Record<string, unknown>) => {
     calls.push(body);
     const queue = script[String(body.action)] ?? [];
-    return queue.length > 1 ? queue.shift()! : queue[0] ?? { status: null, body: null };
+    return queue.length > 1 ? queue.shift()! : queue[0] ?? LOST;
   });
   return { invoke, calls };
 }
-
-const view = (status: string, extra: Record<string, unknown> = {}): TerminalAnswer => ({
+const held = (providerStatus = "PENDING", extra: Record<string, unknown> = {}): TerminalAnswer => ({
   status: 200,
-  body: { ok: true, checkoutId: CHECKOUT, bookingId: BOOKING, status, amountPence: 4700, ...extra },
+  body: { ok: true, checkoutId: CHECKOUT, bookingId: BOOKING,
+    amountPence: 4700, status: "UNRESOLVED", providerStatus,
+    holding: true, paid: false, finished: false, expired: true,
+    canCancel: ["PENDING", "IN_PROGRESS"].includes(providerStatus), ...extra },
 });
+const paid = (extra: Record<string, unknown> = {}): TerminalAnswer => ({
+  status: 200,
+  body: { ok: true, checkoutId: CHECKOUT, bookingId: BOOKING,
+    amountPence: 4700, status: "COMPLETED", providerStatus: "COMPLETED",
+    holding: false, paid: true, finished: true, takenPence: 4800,
+    outcome: "settled", canCancel: false, ...extra },
+});
+const lookup = (answer: TerminalAnswer | null, extra: Record<string, unknown> = {}): TerminalAnswer =>
+  ({ status: 200, body: { ok: true, containment: true, bookingId: BOOKING, attempt: answer?.body ?? null, ...extra } });
+const open = (...answers: TerminalAnswer[]): TerminalAnswer =>
+  ({ status: 200, body: { ok: true, attempts: answers.map((a) => a.body) } });
+const PHASE_HELD = { kind: "timedOut", holdExpiresAt: null, expired: true };
 
-const ENABLED: TerminalAnswer = { status: 200, body: { ok: true, enabled: true } };
-const noWait = () => Promise.resolve();
-
-describe("useSquareTerminal", () => {
-  it("stays switched off without a Supabase client, so Card is recorded by hand", () => {
+describe("useSquareTerminal temporary containment", () => {
+  it("stays switched off without a Supabase client, so sample Card is recorded by hand", async () => {
     const { result } = renderHook(() => useSquareTerminal({ invoke: null }));
     expect(result.current.enabled).toBe(false);
+    expect(result.current.requiresPaymentCheck).toBe(false);
+    expect(await result.current.checkPayment(BOOKING)).toBe("clear");
   });
 
-  it("stays switched off when the server says so", async () => {
-    const { invoke } = scripted({ config: [{ status: 200, body: { ok: true, enabled: false } }] });
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith({ action: "config" }));
+  it("stays switched off, but looks up existing payments with a real connection", async () => {
+    const { invoke } = scripted({ config: [{ status: 200, body: { ok: true, enabled: true } }], open: [open()] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith({ action: "open" }));
     expect(result.current.enabled).toBe(false);
+    expect(result.current.requiresPaymentCheck).toBe(true);
+    expect(invoke).not.toHaveBeenCalledWith({ action: "config" });
   });
 
-  it("does not ask while the app is offline", () => {
-    const { invoke } = scripted({ config: [ENABLED] });
+  it("does not ask while offline and cannot clear a real booking while offline", async () => {
+    const { invoke } = scripted({ find: [lookup(null)] });
     const { result } = renderHook(() => useSquareTerminal({ invoke, active: false }));
+    expect(await result.current.checkPayment(BOOKING)).toBe("unknown");
     expect(invoke).not.toHaveBeenCalled();
     expect(result.current.enabled).toBe(false);
   });
 
-  it("sends the amount in pence, waits, and reports the payment once Square confirms", async () => {
-    const { invoke, calls } = scripted({
-      config: [ENABLED],
-      start: [view("PENDING")],
-      status: [view("IN_PROGRESS"), view("COMPLETED", { outcome: "settled", takenPence: 4700 })],
-    });
-    const onSettled = vi.fn();
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait, onSettled }));
-    await waitFor(() => expect(result.current.enabled).toBe(true));
-
-    await act(async () => {
-      await result.current.start(BOOKING, 47);
-    });
-
-    expect(calls).toContainEqual({ action: "start", bookingId: BOOKING, amountPence: 4700 });
-    expect(calls.filter((c) => c.action === "status")).toHaveLength(2);
-    expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "paid" });
-    expect(onSettled).toHaveBeenCalledTimes(1);
-    expect(onSettled.mock.calls[0][1]).toBe("Paid £47 by card on the Terminal");
-  });
-
-  it("shows a refusal and does not poll", async () => {
-    const { invoke, calls } = scripted({
-      config: [ENABLED],
-      start: [{ status: 409, body: { ok: false, reason: "this booking is already paid" } }],
-    });
-    const onNotice = vi.fn();
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait, onNotice }));
-    await waitFor(() => expect(result.current.enabled).toBe(true));
-
-    await act(async () => {
-      await result.current.start(BOOKING, 47);
-    });
-
-    expect(result.current.attemptFor(BOOKING)?.phase)
-      .toEqual({ kind: "notTaken", reason: "This booking is already paid." });
-    expect(calls.some((c) => c.action === "status")).toBe(false);
-    expect(onNotice).toHaveBeenCalledWith(expect.anything(), "This booking is already paid.");
-
-    act(() => result.current.dismiss(BOOKING));
+  it("never sends a new automatic amount, even if the previous server enabled it", async () => {
+    const { invoke, calls } = scripted({ open: [open()], config: [{ status: 200, body: { ok: true, enabled: true } }] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    await act(async () => { await result.current.start(BOOKING, 47); await result.current.start(BOOKING, 52); });
+    expect(calls.some((c) => ["start", "status"].includes(String(c.action)))).toBe(false);
     expect(result.current.attemptFor(BOOKING)).toBeNull();
   });
 
-  it("cancels the card on the Terminal", async () => {
-    let release: () => void = () => {};
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let firstSleep = true;
-    const sleep = () => {
-      if (!firstSleep) return Promise.resolve();
-      firstSleep = false;
-      return held;
-    };
+  it("a refused lookup is unknown rather than a false refusal or a cleared booking", async () => {
+    const { invoke } = scripted({ find: [{ status: 409, body: { ok: false, reason: "this booking is already paid" } }] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    expect(await result.current.checkPayment(BOOKING)).toBe("unknown");
+    expect(result.current.attemptFor(BOOKING)).toBeNull();
+  });
+
+  it("cancels a bound existing checkout, but does not release a generic cancellation", async () => {
     const { invoke, calls } = scripted({
-      config: [ENABLED],
-      start: [view("PENDING")],
-      cancel: [view("CANCEL_REQUESTED")],
-      status: [view("CANCELED")],
+      open: [open(held())], cancel: [held("CANCELED")], find: [lookup(held("CANCELED"))],
     });
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep }));
-    await waitFor(() => expect(result.current.enabled).toBe(true));
-
-    let started: Promise<void> = Promise.resolve();
-    act(() => {
-      started = result.current.start(BOOKING, 47);
-    });
-    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.checkoutId).toBe(CHECKOUT));
-    expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "waiting" });
-
-    await act(async () => {
-      await result.current.cancel(BOOKING);
-    });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.canCancel).toBe(true));
+    await act(async () => { await result.current.cancel(BOOKING); });
     expect(calls).toContainEqual({ action: "cancel", checkoutId: CHECKOUT });
-    expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "cancelling" });
-
-    // The one poller already running picks the cancel up on its next read.
-    await act(async () => {
-      release();
-      await started;
-    });
-    expect(result.current.attemptFor(BOOKING)?.phase)
-      .toEqual({ kind: "notTaken", reason: "Cancelled. Nothing was taken." });
+    expect(result.current.attemptFor(BOOKING)?.phase).toEqual(PHASE_HELD);
+    expect(result.current.attemptFor(BOOKING)?.canCancel).toBe(false);
+    expect(calls.some((c) => c.action === "start")).toBe(false);
   });
 
-  it("says it cannot tell, rather than failing, when the answer is lost", async () => {
-    const { invoke } = scripted({
-      config: [ENABLED],
-      start: [view("PENDING")],
-      status: [{ status: 500, body: { ok: false, reason: "could not read the card payment" } }],
-    });
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
-    await waitFor(() => expect(result.current.enabled).toBe(true));
-
-    await act(async () => {
-      await result.current.start(BOOKING, 47);
-    });
-    expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "unknown" });
+  it("retains the known hold if an answer to status is lost", async () => {
+    const { invoke } = scripted({ open: [open(held())], status: [FAIL], find: [LOST] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.checkoutId).toBe(CHECKOUT));
+    await act(async () => { await result.current.checkAgain(BOOKING); });
+    expect(result.current.attemptFor(BOOKING)?.phase).toEqual(PHASE_HELD);
   });
 
-  it("refuses a second card payment while one is on the Terminal", async () => {
-    const { invoke, calls } = scripted({
-      config: [ENABLED],
-      start: [view("PENDING")],
-      status: [{ status: 500, body: null }],
-    });
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
-    await waitFor(() => expect(result.current.enabled).toBe(true));
-
-    await act(async () => {
-      await result.current.start(BOOKING, 47);
-    });
-    // Unknown is still open: staff must check the Terminal first.
-    await act(async () => {
-      await result.current.start(BOOKING, 47);
-    });
-    expect(calls.filter((c) => c.action === "start")).toHaveLength(1);
+  it("refuses any automatic payment while an existing checkout is unresolved", async () => {
+    const { invoke, calls } = scripted({ open: [open(held())] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.checkoutId).toBe(CHECKOUT));
+    await act(async () => { await result.current.start(BOOKING, 47); await result.current.start(BOOKING, 47); });
+    expect(calls.filter((c) => c.action === "start")).toHaveLength(0);
+    expect(result.current.attemptFor(BOOKING)?.phase).toEqual(PHASE_HELD);
   });
 
-  const LOST: TerminalAnswer = { status: null, body: null };
-  const lookup = (answer: TerminalAnswer | null): TerminalAnswer =>
-    ({ status: 200, body: { ok: true, attempt: answer?.body ?? null } });
-  const open = (...answers: TerminalAnswer[]): TerminalAnswer =>
-    ({ status: 200, body: { ok: true, attempts: answers.map((a) => a.body) } });
-
-  it("shows a payment another screen sent, as soon as the page opens", async () => {
-    const { invoke } = scripted({
-      config: [ENABLED],
-      open: [open(view("PENDING"))],
-      status: [view("COMPLETED", { outcome: "settled", takenPence: 4700 })],
-    });
-    let release: () => void = () => {};
-    const sleep = () => new Promise<void>((resolve) => { release = resolve; });
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep }));
-    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "waiting" }));
+  it("shows a payment another screen sent, then reads the verified total on Check again", async () => {
+    const { invoke, calls } = scripted({ open: [open(held())], status: [paid()], find: [lookup(paid())] });
+    const onSettled = vi.fn();
+    const { result } = renderHook(() => useSquareTerminal({ invoke, onSettled }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase).toEqual(PHASE_HELD));
     expect(result.current.attemptFor(BOOKING)?.amount).toBe(47);
-
-    // And follows it to the end, like the screen that sent it.
-    await act(async () => release());
-    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "paid" }));
+    expect(calls.filter((c) => c.action === "status")).toHaveLength(0);
+    await act(async () => { await result.current.checkAgain(BOOKING); });
+    expect(result.current.attemptFor(BOOKING)).toMatchObject({ phase: { kind: "paid" }, taken: 48 });
+    expect(onSettled).toHaveBeenCalledTimes(1);
+    expect(onSettled.mock.calls[0][1]).toBe("Paid £48 by card on the Terminal");
   });
 
   it("looks again when staff come back to the page", async () => {
-    const { invoke } = scripted({
-      config: [ENABLED],
-      open: [open(), open(view("PENDING"))],
-      status: [view("CANCELED")],
-    });
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: () => new Promise(() => {}) }));
+    const { invoke } = scripted({ open: [open(), open(held())] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith({ action: "open" }));
     expect(result.current.attemptFor(BOOKING)).toBeNull();
     act(() => void window.dispatchEvent(new Event("focus")));
-    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "waiting" }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase).toEqual(PHASE_HELD));
   });
 
-  it("joins the wait when Card is pressed for a dog another screen already sent", async () => {
-    const { invoke } = scripted({
-      config: [ENABLED],
-      start: [{ status: 409, body: { ok: false, reason: "this booking is already waiting on the Terminal" } }],
-      find: [lookup(view("PENDING"))],
-      status: [view("CANCELED")],
-    });
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: () => new Promise(() => {}) }));
-    await waitFor(() => expect(result.current.enabled).toBe(true));
-    act(() => void result.current.start(BOOKING, 52));
-    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.checkoutId).toBe(CHECKOUT));
-    expect(result.current.attemptFor(BOOKING)).toMatchObject({ amount: 47, phase: { kind: "waiting" } });
+  it("joins a payment another screen sent only via the exact booking lookup", async () => {
+    const { invoke } = scripted({ open: [open()], find: [lookup(held())] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    let checked;
+    await act(async () => { checked = await result.current.checkPayment(BOOKING); });
+    expect(checked).toBe("held");
+    expect(result.current.attemptFor(BOOKING)).toMatchObject({ checkoutId: CHECKOUT, amount: 47, phase: PHASE_HELD });
   });
 
-  it("asks the server what happened when the answer to start is lost", async () => {
-    const { invoke } = scripted({
-      config: [ENABLED],
-      start: [LOST],
-      find: [lookup(view("COMPLETED", { outcome: "settled", takenPence: 4700 }))],
-    });
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
-    await waitFor(() => expect(result.current.enabled).toBe(true));
-    await act(async () => { await result.current.start(BOOKING, 47); });
-    expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "paid" });
-  });
-
-  it("says nothing was taken only when the server never had the payment", async () => {
-    const { invoke } = scripted({ config: [ENABLED], start: [LOST], find: [lookup(null)] });
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
-    await waitFor(() => expect(result.current.enabled).toBe(true));
-    await act(async () => { await result.current.start(BOOKING, 47); });
-    expect(result.current.attemptFor(BOOKING)?.phase)
-      .toEqual({ kind: "notTaken", reason: "It didn't reach the Terminal. Nothing was taken." });
-  });
-
-  it("never claims nothing was taken when Cancel cannot find out", async () => {
-    const { invoke } = scripted({ config: [ENABLED], start: [LOST], find: [LOST] });
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
-    await waitFor(() => expect(result.current.enabled).toBe(true));
-    await act(async () => { await result.current.start(BOOKING, 47); });
-    await act(async () => { await result.current.cancel(BOOKING); });
-    expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "unknown" });
-  });
-
-  it("Cancel after a lost answer finds the payment and takes it off", async () => {
-    const { invoke, calls } = scripted({
-      config: [ENABLED], start: [LOST], find: [LOST, lookup(view("PENDING"))], cancel: [view("CANCELED")],
-    });
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
-    await waitFor(() => expect(result.current.enabled).toBe(true));
-    await act(async () => { await result.current.start(BOOKING, 47); });
-    await act(async () => { await result.current.cancel(BOOKING); });
-    expect(calls).toContainEqual({ action: "cancel", checkoutId: CHECKOUT });
-    expect(result.current.attemptFor(BOOKING)?.phase)
-      .toEqual({ kind: "notTaken", reason: "Cancelled. Nothing was taken." });
-  });
-
-  it("Check again works even when the first answer was lost", async () => {
-    const { invoke } = scripted({
-      config: [ENABLED], start: [LOST],
-      find: [LOST, lookup(view("COMPLETED", { outcome: "settled", takenPence: 4700 }))],
-    });
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
-    await waitFor(() => expect(result.current.enabled).toBe(true));
-    await act(async () => { await result.current.start(BOOKING, 47); });
+  it("recovers the paid result after a lost lookup", async () => {
+    const { invoke } = scripted({ find: [LOST, lookup(paid())] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    expect(await result.current.checkPayment(BOOKING)).toBe("unknown");
     await act(async () => { await result.current.checkAgain(BOOKING); });
-    expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "paid" });
+    expect(result.current.attemptFor(BOOKING)).toMatchObject({ phase: { kind: "paid" }, taken: 48 });
   });
 
-  it("stops and says so when Square has not confirmed a cancel, rather than sending it again", async () => {
-    const { invoke, calls } = scripted({
-      config: [ENABLED], start: [view("PENDING")],
-      status: [{ status: 500, body: null }], cancel: [view("PENDING")],
-    });
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
-    await waitFor(() => expect(result.current.enabled).toBe(true));
-    await act(async () => { await result.current.start(BOOKING, 47); });
-    const before = calls.length;
-    await act(async () => { await result.current.cancel(BOOKING); });
-    expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "unknown" });
-    expect(calls.slice(before).map((c) => c.action)).toEqual(["cancel"]);
+  it("allows a fresh exact absent attempt only; a legacy null or wrong booking cannot clear", async () => {
+    const { invoke } = scripted({ find: [
+      { status: 200, body: { ok: true, attempt: null } }, lookup(null, { bookingId: OTHER }), lookup(null),
+    ] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    expect(await result.current.checkPayment(BOOKING)).toBe("unknown");
+    expect(await result.current.checkPayment(BOOKING)).toBe("unknown");
+    expect(await result.current.checkPayment(BOOKING)).toBe("clear");
+    expect(result.current.attemptFor(BOOKING)).toBeNull();
   });
 
-  it("stops polling, notifies, and recovers late COMPLETED via Check again on TIMED_OUT", async () => {
-    const expires = new Date(Date.now() + 5 * 60_000).toISOString();
-    const { invoke, calls } = scripted({
-      config: [ENABLED],
-      start: [view("PENDING", { holdExpiresAt: expires })],
-      status: [
-        view("CANCELED", { cancelReason: "TIMED_OUT", holdExpiresAt: expires }),
-        view("COMPLETED", { outcome: "settled", takenPence: 4700 }),
-      ],
-    });
-    const onNotice = vi.fn();
-    const onSettled = vi.fn();
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait, onNotice, onSettled }));
-    await waitFor(() => expect(result.current.enabled).toBe(true));
-
-    await act(async () => { await result.current.start(BOOKING, 47); });
-    expect(result.current.attemptFor(BOOKING)?.phase)
-      .toEqual({ kind: "timedOut", holdExpiresAt: expires, expired: false });
-    expect(calls.filter((c) => c.action === "status")).toHaveLength(1);
-    expect(onNotice).toHaveBeenCalledTimes(1);
-    expect(onNotice.mock.calls[0][1]).not.toMatch(/Nothing was taken/i);
-
-    // Programmatic cancel on timedOut does nothing.
+  it("does not claim nothing taken when Cancel lacks a bound provider checkout", async () => {
+    const { invoke, calls } = scripted({ open: [open(held("PENDING", { canCancel: false }))], find: [LOST] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase).toEqual(PHASE_HELD));
     await act(async () => { await result.current.cancel(BOOKING); });
     expect(calls.some((c) => c.action === "cancel")).toBe(false);
+    expect(result.current.attemptFor(BOOKING)?.phase).toEqual(PHASE_HELD);
+  });
 
-    // Check again recovers a late COMPLETED from Square.
+  it("uses a fresh exact find before a previously lost payment can be cancelled", async () => {
+    const { invoke, calls } = scripted({ find: [LOST, lookup(held()), lookup(held("CANCELED"))], cancel: [held("CANCELED")] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    expect(await result.current.checkPayment(BOOKING)).toBe("unknown");
+    await act(async () => { await result.current.cancel(BOOKING); });
+    expect(calls.some((c) => c.action === "cancel")).toBe(false);
+    await act(async () => { await result.current.checkAgain(BOOKING); });
+    await act(async () => { await result.current.cancel(BOOKING); });
+    expect(calls).toContainEqual({ action: "cancel", checkoutId: CHECKOUT });
+    expect(result.current.attemptFor(BOOKING)?.phase).toEqual(PHASE_HELD);
+  });
+
+  it("Check again works when the payment id was never discovered", async () => {
+    const { invoke, calls } = scripted({ find: [LOST, lookup(paid())] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    expect(await result.current.checkPayment(BOOKING)).toBe("unknown");
+    await act(async () => { await result.current.checkAgain(BOOKING); });
+    expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "paid" });
+    expect(calls.filter((c) => c.action === "status")).toHaveLength(0);
+  });
+
+  it("does not resend a cancel or create automatically when Square cannot confirm cancellation", async () => {
+    const { invoke, calls } = scripted({ open: [open(held())], cancel: [FAIL], find: [LOST] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.canCancel).toBe(true));
+    const before = calls.length;
+    await act(async () => { await result.current.cancel(BOOKING); });
+    expect(result.current.attemptFor(BOOKING)?.phase).toEqual(PHASE_HELD);
+    expect(calls.slice(before).map((c) => c.action)).toEqual(["cancel", "find"]);
+  });
+
+  it("notifies on a timeout and recovers late COMPLETED only via a status recheck", async () => {
+    const timeout = held("CANCELED", { providerCancelReason: "TIMED_OUT" });
+    const { invoke, calls } = scripted({ open: [open(timeout)], status: [paid()], find: [lookup(paid())] });
+    const onNotice = vi.fn(); const onSettled = vi.fn();
+    const { result } = renderHook(() => useSquareTerminal({ invoke, onNotice, onSettled }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase).toEqual(PHASE_HELD));
+    expect(onNotice).toHaveBeenCalledTimes(1);
+    expect(onNotice.mock.calls[0][1]).not.toMatch(/Nothing was taken/i);
+    await act(async () => { await result.current.cancel(BOOKING); });
+    expect(calls.some((c) => c.action === "cancel")).toBe(false);
     await act(async () => { await result.current.checkAgain(BOOKING); });
     expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "paid" });
     expect(onSettled).toHaveBeenCalledTimes(1);
   });
 
-  it("loads an active TIMED_OUT attempt from open without starting polling", async () => {
-    const expires = new Date(Date.now() + 5 * 60_000).toISOString();
-    const { invoke, calls } = scripted({
-      config: [ENABLED],
-      open: [open(view("CANCELED", { cancelReason: "TIMED_OUT", holdExpiresAt: expires }))],
-    });
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
-    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase)
-      .toEqual({ kind: "timedOut", holdExpiresAt: expires, expired: false }));
+  it("loads a timeout from open without poll or time-based clearance", async () => {
+    const { invoke, calls } = scripted({ open: [open(held("CANCELED", { providerCancelReason: "TIMED_OUT" }))], find: [lookup(held("CANCELED"))] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase).toEqual(PHASE_HELD));
     expect(calls.some((c) => c.action === "status")).toBe(false);
+    let checked;
+    await act(async () => { checked = await result.current.checkPayment(BOOKING); });
+    expect(checked).toBe("held");
   });
 
-  it("stops polling when IN_PROGRESS is returned past holdExpiresAt", async () => {
-    const past = new Date(Date.now() - 60_000).toISOString();
-    const { invoke, calls } = scripted({
-      config: [ENABLED],
-      start: [view("PENDING")],
-      status: [view("IN_PROGRESS", { holdExpiresAt: past })],
-    });
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
-    await waitFor(() => expect(result.current.enabled).toBe(true));
-
-    await act(async () => { await result.current.start(BOOKING, 47); });
-    expect(result.current.attemptFor(BOOKING)?.phase)
-      .toEqual({ kind: "timedOut", holdExpiresAt: past, expired: true });
-    expect(calls.filter((c) => c.action === "status")).toHaveLength(1);
-  });
-
-  /** A screen opened eleven minutes after another one sent the card. */
-  const agedOpen = () => open(view("PENDING", { holdExpiresAt: new Date(Date.now() - 60_000).toISOString() }));
-
-  it("brings the pay buttons back only once the server has saved the check", async () => {
-    const { invoke, calls } = scripted({
-      config: [ENABLED],
-      open: [agedOpen()],
-      checked: [{ status: 500, body: { ok: false } }, view("PENDING", { cleared: true })],
-    });
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
+  it("keeps aged in-progress attempts unresolved and does not poll", async () => {
+    const { invoke, calls } = scripted({ open: [open(held("IN_PROGRESS", { holdExpiresAt: "2020-01-01T00:00:00Z" }))] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
     await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase.kind).toBe("timedOut"));
+    expect(result.current.attemptFor(BOOKING)?.canCancel).toBe(true);
+    expect(calls.filter((c) => c.action === "status")).toHaveLength(0);
+  });
 
-    let saved: boolean | undefined;
+  it("never releases on staff acknowledgement, even after a lookup returns absent", async () => {
+    const { invoke, calls } = scripted({ open: [open(held())], status: [FAIL], find: [lookup(null)] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase).toEqual(PHASE_HELD));
+    let saved;
     await act(async () => { saved = await result.current.confirmChecked(BOOKING); });
     expect(saved).toBe(false);
-    expect(result.current.attemptFor(BOOKING)?.phase.kind).toBe("timedOut");
-
-    await act(async () => { saved = await result.current.confirmChecked(BOOKING); });
-    expect(saved).toBe(true);
-    expect(calls).toContainEqual({ action: "checked", checkoutId: CHECKOUT });
-    expect(result.current.attemptFor(BOOKING)?.phase)
-      .toEqual({ kind: "notTaken", reason: "Terminal checked. You can take the payment now." });
+    expect(calls.some((c) => c.action === "checked")).toBe(false);
+    act(() => result.current.dismiss(BOOKING));
+    expect(result.current.attemptFor(BOOKING)?.phase).toEqual(PHASE_HELD);
+    expect(await result.current.checkPayment(BOOKING)).toBe("unknown");
   });
 
-  it("shows the payment when Square answers the check with one", async () => {
-    const { invoke } = scripted({
-      config: [ENABLED],
-      open: [agedOpen()],
-      checked: [view("COMPLETED", { outcome: "settled", takenPence: 4700 })],
-    });
+  it("shows verified paid-twice outcome when Square answers a recheck", async () => {
+    const resultAnswer = paid({ outcome: "already_paid" });
+    const { invoke } = scripted({ open: [open(held())], status: [resultAnswer], find: [lookup(resultAnswer)] });
     const onSettled = vi.fn();
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait, onSettled }));
-    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase.kind).toBe("timedOut"));
+    const { result } = renderHook(() => useSquareTerminal({ invoke, onSettled }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase).toEqual(PHASE_HELD));
     await act(async () => { await result.current.confirmChecked(BOOKING); });
-    expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "paid" });
+    expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "paidTwice" });
     expect(onSettled).toHaveBeenCalledTimes(1);
+    expect(onSettled.mock.calls[0][1]).toMatch(/Refund one/);
   });
 
-  it("can still find what holds a booking after the Terminal is switched off", async () => {
-    const { invoke } = scripted({ config: [{ status: 200, body: { ok: true, enabled: false } }], open: [agedOpen()] });
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith({ action: "config" }));
-    expect(invoke).not.toHaveBeenCalledWith({ action: "open" });
-    await act(async () => { await result.current.refresh(); });
-    expect(result.current.attemptFor(BOOKING)?.phase.kind).toBe("timedOut");
+  it("can still discover a hold with automatic Terminal starts off", async () => {
+    const { invoke } = scripted({ open: [open(held("FAILED"))] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase).toEqual(PHASE_HELD));
+    expect(result.current.enabled).toBe(false);
+    expect(result.current.attemptFor(BOOKING)?.canCancel).toBe(false);
+  });
+
+  it("does not accept an incomplete or wrong-binding completed payment", async () => {
+    const { invoke } = scripted({ find: [lookup(paid({ takenPence: null })), lookup(paid({ bookingId: OTHER }))] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    expect(await result.current.checkPayment(BOOKING)).toBe("unknown");
+    expect(await result.current.checkPayment(BOOKING)).toBe("unknown");
+    expect(result.current.attemptFor(BOOKING)).toBeNull();
   });
 });

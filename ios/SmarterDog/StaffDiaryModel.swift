@@ -49,10 +49,10 @@ final class StaffDiaryModel {
     /// How many weeks stay cached.
     static let cachedWeeks = 6
 
-    init(client: StaffDiaryClient?, clock: @escaping @Sendable () -> Date = { Date() }) {
+    init(client: StaffDiaryClient?, terminal: StaffTerminalClient? = nil, clock: @escaping @Sendable () -> Date = { Date() }) {
         self.client = client
         self.clock = clock
-        self.actions = StaffTodayModel(client: client, clock: clock)
+        self.actions = StaffTodayModel(client: client, terminal: terminal, clock: clock)
         self.date = StaffDayStack.londonDate(clock())
         self.strip = StaffDiarySelector.strip(monday: StaffDiarySelector.monday(of: date), week: nil, now: clock())
         actions.onPersisted = { [weak self] row in self?.apply(row) }
