@@ -14,9 +14,9 @@ describe('TermsPage cancellations', () => {
     expect(main.getByRole('heading', { name: 'Cancellations & No-Shows' })).toBeInTheDocument();
     for (const line of [
       "We know life doesn't always go to plan! If you need to cancel your dog's appointment, we'd really appreciate as much notice as possible.",
-      'You can cancel here any time before the day of your appointment.',
-      'Cancellations on the day and missed appointments will be recorded.',
-      'Repeated no-shows will require a non-refundable deposit to secure future bookings. This will be taken off the cost of the groom.',
+      'You can cancel online any time before the day of your appointment.',
+      'Cancellations on the day and missed appointments both count as no-shows.',
+      'Two no-shows in 12 months means a £10 non-refundable deposit to secure future bookings. This will be taken off the cost of the groom.',
       'Giving us a little notice means we can offer your appointment to another dog who might be waiting for a pamper.',
       'Thank you for your understanding and for supporting our little salon.',
     ]) {
