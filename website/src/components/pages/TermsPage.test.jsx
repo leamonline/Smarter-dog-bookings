@@ -46,3 +46,16 @@ describe('TermsPage contents', () => {
     }
   });
 });
+
+describe('TermsPage grooming services', () => {
+  it('says anal gland expression costs extra', () => {
+    render(
+      <MemoryRouter>
+        <TermsPage />
+      </MemoryRouter>,
+    );
+    const main = within(screen.getByRole('main'));
+    expect(main.getByText('Nail trims and ear cleaning are included within a full groom or available as walk-in services.')).toBeInTheDocument();
+    expect(main.getByText('Anal gland expression is not included in a full groom. It is an extra £10, or available as a walk-in service.')).toBeInTheDocument();
+  });
+});
