@@ -85,7 +85,7 @@ final class StaffCheckoutTests: XCTestCase {
 
         for item in checkout.pricing {
             let booking = StaffBooking(
-                id: item.id, date: day, slot: "09:00", service: item.service,
+                id: item.id, date: item.bookingDate, slot: "09:00", service: item.service,
                 status: StaffDayStack.ready, cancelReason: nil,
                 checkedInAt: nil, readyAt: nil, completedAt: nil,
                 reminderState: "none", confirmationChannel: nil,
@@ -388,7 +388,7 @@ private struct CheckoutParity: Decodable {
     struct AdjustCase: Decodable { let current: Double; let delta: Double; let result: Double }
     struct ParseCase: Decodable { let text: String; let result: Double? }
     struct PricingCase: Decodable {
-        let id: String; let service: String; let size: String; let addons: [String]
+        let id: String; let bookingDate: String; let service: String; let size: String; let addons: [String]
         let payment: String?; let depositAmount: Double?; let priceOverride: Double?; let customPrice: Double?
         let basePrice: Double; let addonsTotal: Double; let subtotal: Double
         let depositPaid: Double; let amountDue: Double; let isPaidInFull: Bool; let isDepositPaid: Bool

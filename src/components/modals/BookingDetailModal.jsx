@@ -31,7 +31,7 @@ import { ReminderCard } from "./booking-detail/ReminderCard.jsx";
 import { BookingMetaFooters } from "./booking-detail/BookingMetaFooters.jsx";
 import { BookingDetailOverlays } from "./booking-detail/BookingDetailOverlays.jsx";
 import { DeliveryFailureCard } from "./booking-detail/DeliveryFailureCard.jsx";
-import { resolveEditDay } from "./booking-detail/resolveEditDay";
+import { bookingPricingDate, resolveEditDay } from "./booking-detail/resolveEditDay";
 import { useBookingDetailAutosave } from "./booking-detail/useBookingDetailAutosave";
 import { useBookingDetailClose } from "./booking-detail/useBookingDetailClose";
 import { useReminderSentOverride } from "./booking-detail/useReminderSentOverride";
@@ -187,6 +187,7 @@ export function BookingDetailModal({
     : booking.depositAmount ?? 10;
 
   const pricing = computeBookingPricing({
+    bookingDate: bookingPricingDate(booking, currentDateStr, isEditing ? editData.date : null),
     service: booking.service,
     size: booking.size,
     addons: activeAddons,

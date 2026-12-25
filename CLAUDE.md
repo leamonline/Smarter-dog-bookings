@@ -224,7 +224,8 @@ dive: [docs/capacity-engine.md](docs/capacity-engine.md).
   see [docs/partial-day-closures.md](docs/partial-day-closures.md).
 - **Services:** only 4 are bookable — Full Groom, Bath & Brush, Bath & De-shed, Puppy Groom
   ([salon.ts](src/constants/salon.ts#L28); Puppy Groom is N/A for large). Add-ons: Flea Bath (£10),
-  Sensitive Shampoo (no charge), Anal Glands (£10).
+  Sensitive Shampoo (no charge), Anal Glands (£10 for appointments from 25 Dec 2026, free before:
+  `getAddonPrice(addon, bookingDate)`).
 - **Walk-ins (nail clip, anal gland, ear clean):** ✅ as stated, **not booked at all**. There is no
   walk-in booking type; the WhatsApp agent only recognises them by keyword and replies "pop in
   08:30–13:00 Mon–Wed" (`_shared/agentRisk.ts`).

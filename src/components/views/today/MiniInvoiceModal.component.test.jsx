@@ -333,3 +333,28 @@ describe("ModalShell mobile presentation", () => {
     expect(dialog.parentElement).toHaveClass("items-center");
   });
 });
+
+describe("MiniInvoiceModal Anal Glands price", () => {
+  it.each([
+    ["2026-12-24", "Anal Glands", 42],
+    ["2026-12-25", "Anal Glands, £10", 52],
+  ])("on %s offers %s and takes £%i", async (date, name, total) => {
+    const onSave = vi.fn().mockResolvedValue({ id: "b1" });
+    render(
+      <MiniInvoiceModal
+        booking={{ ...bookingFixture, _bookingDate: date }}
+        dog={dogFixture}
+        configPricing={null}
+        onSave={onSave}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(screen.getByRole("spinbutton", { name: "Take now" })).toHaveValue(total);
+    fireEvent.click(screen.getByRole("radio", { name: "Card" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save payment" }));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ paidAmount: total })),
+    );
+  });
+});

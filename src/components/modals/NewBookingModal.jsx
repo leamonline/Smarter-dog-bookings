@@ -875,6 +875,7 @@ export function NewBookingModal({
           dogsByHumanId={dogsByHumanId}
           ensureDogsForHumans={ensureDogsForHumans}
           dogEntries={dogEntries}
+          selectedDateStr={selectedDateStr}
           dogQuery={dogQuery}
           setDogQuery={setDogQuery}
           selectedHumanKey={selectedHumanKey}
@@ -923,6 +924,7 @@ export function NewBookingModal({
           {hasDogs && selectedDateStr && selectedSlot && (
             <BookingConfirmationSection
               dogEntries={dogEntries}
+              selectedDateStr={selectedDateStr}
               selectedDateDisplay={selectedDateDisplay}
               selectedSlotLabel={selectedSlotLabel}
               recurringWeeks={recurringWeeks}

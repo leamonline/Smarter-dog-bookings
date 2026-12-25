@@ -189,6 +189,7 @@ function priceOf(b: AnalyticsBooking, dogMap: DogCustomPriceMap): number {
   return computeBookingPricing({
     service: b.service,
     size: b.size,
+    bookingDate: b.booking_date,
     addons: b.addons,
     payment: b.payment,
     depositAmount: b.deposit_amount,

@@ -202,6 +202,7 @@ export function useBookingSave({
       const editedSubtotal = computeBookingPricing({
         service: normalizedService,
         size: booking.size,
+        bookingDate: toDateStr(editData.date),
         addons: editData.addons,
         payment: editData.payment,
         depositAmount: editData.depositAmount,
