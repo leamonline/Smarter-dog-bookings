@@ -1,6 +1,6 @@
 # Calm visual refresh
 
-Status: Active (steps 1 to 6 live; step 7, the website FAQ, in review; Terms and Support remain)
+Status: Active (steps 1 to 7 live; step 8, the website Terms, in review; Support remains)
 Issue: [#1593](https://github.com/leamonline/Smarter-dog-bookings/issues/1593)
 Base: `main` at `3e8295c`
 Last verified: 2026-12-24
@@ -204,6 +204,14 @@ are unchanged.
 - New questions explain, positively, why an account comes first and why contact
   is by message, and state the cancellation and £10 deposit rule from
   [ADR 015](../../architecture/decisions/015-same-day-cancellation-is-a-no-show.md).
+
+### Step 8: website Terms
+
+- The owner's wording is unchanged. Only the layout around it moved.
+- Twelve separate cards became one continuous document with a contents list:
+  beside the text on wide screens, folded above it on smaller ones.
+- Each section has its own link, so a message can point to one policy, such as
+  `/terms#cancellations-no-shows`.
 
 ## Security/privacy considerations
 

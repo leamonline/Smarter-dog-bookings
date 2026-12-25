@@ -30,8 +30,8 @@ test.describe('Route accessibility', () => {
       await expect(page.getByRole('heading', { name: route.heading }).first()).toBeVisible();
       await expect(page.locator('main#main-content')).toBeVisible();
 
-      // Answers on /faq start closed, so open them all before the scan.
-      for (const question of await page.locator('main details > summary').all()) await question.click();
+      // Folded parts, such as the answers on /faq, start closed. Open those on show before the scan.
+      for (const summary of await page.locator('main details > summary:visible').all()) await summary.click();
 
       const results = await analyzeWithRetry(page);
       expect(results.violations, `a11y violations on route: ${route.path}`).toEqual([]);
