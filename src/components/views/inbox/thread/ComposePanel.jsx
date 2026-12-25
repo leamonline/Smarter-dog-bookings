@@ -5,6 +5,7 @@
 // conversation is selected. Inside the Meta 24h window, this is a
 // plain textarea. Outside the window, this defers to TemplatePicker
 // so staff can reopen a WhatsApp conversation with an approved template.
+// A number or customer switched off for WhatsApp gets no template picker.
 // SMS has no 24-hour window, so an SMS thread is always a free-text box.
 //
 // Enter = send, Shift+Enter = newline. Matches WhatsApp.
@@ -17,6 +18,7 @@ import { Button } from "../../../ui/Button.jsx";
 import { Select } from "../../../ui/Select.jsx";
 import { Textarea } from "../../../ui/Textarea.jsx";
 import { TemplatePicker } from "./TemplatePicker.jsx";
+import { isThreadWhatsappStopped } from "./NumberStoppedBanner.jsx";
 import { GenerateReplyButton } from "./GenerateReplyButton.jsx";
 
 export function ComposePanel({
@@ -198,12 +200,17 @@ export function ComposePanel({
         {forceTemplate && windowOpen && (
           <Button variant="quiet" size="sm" onClick={onDismissTemplate}>Back to reply</Button>
         )}
-        <TemplatePicker
-          conversation={conversation}
-          dogNames={dogNames ?? []}
-          onSend={onSendTemplate}
-          hideBanner={hideTemplateBanner}
-        />
+        {isThreadWhatsappStopped(conversation) ? (
+          // whatsapp-send refuses these. The banner above says how to switch back on.
+          <p className="m-0 text-sm text-ink-muted">You can’t send templates here while WhatsApp is switched off.</p>
+        ) : (
+          <TemplatePicker
+            conversation={conversation}
+            dogNames={dogNames ?? []}
+            onSend={onSendTemplate}
+            hideBanner={hideTemplateBanner}
+          />
+        )}
       </div>
     );
   }

@@ -347,6 +347,26 @@ describe("ThreadPane — a number that said STOP", () => {
     expect(screen.queryByRole("button", { name: "Switch WhatsApp back on…" })).toBeNull();
   });
 
+  it("offers no template picker while WhatsApp is switched off, and says why", () => {
+    render(<ThreadPane {...defaultProps({ selectedId: stopped.id, conversation: stopped })} />);
+    expect(screen.queryByRole("combobox", { name: "Template" })).toBeNull();
+    expect(screen.getByText("You can’t send templates here while WhatsApp is switched off.")).toBeInTheDocument();
+  });
+
+  it("still lets staff change to a text message", () => {
+    const onChooseReplyChannel = vi.fn();
+    render(
+      <ThreadPane
+        {...defaultProps({
+          selectedId: stopped.id, conversation: stopped, onChooseReplyChannel, smsChoiceAvailable: true,
+          channelLabel: "WhatsApp",
+        })}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Reply via"), { target: { value: "sms" } });
+    expect(onChooseReplyChannel).toHaveBeenCalledWith("sms");
+  });
+
   it("still shows the 24-hour banner on a thread that did not say STOP", () => {
     render(
       <ThreadPane
