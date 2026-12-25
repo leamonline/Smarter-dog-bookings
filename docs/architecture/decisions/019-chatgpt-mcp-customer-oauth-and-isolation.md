@@ -1,6 +1,6 @@
 # ADR 019: ChatGPT MCP customer OAuth 2.1 and PostgreSQL isolation
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-22
 **Issue:** [#1588](https://github.com/leamonline/Smarter-dog-bookings/issues/1588)
 **Plan:** [Staging ChatGPT authenticated booking](../../plans/active/2026-12-22-staging-chatgpt-authenticated-booking.md)

@@ -2,9 +2,9 @@
 
 Status: Active
 Issue: #1588
-Base: main at 7a3d427e38b74adc5a27b20b31c4350bfca3bf72
-Last verified: 2026-12-22
-Owners: mcp/, api/, vercel.json, supabase/migrations/20261222180000_mcp_oauth_isolation_and_confirmations.sql, supabase/tests/294_mcp_oauth_isolation.test.sql, scripts/verify-mcp-concurrency.sh
+Base: main at 7a3d427e38b74adc5a27b20b31c4350bfca3bf72 (merged with main at 8eef3a9 via 2bbfe64; out-of-order ledger exceptions recorded in 41e3ff0)
+Last verified: 2026-12-25
+Owners: mcp/, api/, vercel.json, supabase/migrations/20261222180000_mcp_oauth_isolation_and_confirmations.sql, supabase/migrations/20261223134500_mcp_customer_context_unassigned_grant.sql, supabase/migrations/20261223160000_mcp_oauth_default_deny.sql, supabase/tests/294_mcp_oauth_isolation.test.sql, supabase/tests/297_mcp_oauth_default_deny.test.sql, supabase/migration-ledger-exceptions.json, docs/migrations.md, scripts/verify-mcp-concurrency.sh
 Dependencies: Draft PRs #1589, #1590 and #1591 (reviewed independently; not merged)
 Related requirements: FLOW-03
 Related ADRs: [ADR 001](../../architecture/decisions/001-postgresql-capacity-authority.md), [ADR 002](../../architecture/decisions/002-separate-visit-authority-from-policy-activation.md), [ADR 007](../../architecture/decisions/007-customer-capacity-read-disclosure.md), [ADR 013](../../architecture/decisions/013-allow-late-cancellations-with-customer-history.md), [ADR 015](../../architecture/decisions/015-same-day-cancellation-is-a-no-show.md), [ADR 019](../../architecture/decisions/019-chatgpt-mcp-customer-oauth-and-isolation.md)
@@ -33,6 +33,22 @@ Verified on 22 December 2026:
   - `smarterdog-booking-staging` has **0** environment variables configured and serves static placeholder files only.
   - `btjnxvgkpdbfrrqxvkfj` public OAuth discovery confirms ES256 JWKS, DCR disabled, no CIMD, no RFC 9207 `iss` parameter, and OIDC scopes only.
   - `supabase/config.toml` still holds `site_url = "https://smarterdoggrooming.co.uk"` (checked-in drift from `https://smarterdog.co.uk`).
+
+### Staging rollout and verification progress (23–25 December 2026)
+
+- **Staging database migrations (`btjnxvgkpdbfrrqxvkfj`):** All three MCP migrations are applied and ledger-verified on staging via `staging-apply-migrations` (`20261222180000_mcp_oauth_isolation_and_confirmations.sql` run `51172977984`, `20261223134500_mcp_customer_context_unassigned_grant.sql` run `51354162803`, and `20261223160000_mcp_oauth_default_deny.sql` run `51415200763`), with receipts recorded in [`docs/migrations.md`](../../migrations.md) and `outOfOrder` entries recorded in `supabase/migration-ledger-exceptions.json` after `#1537`'s `20261224100000_square_terminal_staff_check.sql` (`41e3ff0`). Production (`nlzhllhkigmsvrzduefz`) remains untouched.
+- **Staging hosting and salon configuration:** `smarterdog-booking-staging` (`https://staging.smarterdog.co.uk`) is configured with non-secret staging environment variables and currently serves deployment `dpl_BR8nusMgzym7RSxGVor5Dk3LkwLh` (`819d16d`, with rollback deployments `dpl_54R9RNyKQYAy1FchTfkvdJfAZF7m` and `dpl_6JMKqyPep7D51zoCQBoAVqkwQqmS` preserved). Staging salon details, Monday–Wednesday `08:30–15:00` opening hours (Thursday–Sunday closed), and Christmas closure (closed 23 December 2026 to 3 January 2027 inclusive, reopening Monday 4 January 2027) were applied with a pre-change rollback snapshot saved outside the repository.
+- **Live HTTPS end-to-end tool and isolation verification (`dc0265d`):** All 15 customer MCP tools and PostgreSQL isolation checks passed live over `https://staging.smarterdog.co.uk/api/mcp/customer` using real Supabase OAuth 2.1 PKCE tokens (`client_id: 7a793efc-61af-4c6b-87e0-c3f3a8d05e05`) and synthetic Accounts A (2 dogs) and B (1 dog), with outbound communications and payments suppressed and synthetic test bookings cleaned up. Two findings from that run — Supabase Auth `POST /auth/v1/logout?scope=local` rejecting OAuth access tokens with `403` (while database revocation succeeded fail-closed) and `mapCustomerSafeError()` mapping `mcp_grant_inactive` to generic `unavailable` — were subsequently resolved in `4e7a38f`.
+- **Widget handshake and v2 live verification (`4e7a38f`, `cb547c5`, `819d16d`):** `4e7a38f` refined availability wording, removed the failing `/auth/v1/logout` call from `disconnect_account`, and mapped `mcp_grant_inactive` to `widgetState: "disconnected"` with a reconnect message. `cb547c5` implemented the MCP Apps `2026-01-26` `ui/initialize` handshake, and `819d16d` bumped the canonical widget URI to `ui://smarter-dog/booking-widget-v2.html` (retaining `ui://smarter-dog/booking-widget.html` as a backwards-compatible alias) with bounded handshake retries, capability advertisement, and strictly allowlisted PII-free `mcp_request`/`mcp_error` logging. Live ChatGPT macOS desktop verification on `2026-12-24T11:18–11:20Z` against `dpl_BR8nusMgzym7RSxGVor5Dk3LkwLh` confirmed the inline `review_create` card renders cleanly with auto-height, zero errors, and zero PII in runtime logs.
+- **Stage 1 synthetic edge-case & disconnect verification (25 December 2026, `dpl_BR8nusMgzym7RSxGVor5Dk3LkwLh` / `btjnxvgkpdbfrrqxvkfj`):** Executed over live HTTPS against `https://staging.smarterdog.co.uk/api/mcp/customer` using a fresh ES256 OAuth 2.1 PKCE token for synthetic Account B (Account A untouched except 2 temporary conflict-fill rows deleted immediately; Account B password re-randomised post-test; `0` leftover bookings, confirmations, or grants verified; `0` `200` Edge Function invocations; `18/18` Vercel `mcp_request` logs error-free and PII-free):
+  - **Expired review (PASS):** Expired confirmation rejected fail-closed (`isError: true`, `widgetState: "expired"`, `0` booking rows written).
+  - **Tampered `payload_hash` (PASS):** Rejected fail-closed (`isError: true`, `widgetState: "conflict"`, `0` booking rows written).
+  - **Slot conflict / capacity contention (PASS security / UX bug found):** Overbooking blocked fail-closed (`isError: true`, `0` Pickle rows written when `2027-01-18 09:00` was full), but `mapCustomerSafeError()` returned `widgetState: "unavailable"` instead of `"conflict"` because `error.detail || error.code` short-circuits before checking `error.code` (`P0001`). Fix scheduled before production cutover.
+  - **Deposit-required customer (DB PASS / UX gap confirmed):** Written DB row had `deposit_required: true`, `deposit_amount: null`, `deposit_due_by` set (~20 hours ahead), `payment: "Due at Pick-up"`, and `notify-booking-confirmed` was not invoked. However, `prepare_booking` omitted `depositNotice` from plain-text `content` (widget `structuredContent` had `"A £10 deposit (£10 per dog) applies to this booking."`), and `confirm_booking` returned plain `"Booking confirmed for 2027-01-18 (1 dog booking(s))."` with `depositRequired: null` and `depositNotice: null`. Fix scheduled before production cutover (computing pounds from `computeDepositSummary` when DB `deposit_amount` is `null`).
+  - **Read-only grant enforcement (PASS):** All 5 read tools succeeded under `permission_level: "read"`; `prepare_booking`, `prepare_reschedule`, and `prepare_cancel` all failed closed (`isError: true`, `widgetState: "portal_fallback"`).
+  - **`4e7a38f` disconnect & `mcp_grant_inactive` mapping (PASS live):** `disconnect_account` returned `widgetState: "disconnected"` (`revokedGrants: 1`, `isError: false`); follow-up `get_profile` failed closed with `widgetState: "disconnected"` and reconnect copy.
+- **Staging-only Meta Muse synthetic test note:** With owner approval, the Meta Muse callback URL (`https://agent.meta.ai/api/hatch/oauth/callback`) was added to staging OAuth client `7a793efc-61af-4c6b-87e0-c3f3a8d05e05` (`HTTP/2 302` redirect to `/oauth/consent` verified; post-OAuth live tool test still pending). Production scope keeps Meta Muse excluded due to Meta's AI-training disclaimer.
+- **Hosted CI on PR `#1592` (`41e3ff0`):** `build`, `coverage`, `customer-journeys`, `db-tests`, `auth-core`, `release-tool-tests`, `agent-tests`, `pr-production-smoke`, CodeQL (actions, javascript-typescript, python, swift), `Build - iOS`, and `Vercel` all passed. Only `migrations-applied` fails, as expected until production receives all three MCP migrations together under separate owner approval.
 
 ## Desired behaviour
 
@@ -73,15 +89,17 @@ See [ADR 019](../../architecture/decisions/019-chatgpt-mcp-customer-oauth-and-is
 
 ## Data/database changes
 
-Single append-only migration `20261222180000_mcp_oauth_isolation_and_confirmations.sql`:
+Three append-only migrations (receipts in [`docs/migrations.md`](../../migrations.md); listed under `outOfOrder` in `supabase/migration-ledger-exceptions.json` after `20261224100000_square_terminal_staff_check.sql`):
 
-- Updates `public.is_staff()` to return `false` for any JWT bearing `client_id`.
-- Adds private tables `smarter_dog_private.mcp_customer_grants` and `smarter_dog_private.mcp_pending_confirmations` (RLS enabled, all privileges revoked from `public`, `anon`, `authenticated`, `service_role`).
-- Adds `public.mcp_oauth_grant_active(text)` plus `mcp_record_customer_consent`, `mcp_revoke_customer_grant`, `mcp_get_customer_context`, `mcp_prepare_booking_action`, `mcp_confirm_booking_action` (all `SECURITY DEFINER`, pinned `search_path`, revoked from `public`/`anon`, granted only to `authenticated`).
-- Adds `RESTRICTIVE` RLS policies isolating OAuth tokens from unrelated tables and gating `humans`/`dogs`/`bookings` reads on an active grant.
-- Adds `BEFORE INSERT OR UPDATE OR DELETE` trigger `aa_guard_oauth_write` calling `smarter_dog_private.guard_oauth_write()` on customer-writable tables.
-- Follow-up `20261223160000_mcp_oauth_default_deny.sql` (23 December 2026): review found that OAuth tokens kept owner authority and could call unlisted `SECURITY DEFINER` RPCs. It denies them by default; see ADR 019. It must be on staging before further ChatGPT testing, and all three migrations must reach production together. It registers a pre-request function that runs on every Data API request, so check the website, iPhone and staff sign-in straight after applying it. Rollback: `alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';`.
-- Verified locally via disposable Docker PostgreSQL (`pgTAP` + two-session concurrency); staging rollout requires explicit owner approval and forward-fix rollback (disable `MCP_CUSTOMER_AUTH_ENABLED`, revoke grants).
+- `20261222180000_mcp_oauth_isolation_and_confirmations.sql`:
+  - Updates `public.is_staff()` to return `false` for any JWT bearing `client_id`.
+  - Adds private tables `smarter_dog_private.mcp_customer_grants` and `smarter_dog_private.mcp_pending_confirmations` (RLS enabled, all privileges revoked from `public`, `anon`, `authenticated`, `service_role`).
+  - Adds `public.mcp_oauth_grant_active(text)` plus `mcp_record_customer_consent`, `mcp_revoke_customer_grant`, `mcp_get_customer_context`, `mcp_prepare_booking_action`, `mcp_confirm_booking_action` (all `SECURITY DEFINER`, pinned `search_path`, revoked from `public`/`anon`, granted only to `authenticated`).
+  - Adds `RESTRICTIVE` RLS policies isolating OAuth tokens from unrelated tables and gating `humans`/`dogs`/`bookings` reads on an active grant.
+  - Adds `BEFORE INSERT OR UPDATE OR DELETE` trigger `aa_guard_oauth_write` calling `smarter_dog_private.guard_oauth_write()` on customer-writable tables.
+- `20261223134500_mcp_customer_context_unassigned_grant.sql` (23 December 2026): fixes `public.mcp_get_customer_context` for direct consent sessions before a grant row is created.
+- `20261223160000_mcp_oauth_default_deny.sql` (23 December 2026): review found that OAuth tokens kept owner authority and could call unlisted `SECURITY DEFINER` RPCs. It denies them by default; see [ADR 019](../../architecture/decisions/019-chatgpt-mcp-customer-oauth-and-isolation.md). Covered by pgTAP `supabase/tests/297_mcp_oauth_default_deny.test.sql`. Applied on staging; all three migrations must reach production together (after `#1537`'s Terminal migrations). It registers a pre-request function (`public.mcp_guard_api_request()`) that runs on every Data API request, so check the website, iPhone and staff sign-in straight after applying it. Rollback: `alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';`.
+- Verified locally via disposable Docker PostgreSQL (`pgTAP` + two-session concurrency) and hosted CI `db-tests`; staging rollout is complete and production requires separate explicit owner approval.
 
 ## API changes
 
@@ -111,7 +129,7 @@ Zero new npm dependencies (uses Node 24 built-in `node:crypto`, existing `@model
 ## Risks
 
 - Supabase OAuth lacks RFC 9207 `iss` responses and RFC 8707 `resource` indicators; mitigated by manual client registration with exact callback URL and pinned `MCP_OAUTH_CLIENT_ID` enforcement in both MCP and PostgreSQL.
-- `smarterdog-booking-staging` currently has zero env vars configured; do not replace the working HTTPS staging deployment `dpl_C9EwfDv1ocfiNYJmghVSUci5JXET` until staging env vars and migration approval are complete.
+- `smarterdog-booking-staging` is now configured with non-secret staging environment variables and deployed at `dpl_BR8nusMgzym7RSxGVor5Dk3LkwLh` (`819d16d`); earlier deployments `dpl_54R9RNyKQYAy1FchTfkvdJfAZF7m` and `dpl_6JMKqyPep7D51zoCQBoAVqkwQqmS` are preserved for rollback.
 
 ## Migration/rollout
 
@@ -152,7 +170,19 @@ ADR 019, ADR index, and this active plan.
 
 ## Open questions
 
-- Exact ChatGPT per-connection callback URL (`https://chatgpt.com/connector/oauth/{callback_id}`) generated when the staging connector is created in ChatGPT.
-- Owner approval for applying migration `20261222180000` and updating staging Auth Site URL / OAuth client registration on `btjnxvgkpdbfrrqxvkfj`.
-- Confirmation of synthetic staging accounts and outbound notification suppression on `btjnxvgkpdbfrrqxvkfj`.
-- Formal owner acceptance of ADR 019 before any production consideration.
+Resolved on staging (23–25 December 2026):
+
+- **Resolved:** ChatGPT staging callback URL registered on staging OAuth client `7a793efc-61af-4c6b-87e0-c3f3a8d05e05` (with Meta Muse callback URL also added for staging-only synthetic testing).
+- **Resolved:** All three MCP migrations (`20261222180000`, `20261223134500`, `20261223160000`) applied and ledger-verified on `btjnxvgkpdbfrrqxvkfj`; staging Auth Site URL and Redirect URLs configured.
+- **Resolved:** Synthetic Accounts A and B confirmed with outbound notification suppression and zero payment invocations verified via staging runtime/edge logs.
+- **Resolved:** Stage 1 synthetic edge-case and disconnect suite passed over live HTTPS on 25 December 2026 (expired review, tampered payload hash, slot conflict fail-closed, deposit-required DB persistence, read-only grant denial, and `4e7a38f` disconnect/`mcp_grant_inactive` mapping; two UX defects recorded for Stage 2A before production cutover).
+- **Resolved:** Owner formally accepted [ADR 019](../../architecture/decisions/019-chatgpt-mcp-customer-oauth-and-isolation.md) (`Status: Accepted`, 25 December 2026) and approved the phased universal MCP production launch plan.
+
+Remaining gates and deferred follow-ups:
+
+- Remaining owner manual staging checks: staging staff web and iPhone sign-in sanity check under `pgrst.db_pre_request = 'public.mcp_guard_api_request'` before production migration apply, optional ChatGPT desktop visual walkthrough beyond `review_create` (`confirm` → `reschedule` → `cancel` → `disconnect`), optional Meta Muse post-OAuth synthetic tool check (staging-only), and parallel OpenAI Platform organisation verification check.
+- Separate explicit owner approval naming `nlzhllhkigmsvrzduefz` to apply all three MCP migrations together to production (after `#1537`'s Terminal migrations), verify website, iPhone and staff sign-in immediately afterwards, and authorise merging PR `#1592` dark (keeping `MCP_CUSTOMER_AUTH_ENABLED` unset/off in production until Stage 3).
+- Deferred to separate follow-up PRs and branches (outside PR `#1592`):
+  1. **Stage 2A (zero DB migrations):** Hybrid static + guarded DCR OAuth (`MCP_OAUTH_CLIENT_IDS`, `MCP_OAUTH_CLIENT_LABELS`, `MCP_OAUTH_ALLOW_DCR`, `MCP_OAUTH_DENIED_CLIENT_IDS`, `MCP_OAUTH_DENIED_REDIRECT_HOSTS` excluding `agent.meta.ai` from production), RFC 8252 loopback redirect support in `safeRedirect()`, platform-neutral consent/tool/widget wording, Stage 1 fixes (`mapCustomerSafeError()` `P0001` conflict mapping and `deposit_required` plain-text/widget notice), `/.well-known/openai-apps-challenge`, UK GDPR `/privacy` and `/terms` updates, and Stage 1 production migration receipts in `docs/migrations.md`.
+  2. **Stage 2B (ADR 020 + one consolidated append-only migration):** Granular `read`/`create`/`update`/`cancel` permissions, PII-free `smarter_dog_private.mcp_customer_audit_log`, per-client revocation UI on `/oauth/consent` (linked from `/book`), `mcp_discard_pending_action(uuid)`, and interactive Widget v3 (`ui://smarter-dog/booking-widget-v3.html`) Confirm/Cancel actions with chat fallback.
+  3. **Separate later track (ADR 021):** Phased authenticated Staff MCP (`/api/mcp/staff`): read-only v1 behind a separate staff OAuth client and grant ledger while preserving `is_staff() = false` for all OAuth tokens; confirmed operational writes deferred to v2.
