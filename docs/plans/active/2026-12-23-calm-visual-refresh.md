@@ -1,6 +1,6 @@
 # Calm visual refresh
 
-Status: Active (steps 1 to 7 live; step 8, the website Terms, in review; Support remains)
+Status: Active (steps 1 to 8 live; step 9, the website Support page, in review)
 Issue: [#1593](https://github.com/leamonline/Smarter-dog-bookings/issues/1593)
 Base: `main` at `3e8295c`
 Last verified: 2026-12-24
@@ -212,6 +212,15 @@ are unchanged.
   beside the text on wide screens, folded above it on smaller ones.
 - Each section has its own link, so a message can point to one policy, such as
   `/terms#cancellations-no-shows`.
+
+### Step 9: website Support page
+
+- The two ways to reach us come first, as a WhatsApp button and an email link.
+  The phone number is no longer shown, as decided above; WhatsApp still opens
+  the right chat.
+- Help with the app, account and privacy follow as one document, then hours
+  and address. The wording is unchanged apart from the shorter heading and the
+  note that there is no phone line.
 
 ## Security/privacy considerations
 
