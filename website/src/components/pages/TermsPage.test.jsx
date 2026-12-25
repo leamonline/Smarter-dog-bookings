@@ -26,3 +26,23 @@ describe('TermsPage cancellations', () => {
     expect(main.queryByText(/case-by-case basis and must be paid/)).toBeNull();
   });
 });
+
+describe('TermsPage contents', () => {
+  it('links to every section, in order', () => {
+    render(
+      <MemoryRouter>
+        <TermsPage />
+      </MemoryRouter>,
+    );
+    const main = screen.getByRole('main');
+    const headings = within(main).getAllByRole('heading', { level: 2 });
+    expect(headings).toHaveLength(12);
+    for (const nav of main.querySelectorAll('nav')) {
+      const links = [...nav.querySelectorAll('a')];
+      expect(links.map((link) => link.textContent)).toEqual(headings.map((heading) => heading.textContent));
+      links.forEach((link, i) => {
+        expect(main.querySelector(link.getAttribute('href'))).toContainElement(headings[i]);
+      });
+    }
+  });
+});
