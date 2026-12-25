@@ -5669,6 +5669,45 @@ export type Database = {
         Args: { p_conversation_id: string }
         Returns: undefined
       }
+      mcp_confirm_booking_action: {
+        Args: { p_confirmation_id: string; p_expected_payload_hash: string }
+        Returns: Json
+      }
+      mcp_get_customer_context: { Args: never; Returns: Json }
+      mcp_guard_api_request: { Args: never; Returns: undefined }
+      mcp_oauth_grant_active: {
+        Args: { p_min_level?: string }
+        Returns: boolean
+      }
+      mcp_prepare_booking_action: {
+        Args: {
+          p_action: string
+          p_idempotency_key: string
+          p_payload_hash: string
+          p_request_payload: Json
+          p_summary: Json
+        }
+        Returns: {
+          confirmation_id: string
+          expires_at: string
+        }[]
+      }
+      mcp_record_customer_consent: {
+        Args: {
+          p_client_id: string
+          p_permission_level: string
+          p_ttl_seconds?: number
+        }
+        Returns: {
+          expires_at: string
+          grant_id: string
+          permission_level: string
+        }[]
+      }
+      mcp_revoke_customer_grant: {
+        Args: { p_client_id?: string }
+        Returns: number
+      }
       merge_humans: {
         Args: { p_loser: string; p_winner: string }
         Returns: undefined

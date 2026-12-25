@@ -19,6 +19,7 @@ import {
   BOOKING_ROOT_EXCLUSIONS, disallowsEverything, findCollisions, mergeRobots,
 } from "./lib/combined-output.mjs";
 import { combinedBuildEnvironment, previewDataGuard } from "./lib/preview-guard.mjs";
+import { buildMcpFunctions } from "./build-mcp-functions.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const websiteDist = join(root, "website", "dist");
@@ -103,4 +104,11 @@ assert(
 );
 assert(existsSync(join(outDir, "app", "index.html")), "the booking shell did not survive the merge");
 
+const mcpBundle = await buildMcpFunctions();
+assert(
+  existsSync(mcpBundle.outfile),
+  "api/mcp/_booking.mjs is missing — MCP serverless functions require the bundled ESM module",
+);
+
 console.log(`\n✓ combined build → ${relative(root, outDir)} (${filesIn(outDir).length} files)`);
+console.log(`✓ MCP bundle → ${relative(root, mcpBundle.outfile)} (${mcpBundle.bytes} bytes)`);

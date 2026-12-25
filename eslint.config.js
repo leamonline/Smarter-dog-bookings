@@ -14,6 +14,8 @@ export default [
       "dist/**",
       // Built output of scripts/build-combined.mjs — both apps merged.
       "dist-combined/**",
+      // Bundled Vercel MCP serverless runtime (scripts/build-mcp-functions.mjs).
+      "api/mcp/_booking.mjs",
       "node_modules/**",
       "public/**",
       "scripts/**",
