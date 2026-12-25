@@ -163,8 +163,13 @@ enum StaffCheckout {
 
     static let serviceOrder = ["full-groom", "bath-and-brush", "bath-and-deshed", "puppy-groom"]
 
+    /// Anal Glands is charged for appointments from this date and free before it
+    /// (`ANAL_GLANDS_CHARGED_FROM` in `src/constants/salon.ts`).
+    static let analGlandsChargedFrom = "2026-12-25"
+
     static let addonPrices: [String: Double] = [
         "Flea Bath": 10,
+        "Anal Glands": 10,
     ]
 
     /// The one way a figure on Today is written (`money` in `src/engine/dayStack.ts`):
@@ -201,8 +206,11 @@ enum StaffCheckout {
     }
 
     /// Mirrors `getAddonsTotal` in `src/constants/salon.ts`.
-    static func addonsTotal(_ addons: [String]) -> Double {
-        addons.reduce(0) { $0 + (addonPrices[$1] ?? 0) }
+    static func addonsTotal(_ addons: [String], on date: String) -> Double {
+        addons.reduce(0) { total, addon in
+            if addon == "Anal Glands" && date < analGlandsChargedFrom { return total }
+            return total + (addonPrices[addon] ?? 0)
+        }
     }
 
     /// Mirrors `computeBookingPricing` in `src/engine/bookingRules.ts`.
@@ -225,7 +233,7 @@ enum StaffCheckout {
             }
         }
 
-        let addons = addonsTotal(booking.addons)
+        let addons = addonsTotal(booking.addons, on: booking.date)
         let subtotal = basePrice + addons
         let payment = (booking.payment?.isEmpty == false) ? booking.payment! : dueAtPickup
         let deposit = booking.depositAmount ?? defaultDepositAmount

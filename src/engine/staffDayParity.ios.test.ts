@@ -439,16 +439,19 @@ function buildCheckoutFixtures() {
   }));
 
   const pricingCases = [
-    { id: "small-full-due", service: "full-groom", size: "small", addons: [], payment: "Due at Pick-up", depositAmount: null, priceOverride: null, customPrice: null },
-    { id: "medium-full-flea-deposit", service: "full-groom", size: "medium", addons: ["Flea Bath"], payment: "Deposit Paid", depositAmount: 10, priceOverride: null, customPrice: null },
-    { id: "large-bath-custom", service: "bath-and-brush", size: "large", addons: [], payment: "Due at Pick-up", depositAmount: null, priceOverride: null, customPrice: 50 },
-    { id: "override-beats-custom", service: "full-groom", size: "small", addons: ["Flea Bath"], payment: "Deposit Paid", depositAmount: 15, priceOverride: 35.5, customPrice: 50 },
-    { id: "paid-in-full", service: "full-groom", size: "medium", addons: [], payment: "Paid in Full", depositAmount: null, priceOverride: null, customPrice: null },
-    { id: "puppy-large-normalises", service: "puppy-groom", size: "large", addons: [], payment: "Due at Pick-up", depositAmount: null, priceOverride: null, customPrice: null },
+    { id: "small-full-due", bookingDate: GMT_DAY, service: "full-groom", size: "small", addons: [], payment: "Due at Pick-up", depositAmount: null, priceOverride: null, customPrice: null },
+    { id: "medium-full-flea-deposit", bookingDate: GMT_DAY, service: "full-groom", size: "medium", addons: ["Flea Bath"], payment: "Deposit Paid", depositAmount: 10, priceOverride: null, customPrice: null },
+    { id: "small-full-anal-glands-day-before", bookingDate: "2026-12-24", service: "full-groom", size: "small", addons: ["Anal Glands"], payment: "Due at Pick-up", depositAmount: null, priceOverride: null, customPrice: null },
+    { id: "small-full-anal-glands-from-start-date", bookingDate: "2026-12-25", service: "full-groom", size: "small", addons: ["Anal Glands"], payment: "Due at Pick-up", depositAmount: null, priceOverride: null, customPrice: null },
+    { id: "large-bath-custom", bookingDate: GMT_DAY, service: "bath-and-brush", size: "large", addons: [], payment: "Due at Pick-up", depositAmount: null, priceOverride: null, customPrice: 50 },
+    { id: "override-beats-custom", bookingDate: GMT_DAY, service: "full-groom", size: "small", addons: ["Flea Bath"], payment: "Deposit Paid", depositAmount: 15, priceOverride: 35.5, customPrice: 50 },
+    { id: "paid-in-full", bookingDate: GMT_DAY, service: "full-groom", size: "medium", addons: [], payment: "Paid in Full", depositAmount: null, priceOverride: null, customPrice: null },
+    { id: "puppy-large-normalises", bookingDate: GMT_DAY, service: "puppy-groom", size: "large", addons: [], payment: "Due at Pick-up", depositAmount: null, priceOverride: null, customPrice: null },
   ].map((c) => {
     const res = computeBookingPricing({
       service: c.service,
       size: c.size,
+      bookingDate: c.bookingDate,
       addons: c.addons,
       payment: c.payment,
       depositAmount: c.depositAmount,

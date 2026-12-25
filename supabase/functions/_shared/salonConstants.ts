@@ -217,7 +217,7 @@ export interface AddonDef {
 export const ADDONS: readonly AddonDef[] = [
   { id: "Flea Bath", price: 10 },
   { id: "Sensitive Shampoo", price: 0 },
-  { id: "Anal Glands", price: 0 },
+  { id: "Anal Glands", price: 10 },
 ];
 
 /** Look up the display price string for a service+size, DB pricing first.

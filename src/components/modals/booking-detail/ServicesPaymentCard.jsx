@@ -37,6 +37,7 @@ export function ServicesPaymentCard({
         sizeTheme={sizeTheme}
         pricing={pricing}
         activeAddons={activeAddons}
+        bookingDate={booking._bookingDate || currentDateStr}
         embedded
       />
       {!isEditing && (

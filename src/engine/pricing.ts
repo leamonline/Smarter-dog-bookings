@@ -21,6 +21,7 @@ export function computeRevenue(
     const { subtotal } = computeBookingPricing({
       service: b.service,
       size: b.size,
+      bookingDate: b._bookingDate,
       addons: b.addons,
       priceOverride: b.priceOverride,
       customPrice: dog?.customPrice,

@@ -493,6 +493,7 @@ function outstandingOn(booking: Booking): number {
   return computeBookingPricing({
     service: booking.service ?? "",
     size: booking.size ?? DOG_SIZE.SMALL,
+    bookingDate: booking._bookingDate,
     addons: booking.addons ?? null,
     payment: booking.payment ?? null,
     priceOverride: booking.priceOverride ?? null,
