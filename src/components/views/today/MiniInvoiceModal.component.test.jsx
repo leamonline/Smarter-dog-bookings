@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MiniInvoiceModal } from "./MiniInvoiceModal.jsx";
+import { useBookingActions } from "./useBookingActions";
 import { ModalShell } from "../../ui";
 
 const bookingFixture = {
@@ -334,27 +335,55 @@ describe("ModalShell mobile presentation", () => {
   });
 });
 
+// Runs the invoice through the real save, so the assertions are on the booking
+// row handed to the writer and not on what the modal passed along.
+function SavedInvoice({ booking, onUpdateBooking }) {
+  const actions = useBookingActions({
+    dateStr: booking._bookingDate,
+    toast: { show: vi.fn() },
+    onUpdateBooking,
+    onSendCollection: vi.fn(),
+    onMessageOwner: vi.fn(),
+    amountDueFor: () => 0,
+  });
+  return (
+    <MiniInvoiceModal
+      booking={booking}
+      dog={dogFixture}
+      configPricing={null}
+      onSave={(patch) => actions.saveInvoice(booking, patch)}
+      onClose={vi.fn()}
+    />
+  );
+}
+
 describe("MiniInvoiceModal Anal Glands price", () => {
   it.each([
     ["2026-12-24", "Anal Glands", 42],
     ["2026-12-25", "Anal Glands, £10", 52],
-  ])("on %s offers %s and takes £%i", async (date, name, total) => {
-    const onSave = vi.fn().mockResolvedValue({ id: "b1" });
+  ])("on %s offers %s and saves £%i", async (date, name, total) => {
+    const onUpdateBooking = vi.fn(async (row) => row);
     render(
-      <MiniInvoiceModal
+      <SavedInvoice
         booking={{ ...bookingFixture, _bookingDate: date }}
-        dog={dogFixture}
-        configPricing={null}
-        onSave={onSave}
-        onClose={vi.fn()}
+        onUpdateBooking={onUpdateBooking}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name }));
     expect(screen.getByRole("spinbutton", { name: "Take now" })).toHaveValue(total);
     fireEvent.click(screen.getByRole("radio", { name: "Card" }));
     fireEvent.click(screen.getByRole("button", { name: "Save payment" }));
-    await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ paidAmount: total })),
-    );
+
+    await waitFor(() => expect(onUpdateBooking).toHaveBeenCalledTimes(1));
+    expect(onUpdateBooking.mock.calls[0][0]).toMatchObject({
+      id: "b1",
+      _bookingDate: date,
+      addons: ["Anal Glands"],
+      payment: "Paid in Full",
+      paymentMethod: "card",
+      paidAmount: total,
+      // The base price only: with the add-on in it, the £10 would count twice.
+      priceOverride: 42,
+    });
   });
 });
