@@ -107,11 +107,3 @@ Two database messages (a pregnant dog, and booking too close to the start time) 
 say to ring the salon. The website, the iPhone app and the WhatsApp booking form show
 their own wording instead, so customers do not normally see them. Changing them needs a
 migration.
-
-## Open question
-
-**The unused calm styling.** `src/calm-look.css`, `useCalmLook()`, `SegmentedControl`,
-`ListGroup`, `ListRow`, `Sheet` and `ListSkeleton` were built for the restyle that
-was not chosen. Only the development reference page uses them. Recommendation:
-remove them, so nobody mistakes them for the current look. The owner has not
-decided.

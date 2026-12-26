@@ -7,10 +7,6 @@ export { IconButton } from "./IconButton.jsx";
 // A pill that is on or off (aria-pressed), and one row of a menu (role="menuitem").
 export { ToggleChip } from "./ToggleChip.jsx";
 export { MenuItem } from "./MenuItem.jsx";
-// One choice from a few, with a sliding thumb (radio inputs underneath).
-export { SegmentedControl } from "./SegmentedControl.jsx";
-// Rows on one card with hairlines: plain, pressable or a link.
-export { ListGroup, ListRow } from "./ListRow.jsx";
 export { Card, CardStripe } from "./Card.jsx";
 export { Badge } from "./Badge.jsx";
 // Form controls. Wrap a control in <Field> for its label, hint and error.
@@ -36,8 +32,6 @@ export { ServiceMascot, SERVICE_MASCOTS } from "./ServiceMascot.jsx";
 // ModalShell adds the chrome (accent bar, pinned header/footer, mobile sheet).
 export { AccessibleModal } from "./AccessibleModal";
 export { ModalShell } from "./ModalShell.jsx";
-// A short titled task: bottom sheet on a phone, centred box from 640px.
-export { Sheet } from "./Sheet.jsx";
 export { ProfileLoading, ProfileUnavailable } from "./ProfileStates.jsx";
 // One dog on the day list: fixed header, drawer as children. Data in, no hooks.
 export { DayCard } from "./DayCard.jsx";
@@ -58,7 +52,6 @@ export { ErrorBanner } from "./ErrorBanner.jsx";
 export { InlineError } from "./InlineError.jsx";
 export {
   SkeletonBlock,
-  ListSkeleton,
   CardGridSkeleton,
   ThreadSkeleton,
   SkeletonText,

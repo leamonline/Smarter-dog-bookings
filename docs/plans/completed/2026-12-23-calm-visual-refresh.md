@@ -1,13 +1,19 @@
 # Calm visual refresh
 
-Status: Active (steps 1 to 9 live; one open question left)
+Status: Completed
 Issue: [#1593](https://github.com/leamonline/Smarter-dog-bookings/issues/1593)
 Base: `main` at `3e8295c`
 Last verified: 2026-12-26
-Owners: `src/calm-look.css`, `src/hooks/useCalmLook.js`, `src/components/ui/**`, `src/components/dev/DesignReference.jsx`, `docs/ux/**`
+Owners: `src/components/ui/**`, `docs/ux/**`
 Dependencies: None. #1537 (Square Terminal), which step 5 builds on, has merged
 Related requirements: `REQ-A11Y-001`
 Related ADRs: [ADR 009](../../architecture/decisions/009-independent-applications-in-one-repository.md)
+
+> **Completion note, 26 December 2026.** The usability steps are live in the existing
+> look. The calm styling from step 1 was not adopted and has been removed: the files,
+> components and tests named below as part of it no longer exist. Current rules are in
+> [design decisions](../../ux/design-decisions.md) and the
+> [design system](../../ux/design-system.md). The rest of this plan is kept as written.
 
 ## Goal
 
@@ -27,7 +33,7 @@ Settled by the owner on 23 December 2026.
 
 1. **Calm the flyer look.** The same black logo, booking yellow, dog photos and
    Poppins, with far fewer bands, dividers and stickers. Replaces decision 1
-   ("equally bold") of the [flyer visual language](2026-11-22-flyer-visual-language.md),
+   ("equally bold") of the [flyer visual language](../active/2026-11-22-flyer-visual-language.md),
    and tones down its motifs.
 2. **Keep the blue** (`#2A62A8`) for links and selection, beside booking yellow.
 3. **Poppins headings, system body text.** Replaces Montserrat for body text.
@@ -252,4 +258,4 @@ screens by removing the hook call.
 
 ## Open questions
 
-- No screen now uses the calm layer from step 1. Remove it, or keep parts of it?
+- None. The owner chose to remove the calm layer from step 1.

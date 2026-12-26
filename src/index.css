@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "./calm-look.css";
 @import "@fontsource/caveat/700.css";
 
 .dog-size-mark__silhouette {
@@ -332,9 +331,6 @@
   --duration-fast: 80ms;
   --duration-base: 180ms;
   --duration-slow: 280ms;
-  /* A settled spring for things that move from place to place (a segmented
-     control's thumb, a sheet returning). Available as ease-spring. */
-  --ease-spring: linear(0, 0.26 8%, 0.66 20%, 0.9 32%, 1 44%, 1.015 56%, 1.006 72%, 1);
 
   /* ── Ink colours (staff dashboard text) ──────────────────────
      Semantic text ink as real theme tokens so Tailwind generates
@@ -344,11 +340,6 @@
      type scale below. */
   --color-ink: var(--color-brand-ink); /* charcoal, with compatible brand-purple alias */
   --color-ink-muted: var(--color-text-muted); /* the one muted grey: 5.8:1 on white, 5.5:1 on the staff canvas, 5.1:1 on paper */
-
-  /* The outline of a text field, and of a clickable card under the pointer. Named
-     so the calm look (calm-look.css) can soften them in one place. */
-  --color-control-border: var(--color-text-muted);
-  --color-card-hover: var(--color-brand-teal);
 
   /* ── Type scale ──────────────────────────────────────────────
      rem-based (16px root). Folds the text-[9–15px] one-offs into named
@@ -430,7 +421,6 @@
  */
 :root {
   --app-gutter: 1rem;
-  --button-lift: 0.125rem; /* how far Button rises under the pointer */
 }
 
 @media (width >= 40rem) {

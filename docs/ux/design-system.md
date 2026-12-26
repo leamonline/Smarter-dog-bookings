@@ -17,8 +17,7 @@ a working-tree snapshot: do not assign it one invented immutable revision.
 ## The calm restyle was not adopted
 
 Every live screen follows the rest of this page. A calmer version was built in
-December 2026 (`src/calm-look.css`, turned on by `useCalmLook()`), and the owner
-chose to keep the current look. Do not call `useCalmLook()` on a live screen. What
+December 2026, but the owner chose to keep the current look, so it was removed. What
 the owner chose, and why, is in [design-decisions.md](design-decisions.md).
 
 ## One identity, distinct surfaces
