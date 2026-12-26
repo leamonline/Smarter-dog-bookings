@@ -65,7 +65,7 @@ export const PRICING = {
   "full-groom": { small: 4200, medium: 4600, large: 6000 },
   "bath-and-brush": { small: 3800, medium: 4200, large: 5500 },
   "bath-and-deshed": { small: 3800, medium: 4200, large: 5500 },
-  "puppy-groom": { small: 3800, medium: 3800, large: null },
+  "puppy-groom": { small: 3800, medium: 3800, large: 3800 },
 } as const;
 
 // Services quoted as "from \u00A3X" (rendered with a trailing "+"): the final

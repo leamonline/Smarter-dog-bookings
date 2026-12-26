@@ -135,7 +135,7 @@ struct BookingFlowView: View {
     }
 
     /// The website's service step for one dog: its sentence about starting prices, then a tile
-    /// per service the dog's size can have (Puppy Groom is not offered for large dogs).
+    /// per service the dog's size can have.
     private var serviceStep: some View {
         VStack(alignment: .leading, spacing: AppSpace.s1_5) {
             Text(BookingService.startingPriceNote)

@@ -38,7 +38,7 @@ extension BookingService {
         "full-groom": [.small: 4200, .medium: 4600, .large: 6000],
         "bath-and-brush": [.small: 3800, .medium: 4200, .large: 5500],
         "bath-and-deshed": [.small: 3800, .medium: 4200, .large: 5500],
-        "puppy-groom": [.small: 3800, .medium: 3800],
+        "puppy-groom": [.small: 3800, .medium: 3800, .large: 3800],
     ]
 
     /// `FROM_PRICED_SERVICES`: quoted as "from £X" because the final price depends on coat

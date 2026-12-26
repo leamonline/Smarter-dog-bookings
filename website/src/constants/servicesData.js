@@ -4,8 +4,6 @@
 // `prices` are guide prices in pounds by dog size. They mirror PRICING in the
 // booking app (src/constants/salon.ts at the repository root); the two apps share
 // values, not code (ADR 009), so change both together. servicesData.test.js pins them.
-// One known difference: the owner set the large Puppy Groom at £38 on 26 December 2026,
-// and PRICING still has it as not offered.
 export const sizeBands = [
     { id: 'small', label: 'Small', examples: 'Shih Tzu, Westie, Pug' },
     { id: 'medium', label: 'Medium', examples: 'Cockapoo, Cocker Spaniel, Border Collie' },

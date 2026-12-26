@@ -120,18 +120,19 @@ final class BookingWizardTests: XCTestCase {
 
     // MARK: choices and what they undo
 
-    func testAServiceNeedsADogAndMustBeOfferedForItsSize() throws {
+    func testAServiceNeedsADogAndALargeDogCanHaveAPuppyGroom() throws {
         var state = BookingWizardState()
         XCTAssertThrowsError(try state.choose(service: .fullGroom)) {
             XCTAssertEqual($0 as? BookingWizardError, .serviceNotOffered)
         }
         try state.choose(dog: dog("big", size: .large))
-        XCTAssertThrowsError(try state.choose(service: .puppyGroom), "Puppy Groom is not offered for large dogs")
+        try state.choose(service: .puppyGroom)
+        XCTAssertEqual(state.service, .puppyGroom)
         try state.choose(service: .bathAndDeshed)
         XCTAssertEqual(state.service, .bathAndDeshed)
     }
 
-    func testChangingToALargeDogDropsAPuppyGroomAndTheTimeButKeepsTheDate() throws {
+    func testChangingToALargeDogKeepsAPuppyGroomAndTheDateButNotTheTime() throws {
         var state = BookingWizardState()
         try state.choose(dog: dog("small", size: .small))
         try state.choose(service: .puppyGroom)
@@ -140,8 +141,8 @@ final class BookingWizardTests: XCTestCase {
         try state.choose(time: "09:30", offered: offered)
 
         try state.choose(dog: dog("big", "Moose", size: .large))
-        XCTAssertNil(state.service, "a large dog cannot have Puppy Groom")
-        XCTAssertEqual(state.addOns, [], "the add-ons went with the service")
+        XCTAssertEqual(state.service, .puppyGroom, "a large dog can have Puppy Groom")
+        XCTAssertEqual(state.addOns, ["Flea Bath"], "the add-ons stay with the service")
         XCTAssertNil(state.time, "the times were offered for a different size")
         XCTAssertEqual(state.date, "2026-12-02")
     }

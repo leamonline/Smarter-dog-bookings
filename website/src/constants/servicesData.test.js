@@ -13,8 +13,7 @@ describe('approved customer service facts (#1073)', () => {
         expect(additionalServices.puppyIntro).toMatchObject({ title: 'Puppy Groom', price: 'From £38' });
     });
 
-    // The same figures as PRICING in the booking app (src/constants/salon.ts), except the
-    // large Puppy Groom, which PRICING still has as not offered.
+    // The same figures as PRICING in the booking app (src/constants/salon.ts).
     it('publishes the guide price for each dog size, and "From" is the lowest of them', () => {
         const { puppyIntro } = additionalServices;
         expect(Object.fromEntries([...services, puppyIntro].map(({ title, prices }) => [title, prices]))).toEqual({

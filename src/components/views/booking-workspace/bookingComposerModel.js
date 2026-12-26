@@ -43,8 +43,7 @@ export function availableServicesFor(dog) {
 
 /**
  * Most recent service for this dog, falling back to Full Groom — including
- * when the remembered service is no longer offered at the dog's current size
- * (a puppy grown into a large dog can't have another puppy groom).
+ * when the remembered service is not offered at the dog's current size.
  */
 export function defaultServiceFor(dog, lastServiceByDogId) {
   const last = lastServiceByDogId?.[dog?.id];
