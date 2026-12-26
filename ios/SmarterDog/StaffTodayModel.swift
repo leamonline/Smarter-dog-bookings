@@ -406,8 +406,8 @@ final class StaffTodayModel {
         case .clear:
             // Disappearance of an already known attempt is not clearance.
             result = terminalAttempts[bookingId] == nil ? .clear : .unknown
-        case .held(let reply, let canCancel):
-            await adoptContainment(reply, bookingId: bookingId, canCancel: canCancel)
+        case .held(let reply, let canCancel, let recovery):
+            await adoptContainment(reply, bookingId: bookingId, canCancel: canCancel, recovery: recovery)
             result = .held
         case .paid(let reply):
             await adoptContainment(reply, bookingId: bookingId)
@@ -419,15 +419,20 @@ final class StaffTodayModel {
         return result
     }
 
-    private func adoptContainment(_ reply: StaffTerminalReply, bookingId: String, canCancel: Bool = false) async {
-        guard case let .attempt(checkoutId, status, _, amountPence, _, _, _, _) = reply else { return }
+    private func adoptContainment(_ reply: StaffTerminalReply, bookingId: String, canCancel: Bool = false, recovery: TerminalRecovery? = nil) async {
+        guard case let .attempt(checkoutId, status, outcome, amountPence, _, _, _, _) = reply else { return }
         if let known = terminalAttempts[bookingId], known.checkoutId == checkoutId,
            known.phase == .paidTwice || (known.phase == .paid && status != "COMPLETED") { return }
-        if terminalAttempts[bookingId]?.checkoutId != checkoutId {
+        let previous = terminalAttempts[bookingId]
+        if previous?.phase == .paidTwice && status == "COMPLETED" && outcome != "already_paid" { return }
+        var context = recovery ?? previous?.recovery ?? .init()
+        context.refundRequired = context.refundRequired || previous?.recovery.refundRequired == true ||
+            previous?.phase == .paidTwice || outcome == "already_paid"
+        if previous?.checkoutId != checkoutId {
             terminalAttempts[bookingId] = StaffTerminalAttempt(checkoutId: checkoutId, bookingId: bookingId,
                 amount: Double(amountPence ?? 0) / 100, phase: .waiting, taken: nil)
         }
-        await absorb(reply, bookingId: bookingId, canCancel: canCancel)
+        await absorb(reply, bookingId: bookingId, canCancel: canCancel, recovery: context)
     }
 
     func sendToTerminal(_ row: StaffDayRow, amount: Double) async {
@@ -442,13 +447,24 @@ final class StaffTodayModel {
     func checkTerminalAgain(bookingId: String) async { await recheckTerminal(bookingId: bookingId, cancel: false) }
 
     private func recheckTerminal(bookingId: String, cancel: Bool) async {
-        if let terminal, let id = terminalAttempts[bookingId]?.checkoutId {
+        if let terminal, let attempt = terminalAttempts[bookingId], let id = attempt.checkoutId {
             let found = await terminal.containmentStatus(checkoutId: id, bookingId: bookingId, cancel: cancel)
             if terminalAttempts[bookingId]?.checkoutId == id {
                 switch found {
-                case .held(let reply, let canCancel): await adoptContainment(reply, bookingId: bookingId, canCancel: canCancel)
+                case .held(let reply, let canCancel, _): await adoptContainment(reply, bookingId: bookingId, canCancel: canCancel)
                 case .paid(let reply): await adoptContainment(reply, bookingId: bookingId)
                 default: break
+                }
+            }
+            // Only the primary checkout may be cancelled. Reconcile historical
+            // bound attempts by status and then reload the booking snapshot.
+            for other in attempt.recovery.otherCheckoutIds {
+                let result = await terminal.containmentStatus(checkoutId: other, bookingId: bookingId, cancel: false)
+                if case .paid(.attempt(let checkoutId, _, "already_paid", _, _, _, _, _)) = result,
+                   checkoutId == other, var current = terminalAttempts[bookingId], !current.recovery.refundRequired {
+                    current.recovery.refundRequired = true
+                    terminalAttempts[bookingId] = current
+                    showError(current.headline, retry: nil)
                 }
             }
         }
@@ -464,7 +480,7 @@ final class StaffTodayModel {
             guard case let .attempt(checkoutId, _, _, _, _, _, _, _) = item.reply else { continue }
             let known = terminalAttempts[bookingId]
             if known?.checkoutId == checkoutId && (known?.phase == .paid || known?.phase == .paidTwice) { continue }
-            await adoptContainment(item.reply, bookingId: bookingId, canCancel: item.canCancel)
+            await adoptContainment(item.reply, bookingId: bookingId, canCancel: item.canCancel, recovery: item.recovery)
             paymentChecks[bookingId] = .held
         }
     }
@@ -476,12 +492,18 @@ final class StaffTodayModel {
         _ reply: StaffTerminalReply,
         bookingId: String,
         canCancel: Bool = false,
+        recovery: TerminalRecovery,
         fold: ((StaffTerminalReply, StaffTerminalAttempt) -> StaffTerminalAttempt)? = nil
     ) async {
         guard let current = terminalAttempts[bookingId] else { return }
         var next = fold?(reply, current) ?? StaffTerminal.apply(reply, to: current, now: clock())
+        next.recovery = recovery
         next.canCancel = next.isOpen && canCancel
         terminalAttempts[bookingId] = next
+        if recovery.refundRequired && next.phase != .paidTwice {
+            if !current.recovery.refundRequired { showError(next.headline, retry: nil) }
+            return
+        }
         guard current.phase != next.phase else { return }
         switch next.phase {
         case .paid:

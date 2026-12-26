@@ -348,6 +348,23 @@ final class StaffTerminalTests: XCTestCase {
         XCTAssertTrue(model.terminalAttempt(for: "b1")?.isOpen == true)
     }
 
+    func testRefundWarningSurvivesOtherSettlementAndLiveReplacement() async throws {
+        let twice: StaffTerminalReply = .attempt(checkoutId: "older", status: "COMPLETED", outcome: "already_paid",
+            amountPence: 4700, takenPence: 4700)
+        let recovery = TerminalRecovery(otherCheckoutIds: ["historical"], refundRequired: true)
+        let terminal = FakeTerminal(script: [], containment: [.paid(twice), .paid(paidReply),
+            .held(heldReply, canCancel: true, recovery: recovery)])
+        let model = try await readyModel(terminal)
+        await model.checkPayment(bookingId: "b1")
+        await model.checkPayment(bookingId: "b1")
+        XCTAssertEqual(model.terminalAttempt(for: "b1")?.phase, .paidTwice)
+        await model.checkPayment(bookingId: "b1")
+        XCTAssertTrue(model.terminalAttempt(for: "b1")?.headline.contains("Refund one") == true)
+        await model.cancelTerminal(bookingId: "b1")
+        XCTAssertEqual(terminal.cancelled, 1)
+        XCTAssertEqual(terminal.statusReads, 1)
+    }
+
     func testStaleOpenReadDoesNotEraseVerifiedDoublePaymentWarning() async throws {
         let twice: StaffTerminalReply = .attempt(checkoutId: "c1", status: "COMPLETED", outcome: "already_paid",
             amountPence: 4700, takenPence: 4800)
@@ -387,13 +404,15 @@ final class StaffTerminalTests: XCTestCase {
     func testContainmentCancellationRequiresBoundOpenProviderState() async {
         let booking = "11111111-1111-4111-8111-111111111111"
         let checkout = "22222222-2222-4222-8222-222222222222"
-        let open = Data(#"{"ok":true,"bookingId":"11111111-1111-4111-8111-111111111111","checkoutId":"22222222-2222-4222-8222-222222222222","status":"UNRESOLVED","providerStatus":"IN_PROGRESS","canCancel":true,"holding":true,"paid":false,"finished":false,"expired":true,"amountPence":4700}"#.utf8)
-        guard case .held(_, let canCancel) = StaffTerminal.containmentStatus(status: 200, body: open, bookingId: booking, checkoutId: checkout) else {
+        let open = Data(#"{"ok":true,"bookingId":"11111111-1111-4111-8111-111111111111","checkoutId":"22222222-2222-4222-8222-222222222222","status":"UNRESOLVED","providerStatus":"IN_PROGRESS","canCancel":true,"refundRequired":true,"otherCheckoutIds":["33333333-3333-4333-8333-333333333333"],"holding":true,"paid":false,"finished":false,"expired":true,"amountPence":4700}"#.utf8)
+        guard case .held(_, let canCancel, let recovery) = StaffTerminal.containmentStatus(status: 200, body: open, bookingId: booking, checkoutId: checkout) else {
             return XCTFail("Expected existing unresolved payment")
         }
         XCTAssertTrue(canCancel)
+        XCTAssertTrue(recovery.refundRequired)
+        XCTAssertEqual(recovery.otherCheckoutIds, ["33333333-3333-4333-8333-333333333333"])
         let closed = Data(#"{"ok":true,"bookingId":"11111111-1111-4111-8111-111111111111","checkoutId":"22222222-2222-4222-8222-222222222222","status":"UNRESOLVED","providerStatus":"CANCELED","canCancel":true,"holding":true,"paid":false,"finished":false,"expired":true,"amountPence":4700}"#.utf8)
-        guard case .held(_, let closedCanCancel) = StaffTerminal.containmentStatus(status: 200, body: closed, bookingId: booking, checkoutId: checkout) else {
+        guard case .held(_, let closedCanCancel, _) = StaffTerminal.containmentStatus(status: 200, body: closed, bookingId: booking, checkoutId: checkout) else {
             return XCTFail("Cancellation does not release the hold")
         }
         XCTAssertFalse(closedCanCancel)

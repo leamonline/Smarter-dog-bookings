@@ -1,5 +1,15 @@
 # Migration history
 
+## Square Terminal recovery (#1606) — pending
+
+`20261226140000_square_terminal_recovery.sql` follows
+`20261224130000_square_terminal_containment.sql`. The service-only lookup RPCs
+can now return multiple rows per booking. Deploy the compatible Edge handler
+before applying the recovery migration. The earlier single-row handler rejects
+multi-row results. Keep automatic starts disabled throughout. Verify that a live
+replacement remains cancellable and a late duplicate still shows a refund warning.
+Rolling back the handler alone would break recovery for multi-attempt bookings.
+
 ## Square Terminal check-out (#1537) — staging applied 21 December 2026, production pending
 
 `20261218120000_square_terminal_checkouts.sql` adds `public.square_terminal_checkouts`

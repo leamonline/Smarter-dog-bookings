@@ -1,3 +1,4 @@
+import { terminalHeadline } from "../../engine/squareTerminal";
 import { describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useSquareTerminal, type TerminalAnswer } from "./useSquareTerminal";
@@ -243,6 +244,35 @@ describe("useSquareTerminal temporary containment", () => {
     act(() => result.current.dismiss(BOOKING));
     expect(result.current.attemptFor(BOOKING)?.phase).toEqual(PHASE_HELD);
     expect(await result.current.checkPayment(BOOKING)).toBe("unknown");
+  });
+
+  it("cancels only the live replacement and checks older linked attempts for duplicate payments", async () => {
+    const live = held("IN_PROGRESS", { otherCheckoutIds: [OTHER] });
+    const { invoke, calls } = scripted({
+      open: [open(live)], cancel: [held("CANCELED")],
+      status: [paid({ checkoutId: OTHER, outcome: "already_paid" })], find: [lookup(held("CANCELED"))],
+    });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.canCancel).toBe(true));
+    await act(async () => { await result.current.cancel(BOOKING); });
+    expect(calls.filter(c => c.checkoutId)).toEqual([
+      { action: "cancel", checkoutId: CHECKOUT }, { action: "status", checkoutId: OTHER },
+    ]);
+    const attempt = result.current.attemptFor(BOOKING)!;
+    expect(attempt.phase).toEqual(PHASE_HELD);
+    expect(terminalHeadline(attempt)).toMatch(/Refund one/);
+  });
+
+  it("preserves a duplicate warning across a different completed checkout", async () => {
+    const { invoke } = scripted({ find: [
+      lookup(paid({ outcome: "already_paid" })), lookup(paid({ checkoutId: OTHER })),
+    ] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke }));
+    await act(async () => {
+      await result.current.checkPayment(BOOKING);
+      await result.current.checkPayment(BOOKING);
+    });
+    expect(result.current.attemptFor(BOOKING)?.phase.kind).toBe("paidTwice");
   });
 
   it("shows verified paid-twice outcome when Square answers a recheck", async () => {

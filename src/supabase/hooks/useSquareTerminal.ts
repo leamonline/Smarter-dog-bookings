@@ -68,7 +68,9 @@ export async function invokeSquareTerminal(body: Record<string, unknown>): Promi
 }
 
 export type ContainmentCheck = "clear" | "held" | "paid" | "unknown";
-type ContainmentAttempt = TerminalAttempt & { canCancel?: boolean };
+type Recovery = { otherCheckoutIds?: string[]; refundRequired?: boolean };
+type ContainmentAttempt = TerminalAttempt & Recovery & { canCancel?: boolean };
+const checkoutIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface SquareTerminal {
   enabled: boolean;
@@ -100,17 +102,24 @@ export interface UseSquareTerminalOptions {
 // A fresh per-booking find is mandatory with a real connection, regardless
 // of the global open-list or config result. The exact containment contract
 // distinguishes old unsafe null results from an actual empty new lookup.
-function exactAttempt(raw: unknown, bookingId: string): { reply: TerminalReply; result: ContainmentCheck; canCancel: boolean } | null {
+function exactAttempt(raw: unknown, bookingId: string): { reply: TerminalReply; result: ContainmentCheck; canCancel: boolean; recovery?: Recovery } | null {
   if (!raw || typeof raw !== "object") return null;
   const row = raw as Record<string, unknown>;
   if (row.ok !== true || row.bookingId !== bookingId ||
       typeof row.checkoutId !== "string" ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(row.checkoutId) ||
+      !checkoutIdPattern.test(row.checkoutId) ||
       typeof row.amountPence !== "number" || !Number.isInteger(row.amountPence) || row.amountPence <= 0) return null;
   const reply = readTerminalReply(200, row);
   if (reply.kind !== "attempt") return null;
   if (row.holding === true && row.status === "UNRESOLVED" && row.paid === false && row.finished === false) {
-    return { reply, result: "held", canCancel: row.canCancel === true && ["PENDING", "IN_PROGRESS"].includes(String(row.providerStatus)) };
+    const otherCheckoutIds = Array.isArray(row.otherCheckoutIds)
+      ? row.otherCheckoutIds.filter(id => typeof id === "string" && id !== row.checkoutId && checkoutIdPattern.test(id))
+      : undefined;
+    return {
+      reply, result: "held",
+      recovery: { otherCheckoutIds, refundRequired: row.refundRequired === true },
+      canCancel: row.canCancel === true && ["PENDING", "IN_PROGRESS"].includes(String(row.providerStatus)),
+    };
   }
   if (row.holding === false && row.status === "COMPLETED" && row.paid === true && row.finished === true &&
       typeof row.takenPence === "number" && Number.isInteger(row.takenPence) && row.takenPence > 0 &&
@@ -132,15 +141,27 @@ export function useSquareTerminal({
     const activeGenerations = generations.current;
     return () => { mounted.current = false; activeGenerations.clear(); };
   }, []);
-  const adopt = useCallback((bookingId: string, reply: TerminalReply, canCancel = false) => {
+  const adopt = useCallback((bookingId: string, reply: TerminalReply, canCancel = false, recovery?: Recovery) => {
     const current = attemptsRef.current[bookingId];
     // A delayed list/status read cannot erase a verified payment or refund warning
     // for this exact checkout. A different attempt still needs reconciliation.
     if (current && reply.kind === "attempt" && current.checkoutId === reply.checkoutId &&
         (current.phase.kind === "paidTwice" || (current.phase.kind === "paid" && reply.status !== "COMPLETED"))) return;
-    const next = {...applyTerminalReply(current ?? newTerminalAttempt(bookingId, 0), reply), canCancel};
+    if (current?.phase.kind === "paidTwice" && reply.kind === "attempt" &&
+        reply.status === "COMPLETED" && reply.outcome !== "already_paid") return;
+    const sameCheckout = reply.kind === "attempt" && current?.checkoutId === reply.checkoutId;
+    const updated = applyTerminalReply(sameCheckout ? current : newTerminalAttempt(bookingId, 0), reply);
+    const next = {
+      ...updated, canCancel,
+      otherCheckoutIds: recovery?.otherCheckoutIds ?? (sameCheckout ? current?.otherCheckoutIds : undefined),
+      refundRequired: !!(recovery?.refundRequired || current?.refundRequired || updated.phase.kind === "paidTwice"),
+    };
     attemptsRef.current = {...attemptsRef.current,[bookingId]:next};
     if (mounted.current) setAttempts(attemptsRef.current);
+    if (next.refundRequired && next.phase.kind !== "paidTwice") {
+      if (!current?.refundRequired) callbacks.current.onNotice?.(next, terminalHeadline(next));
+      return;
+    }
     if (current?.phase.kind === next.phase.kind && current.checkoutId === next.checkoutId) return;
     if (next.phase.kind === "paid" || next.phase.kind === "paidTwice") callbacks.current.onSettled?.(next, terminalHeadline(next));
     else if (next.phase.kind === "timedOut" || next.phase.kind === "unknown") callbacks.current.onNotice?.(next, terminalHeadline(next));
@@ -161,7 +182,7 @@ export function useSquareTerminal({
     }
     const exact=exactAttempt(row.attempt,bookingId);
     if (!exact) return "unknown";
-    adopt(bookingId,exact.reply,exact.canCancel);
+    adopt(bookingId,exact.reply,exact.canCancel,exact.recovery);
     return exact.result;
   },[invoke,active,adopt]);
   const refresh=useCallback(async()=>{
@@ -173,7 +194,7 @@ export function useSquareTerminal({
       const bookingId=raw?.bookingId;
       if(typeof bookingId!=="string")continue;
       const exact=exactAttempt(raw,bookingId);
-      if(exact?.result==="held")adopt(bookingId,exact.reply,exact.canCancel);
+      if(exact?.result==="held")adopt(bookingId,exact.reply,exact.canCancel,exact.recovery);
     }
   },[invoke,active,adopt]);
   useEffect(()=>{
@@ -185,12 +206,29 @@ export function useSquareTerminal({
   },[invoke,active,refresh]);
   const recheck=useCallback(async(bookingId:string,action:"status"|"cancel"="status")=>{
     if(!invoke||!active)return;
-    const id=attemptsRef.current[bookingId]?.checkoutId;
+    const attempt = attemptsRef.current[bookingId];
+    const id = attempt?.checkoutId;
     if(id){
       try {const {status,body}=await invoke({action,checkoutId:id});
         const exact=status===200?exactAttempt(body,bookingId):null;
-        if(exact?.reply.kind==="attempt"&&exact.reply.checkoutId===id&&attemptsRef.current[bookingId]?.checkoutId===id)adopt(bookingId,exact.reply,exact.canCancel);
+        if(exact?.reply.kind==="attempt"&&exact.reply.checkoutId===id&&attemptsRef.current[bookingId]?.checkoutId===id)adopt(bookingId,exact.reply,exact.canCancel,exact.recovery);
       } catch { /* retain unresolved row; a failed read does not release it */ }
+    }
+    // A cancel applies only to the selected checkout. Older bound attempts
+    // can settle late, so check each by ID before reloading the snapshot.
+    for (const checkoutId of attempt?.otherCheckoutIds ?? []) {
+      try {
+        const { status, body } = await invoke({ action: "status", checkoutId });
+        const exact = status === 200 ? exactAttempt(body, bookingId) : null;
+        if (exact?.reply.kind === "attempt" && exact.reply.checkoutId === checkoutId &&
+            exact.result === "paid" && exact.reply.outcome === "already_paid") {
+          const current = attemptsRef.current[bookingId];
+          const warning = { ...current, refundRequired: true };
+          attemptsRef.current = { ...attemptsRef.current, [bookingId]: warning };
+          if (mounted.current) setAttempts(attemptsRef.current);
+          if (!current.refundRequired) callbacks.current.onNotice?.(warning, terminalHeadline(warning));
+        }
+      } catch { /* preserve the hold on an unavailable status */ }
     }
     await checkPayment(bookingId);
   },[invoke,active,adopt,checkPayment]);

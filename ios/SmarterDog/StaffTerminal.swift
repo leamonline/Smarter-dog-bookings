@@ -40,6 +40,7 @@ struct StaffTerminalAttempt: Equatable, Sendable {
     var taken: Double?
     /// A bound existing checkout is known open; cancelling never clears the hold.
     var canCancel: Bool = false
+    var recovery = TerminalRecovery()
 
     var isOpen: Bool {
         switch phase {
@@ -50,7 +51,10 @@ struct StaffTerminalAttempt: Equatable, Sendable {
 
     /// The one line under the dog's name while this attempt is on screen.
     var headline: String {
-        switch phase {
+        if recovery.refundRequired && phase != .paidTwice {
+            return "Paid twice. Refund one payment in Square." + (isOpen ? " Another payment is unresolved." : "")
+        }
+        return switch phase {
         case .waiting: "Waiting for card on the Terminal… \(StaffCheckout.money(amount))"
         case .cancelling: "Taking it off the Terminal…"
         case .paid: "Paid \(StaffCheckout.money(taken ?? amount)) by card on the Terminal"
@@ -110,12 +114,18 @@ struct StaffOpenTerminalPayment: Equatable, Sendable {
     let bookingId: String
     let reply: StaffTerminalReply
     var canCancel: Bool = false
+    var recovery = TerminalRecovery()
+}
+
+struct TerminalRecovery: Equatable, Sendable {
+    var otherCheckoutIds: [String] = []
+    var refundRequired = false
 }
 
 /// Temporary containment: only the exact new recovery contract can clear a payment.
 enum StaffTerminalContainment: Equatable, Sendable {
     case clear
-    case held(StaffTerminalReply, canCancel: Bool = false)
+    case held(StaffTerminalReply, canCancel: Bool = false, recovery: TerminalRecovery = .init())
     case paid(StaffTerminalReply)
     case unknown
 }
@@ -176,13 +186,17 @@ enum StaffTerminal {
         let finished: Bool?
         let canCancel: Bool?
         let providerStatus: String?
+        let otherCheckoutIds: [String]?
+        let refundRequired: Bool?
         var exactContainment: StaffTerminalContainment {
             guard ok == true, let checkoutId, UUID(uuidString: checkoutId) != nil,
                   let bookingId, UUID(uuidString: bookingId) != nil,
                   let amountPence, amountPence > 0,
                   let attempt else { return .unknown }
             if status == "UNRESOLVED", holding == true, paid == false, finished == false, expired == true {
-                return .held(attempt, canCancel: canCancel == true && ["PENDING", "IN_PROGRESS"].contains(providerStatus ?? ""))
+                let others = (otherCheckoutIds ?? []).filter { $0 != checkoutId && UUID(uuidString: $0) != nil }
+                return .held(attempt, canCancel: canCancel == true && ["PENDING", "IN_PROGRESS"].contains(providerStatus ?? ""),
+                             recovery: TerminalRecovery(otherCheckoutIds: others, refundRequired: refundRequired == true))
             }
             if status == "COMPLETED", holding == false, paid == true, finished == true,
                let takenPence, takenPence > 0, let outcome,
@@ -299,8 +313,8 @@ enum StaffTerminal {
     static func containmentOpen(status: Int, body: Data) -> [StaffOpenTerminalPayment] {
         guard status == 200, let decoded = try? JSONDecoder().decode(OpenReply.self, from: body) else { return [] }
         return decoded.attempts.compactMap { row in
-            guard let bookingId = row.bookingId, case .held(let reply, let canCancel) = row.exactContainment else { return nil }
-            return StaffOpenTerminalPayment(bookingId: bookingId, reply: reply, canCancel: canCancel)
+            guard let bookingId = row.bookingId, case .held(let reply, let canCancel, let recovery) = row.exactContainment else { return nil }
+            return StaffOpenTerminalPayment(bookingId: bookingId, reply: reply, canCancel: canCancel, recovery: recovery)
         }
     }
 

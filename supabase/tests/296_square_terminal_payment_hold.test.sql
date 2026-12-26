@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(57);
+select plan(61);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -211,8 +211,26 @@ select results_eq(
 -- A replacement admitted by the old system before containment is possible.
 create temp table younger_replacement as
   select pg_temp.historical_attempt('29600000-0000-4000-8000-000000000035',4600,'dev',null) as id;
-select is((select id from public.find_square_terminal_containment_attempt('29600000-0000-4000-8000-000000000035')),
-  (select id from aged_with_error), 'oldest uncertain row wins over younger replacement');
+select public.record_square_terminal_checkout((select id from younger_replacement), 'sq_live', 'IN_PROGRESS', '', null, '');
+select is((select count(*) from public.find_square_terminal_containment_attempt('29600000-0000-4000-8000-000000000035')),
+  2::bigint, 'both the historical hold and live replacement are discoverable');
+select is((select count(*) from public.list_square_terminal_containment_attempts()
+  where booking_id='29600000-0000-4000-8000-000000000035'),
+  2::bigint, 'open listing keeps both attempts');
+
+-- The replacement settles first, then the older checkout charges too.
+create temp table first_paid as
+  select pg_temp.historical_attempt('29600000-0000-4000-8000-000000000036',4500,'dev',null) as id;
+select public.record_square_terminal_checkout((select id from first_paid), 'sq_first', 'COMPLETED', 'pay_first', 4500, '');
+select is(public.record_square_terminal_checkout((select id from aged_empty_error),
+  'sq_age_empty', 'COMPLETED', 'pay_duplicate', 4500, '')->>'outcome',
+  'already_paid', 'the older payment is a duplicate');
+select is((select id from public.find_square_terminal_containment_attempt('29600000-0000-4000-8000-000000000036')
+  where outcome='already_paid'), (select id from aged_empty_error), 'find preserves the older refund warning');
+select pg_temp.historical_attempt('29600000-0000-4000-8000-000000000036',4500,'dev',null);
+select is((select count(*) from public.list_square_terminal_containment_attempts()
+  where booking_id='29600000-0000-4000-8000-000000000036' and outcome='already_paid'),
+  1::bigint, 'a simultaneous hold does not mask the refund warning');
 
 -- Non-COMPLETED record calls must not revert or overwrite an expired FAILED row.
 select public.record_square_terminal_checkout(
@@ -253,8 +271,8 @@ update public.square_terminal_checkouts set created_at=now()-interval '11 minute
 update public.bookings set status='Completed' where id='29600000-0000-4000-8000-000000000040';
 select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000040')$$, 'P0001','A Terminal payment is unresolved. Do not take another payment until the provider confirms the outcome.',
   'leaving Ready for collection does not release the hold');
-select is((select id from public.find_square_terminal_containment_attempt('29600000-0000-4000-8000-000000000035')),
-  (select id from younger_replacement), 'unresolved replacement takes precedence over completed older payment');
+select is((select id from public.find_square_terminal_containment_attempt('29600000-0000-4000-8000-000000000035') where status <> 'COMPLETED'),
+  (select id from younger_replacement), 'unresolved replacement remains visible after older payment completes');
 select is((select id from public.list_square_terminal_containment_attempts() where booking_id='29600000-0000-4000-8000-000000000035'),
   (select id from younger_replacement), 'open listing also chooses unresolved replacement');
 select is((select count(*) from public.find_square_terminal_containment_attempt('29600000-0000-4000-8000-000000000031')),

@@ -119,7 +119,7 @@ export interface AdminClientLike {
     args: Record<string, unknown>,
   ): Promise<{ data: unknown; error: RpcError }>;
   readAttempt(id: string): Promise<{ data: AttemptRow | null; error: RpcError }>;
-  latestAttempt(bookingId: string): Promise<{ data: AttemptRow | null; error: RpcError }>;
+  bookingAttempts(bookingId: string): Promise<{ data: AttemptRow[] | null; error: RpcError }>;
   openAttempts(): Promise<{ data: AttemptRow[] | null; error: RpcError }>;
 }
 
@@ -157,9 +157,8 @@ const defaultDeps: TerminalDeps = {
           .select(ATTEMPT_COLUMNS)
           .eq("id", id)
           .maybeSingle() as unknown as Promise<{ data: AttemptRow | null; error: RpcError }>,
-      latestAttempt: (bookingId) =>
-        client.rpc("find_square_terminal_containment_attempt", { p_booking_id: bookingId })
-          .maybeSingle() as unknown as Promise<{ data: AttemptRow | null; error: RpcError }>,
+      bookingAttempts: (bookingId) =>
+        client.rpc("find_square_terminal_containment_attempt", { p_booking_id: bookingId }) as unknown as Promise<{ data: AttemptRow[] | null; error: RpcError }>,
       openAttempts: () =>
         client.rpc("list_square_terminal_containment_attempts") as unknown as Promise<
           { data: AttemptRow[] | null; error: RpcError }
@@ -221,6 +220,28 @@ function isHoldingAttempt(row: AttemptRow): boolean {
 function rowView(row: AttemptRow) {
   return view(row as unknown as Record<string, unknown>, row.id);
 }
+// The partial unique index permits one open checkout, but any number of
+// previously closed checkouts can still settle. Keep the legacy single row
+// actionable and expose the remaining bound IDs for status reads only.
+function recoveryView(rows: AttemptRow[]) {
+  const held = rows.filter(isHoldingAttempt);
+  const bound = held.filter(row => row.square_checkout_id);
+  const duplicate = rows.find(row => row.status === "COMPLETED" && row.outcome === "already_paid");
+  const primary = bound.find(row => canRequestCancel(row.status) || row.status === "CANCEL_REQUESTED")
+    ?? bound[0] ?? held[0] ?? duplicate ?? rows[0];
+  if (!primary) return null;
+  return {
+    ...rowView(primary),
+    otherCheckoutIds: bound.filter(row => row.id !== primary.id).map(row => row.id),
+    refundRequired: !!duplicate,
+  };
+}
+
+function verifiedCompletion(result: TerminalCheckoutResult) {
+  return result.status === "COMPLETED" && !!result.paymentId &&
+    Number.isInteger(result.amountPence) && (result.amountPence ?? 0) > 0;
+}
+
 export function createSquareTerminalHandler(deps: TerminalDeps = defaultDeps) {
   return async function handleSquareTerminal(req: Request): Promise<Response> {
     if (req.method === "OPTIONS") {
@@ -263,23 +284,20 @@ export function createSquareTerminalHandler(deps: TerminalDeps = defaultDeps) {
     if (body.action === "open") {
       const open = await admin.openAttempts();
       if (open.error || !open.data) return json(req, { ok: false, reason: "could not read the card payments" }, 500);
-      return json(req, { ok: true, attempts: open.data.filter(isHoldingAttempt).map(rowView) });
+      const groups = Map.groupBy(open.data, row => row.booking_id);
+      const attempts = Array.from(groups.values(), recoveryView).filter(row => row?.holding);
+      return json(req, { ok: true, attempts });
     }
 
-    if (body.action === "find") {
-      const latest = await admin.latestAttempt(body.bookingId);
-      if (latest.error) return json(req, { ok: false, reason: "could not read the card payment" }, 500);
-      return json(req, { ok: true, bookingId: body.bookingId, containment: true, attempt: latest.data ? rowView(latest.data) : null });
-    }
-
-    // Containment disables all new automatic starts, even on a stale client.
-    // A known unresolved booking returns its existing attempt, not a refusal
-    // that could falsely suggest another payment is safe.
-    if (body.action === "start") {
-      const latest = await admin.latestAttempt(body.bookingId);
-      if (latest.error) return json(req, { ok: false, reason: "could not read the card payment" }, 500);
-      if (latest.data && isHoldingAttempt(latest.data)) return json(req, rowView(latest.data));
-      if (latest.data?.status === "COMPLETED") return json(req, rowView(latest.data));
+    if (body.action === "find" || body.action === "start") {
+      const history = await admin.bookingAttempts(body.bookingId);
+      if (history.error || !history.data) return json(req, { ok: false, reason: "could not read the card payment" }, 500);
+      const attempt = recoveryView(history.data);
+      if (body.action === "find") {
+        return json(req, { ok: true, bookingId: body.bookingId, containment: true, attempt });
+      }
+      // Stale start requests may recover a payment but never dispatch one.
+      if (attempt) return json(req, attempt);
       return json(req, { ok: false, reason: "the card Terminal is switched off" }, 403);
     }
 
@@ -299,14 +317,22 @@ export function createSquareTerminalHandler(deps: TerminalDeps = defaultDeps) {
     if (first.id !== row.square_checkout_id || !first.status) return json(req, rowView(row));
     let fresh = first;
     if (body.action === "cancel" && canRequestCancel(first.status)) {
-      await deps.cancel(row.square_checkout_id);
-      fresh = await deps.get(row.square_checkout_id);
-      if (fresh.id !== row.square_checkout_id || !fresh.status) return json(req, rowView(row));
+      const canceled = await deps.cancel(row.square_checkout_id);
+      const bound = canceled.id === row.square_checkout_id;
+      if (bound && (canceled.status === "CANCELED" || canceled.status === "FAILED" || verifiedCompletion(canceled))) {
+        fresh = canceled;
+      } else {
+        fresh = await deps.get(row.square_checkout_id);
+        if (fresh.id !== row.square_checkout_id || !fresh.status) {
+          // A confirmed request is still a hold, but must not offer a second cancel.
+          if (!bound || canceled.status !== "CANCEL_REQUESTED") return json(req, rowView(row));
+          fresh = canceled;
+        }
+      }
     }
     // The existing shared adapter verifies the linked Payment total; retain
     // the database's immutable binding and settlement checks.
-    if (fresh.status === "COMPLETED" &&
-        (!fresh.paymentId || !Number.isInteger(fresh.amountPence) || (fresh.amountPence ?? 0) <= 0)) {
+    if (fresh.status === "COMPLETED" && !verifiedCompletion(fresh)) {
       return json(req, rowView(row));
     }
     const recorded = await record(admin, row.id, fresh);
