@@ -187,7 +187,7 @@ describe("control styling", () => {
   it("uses a border that reaches 3:1 on white, not the old 1.2:1 slate-200", () => {
     render(<Input aria-label="Name" />);
     const classes = cls(screen.getByLabelText("Name"));
-    expect(classes).toContain("border-control-border");
+    expect(classes).toContain("border-ink-muted");
     expect(classes).not.toContain("border-slate-200");
   });
 
@@ -212,7 +212,7 @@ describe("control styling", () => {
     render(<Input aria-label="Name" invalid />);
     const classes = cls(screen.getByLabelText("Name"));
     expect(classes).toContain("border-brand-coral-dark");
-    expect(classes).not.toContain("border-control-border");
+    expect(classes).not.toContain("border-ink-muted");
   });
 
   it("greys out like Button when disabled, rather than just fading", () => {
@@ -279,6 +279,6 @@ describe("control styling", () => {
     const classes = cls(screen.getByLabelText("Name"));
     expect(classes).toContain("w-20");
     expect(classes).toContain("text-right");
-    expect(classes).toContain("border-control-border");
+    expect(classes).toContain("border-ink-muted");
   });
 });
