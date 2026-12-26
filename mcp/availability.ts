@@ -82,6 +82,8 @@ export function eligibleServicesForDog(
       const pricing = computeBookingPricing({
         service: service.id,
         size: dog.size!,
+        // Only the base service price is read here, and that has no date rule.
+        bookingDate: null,
         customPrice,
         configPricing,
       });
