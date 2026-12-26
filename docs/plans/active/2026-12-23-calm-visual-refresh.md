@@ -1,9 +1,9 @@
 # Calm visual refresh
 
-Status: Active (steps 1 to 8 live; step 9, the website Support page, in review)
+Status: Active (steps 1 to 9 live; one open question left)
 Issue: [#1593](https://github.com/leamonline/Smarter-dog-bookings/issues/1593)
 Base: `main` at `3e8295c`
-Last verified: 2026-12-24
+Last verified: 2026-12-26
 Owners: `src/calm-look.css`, `src/hooks/useCalmLook.js`, `src/components/ui/**`, `src/components/dev/DesignReference.jsx`, `docs/ux/**`
 Dependencies: None. #1537 (Square Terminal), which step 5 builds on, has merged
 Related requirements: `REQ-A11Y-001`
@@ -221,6 +221,11 @@ are unchanged.
 - Help with the app, account and privacy follow as one document, then hours
   and address. The wording is unchanged apart from the shorter heading and the
   note that there is no phone line.
+
+### Step 10: design decisions note
+
+- [design-decisions.md](../../ux/design-decisions.md) keeps the owner's choices and
+  reasons in one place, so they outlast this plan.
 
 ## Security/privacy considerations
 
