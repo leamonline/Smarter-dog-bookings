@@ -1,15 +1,18 @@
 -- A historical staff check is not evidence of a refund. Preserve the original
 -- payment and outcome, and record a separate attestation per duplicate charge.
+-- Idempotent: a second run changes nothing and keeps recorded confirmations.
 alter table public.square_terminal_checkouts
-  add column refund_confirmed_at timestamptz,
-  add column refund_confirmed_by uuid,
+  add column if not exists refund_confirmed_at timestamptz,
+  add column if not exists refund_confirmed_by uuid,
+  drop constraint if exists square_terminal_refund_confirmation_valid;
+alter table public.square_terminal_checkouts
   add constraint square_terminal_refund_confirmation_valid check (
     (refund_confirmed_at is null and refund_confirmed_by is null)
     or (refund_confirmed_at is not null and refund_confirmed_by is not null
         and status = 'COMPLETED' and outcome is not distinct from 'already_paid')
   );
 
-create function public.confirm_square_terminal_refund(p_checkout_id uuid, p_staff_user_id uuid)
+create or replace function public.confirm_square_terminal_refund(p_checkout_id uuid, p_staff_user_id uuid)
 returns boolean
 language sql security definer set search_path = ''
 as $$
@@ -38,7 +41,7 @@ $$;
 
 -- Guard the stored transition even when a stale webhook or another session
 -- read the checkout before the cancellation. UPDATE RETURNING sees the guard.
-create function public.preserve_square_terminal_cancel_request()
+create or replace function public.preserve_square_terminal_cancel_request()
 returns trigger language plpgsql set search_path = ''
 as $$
 begin
@@ -47,6 +50,7 @@ begin
 end;
 $$;
 revoke execute on function public.preserve_square_terminal_cancel_request() from public, anon, authenticated;
+drop trigger if exists preserve_square_terminal_cancel_request on public.square_terminal_checkouts;
 create trigger preserve_square_terminal_cancel_request
 before update of status on public.square_terminal_checkouts
 for each row when (old.status = 'CANCEL_REQUESTED' and new.status in ('PENDING', 'IN_PROGRESS'))
