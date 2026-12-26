@@ -9,6 +9,8 @@ import {
   readTerminalReply,
   shouldPollTerminal,
   terminalHeadline,
+  terminalStripNote,
+  type TerminalPhase,
   toPence,
   type TerminalAttempt,
 } from "./squareTerminal";
@@ -200,5 +202,24 @@ describe("applyTerminalCancelReply", () => {
     expect(applyTerminalCancelReply(cancelling, attemptReply("PENDING")).phase.kind).toBe("unknown");
     expect(applyTerminalCancelReply(cancelling, { kind: "unknown" }).phase.kind).toBe("unknown");
     expect(applyTerminalCancelReply(cancelling, { kind: "refused", message: "Sign in again." }).phase.kind).toBe("unknown");
+  });
+});
+
+describe("the note on a closed card", () => {
+  const at = (phase: TerminalPhase) =>
+    terminalStripNote({ ...newTerminalAttempt(BOOKING, 42), phase });
+
+  it("says where the payment is, and marks what staff must act on", () => {
+    expect(at({ kind: "waiting" })).toEqual({ text: "Card on the Terminal", check: false });
+    expect(at({ kind: "cancelling" })).toEqual({ text: "Card on the Terminal", check: false });
+    expect(at({ kind: "timedOut", holdExpiresAt: null, expired: true })?.check).toBe(true);
+    expect(at({ kind: "unknown" })).toEqual({ text: "Check the Terminal", check: true });
+    expect(at({ kind: "paidTwice" })).toEqual({ text: "Paid twice: refund one", check: true });
+  });
+
+  it("says nothing once the payment is over, or when there is none", () => {
+    expect(at({ kind: "paid" })).toBeNull();
+    expect(at({ kind: "notTaken", reason: "Cancelled. Nothing was taken." })).toBeNull();
+    expect(terminalStripNote(null)).toBeNull();
   });
 });

@@ -39,6 +39,19 @@ main:has(.day-wallet-frame[data-lifted="true"]) [data-wallet-background] { visib
    the strip in the queue and the drawer beside the whole list. */
 .staff-unfolded .today-queue { max-width: none; gap: 0.75rem; }
 .staff-unfolded .wallet-appointment[data-lifted="false"] { --queue-card-bg: white; }
+/* The figures and notices keep to the queue's column, so the open booking can
+   use the whole height of the other one. The width matches the grid below. */
+.today-queue > [data-wallet-background]:has(~ div .day-wallet-stack[data-split="true"]) {
+  &:not(.contents), &.contents > * {
+    width: min((100% - 0.875rem) * 0.6, 100% - 20.875rem);
+  }
+}
+/* Messages sit over the queue, never over the open booking or its payment. */
+:root:has(.day-wallet-stack[data-split="true"]) [data-toasts] {
+  right: auto;
+  left: 1.5rem;
+  align-items: flex-start;
+}
 .day-wallet-stack[data-split="true"] {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr);
@@ -69,6 +82,7 @@ main:has(.day-wallet-frame[data-lifted="true"]) [data-wallet-background] { visib
       grid-row: 1 / -1;
       position: sticky;
       top: 0.5rem;
+      margin-top: calc(-1 * var(--wallet-split-rise, 0px));
       background: white;
       border-radius: 1rem;
       overflow: hidden;

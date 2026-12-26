@@ -14,17 +14,14 @@ import { Button } from "../ui/Button.jsx";
 import { ConfirmDialog } from "../shared/ConfirmDialog.jsx";
 import { useToast } from "../../contexts/ToastContext.jsx";
 import { friendlySaveError } from "../../utils/friendlyError";
-import { CalendarDays, PawPrint, MessageCircle, Mail, ShieldAlert } from "lucide-react";
+import { CalendarDays, PawPrint, MessageCircle, Plus, ShieldAlert } from "lucide-react";
 import { BOOKING_STATUS } from "../../constants/salon";
 import { lastVisitEntries } from "../../engine/repeatBooking";
 import { isOnlineBookableDog } from "../../engine/nextAvailableSlot";
 import { useNextAvailableSlot } from "../../supabase/hooks/useNextAvailableSlot";
-import {
-  SALON_PHONE_DISPLAY,
-  SALON_WHATSAPP_URL,
-  SALON_EMAIL,
-  SALON_EMAIL_HREF,
-} from "../../constants/salonContact.ts";
+import { SALON_WHATSAPP_URL } from "../../constants/salonContact.ts";
+import { daysBetween, splitAppointments, timeSince } from "../../engine/customerAppointments";
+import { useOnScreen } from "../../hooks/useOnScreen";
 import {
   SALON_PRIVACY_URL,
   SALON_TERMS_URL,
@@ -204,19 +201,15 @@ export function CustomerDashboard({
 
   const today = toDateStr(new Date());
 
-  const upcomingBookings = useMemo(() =>
-    bookings.filter(b => b.bookingDate >= today &&
-      b.status !== BOOKING_STATUS.CANCELLED && b.status !== BOOKING_STATUS.NO_SHOW)
-      .sort((a, b) => a.bookingDate.localeCompare(b.bookingDate) || a.slot.localeCompare(b.slot)),
-    [bookings, today]
+  const { upcoming: upcomingBookings, past: pastBookings } = useMemo(
+    () => splitAppointments([...bookings, ...olderBookings], today),
+    [bookings, olderBookings, today],
   );
 
-  const pastBookings = useMemo(() =>
-    [...bookings.filter(b => b.bookingDate < today), ...olderBookings]
-      .filter(b => b.status !== BOOKING_STATUS.CANCELLED)
-      .sort((a, b) => b.bookingDate.localeCompare(a.bookingDate) || b.slot.localeCompare(a.slot)),
-    [bookings, olderBookings, today]
-  );
+  // The page's own booking button. While it is in view the phone's floating
+  // copy of it stays away. 80px is that bar's height.
+  const [bookAction, setBookAction] = useState(null);
+  const bookActionVisible = useOnScreen(bookAction, 80);
 
   // Status line — shown beneath the welcome tagline ONLY when there's no
   // upcoming booking, so it doesn't repeat the BookingCard (the single
@@ -229,11 +222,8 @@ export function CustomerDashboard({
     const last = pastBookings[0];
     const lastDog = last.dog?.name || dogs[0]?.name || "your pup";
     const lastDate = new Date(last.bookingDate + "T00:00:00");
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const daysAgo = Math.round((today - lastDate) / 86400000);
-    const weeksAgo = Math.max(1, Math.round(daysAgo / 7));
     const friendlyDate = lastDate.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-    if (daysAgo >= OVERDUE_DAYS) {
+    if (daysBetween(last.bookingDate, today) >= OVERDUE_DAYS) {
       return {
         tone: "amber",
         text: `${lastDog}'s last groom was ${friendlyDate} — due for another?`,
@@ -241,9 +231,9 @@ export function CustomerDashboard({
     }
     return {
       tone: "mute",
-      text: `${lastDog}'s last groom was ${weeksAgo} ${weeksAgo === 1 ? "week" : "weeks"} ago.`,
+      text: `${lastDog}'s last groom was ${timeSince(last.bookingDate, today)}.`,
     };
-  }, [upcomingBookings, pastBookings, dogs]);
+  }, [upcomingBookings, pastBookings, dogs, today]);
 
   // Pre-compute "last groom" per dog for DogsSection.
   const lastGroomByDog = useMemo(() => {
@@ -302,8 +292,8 @@ export function CustomerDashboard({
             <img src="/app/logos/smarter-dog-lockup-black.svg" alt="Smarter Dog Grooming" />
           </a>
           <div className="portal-topnav-links">
-            <a className="portal-topnav-link--hide-sm" href="https://smarterdog.co.uk/#services" target="_blank" rel="noopener noreferrer">Services</a>
-            <a className="portal-topnav-link--hide-sm" href="https://smarterdog.co.uk/#faq" target="_blank" rel="noopener noreferrer">FAQ</a>
+            <a className="portal-topnav-link--hide-sm" href="https://smarterdog.co.uk/services" target="_blank" rel="noopener noreferrer">Services</a>
+            <a className="portal-topnav-link--hide-sm" href="https://smarterdog.co.uk/faq" target="_blank" rel="noopener noreferrer">FAQ</a>
             <a className="portal-topnav-link--hide-sm" href="https://smarterdog.co.uk/houndsly" target="_blank" rel="noopener noreferrer">Houndsly</a>
             <button type="button" onClick={requestSignOut}>Sign out</button>
           </div>
@@ -400,7 +390,9 @@ export function CustomerDashboard({
           )}
 
           {/* Booking card — single source of truth for the next-action block. */}
+          <CustomerWaitlist upcoming={upcomingBookings} key={humanRecord.id} humanId={humanRecord.id} dogs={dogs}>
           <BookingCard
+            bookActionRef={setBookAction}
             humanId={humanRecord.id}
             upcomingBookings={upcomingBookings}
             visitBookings={bookings}
@@ -413,21 +405,41 @@ export function CustomerDashboard({
             onChooseSlot={(slot) => navigate(`/new?${new URLSearchParams({ date: slot.date, time: slot.dropOffTime })}`)}
             nextSlotDogName={nextSlotDog?.name}
           />
-
-          <CustomerWaitlist upcoming={upcomingBookings} key={humanRecord.id} humanId={humanRecord.id} dogs={dogs} />
+          </CustomerWaitlist>
           {upcomingBookings.length > 0 && (
+            <div className="portal-section--full portal-after-bookings">
+            <Button
+              ref={setBookAction}
+              variant="ghost"
+              className="min-h-11 max-w-full whitespace-normal!"
+              iconLeft={<Plus size={18} aria-hidden="true" className="shrink-0" />}
+              onClick={handleBook}
+            >
+              Book another groom
+            </Button>
             <Button
               variant="link"
-              className="portal-section--full min-h-11 whitespace-normal! text-brand-cyan! hover:text-brand-cyan-dark!"
+              className="min-h-11 whitespace-normal! text-brand-cyan! hover:text-brand-cyan-dark!"
               iconLeft={<CalendarDays size={18} aria-hidden="true" className="shrink-0" />}
               onClick={() => setShowCalendarModal(true)}
             >
               Sync all appointments to your calendar
             </Button>
+            </div>
           )}
 
-          {/* Three-column row: My details | My dogs | Trusted humans */}
+          {/* Three-column row: My dogs | My details | Trusted humans */}
           <div className="portal-section--full portal-trio">
+            <DogsSection
+              dogs={dogs}
+              lastGroomByDog={lastGroomByDog}
+              humanId={humanRecord?.id}
+              dataLoaded={loaded.dogs}
+              onBook={handleBook}
+              onDogUpdated={updateDog}
+              onDogAdded={addDog}
+            />
+
             <MyDetailsCard
               editing={editing}
               setEditing={handleSetEditing}
@@ -441,16 +453,6 @@ export function CustomerDashboard({
               onAddressChange={handleAddressChange}
               onSave={handleSave}
               onCancel={handleCancel}
-            />
-
-            <DogsSection
-              dogs={dogs}
-              lastGroomByDog={lastGroomByDog}
-              humanId={humanRecord?.id}
-              dataLoaded={loaded.dogs}
-              onBook={handleBook}
-              onDogUpdated={updateDog}
-              onDogAdded={addDog}
             />
 
             <TrustedHumansSection
@@ -486,37 +488,30 @@ export function CustomerDashboard({
 
         </div>
 
+      </main>
+
         {/* ===== FOOTER ===== */}
         <footer className="portal-footer">
           <div className="portal-footer-inner">
             <div className="portal-footer-row">
-              <p className="portal-footer-tagline">{SALON_SLOGAN}</p>
+              <p className="portal-footer-tagline">Need a hand?</p>
               <span className="portal-footer-contact">
                 <a
                   className="portal-footer-phone"
                   href={SALON_WHATSAPP_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label={`Message Smarter Dog on WhatsApp at ${SALON_PHONE_DISPLAY}`}
                 >
                   <MessageCircle size={16} aria-hidden="true" />
-                  {SALON_PHONE_DISPLAY}
-                </a>
-                <a
-                  className="portal-footer-phone"
-                  href={SALON_EMAIL_HREF}
-                  aria-label={`Email Smarter Dog at ${SALON_EMAIL}`}
-                >
-                  <Mail size={16} aria-hidden="true" />
-                  {SALON_EMAIL}
+                  Message us on WhatsApp
                 </a>
               </span>
             </div>
             <div className="portal-footer-row portal-footer-row--right">
               <div className="portal-footer-links">
-                <a href="https://smarterdog.co.uk/#services" target="_blank" rel="noopener noreferrer">Services</a>
+                <a href="https://smarterdog.co.uk/services" target="_blank" rel="noopener noreferrer">Services</a>
                 <span className="portal-footer-links-sep" aria-hidden="true">·</span>
-                <a href="https://smarterdog.co.uk/#faq" target="_blank" rel="noopener noreferrer">FAQ</a>
+                <a href="https://smarterdog.co.uk/faq" target="_blank" rel="noopener noreferrer">FAQ</a>
                 <span className="portal-footer-links-sep" aria-hidden="true">·</span>
                 <a href={SALON_PRIVACY_URL} target="_blank" rel="noopener noreferrer">Privacy</a>
                 <span className="portal-footer-links-sep" aria-hidden="true">·</span>
@@ -525,18 +520,17 @@ export function CustomerDashboard({
             </div>
           </div>
         </footer>
-      </main>
 
       {/* Sticky mobile CTA — kept because the header CTA is gone and the page
           CTA scrolls off-screen on mobile. Hidden while the diary is unknown:
           this bar is `display:none` above 640px, so leaving it up after a
           failed booking fetch would keep on phones the exact duplicate-booking
           path the in-page card drops. */}
-      {loaded.bookings && !editing && (
+      {loaded.bookings && !editing && !bookActionVisible && (
         <div className="portal-sticky-cta">
           <button className="portal-btn portal-btn--cta" onClick={handleBook}>
             <PawPrint size={18} aria-hidden="true" />
-            Book a groom
+            {upcomingBookings.length > 0 ? "Book another groom" : "Book a groom"}
           </button>
         </div>
       )}

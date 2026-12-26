@@ -65,7 +65,7 @@ export const PRICING = {
   "full-groom": { small: 4200, medium: 4600, large: 6000 },
   "bath-and-brush": { small: 3800, medium: 4200, large: 5500 },
   "bath-and-deshed": { small: 3800, medium: 4200, large: 5500 },
-  "puppy-groom": { small: 3800, medium: 3800, large: null },
+  "puppy-groom": { small: 3800, medium: 3800, large: 3800 },
 } as const;
 
 // Services quoted as "from \u00A3X" (rendered with a trailing "+"): the final
@@ -120,17 +120,33 @@ export function depositForDogsPence(dogCount: number): number {
 
 export const AVAILABLE_ADDONS = ["Flea Bath", "Sensitive Shampoo", "Anal Glands"] as const;
 
+/**
+ * Anal Glands was free until the owner set it to £10 for appointments from this
+ * date. Prices are worked out on every read, so without the date rule past
+ * bookings and reports would change too.
+ */
+export const ANAL_GLANDS_CHARGED_FROM = "2026-12-25";
+
 export const ADDON_PRICES: Record<string, number> = {
   "Flea Bath": 10,
+  "Anal Glands": 10,
 };
 
-export function getAddonPrice(addon: string): number {
+/**
+ * Price of one add-on for an appointment on `bookingDate` (YYYY-MM-DD). With no
+ * date yet, as in a new booking, it is today's price.
+ */
+export function getAddonPrice(addon: string, bookingDate?: string | null): number {
+  if (addon === "Anal Glands" && bookingDate && bookingDate < ANAL_GLANDS_CHARGED_FROM) return 0;
   return ADDON_PRICES[addon] || 0;
 }
 
-export function getAddonsTotal(addons: string[] | null | undefined): number {
+export function getAddonsTotal(
+  addons: string[] | null | undefined,
+  bookingDate?: string | null,
+): number {
   if (!addons?.length) return 0;
-  return addons.reduce((sum, addon) => sum + getAddonPrice(addon), 0);
+  return addons.reduce((sum, addon) => sum + getAddonPrice(addon, bookingDate), 0);
 }
 
 // ── Booking lifecycle ────────────────────────────────────────────────

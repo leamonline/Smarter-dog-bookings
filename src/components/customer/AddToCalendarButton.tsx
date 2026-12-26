@@ -18,20 +18,28 @@ interface AddToCalendarButtonProps {
 export function AddToCalendarButton({ bookingId, compact, pill }: AddToCalendarButtonProps) {
   const { getEventDownloadUrl } = useCustomerCalendarFeed();
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const handleClick = useCallback(async () => {
     if (loading) return;
     setLoading(true);
+    setFailed(false);
 
     try {
       // Token fetch + URL construction live in the hook; null means the
       // client/env is unavailable or the token failed (already logged).
       const url = await getEventDownloadUrl(bookingId);
-      if (!url) return;
+      if (!url) {
+        setFailed(true);
+        return;
+      }
 
       // Trigger download — this opens the native "Add to Calendar" dialog on mobile
-      window.open(url, "_blank");
+      // A browser that blocks the new tab still gets the file: it is served as
+      // an attachment, so the page stays where it is.
+      if (window.open(url, "_blank") === null) window.location.assign(url);
     } catch (err) {
+      setFailed(true);
       logger.error("Calendar download error", err, {
         tags: { surface: "customer", op: "calendar-download" },
       });
@@ -40,8 +48,15 @@ export function AddToCalendarButton({ bookingId, compact, pill }: AddToCalendarB
     }
   }, [bookingId, loading, getEventDownloadUrl]);
 
+  const failure = failed ? (
+    <span role="alert" className="portal-inline-error portal-calendar-error">
+      We couldn’t open your calendar. Please try again.
+    </span>
+  ) : null;
+
   if (pill) {
     return (
+      <>
       <button
         onClick={handleClick}
         disabled={loading}
@@ -51,6 +66,8 @@ export function AddToCalendarButton({ bookingId, compact, pill }: AddToCalendarB
         <Calendar size={14} aria-hidden="true" />
         {loading ? "…" : "Calendar"}
       </button>
+      {failure}
+      </>
     );
   }
 
@@ -69,6 +86,7 @@ export function AddToCalendarButton({ bookingId, compact, pill }: AddToCalendarB
   }
 
   return (
+    <>
     <button
       onClick={handleClick}
       disabled={loading}
@@ -76,5 +94,7 @@ export function AddToCalendarButton({ bookingId, compact, pill }: AddToCalendarB
     >
       {loading ? "Loading..." : "\uD83D\uDCC5 Add to Calendar"}
     </button>
+    {failure}
+    </>
   );
 }

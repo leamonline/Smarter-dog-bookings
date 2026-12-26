@@ -205,7 +205,7 @@ export const DEFAULT_PRICING: PricingMap = {
   "full-groom": { small: "£42+", medium: "£46+", large: "£60+" },
   "bath-and-brush": { small: "£38+", medium: "£42+", large: "£55+" },
   "bath-and-deshed": { small: "£38+", medium: "£42+", large: "£55+" },
-  "puppy-groom": { small: "£38", medium: "£38", large: "N/A" },
+  "puppy-groom": { small: "£38", medium: "£38", large: "£38" },
 };
 
 export interface AddonDef {
@@ -217,7 +217,7 @@ export interface AddonDef {
 export const ADDONS: readonly AddonDef[] = [
   { id: "Flea Bath", price: 10 },
   { id: "Sensitive Shampoo", price: 0 },
-  { id: "Anal Glands", price: 0 },
+  { id: "Anal Glands", price: 10 },
 ];
 
 /** Look up the display price string for a service+size, DB pricing first.

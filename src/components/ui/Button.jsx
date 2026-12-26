@@ -19,7 +19,7 @@ const BASE =
   "inline-flex items-center justify-center gap-2 rounded-full font-semibold font-[inherit] " +
   "cursor-pointer select-none border whitespace-nowrap " +
   "motion-safe:transition-all motion-safe:duration-[var(--duration-base)] " +
-  "motion-safe:hover:-translate-y-(--button-lift) active:translate-y-0 active:scale-[0.97] " +
+  "motion-safe:hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.97] " +
   "focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-ink " +
   "disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:active:scale-100";
 
@@ -59,20 +59,17 @@ const VARIANTS = {
 const SIZES = {
   sm: "py-1.5 px-3 text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11",
   md: "py-2 px-4 text-sm pointer-coarse:min-h-11 pointer-coarse:min-w-11",
-  // The one action a customer screen leads with: 52px tall on every device.
-  lg: "min-h-13 py-3 px-6 text-base",
 };
 
 const LINK_SIZES = {
   sm: "p-0 text-xs",
   md: "p-0 text-sm",
-  lg: "p-0 text-base",
 };
 
 /**
  * @typedef {Omit<import("react").ButtonHTMLAttributes<HTMLButtonElement>, "type"> & {
  *   variant?: "primary" | "strong" | "danger" | "ghost" | "quiet" | "link" | "unstyled";
- *   size?: "sm" | "md" | "lg";
+ *   size?: "sm" | "md";
  *   as?: "button" | "a";
  *   type?: "button" | "submit" | "reset";
  *   loading?: boolean;

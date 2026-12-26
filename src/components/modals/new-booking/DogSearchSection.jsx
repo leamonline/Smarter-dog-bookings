@@ -14,6 +14,7 @@ export function DogSearchSection({
   dogsByHumanId,
   ensureDogsForHumans,
   dogEntries,
+  selectedDateStr,
   dogQuery,
   setDogQuery,
   selectedHumanKey,
@@ -174,7 +175,7 @@ export function DogSearchSection({
               <div className="flex flex-wrap gap-1 mt-2" role="group" aria-label={`Add-ons for ${titleCase(entry.dog.name)}`}>
                 {AVAILABLE_ADDONS.map((addon) => {
                   const active = (entry.addons || []).includes(addon);
-                  const price = getAddonPrice(addon);
+                  const price = getAddonPrice(addon, selectedDateStr);
                   return (
                     <button
                       key={addon}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BOOKING_STATUS } from "../../../constants/salon";
 import type { Booking } from "../../../types/index";
-import { resolveEditDay } from "./resolveEditDay";
+import { bookingPricingDate, resolveEditDay } from "./resolveEditDay";
 
 // Local-time dates: toDateStr reads getFullYear/getMonth/getDate.
 const monday = new Date(2026, 4, 18); // 18 May 2026, an open weekday
@@ -72,5 +72,14 @@ describe("resolveEditDay", () => {
   it("treats a day with no bookings as empty", () => {
     const result = resolveEditDay({ editDate: monday, bookingId: "b1", bookingsByDate: {} });
     expect(result.otherBookings).toEqual([]);
+  });
+});
+
+describe("bookingPricingDate", () => {
+  it("uses the date being moved to, then the booking's own, then the day on screen", () => {
+    const booking = { _bookingDate: "2026-12-24" };
+    expect(bookingPricingDate(booking, "2026-05-01", monday)).toBe("2026-05-18");
+    expect(bookingPricingDate(booking, "2026-05-01", null)).toBe("2026-12-24");
+    expect(bookingPricingDate({ _bookingDate: "" }, "2026-05-01", null)).toBe("2026-05-01");
   });
 });

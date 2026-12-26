@@ -9,12 +9,12 @@
 // ============================================================
 
 const AVATAR_COLORS = [
-  "bg-purple-100 text-purple-700",
+  "bg-slate-200 text-slate-700",
   "bg-emerald-100 text-emerald-700",
   "bg-sky-100 text-sky-700",
   "bg-feedback-warning-tint text-feedback-warning-ink",
   "bg-rose-100 text-rose-700",
-  "bg-violet-100 text-violet-700",
+  "bg-orange-100 text-orange-800",
   "bg-teal-100 text-teal-700",
 ];
 

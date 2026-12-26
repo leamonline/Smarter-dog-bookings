@@ -10,12 +10,21 @@ import {
   toLocalDateStr,
   getHumanByIdOrName,
   getDogByIdOrName,
-  computeBookingPricing,
+  computeBookingPricing as priceBooking,
   validateDepositAmount,
-  buildMarkPaidPatch,
+  buildMarkPaidPatch as markPaidPatch,
   resolveBookingDisplay,
   looksLikeUuid,
 } from "./bookingRules";
+import type { BookingPricingInput } from "./bookingRules";
+
+// The date only matters to the Anal Glands price (addonPriceDate.test.ts), so
+// the cases here leave it out.
+type UndatedInput = Omit<BookingPricingInput, "bookingDate">;
+const computeBookingPricing = (input: UndatedInput) =>
+  priceBooking({ ...input, bookingDate: undefined });
+const buildMarkPaidPatch = (input: UndatedInput, ...rest: [string | null, (number | null)?]) =>
+  markPaidPatch({ ...input, bookingDate: undefined }, ...rest);
 
 describe("validateDepositAmount", () => {
   it("accepts non-deposit states and a positive deposit below the total", () => {
@@ -42,8 +51,8 @@ describe("isServiceSupportedForSize", () => {
     expect(isServiceSupportedForSize("bath-and-brush", "medium")).toBe(true);
   });
 
-  it("returns false for N/A combos", () => {
-    expect(isServiceSupportedForSize("puppy-groom", "large")).toBe(false);
+  it("offers a puppy groom at every size", () => {
+    expect(isServiceSupportedForSize("puppy-groom", "large")).toBe(true);
   });
 
   it("returns false for unknown services", () => {
@@ -64,10 +73,10 @@ describe("getAllowedServicesForSize", () => {
     expect(services.map((s) => s.id)).toContain("puppy-groom");
   });
 
-  it("excludes puppy-groom for large dogs", () => {
+  it("returns all 4 services for large dogs", () => {
     const services = getAllowedServicesForSize("large");
-    expect(services.map((s) => s.id)).not.toContain("puppy-groom");
-    expect(services.length).toBe(3);
+    expect(services.map((s) => s.id)).toContain("puppy-groom");
+    expect(services.length).toBe(4);
   });
 
   it("returns empty for unknown size", () => {
@@ -83,7 +92,7 @@ describe("normalizeServiceForSize", () => {
   });
 
   it("falls back to first allowed service if not supported", () => {
-    const result = normalizeServiceForSize("puppy-groom", "large");
+    const result = normalizeServiceForSize("nonexistent", "large");
     expect(result).toBe("full-groom"); // first allowed for large
   });
 });
@@ -95,8 +104,8 @@ describe("getServicePriceLabel", () => {
     expect(getServicePriceLabel("full-groom", "small")).toBe("\u00A342+");
   });
 
-  it("returns N/A for unsupported combo", () => {
-    expect(getServicePriceLabel("puppy-groom", "large")).toBe("N/A");
+  it("prices a large puppy groom at £38, fixed", () => {
+    expect(getServicePriceLabel("puppy-groom", "large")).toBe("£38");
   });
 
   it("returns N/A for unknown service", () => {
@@ -129,7 +138,7 @@ describe("resolveServicePricePence", () => {
   });
 
   it("returns null for unavailable combos", () => {
-    expect(resolveServicePricePence("puppy-groom", "large")).toBeNull();
+    expect(resolveServicePricePence("full-groom", "giant")).toBeNull();
     expect(resolveServicePricePence("nonexistent", "small")).toBeNull();
   });
 });
@@ -137,7 +146,7 @@ describe("resolveServicePricePence", () => {
 describe("getServicePriceAmount", () => {
   it("returns pounds and 0 for unavailable", () => {
     expect(getServicePriceAmount("full-groom", "small")).toBe(42);
-    expect(getServicePriceAmount("puppy-groom", "large")).toBe(0);
+    expect(getServicePriceAmount("full-groom", "giant")).toBe(0);
   });
 });
 
@@ -308,9 +317,9 @@ describe("computeBookingPricing", () => {
     expect(result.amountDue).toBe(0);
   });
 
-  it("normalizes invalid service+size combo via PRICING fallback", () => {
-    const result = computeBookingPricing({ service: "puppy-groom", size: "large" });
-    expect(result.basePrice).toBeGreaterThan(0);
+  it("normalizes an unknown service via PRICING fallback", () => {
+    const result = computeBookingPricing({ service: "nonexistent", size: "large" });
+    expect(result.basePrice).toBe(60);
   });
 });
 

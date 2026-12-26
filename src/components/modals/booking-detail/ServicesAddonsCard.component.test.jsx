@@ -98,3 +98,19 @@ describe("ServicesAddonsCard embedded mode", () => {
     expect(screen.getByText("Full Groom")).toBeInTheDocument();
   });
 });
+
+describe("ServicesAddonsCard Anal Glands price", () => {
+  it.each([
+    ["2026-12-24", "Included"],
+    ["2026-12-25", "£10"],
+  ])("on %s reads %s", (date, text) => {
+    render(
+      <ServicesAddonsCard
+        booking={{ size: "small", service: "full-groom", _bookingDate: date }}
+        pricing={{ basePrice: 42 }}
+        activeAddons={["Anal Glands"]}
+      />,
+    );
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+});

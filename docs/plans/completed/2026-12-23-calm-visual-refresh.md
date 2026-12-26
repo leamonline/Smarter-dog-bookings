@@ -1,13 +1,19 @@
 # Calm visual refresh
 
-Status: Active (steps 1 and 2 live; step 3, booking wizard in its existing look, in review)
+Status: Completed
 Issue: [#1593](https://github.com/leamonline/Smarter-dog-bookings/issues/1593)
 Base: `main` at `3e8295c`
-Last verified: 2026-12-24
-Owners: `src/calm-look.css`, `src/hooks/useCalmLook.js`, `src/components/ui/**`, `src/components/dev/DesignReference.jsx`, `docs/ux/**`
-Dependencies: #1537 overlaps staff check-out (step 5). None for step 1
+Last verified: 2026-12-26
+Owners: `src/components/ui/**`, `docs/ux/**`
+Dependencies: None. #1537 (Square Terminal), which step 5 builds on, has merged
 Related requirements: `REQ-A11Y-001`
 Related ADRs: [ADR 009](../../architecture/decisions/009-independent-applications-in-one-repository.md)
+
+> **Completion note, 26 December 2026.** The usability steps are live in the existing
+> look. The calm styling from step 1 was not adopted and has been removed: the files,
+> components and tests named below as part of it no longer exist. Current rules are in
+> [design decisions](../../ux/design-decisions.md) and the
+> [design system](../../ux/design-system.md). The rest of this plan is kept as written.
 
 ## Goal
 
@@ -27,7 +33,7 @@ Settled by the owner on 23 December 2026.
 
 1. **Calm the flyer look.** The same black logo, booking yellow, dog photos and
    Poppins, with far fewer bands, dividers and stickers. Replaces decision 1
-   ("equally bold") of the [flyer visual language](2026-11-22-flyer-visual-language.md),
+   ("equally bold") of the [flyer visual language](../active/2026-11-22-flyer-visual-language.md),
    and tones down its motifs.
 2. **Keep the blue** (`#2A62A8`) for links and selection, beside booking yellow.
 3. **Poppins headings, system body text.** Replaces Montserrat for body text.
@@ -61,9 +67,10 @@ One pull request per step, stopping for owner review after each.
 1. Design system: tokens, the new shared pieces and a reference page. Merged in #1595.
 2. Homepage and services, in their existing look: a clearer opening strip, a
    closure line and guide prices by size. Merged in #1596.
-3. Booking wizard, in its existing look: fewer taps and no dead ends.
-4. Customer dashboard, next appointment first.
-5. Staff Today and check-out.
+3. Booking wizard, in its existing look: fewer taps and no dead ends. Merged in #1599.
+4. Customer dashboard, in its existing look: next appointment first.
+   Merged in #1600.
+5. Staff Today and check-out, in their existing look.
 6. Inbox, FAQ, Terms and Support.
 
 ## Non-goals
@@ -77,8 +84,7 @@ wording in the Terms.
 - `src/hooks/useCalmLook.js`: turns it on while a screen is mounted.
 - `src/components/ui/`: `SegmentedControl`, `ListGroup`/`ListRow`, `Sheet`,
   `ListSkeleton` and `Button size="lg"` are new.
-- `src/customer-portal.css`: names Montserrat directly in several rules, so step 3
-  must move those to `var(--font-sans)`.
+- `src/customer-portal.css`: the customer portal's own look, kept as it is.
 - `website/`: a separate application that keeps its own look; nothing is shared at
   code level.
 
@@ -148,6 +154,85 @@ The look, the five steps, the write path and the funnel events are unchanged.
 - Review adds Edit time, and Add or change dogs (not for a reschedule).
 - A failed time check offers Try again. The selected dog's name was white on pale blue.
 
+### Step 4: customer dashboard
+
+The look, the cancel path and every write are unchanged. Behaviour is in
+[FLOW-02](../../product/user-flows.md).
+
+- The next card leads with how soon the groom is. Arrival instructions appear once.
+- Reschedule is offered only while the server would accept it.
+- On the day the card follows the dog, and a finished groom moves to the past.
+- Book another groom sits under the appointments at every size. Before this, a
+  tablet or computer had no way to book again until the first groom was over.
+- WhatsApp is the only contact shown. The phone number and email are gone
+  (approved decision 4).
+- My dogs comes before My details, and cards sit two across from 640px.
+- The empty state has one yellow button. A failed calendar download says so.
+
+### Step 5: staff Today and check-out
+
+The look, the day's order, every status move and every write are unchanged.
+Behaviour is in [today-command-centre.md](../../today-command-centre.md).
+
+- The waitlist is one line until pressed, so the dogs start higher up the page.
+- Beside the queue, the open booking uses the full height of its column and its
+  payment buttons stay in view. Messages no longer cover it.
+- A changed amount is no longer lost without asking when staff choose another
+  dog beside the queue, or when two dogs from one home share a card.
+- A card on the Terminal no longer triggers "nothing has been saved yet", which
+  was untrue. The closed card says where the payment is, and messages name the dog.
+- A deposit already paid is shown, and an unknown payment is said plainly.
+- Message colours are darker, so their white text passes AA. This is shared by
+  every staff screen.
+
+### Step 6: staff Inbox
+
+Presentation and wording only. Sending, approval, STOP, permissions and data
+are unchanged.
+
+- How long a customer has waited now shows on phones and the Duo, beside the
+  row's status. It was hidden below 48rem.
+- A folded-away AI draft has a tinted strip that starts with the suggested words.
+- Wording no longer promises what is not so: a template does not reopen free
+  replies until the customer responds, there is no "AI auto" selector, and a
+  loading error does not say when it will clear.
+- Send no longer looks ready on the unfolded Duo or iPad when there is nothing to send.
+- Errors are announced, rejection reasons are labelled, and the booking
+  suggestion and retry buttons are 44px. Purple is gone from avatars and links.
+
+### Step 7: website FAQ
+
+- Questions are grouped (Booking, Your dog, Your visit) and use the browser's
+  own open and close control, so they work before JavaScript loads, say whether
+  they are open, and never cut an answer short at large text sizes.
+- The page and the data given to search engines come from one list,
+  `website/src/content/faqs.js`. They used to differ.
+- New questions explain, positively, why an account comes first and why contact
+  is by message, and state the cancellation and £10 deposit rule from
+  [ADR 015](../../architecture/decisions/015-same-day-cancellation-is-a-no-show.md).
+
+### Step 8: website Terms
+
+- The owner's wording is unchanged. Only the layout around it moved.
+- Twelve separate cards became one continuous document with a contents list:
+  beside the text on wide screens, folded above it on smaller ones.
+- Each section has its own link, so a message can point to one policy, such as
+  `/terms#cancellations-no-shows`.
+
+### Step 9: website Support page
+
+- The two ways to reach us come first, as a WhatsApp button and an email link.
+  The phone number is no longer shown, as decided above; WhatsApp still opens
+  the right chat.
+- Help with the app, account and privacy follow as one document, then hours
+  and address. The wording is unchanged apart from the shorter heading and the
+  note that there is no phone line.
+
+### Step 10: design decisions note
+
+- [design-decisions.md](../../ux/design-decisions.md) keeps the owner's choices and
+  reasons in one place, so they outlast this plan.
+
 ## Security/privacy considerations
 
 None. The reference page is development-only and uses invented names.
@@ -173,4 +258,4 @@ screens by removing the hook call.
 
 ## Open questions
 
-- No screen now uses the calm layer from step 1. Remove it, or keep parts of it?
+- None. The owner chose to remove the calm layer from step 1.

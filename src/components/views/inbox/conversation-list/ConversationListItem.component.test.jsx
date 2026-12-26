@@ -350,7 +350,10 @@ describe("ConversationListItem", () => {
 
  it("shows waiting time as accessible text without clipping the extra line", () => {
   render(<ConversationListItem conv={baseConversation()} waitingLabel="Waiting 2h 30m working time" onSelect={vi.fn()} />);
-  expect(screen.getByText("Waiting 2h 30m working time")).toBeInTheDocument();
+  const waiting = screen.getByText(/^Waiting 2h 30m/);
+  expect(waiting).toHaveTextContent("Waiting 2h 30m working time");
+  // Phones hide .inbox-row-extra; how long someone has waited must stay.
+  expect(waiting.closest(".inbox-row-extra")).toBeNull();
   expect(screen.getByRole("button").closest("div")).not.toHaveClass("overflow-hidden");
 });
 it("shows unavailable instead of guessed waiting time", () => {

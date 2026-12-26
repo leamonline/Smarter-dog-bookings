@@ -8,7 +8,9 @@ import { tokenActions } from "../../../../engine/salonBoard";
 import { titleCase } from "../../../../utils/text";
 import { Button, DayCard, ModalShell, resolveDayStatus } from "../../../ui";
 import { firstName, telephoneHref } from "../parts.jsx";
+import { terminalStripNote } from "../../../../engine/squareTerminal";
 import { StackActions } from "./StackActions.jsx";
+import { useSquareTerminalContext } from "./terminalContext.js";
 import { cardDogName, DetailRow, dogSafetyFacts, SafetyNote, StackCard, useUndeliveredNotice } from "./StackCard.jsx";
 
 function summaryFor(dog, dayClosed) {
@@ -33,6 +35,7 @@ function summaryFor(dog, dayClosed) {
 
 function DogStrip({ dog }) {
   const undelivered = useUndeliveredNotice(dog.row.booking);
+  const terminalNote = terminalStripNote(useSquareTerminalContext()?.attemptFor(dog.row.booking.id));
   const { name, row, tone, safety, onTheWay } = dog;
   return (
     <span className={`block min-w-0 text-xs leading-relaxed [overflow-wrap:anywhere] ${dog.muted ? "opacity-50" : ""}`} style={{ color: tone.meta }}>
@@ -42,7 +45,7 @@ function DogStrip({ dog }) {
       {tone.key !== "noShow" && (
         <strong> · {dog.amountDue == null ? "Payment not known" : dog.amountDue > 0 ? `${money(dog.amountDue)} due` : "Paid"}</strong>
       )}
-      {row.timing ? ` · ${row.timing}` : ""}
+      {terminalNote ? <strong> · {terminalNote.text}</strong> : row.timing ? ` · ${row.timing}` : ""}
       {onTheWay ? " · On the way" : ""}
       {undelivered ? ` · ${undelivered.chip}` : ""}
       {safety.length ? (
@@ -103,11 +106,18 @@ function PaymentDialog({ balances, total, changed, saving, onSave, onClose }) {
   );
 }
 
-export function HouseholdCard({ dogs, dayClosed, onCheckIn, onSavePayment, onUnsavedChange: _unsaved, ...cardProps }) {
+export function HouseholdCard({ dogs, dayClosed, onCheckIn, onSavePayment, onUnsavedChange, ...cardProps }) {
   const [payment, setPayment] = useState(null);
   const [failedPayment, setFailedPayment] = useState([]);
   const [saving, setSaving] = useState(false);
   const submitting = useRef(false);
+  // The dogs with a changed amount open: the card is unsaved while any is.
+  const unsavedDogs = useRef(new Set());
+  const noteUnsaved = (id, unsaved) => {
+    if (unsaved) unsavedDogs.current.add(id);
+    else unsavedDogs.current.delete(id);
+    onUnsavedChange?.(unsavedDogs.current.size > 0);
+  };
   const { lifted } = cardProps;
   useEffect(() => {
     if (!lifted) setPayment(null);
@@ -207,7 +217,8 @@ export function HouseholdCard({ dogs, dayClosed, onCheckIn, onSavePayment, onUns
                       <ChevronDown size={16} aria-hidden="true" className="shrink-0 group-open:rotate-180" />
                     </summary>
                     <div className="pb-3">
-                      <StackCard {...dog} dayClosed={dayClosed} detailsOnly lifted inlineCheckIn={!!checkIn} busy={busy} />
+                      <StackCard {...dog} dayClosed={dayClosed} detailsOnly lifted inlineCheckIn={!!checkIn} busy={busy}
+                        onUnsavedChange={(unsaved) => noteUnsaved(row.id, unsaved)} />
                     </div>
                   </details>
                   <div className="flex flex-wrap gap-x-4">

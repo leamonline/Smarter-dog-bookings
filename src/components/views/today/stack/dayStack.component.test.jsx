@@ -17,6 +17,8 @@ vi.mock("../../../../supabase/hooks/useStaffDogPhoto", () => ({
 }));
 
 import { DayStack } from "./DayStack.jsx";
+import { SquareTerminalContext } from "./terminalContext.js";
+import { newTerminalAttempt } from "../../../../engine/squareTerminal";
 import { buildDayStack } from "../../../../engine/dayStack";
 import { buildDailyBriefBoard } from "../../../../engine/dailyBrief";
 import { BOARD_ZONES, buildBoardTokens } from "../../../../engine/salonBoard";
@@ -1287,5 +1289,136 @@ describe("leaving a check-out", () => {
     pressChain("waiting", "Change amount");
     fireEvent.keyDown(document.activeElement, { key: "Escape" });
     expect(leaveDialog()).toBeInTheDocument();
+  });
+});
+
+// ---- What must not be lost, hidden or misread ----------------------------------
+
+describe("a changed amount beside the queue", () => {
+  const leaveDialog = () => screen.queryByRole("dialog", { name: "Leave check-out?" });
+  beforeEach(() => vi.stubGlobal("matchMedia", (query) => ({
+    matches: query.includes("orientation: landscape"),
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })));
+
+  it("asks before another dog's card replaces it", () => {
+    renderCheckout();
+    pressChain("waiting", "Change amount");
+    fireEvent.click(head("bathing"));
+    expect(leaveDialog()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep checking out" }));
+    expect(amountField("waiting")).toBeInTheDocument();
+
+    fireEvent.click(head("bathing"));
+    fireEvent.click(screen.getByRole("button", { name: "Leave" }));
+    expect(card("bathing").dataset.lifted).toBe("true");
+    fireEvent.click(head("waiting"));
+    expect(chainLabels("waiting")).toEqual(["Cash £42", "Card £42", "Change amount"]);
+  });
+
+  it("moves between dogs freely when no amount is being changed", () => {
+    renderCheckout();
+    fireEvent.click(head("bathing"));
+    expect(leaveDialog()).toBeNull();
+    expect(card("bathing").dataset.lifted).toBe("true");
+  });
+
+  it("asks when a figure at the top of the page would move to another dog", () => {
+    const rows = buildDayStack({ bookings: BOOKINGS, dateStr: TODAY, now: NOW });
+    const props = {
+      rows,
+      resolve: (b) => ({ dogName: b.dogName, owner: "Priya Raman" }),
+      getWelfare: () => ({ alerts: [] }),
+      paymentOf: () => ({ kind: "due", amountDue: 42, subtotal: 42 }),
+      lastVisitFor: () => null,
+      tokensById: tokenMap(),
+    };
+    const { rerender } = render(<DayStack {...props} />);
+    fireEvent.click(head("waiting"));
+    pressChain("waiting", "Change amount");
+    rerender(<DayStack {...props} focusRequest={{ id: "arriving", key: 1 }} />);
+    expect(leaveDialog()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Leave" }));
+    expect(card("arriving").dataset.lifted).toBe("true");
+  });
+
+  it("keeps a card that opened by itself in place once its amount is being changed", () => {
+    const view = { tokensById: tokenMap(), onAction: vi.fn(), nextArrivalId: "waiting" };
+    renderStack(view);
+    expect(card("waiting").dataset.lifted).toBe("true");
+    pressChain("waiting", "Change amount");
+    expect(window.history.state?.dayStackLifted).toBe("waiting");
+  });
+});
+
+describe("two dogs from one home", () => {
+  it("asks before a changed amount for either dog is lost", () => {
+    const pair = ["waiting", "second"].map((id, index) => ({
+      ...BOOKINGS[2], id, dogName: ["Bramble", "Fern"][index], _dogId: `p${index}`, _ownerId: "home",
+    }));
+    renderStack({
+      rows: buildDayStack({ bookings: pair, dateStr: TODAY, now: NOW }),
+      tokensById: tokenMap(pair),
+      paymentOf: () => ({ kind: "due", amountDue: 42, subtotal: 42 }),
+      onAction: vi.fn(),
+    });
+    fireEvent.click(document.querySelector("[data-stack-head]"));
+    fireEvent.click(screen.getByLabelText("Change amount — Fern"));
+    fireEvent.click(pile() ?? screen.getByRole("button", { name: /^Close/ }));
+    expect(screen.getByRole("dialog", { name: "Leave check-out?" })).toBeInTheDocument();
+  });
+});
+
+describe("a card payment on the Terminal", () => {
+  const withTerminal = (kind) => {
+    const attempt = { ...newTerminalAttempt("waiting", 42), phase: { kind, holdExpiresAt: null, expired: false } };
+    const terminal = { enabled: true, attemptFor: (id) => (id === "waiting" ? attempt : null) };
+    const rows = buildDayStack({ bookings: BOOKINGS, dateStr: TODAY, now: NOW });
+    render(
+      <SquareTerminalContext.Provider value={terminal}>
+        <DayStack
+          rows={rows}
+          tokensById={tokenMap()}
+          resolve={(b) => ({ dogName: b.dogName, owner: "Priya Raman" })}
+          getWelfare={() => ({ alerts: [] })}
+          paymentOf={() => ({ kind: "due", amountDue: 42, subtotal: 42 })}
+          lastVisitFor={() => null}
+        />
+      </SquareTerminalContext.Provider>,
+    );
+  };
+
+  it("closes without a warning, because nothing is lost, and says where the payment is", () => {
+    withTerminal("waiting");
+    expect(head("waiting")).toHaveAccessibleName(/Card on the Terminal/);
+    fireEvent.click(head("waiting"));
+    fireEvent.click(within(card("waiting")).getByRole("button", { name: "Close Bramble" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(head("waiting")).toHaveTextContent("Card on the Terminal");
+    expect(head("arriving")).not.toHaveTextContent("Terminal");
+  });
+
+  it.each(["timedOut", "unknown"])("tells staff to check the Terminal when it is %s", (kind) => {
+    withTerminal(kind);
+    expect(head("waiting")).toHaveTextContent("Check the Terminal");
+  });
+});
+
+describe("the money on a card", () => {
+  it("shows the deposit that makes the balance less than the price", () => {
+    renderStack({ paymentOf: () => ({ kind: "deposit", amountDue: 32, subtotal: 42, depositPaid: 10 }) });
+    expect(card("waiting").querySelector("[data-stack-deposit]")).toHaveTextContent("£10 paid");
+    // Nothing is taken on a no-show, so its card shows no money at all.
+    expect(card("absent").querySelector("[data-stack-deposit]")).toBeNull();
+  });
+
+  it("says when it does not know if a dog going home has been paid for", () => {
+    renderCheckout({ paymentOf: () => ({ kind: "other", amountDue: null, subtotal: 42 }) });
+    expect(card("waiting").querySelector("[data-payment-unknown]")).toHaveTextContent(
+      "We don't know if this has been paid. Check before you hand Bramble back.",
+    );
+    expect(chainLabels("waiting")).toEqual(["Collected"]);
   });
 });

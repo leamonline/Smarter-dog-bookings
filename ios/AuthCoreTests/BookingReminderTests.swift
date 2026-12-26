@@ -60,7 +60,7 @@ final class RescheduleFailureTests: XCTestCase {
     func testTheKnownRefusalCodesUsePlainWords() {
         XCTAssertTrue(RescheduleFailure.customerMessage(code: "SDC02", serverMessage: nil).contains("24 hours"))
         XCTAssertTrue(RescheduleFailure.customerMessage(code: "SDC03", serverMessage: nil).contains("current status"))
-        XCTAssertTrue(RescheduleFailure.customerMessage(code: "SDR01", serverMessage: "staff override").contains("call or message"))
+        XCTAssertTrue(RescheduleFailure.customerMessage(code: "SDR01", serverMessage: "staff override").contains("message them on WhatsApp"))
     }
 
     func testAnUnknownRefusalKeepsTheServerSentence() {

@@ -28,6 +28,7 @@ export function ServicesAddonsCard({
   sizeTheme,
   pricing,
   activeAddons,
+  bookingDate = booking._bookingDate,
   embedded = false,
 }) {
   const configPricing = useSalonPricing();
@@ -124,7 +125,7 @@ export function ServicesAddonsCard({
               {addon} <span className="text-slate-400 font-semibold normal-case tracking-normal">{"— Add-on"}</span>
             </span>
             <span className="text-sm text-slate-700 tabular-nums">
-              {getAddonPrice(addon) > 0 ? `£${getAddonPrice(addon)}` : <span className="text-slate-400 font-medium italic">Included</span>}
+              {getAddonPrice(addon, bookingDate) > 0 ? `£${getAddonPrice(addon, bookingDate)}` : <span className="text-slate-400 font-medium italic">Included</span>}
             </span>
           </div>
         ))}

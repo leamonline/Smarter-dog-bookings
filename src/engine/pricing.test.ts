@@ -63,6 +63,7 @@ describe("computeRevenue", () => {
       return (
         sum +
         computeBookingPricing({
+          bookingDate: b._bookingDate,
           service: b.service,
           size: b.size,
           addons: b.addons,

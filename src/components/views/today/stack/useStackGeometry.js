@@ -29,20 +29,40 @@ export function useStripHeights(listRef, groups) {
   return heights;
 }
 
-/** Height of the scrolling page, or null when `active` is off. */
-export function useScrollportHeight(listRef, active) {
-  const [height, setHeight] = useState(null);
+const PANE_MARGIN = 16;
+const PANE_MIN = 240;
+
+/**
+ * Where the details go beside the queue, or null when `active` is off.
+ * `rise` is how far above the first strip the page's content starts (the day's
+ * figures and notices), so the details can start level with it. `limit` is the
+ * height left on screen from there.
+ */
+export function useSplitPane(listRef, active) {
+  const [pane, setPane] = useState(null);
   useLayoutEffect(() => {
-    const main = active ? listRef.current?.closest("main") : null;
+    const list = active ? listRef.current : null;
+    const main = list?.closest("main");
     if (!main) return undefined;
-    const measure = () => setHeight(main.clientHeight || null);
+    const queue = list.closest(".today-queue");
+    const measure = () => {
+      if (!main.clientHeight) return;
+      const listTop = list.getBoundingClientRect().top;
+      const top = queue ? queue.getBoundingClientRect().top : listTop;
+      const above = top - main.getBoundingClientRect().top + main.scrollTop;
+      const rise = Math.max(0, Math.round(listTop - top));
+      const limit = Math.max(PANE_MIN, Math.round(main.clientHeight - above - PANE_MARGIN));
+      setPane((was) => (was?.rise === rise && was.limit === limit ? was : { rise, limit }));
+    };
     measure();
     if (typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver(measure);
     observer.observe(main);
+    // Opening the waitlist or a notice arriving moves the first strip.
+    if (queue) observer.observe(queue);
     return () => observer.disconnect();
   }, [listRef, active]);
-  return active ? height : null;
+  return active ? pane : null;
 }
 
 export function measureLiftFrame(list) {

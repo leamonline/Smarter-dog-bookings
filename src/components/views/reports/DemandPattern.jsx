@@ -10,7 +10,7 @@ export function DemandPattern({ dow, maxDowN, busiestDay, slots, maxSlotN, busie
   const hasSlotData = busiestSlot.n > 0;
 
   return (
-    <Section title="Demand Pattern" accent="#7C3AED" insight={dayInsight}>
+    <Section title="Demand Pattern" accent="var(--color-brand-cyan)" insight={dayInsight}>
       {/* Peak day headline + day strip */}
       <div className="mb-4">
         <div className="flex items-baseline justify-between mb-2">
@@ -75,7 +75,7 @@ export function DemandPattern({ dow, maxDowN, busiestDay, slots, maxSlotN, busie
                     aria-label={`${s.label}: ${s.n} booking${s.n !== 1 ? "s" : ""}`}
                   >
                     <div
-                      className="h-full rounded-full bg-purple-400 transition-all"
+                      className="h-full rounded-full bg-brand-cyan/60 transition-all"
                       style={{ width: `${(s.n / maxSlotN) * 100}%` }}
                     />
                   </div>

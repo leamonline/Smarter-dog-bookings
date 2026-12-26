@@ -92,7 +92,19 @@ so the database gates, the optimistic rollback, the realtime subscription and th
 spoken announcement when a colleague moves a dog on another till all behave
 exactly as they did.
 
+### The waitlist line
+
+Who is waiting is one line above the stack, with their names and any space held
+for them. Pressing it shows preferences, the next days with people waiting and
+**Manage waitlist**.
+
 ### The stack (`views/today/stack/`) — a wallet
+
+**Beside the queue.** On a touch screen in landscape (`UNFOLDED_LANDSCAPE`) the
+figures, notices and stack share the left column, and the chosen booking fills
+the right one from the top of the page. Its height is what the screen has left,
+so its next step or payment buttons are always in view. Messages appear over the
+left column.
 
 **At rest.** The web wallet is ordered by appointment time, including
 collected dogs. Every strip has a 72px minimum height. A short overlap joins
@@ -266,8 +278,15 @@ the Terminal instead of recording it, on the website and the iPhone alike. The
 card shows "Waiting for card on the Terminal… £42" with **Cancel card
 payment** in place of the buttons; the server settles the booking once Square
 confirms, and Realtime moves the dog to Collected. If the Terminal does not
-take it, the buttons come back with **Card taken another way**. See
-[square-terminal.md](square-terminal.md).
+take it, the buttons come back with **Card taken another way**. Staff may close
+the card meanwhile: the payment carries on, the website's strip says **Card on
+the Terminal** or **Check the Terminal**, and a message naming the dog gives the
+result. See [square-terminal.md](square-terminal.md).
+
+Closing a card, or choosing another dog, asks first only while **Change amount**
+is open, because only that figure would be lost. When a deposit has been paid
+the card shows it under the price, so "£32 due" beside "£42" explains itself. A
+payment the app does not recognise says so above **Collected**.
 
 The chain **presents** two of the engine's actions rather than replacing them: it
 appears exactly when `tokenActions` says `collected` is legal, and the `payment`

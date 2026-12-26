@@ -20,7 +20,7 @@ describe('approved customer service facts (#1073)', () => {
             'Full Groom': { small: 42, medium: 46, large: 60 },
             'Bath & Brush': { small: 38, medium: 42, large: 55 },
             'Bath & De-shed': { small: 38, medium: 42, large: 55 },
-            'Puppy Groom': { small: 38, medium: 38, large: null },
+            'Puppy Groom': { small: 38, medium: 38, large: 38 },
         });
         for (const { price, prices } of services) {
             expect(price).toBe(`From £${Math.min(...Object.values(prices))}`);

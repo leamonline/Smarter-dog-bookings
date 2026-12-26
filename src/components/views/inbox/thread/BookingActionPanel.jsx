@@ -86,7 +86,7 @@ export function BookingActionPanel({ actions, onApply, onReject, inFlight }) {
       </div>
 
       {error && (
-        <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5 mb-2">
+        <div role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5 mb-2">
           {error}
         </div>
       )}
@@ -115,6 +115,7 @@ export function BookingActionPanel({ actions, onApply, onReject, inFlight }) {
                 <textarea
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
+                  aria-label="Reason for rejecting (optional)"
                   placeholder="Reason for rejecting (optional)"
                   className="w-full text-body p-2 bg-white border border-slate-200 rounded-lg font-[inherit] resize-y mb-2"
                   rows={2}
@@ -171,14 +172,14 @@ export function BookingActionPanel({ actions, onApply, onReject, inFlight }) {
                     <button
                       onClick={() => handleReject(action.id)}
                       disabled={inFlight}
-                      className="inline-flex items-center h-8 px-3 rounded-full bg-brand-coral text-white text-xs font-bold cursor-pointer disabled:opacity-50 font-[inherit]"
+                      className="inline-flex items-center min-h-11 px-4 rounded-full bg-brand-coral-dark text-white text-xs font-bold cursor-pointer disabled:opacity-50 font-[inherit]"
                     >
                       Confirm reject
                     </button>
                     <button
                       onClick={() => { setRejectingId(null); setReason(""); }}
                       disabled={inFlight}
-                      className="inline-flex items-center h-8 px-3 rounded-full bg-white border border-slate-200 text-slate-700 text-xs font-semibold cursor-pointer disabled:opacity-50 font-[inherit]"
+                      className="inline-flex items-center min-h-11 px-4 rounded-full bg-white border border-slate-200 text-slate-700 text-xs font-semibold cursor-pointer disabled:opacity-50 font-[inherit]"
                     >
                       Cancel
                     </button>
@@ -188,14 +189,14 @@ export function BookingActionPanel({ actions, onApply, onReject, inFlight }) {
                     <button
                       onClick={() => handleApply(action)}
                       disabled={inFlight}
-                      className="inline-flex items-center h-8 px-3 rounded-full bg-brand-yellow text-brand-ink text-xs font-bold cursor-pointer disabled:opacity-50 hover:bg-brand-yellow-dark transition-colors font-[inherit]"
+                      className="inline-flex items-center min-h-11 px-4 rounded-full bg-brand-yellow text-brand-ink text-xs font-bold cursor-pointer disabled:opacity-50 hover:bg-brand-yellow-dark transition-colors font-[inherit]"
                     >
                       Add to Bookings
                     </button>
                     <button
                       onClick={() => setRejectingId(action.id)}
                       disabled={inFlight}
-                      className="inline-flex items-center h-8 px-3 rounded-full bg-white border border-slate-200 text-slate-600 text-xs font-semibold cursor-pointer disabled:opacity-50 hover:border-brand-coral/60 hover:text-brand-coral transition-colors font-[inherit]"
+                      className="inline-flex items-center min-h-11 px-4 rounded-full bg-white border border-slate-200 text-slate-600 text-xs font-semibold cursor-pointer disabled:opacity-50 hover:border-brand-coral/60 hover:text-brand-coral-text transition-colors font-[inherit]"
                     >
                       Reject
                     </button>
@@ -220,7 +221,7 @@ function FieldDate({ label, value, onChange }) {
         type="date"
         value={value || ""}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full text-body font-semibold text-brand-ink bg-white border border-slate-200 rounded-lg px-2 py-1.5 cursor-pointer focus:outline-none focus:border-brand-yellow font-[inherit] min-h-[36px]"
+        className="w-full text-body font-semibold text-brand-ink bg-white border border-slate-200 rounded-lg px-2 py-1.5 cursor-pointer font-[inherit] min-h-11"
       />
     </label>
   );
@@ -235,7 +236,7 @@ function FieldSelect({ label, value, onChange, options, placeholder }) {
       <select
         value={value || ""}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full text-body font-semibold text-brand-ink bg-white border border-slate-200 rounded-lg px-2 py-1.5 cursor-pointer focus:outline-none focus:border-brand-yellow font-[inherit] min-h-[36px]"
+        className="w-full text-body font-semibold text-brand-ink bg-white border border-slate-200 rounded-lg px-2 py-1.5 cursor-pointer font-[inherit] min-h-11"
       >
         {placeholder && !value && <option value="">{placeholder}…</option>}
         {options.map((opt) => (

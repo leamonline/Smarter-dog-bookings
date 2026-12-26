@@ -128,6 +128,12 @@ describe("renderSmsCollectionNotice", () => {
 });
 
 describe("renderEmailReminder", () => {
+  it("offers a reply or WhatsApp, never a call", () => {
+    const { body } = renderEmailReminder({ firstName: "Sam", dogNames: ["Biscuit"], date: "2027-01-04", slot: "09:00" });
+    expect(body).toContain("just reply to this email or message us on WhatsApp.");
+    expect(body).not.toMatch(/\bcall\b/i);
+  });
+
   it("merges booking details into subject and body", () => {
     const { subject, body } = renderEmailReminder({
       firstName: "Sarah",

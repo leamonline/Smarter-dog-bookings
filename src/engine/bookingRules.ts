@@ -53,6 +53,9 @@ export const DEFAULT_DEPOSIT_AMOUNT = 10;
 export interface BookingPricingInput {
   service: string;
   size: string;
+  /** Appointment date (YYYY-MM-DD). Required, because an add-on's price can
+   *  depend on it. Undefined or null means no date yet: today's prices. */
+  bookingDate: string | null | undefined;
   addons?: string[] | null;
   payment?: string | null;
   depositAmount?: number | null;
@@ -98,7 +101,7 @@ export function computeBookingPricing(input: BookingPricingInput): BookingPricin
     basePrice = pence != null ? penceToPounds(pence) : 0;
   }
 
-  const addonsTotal = getAddonsTotal(input.addons ?? null);
+  const addonsTotal = getAddonsTotal(input.addons ?? null, input.bookingDate);
   const subtotal = basePrice + addonsTotal;
 
   const payment = input.payment || "Due at Pick-up";

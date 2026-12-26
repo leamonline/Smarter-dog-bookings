@@ -7,7 +7,7 @@
 const EN = '\u2013';
 
 export const SALON_FACTS_NOTE =
-  `Smarter Dog Grooming Salon, 183 Kings Road, Ashton-under-Lyne OL6 8HD. Open Monday${EN}Wednesday 8:30am${EN}3:00pm (closed Thursday${EN}Sunday; we close on bank holidays but open the Thursday after). Book by WhatsApp message on 07873 329440 (message only, there's no phone line), email bookings@smarterdog.co.uk, or book online. About 5 minutes from Ashton town, 8 from Dukinfield, 10 from Stalybridge, 12 from Denton, 14 from Mossley and 15 from Hyde. Free street parking on Kings Road and the side streets.`;
+  `Smarter Dog Grooming Salon, 183 Kings Road, Ashton-under-Lyne OL6 8HD. Open Monday${EN}Wednesday 8:30am${EN}3:00pm (closed Thursday${EN}Sunday; we close on bank holidays but open the Thursday after). Book by WhatsApp message (message only, there's no phone line), email bookings@smarterdog.co.uk, or book online. About 5 minutes from Ashton town, 8 from Dukinfield, 10 from Stalybridge, 12 from Denton, 14 from Mossley and 15 from Hyde. Free street parking on Kings Road and the side streets.`;
 
 const QUOTE_SANDRA =
   `Been going to Smarter Dogs for over 30 years, they are brilliant. Sam & Liam are the best ${EN} so caring and they genuinely love the dogs they groom. Cassie is 17 now, blind and deaf, but she still loves to go and see them and always comes out looking beautiful.`;
@@ -122,7 +122,7 @@ export const NEED_PAGES = [
         parts: [
           { strong: 'Ready?' },
           ' Message us on ',
-          { wa: '07873 329440', text: 'WhatsApp (07873 329440)' },
+          { wa: true, text: 'WhatsApp' },
           " and tell us a bit about your dog: what worries them, and what's gone wrong before. We respond to all enquiries within 24 hours.",
         ],
       },
@@ -202,8 +202,8 @@ export const NEED_PAGES = [
         parts: [
           { strong: 'Book:' },
           ' ',
-          { wa: '07873 329440', text: 'WhatsApp 07873 329440' },
-          ' (message only). Tell us about their eyesight, hearing, joints and any meds.',
+          { wa: true, text: 'message us on WhatsApp' },
+          '. Tell us about their eyesight, hearing, joints and any meds.',
         ],
       },
     ],
@@ -284,7 +284,7 @@ export const NEED_PAGES = [
         parts: [
           { strong: 'Book:' },
           ' ',
-          { wa: '07873 329440', text: 'WhatsApp 07873 329440' },
+          { wa: true, text: 'message us on WhatsApp' },
           ". Send us a photo of the coat and we'll give you an honest idea of what to expect.",
         ],
       },
@@ -370,7 +370,7 @@ export const NEED_PAGES = [
         parts: [
           { strong: 'Book:' },
           ' ',
-          { wa: '07873 329440', text: 'WhatsApp 07873 329440' },
+          { wa: true, text: 'message us on WhatsApp' },
           ', or ',
           { text: 'book online', book: true },
           '.',
@@ -445,7 +445,7 @@ export const NEED_PAGES = [
         parts: [
           { strong: 'Book:' },
           ' ',
-          { wa: '07873 329440', text: 'WhatsApp 07873 329440' },
+          { wa: true, text: 'message us on WhatsApp' },
           '. Mention any skin trouble or products your vet has told you to use.',
         ],
       },
@@ -548,8 +548,8 @@ export const NEED_PAGES = [
         parts: [
           { strong: 'Book:' },
           ' ',
-          { wa: '07873 329440', text: 'WhatsApp 07873 329440' },
-          ' (message only) or ',
+          { wa: true, text: 'message us on WhatsApp' },
+          ' or email ',
           { href: 'mailto:bookings@smarterdog.co.uk', text: 'bookings@smarterdog.co.uk' },
           '.',
         ],

@@ -51,11 +51,11 @@ describe("iPhone service step mirrors the website", () => {
     expect(JSON.parse(readFileSync(JSON_PATH, "utf8")), "run with UPDATE_IOS_SERVICE_PRICES=1").toEqual(expected);
   });
 
-  it("has a file that exercises a fixed price, a from price and a size a service is not offered for", () => {
+  it("has a file that exercises a fixed price and a from price", () => {
     const { labels } = build();
     expect(labels["puppy-groom"].small).toBe("£38");
     expect(labels["full-groom"].medium).toBe("£46+");
-    expect(labels["puppy-groom"].large).toBeNull();
+    expect(labels["puppy-groom"].large).toBe("£38");
   });
 
   it("uses the website's price table", () => {

@@ -171,7 +171,7 @@ export function PaymentStateSection({
         {
           ...booking,
           ...buildMarkPaidPatch(
-            { service: booking.service, size: booking.size, addons: booking.addons },
+            { service: booking.service, size: booking.size, bookingDate: booking._bookingDate || currentDateStr, addons: booking.addons },
             methodId,
             settledTotal,
           ),

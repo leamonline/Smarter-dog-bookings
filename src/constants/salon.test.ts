@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { ADDONS } from "../../supabase/functions/_shared/salonConstants.ts";
 import { AVAILABLE_ADDONS, BOOKING_STATUSES, getAddonPrice, getAddonsTotal } from "./salon";
 
 describe("Add-on pricing helpers", () => {
@@ -10,8 +11,14 @@ describe("Add-on pricing helpers", () => {
     expect(getAddonPrice("Sensitive Shampoo")).toBe(0);
   });
 
-  it("Anal Glands is included (£0)", () => {
-    expect(getAddonPrice("Anal Glands")).toBe(0);
+  it("Anal Glands is £10", () => {
+    expect(getAddonPrice("Anal Glands")).toBe(10);
+  });
+
+  it("matches the add-on names and prices the WhatsApp booking form shows", () => {
+    expect(ADDONS.map(({ id, price }) => [id, price])).toEqual(
+      AVAILABLE_ADDONS.map((id) => [id, getAddonPrice(id)]),
+    );
   });
 
   it("Unknown add-on returns 0", () => {
@@ -26,8 +33,9 @@ describe("Add-on pricing helpers", () => {
 
   it("Sums multiple add-ons correctly", () => {
     expect(getAddonsTotal(["Flea Bath", "Sensitive Shampoo"])).toBe(10);
-    expect(getAddonsTotal(["Sensitive Shampoo", "Anal Glands"])).toBe(0);
+    expect(getAddonsTotal(["Sensitive Shampoo", "Anal Glands"])).toBe(10);
     expect(getAddonsTotal(["Flea Bath"])).toBe(10);
+    expect(getAddonsTotal(["Flea Bath", "Anal Glands"])).toBe(20);
   });
 
   it("AVAILABLE_ADDONS contains all three known add-ons", () => {

@@ -60,3 +60,13 @@ export function resolveEditDay<B extends Pick<Booking, "id" | "status">>({
   );
   return { editDateStr, editSettings, editDayOpen, otherBookings };
 }
+
+/** The appointment date to price a booking for. One being moved is priced for
+ *  the date it is moving to. */
+export function bookingPricingDate(
+  booking: Pick<Booking, "_bookingDate">,
+  currentDateStr: string,
+  editDate: Date | null,
+): string {
+  return editDate ? toDateStr(editDate) : booking._bookingDate || currentDateStr;
+}

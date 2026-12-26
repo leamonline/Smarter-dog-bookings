@@ -1,7 +1,6 @@
 import { PawPrint } from "lucide-react";
 import { CenteredScreen, PortalCard } from "./ui/PageShell.jsx";
 import {
-  SALON_PHONE_DISPLAY,
   SALON_EMAIL,
   SALON_EMAIL_HREF,
   SALON_WHATSAPP_URL,
@@ -30,7 +29,7 @@ export function CustomerUnavailablePage() {
             rel="noopener noreferrer"
             className="block w-full bg-brand-ink text-white font-semibold py-3 rounded-lg hover:opacity-90 transition"
           >
-            WhatsApp {SALON_PHONE_DISPLAY}
+            Message us on WhatsApp
           </a>
           <a
             href={SALON_EMAIL_HREF}

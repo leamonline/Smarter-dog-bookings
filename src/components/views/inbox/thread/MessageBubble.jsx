@@ -285,7 +285,7 @@ export function MessageBubble({ message, conversation, onRetry, onOpenTemplates,
           <>
             <div className="mb-1 flex flex-wrap items-center gap-x-1.5">
               <span
-                className="inline-flex items-center gap-1 px-1 rounded text-[9px] font-bold tracking-wide bg-brand-ink/15 text-brand-ink"
+                className="inline-flex items-center gap-1 px-1 rounded text-caption font-semibold bg-brand-ink/15 text-brand-ink"
                 title="Automated interactive message"
               >
                 <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -354,7 +354,7 @@ export function MessageBubble({ message, conversation, onRetry, onOpenTemplates,
                     type="button"
                     disabled={retryState === "sending"}
                     onClick={handleConfirmedRetry}
-                    className="min-h-9 rounded-full bg-rose-700 px-3 font-bold text-white disabled:opacity-50"
+                    className="min-h-11 rounded-full bg-rose-700 px-3 font-bold text-white disabled:opacity-50"
                   >
                     {retryState === "sending" ? "Sending…" : "Send again"}
                   </button>
@@ -362,7 +362,7 @@ export function MessageBubble({ message, conversation, onRetry, onOpenTemplates,
                     type="button"
                     disabled={retryState === "sending"}
                     onClick={() => setRetryState("idle")}
-                    className="min-h-9 rounded-full border border-rose-300 bg-white px-3 font-bold text-rose-800 disabled:opacity-50"
+                    className="min-h-11 rounded-full border border-rose-300 bg-white px-3 font-bold text-rose-800 disabled:opacity-50"
                   >
                     Cancel
                   </button>
@@ -373,7 +373,7 @@ export function MessageBubble({ message, conversation, onRetry, onOpenTemplates,
                 type="button"
                 disabled={retryState === "sending"}
                 onClick={() => setRetryState("confirm")}
-                className="mt-2 min-h-9 rounded-full border border-rose-300 bg-white px-3 font-bold text-rose-800 disabled:opacity-50"
+                className="mt-2 min-h-11 rounded-full border border-rose-300 bg-white px-3 font-bold text-rose-800 disabled:opacity-50"
               >
                 {retryState === "sending" ? "Sending…" : "Retry"}
               </button>

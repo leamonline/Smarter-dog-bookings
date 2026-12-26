@@ -4,6 +4,7 @@ import { colors } from '../../constants/colors';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import Navigation from '../sections/Navigation';
 import FooterSection from '../sections/FooterSection';
+import DogSilhouette from '../DogSilhouette';
 import { useSalonFacts } from '../../hooks/useSalonFacts';
 import { formatTime12h, whatsAppUrl } from '../../constants/salonFacts';
 
@@ -29,13 +30,15 @@ const formatTypicalHoursSentence = (businessHours) => {
     return `${formatDaySpan(openDays)}, ${hoursRange}.${closedSuffix}`;
 };
 
-const toNationalDisplay = (e164) => {
-    const digits = String(e164 || '').replace(/[^0-9]/g, '');
-    const national = digits.startsWith('44') ? `0${digits.slice(2)}` : digits;
-    return national.length === 11 ? `${national.slice(0, 5)} ${national.slice(5)}` : national;
-};
+const linkClass = 'underline underline-offset-4 hover:opacity-70';
+const linkStyle = { color: colors.cyanText };
 
-const cardClass = 'bg-white rounded-2xl p-8 shadow-sm border-l-4';
+const Section = ({ title, children }) => (
+    <section className="py-8 sm:py-10 border-t first:border-t-0" style={{ borderColor: colors.offWhite }}>
+        <h2 className="heading-font font-bold text-2xl mb-4 text-balance" style={{ color: colors.plum }}>{title}</h2>
+        <div className="body-font space-y-4" style={{ color: colors.inkMuted }}>{children}</div>
+    </section>
+);
 
 const SupportPage = ({ onBookClick }) => {
     const [isLoaded, setIsLoaded] = useState(false);
@@ -52,152 +55,92 @@ const SupportPage = ({ onBookClick }) => {
         facts.businessName,
         ...String(facts.businessAddress || '').split(',').map((line) => line.trim()).filter(Boolean),
     ];
-    const phoneDisplay = toNationalDisplay(facts.businessPhone);
-    const whatsAppHref = whatsAppUrl(facts.businessPhone);
 
     return (
         <div className="min-h-screen" style={{ backgroundColor: colors.offWhite }}>
             <Navigation isLoaded={isLoaded} onBookClick={onBookClick} />
 
-            <main id="main-content" className="pt-24 pb-16 px-6">
-                <div className="max-w-3xl mx-auto">
-                    <p className="body-font text-base mb-4" style={{ color: colors.inkMuted }}>
-                        Support
+            <main id="main-content" className="[overflow-wrap:anywhere]">
+                <div className="relative overflow-hidden pt-32 pb-12 lg:pt-44 lg:pb-16 px-6 text-center">
+                    <div className="hidden lg:block absolute top-20 left-20 opacity-10 pointer-events-none" aria-hidden="true">
+                        <DogSilhouette color={colors.inkMuted} className="w-64 h-auto -rotate-12" />
+                    </div>
+                    <h1 className="relative heading-font font-bold text-4xl md:text-5xl lg:text-6xl mb-6 text-balance" style={{ color: colors.plum }}>
+                        App support
+                    </h1>
+                    <p className="relative body-font max-w-2xl mx-auto text-pretty" style={{ color: colors.inkMuted }}>
+                        If you need a hand with the Smarter Dog Grooming iPhone app, or with a booking you have made in it, you can reach us using the details below. We are a small independent salon in Ashton-under-Lyne, and we read everything that comes in.
                     </p>
+                </div>
 
-                    <div className="mb-12">
-                        <h1
-                            className="heading-font font-bold text-4xl md:text-5xl mb-6"
-                            style={{ color: colors.plum }}
-                        >
-                            {SUPPORT_TITLE}
-                        </h1>
-                        <p className="body-font text-lg leading-relaxed" style={{ color: colors.inkMuted }}>
-                            If you need a hand with the Smarter Dog Grooming iPhone app, or with a booking you have made in it, you can reach us using the details below. We are a small independent salon in Ashton-under-Lyne, and we read everything that comes in.
-                        </p>
+                <div className="max-w-3xl mx-auto px-6 pb-16 space-y-6">
+                    <div className="grid gap-6 sm:grid-cols-2 text-center">
+                        <section className="bg-white rounded-2xl shadow-sm p-6 sm:p-8">
+                            <h2 className="heading-font font-bold text-2xl mb-4" style={{ color: colors.plum }}>WhatsApp</h2>
+                            <a
+                                href={whatsAppUrl(facts.businessPhone)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-block px-6 py-4 rounded-full font-bold text-lg transition-opacity hover:opacity-90"
+                                style={{ backgroundColor: colors.whatsapp, color: colors.plum }}
+                            >
+                                Message us on WhatsApp
+                            </a>
+                            <p className="body-font mt-4" style={{ color: colors.inkMuted }}>
+                                Messages only. There is no phone line.
+                            </p>
+                        </section>
+                        <section className="bg-white rounded-2xl shadow-sm p-6 sm:p-8">
+                            <h2 className="heading-font font-bold text-2xl mb-4" style={{ color: colors.plum }}>Email</h2>
+                            <a
+                                href={`mailto:${facts.businessEmail}`}
+                                className={`body-font inline-flex items-center justify-center min-h-14 max-w-full font-semibold ${linkClass}`}
+                                style={linkStyle}
+                            >
+                                {facts.businessEmail}
+                            </a>
+                        </section>
                     </div>
 
-                    <div className="space-y-6">
-                        <div className={cardClass} style={{ borderLeftColor: colors.cyan }}>
-                            <h2 className="heading-font font-bold text-2xl mb-4" style={{ color: colors.plum }}>
-                                Email
-                            </h2>
-                            <p className="body-font text-lg leading-relaxed" style={{ color: colors.inkMuted }}>
-                                <a
-                                    href={`mailto:${facts.businessEmail}`}
-                                    className="underline hover:opacity-70"
-                                    style={{ color: colors.inkMuted }}
-                                >
-                                    {facts.businessEmail}
-                                </a>
-                            </p>
-                        </div>
-
-                        <div className={cardClass} style={{ borderLeftColor: colors.cyan }}>
-                            <h2 className="heading-font font-bold text-2xl mb-4" style={{ color: colors.plum }}>
-                                WhatsApp
-                            </h2>
-                            <p className="body-font text-lg leading-relaxed" style={{ color: colors.inkMuted }}>
-                                <a
-                                    href={whatsAppHref}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="underline hover:opacity-70"
-                                    style={{ color: colors.inkMuted }}
-                                >
-                                    {phoneDisplay}
-                                </a>
-                                {' '}
-                                (messages only — there is no phone line)
-                            </p>
-                        </div>
-
-                        <div className={cardClass} style={{ borderLeftColor: colors.cyan }}>
-                            <h2 className="heading-font font-bold text-2xl mb-4" style={{ color: colors.plum }}>
-                                Post
-                            </h2>
-                            <address
-                                className="body-font text-lg leading-relaxed not-italic"
-                                style={{ color: colors.inkMuted }}
-                            >
-                                {addressLines.map((line) => (
-                                    <span key={line} className="block">{line}</span>
-                                ))}
-                            </address>
-                        </div>
-
-                        <div className={cardClass} style={{ borderLeftColor: colors.cyan }}>
-                            <h2 className="heading-font font-bold text-2xl mb-4" style={{ color: colors.plum }}>
-                                Typical salon hours
-                            </h2>
-                            <p className="body-font text-lg leading-relaxed" style={{ color: colors.inkMuted }}>
-                                {formatTypicalHoursSentence(facts.businessHours)} We close on bank holidays and often open the Thursday after instead. If you are unsure, please check{' '}
-                                <Link to="/" className="underline hover:opacity-70" style={{ color: colors.inkMuted }}>
-                                    smarterdog.co.uk
-                                </Link>
-                                {' '}
-                                or message us.
-                            </p>
-                        </div>
-
-                        <div className={cardClass} style={{ borderLeftColor: colors.cyan }}>
-                            <h2 className="heading-font font-bold text-2xl mb-4" style={{ color: colors.plum }}>
-                                The app
-                            </h2>
-                            <p className="body-font text-lg leading-relaxed mb-4" style={{ color: colors.inkMuted }}>
-                                With the app you can sign in to view your upcoming appointments and keep your dogs’ details up to date. Booking new appointments, managing changes, and messaging us continue on{' '}
-                                <Link to="/" className="underline hover:opacity-70" style={{ color: colors.inkMuted }}>
-                                    smarterdog.co.uk
-                                </Link>
-                                {' '}
-                                or WhatsApp.
-                            </p>
-                            <p className="body-font text-lg leading-relaxed" style={{ color: colors.inkMuted }}>
+                    <div className="bg-white rounded-2xl shadow-sm px-6 sm:px-10">
+                        <Section title="The app">
+                            <p>
                                 If something in the app is not working, please tell us which iPhone and which version of the app you are using, and what you were trying to do. We will help as quickly as we can.
                             </p>
-                        </div>
-
-                        <div className={cardClass} style={{ borderLeftColor: colors.cyan }}>
-                            <h2 className="heading-font font-bold text-2xl mb-4" style={{ color: colors.plum }}>
-                                Your account
-                            </h2>
-                            <p className="body-font text-lg leading-relaxed mb-4" style={{ color: colors.inkMuted }}>
-                                You sign in with your mobile number and a password, or with a one-time code sent by SMS.
+                            <p>
+                                With the app you can sign in to view your upcoming appointments and keep your dogs’ details up to date. Booking new appointments, managing changes, and messaging us continue on{' '}
+                                <Link to="/" className={linkClass} style={linkStyle}>smarterdog.co.uk</Link>
+                                {' '}or WhatsApp.
                             </p>
-                            <p className="body-font text-lg leading-relaxed" style={{ color: colors.inkMuted }}>
-                                To delete your customer account, email or message us and we will help.
-                            </p>
-                        </div>
-
-                        <div className={cardClass} style={{ borderLeftColor: colors.cyan }}>
-                            <h2 className="heading-font font-bold text-2xl mb-4" style={{ color: colors.plum }}>
-                                Privacy
-                            </h2>
-                            <p className="body-font text-lg leading-relaxed" style={{ color: colors.inkMuted }}>
+                        </Section>
+                        <Section title="Your account">
+                            <p>You sign in with your mobile number and a password, or with a one-time code sent by SMS.</p>
+                            <p>To delete your customer account, email or message us and we will help.</p>
+                        </Section>
+                        <Section title="Privacy">
+                            <p>
                                 Our privacy policy is at{' '}
-                                <Link to="/privacy" className="underline hover:opacity-70" style={{ color: colors.inkMuted }}>
-                                    smarterdog.co.uk/privacy
-                                </Link>
+                                <Link to="/privacy" className={linkClass} style={linkStyle}>smarterdog.co.uk/privacy</Link>
                                 . It explains what we collect in the app and how we use it.
                             </p>
-                        </div>
+                        </Section>
+                        <Section title="Typical salon hours">
+                            <p>
+                                {formatTypicalHoursSentence(facts.businessHours)} We close on bank holidays and often open the Thursday after instead. If you are unsure, please check{' '}
+                                <Link to="/" className={linkClass} style={linkStyle}>smarterdog.co.uk</Link>
+                                {' '}or message us.
+                            </p>
+                        </Section>
+                        <Section title="Post">
+                            <address className="not-italic">
+                                {addressLines.map((line) => <span key={line} className="block">{line}</span>)}
+                            </address>
+                        </Section>
                     </div>
+                </div>
 
-                    <div className="mt-12 text-center bg-white rounded-2xl p-8 shadow-sm">
-                        <p className="body-font text-lg italic" style={{ color: colors.inkMuted }}>
-                            Thank you for visiting us.
-                        </p>
-                    </div>
-
-                    <div className="mt-12 pt-8 border-t" style={{ borderColor: 'rgba(0,0,0,0.1)' }}>
-                        <Link
-                            to="/"
-                            className="inline-flex items-center gap-2 font-bold transition-all hover:opacity-70 body-font text-lg"
-                            style={{ color: colors.inkMuted }}
-                        >
-                            ← Back to Home
-                        </Link>
-                    </div>
+                <div className="px-6 py-16 text-center" style={{ backgroundColor: colors.blueBand, color: 'white' }}>
+                    <p className="heading-font font-semibold text-2xl">Thank you for visiting us.</p>
                 </div>
             </main>
 

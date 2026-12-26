@@ -12,7 +12,7 @@
 // Rejection reason is optional but persisted (whatsapp_drafts.rejected_reason).
 // ============================================================
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { confidenceLabel, formatShortDate, intentLabel } from "../helpers.js";
 import { RiskPill } from "../RiskPill.jsx";
 import { WhyHeldExplainer } from "./WhyHeldExplainer.jsx";
@@ -28,6 +28,7 @@ export function DraftPanel({ draft, conversation = null, attachedActions = [], o
   // they have it.
   const [rejecting, setRejecting] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
+  const reasonId = useId();
 
   useEffect(() => {
     setEditedText(draft?.proposed_text ?? "");
@@ -101,14 +102,6 @@ export function DraftPanel({ draft, conversation = null, attachedActions = [], o
               Needs human review
             </span>
           )}
-          {draft.auto_send_eligible && (
-            <span
-              className="text-xs font-bold uppercase tracking-wide px-1.5 py-0.5 rounded border bg-sky-100 text-sky-800 border-sky-200"
-              title="Met all auto-send gates. Whether it actually sent automatically depends on AI_AUTO_SEND_LOW_RISK and the conversation's auto_send_enabled flag."
-            >
-              Auto-send eligible
-            </span>
-          )}
         </div>
       </div>
 
@@ -157,10 +150,11 @@ export function DraftPanel({ draft, conversation = null, attachedActions = [], o
 
       {rejecting && (
         <div className="mt-2">
-          <label className="block text-xs font-bold uppercase tracking-wide text-feedback-warning-ink mb-1">
+          <label htmlFor={reasonId} className="block text-xs font-bold text-feedback-warning-ink mb-1">
             Why are you rejecting? (optional — helps us tune the AI)
           </label>
           <textarea
+            id={reasonId}
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
             placeholder="e.g. tone too formal, should have offered a slot, wrong info about the dog…"
@@ -173,7 +167,7 @@ export function DraftPanel({ draft, conversation = null, attachedActions = [], o
       )}
 
       {error && (
-        <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded p-2 my-2">
+        <div role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded p-2 my-2">
           {error}
         </div>
       )}

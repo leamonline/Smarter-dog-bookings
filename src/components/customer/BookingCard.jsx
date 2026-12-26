@@ -11,6 +11,10 @@ import { groupUpcomingBookings } from "./groupUpcomingBookings";
 import { SERVICE_LABELS, formatSlot, formatDate } from "./dashboardConstants.js";
 import { Input, Select } from "../ui/index.js";
 import { BOOKING_STATUS } from "../../constants/salon";
+import { SALON_WHATSAPP_URL } from "../../constants/salonContact";
+import { appointmentCountdown, daysBetween, isAwaited, visitStage } from "../../engine/customerAppointments";
+import { useOnlineMove } from "../../supabase/hooks/useOnlineMove";
+import { toDateStr } from "../../supabase/transforms";
 
 /**
  * Upcoming appointments, grouped by the existing customer command boundary.
@@ -25,6 +29,46 @@ function longDate(dateStr) {
     day: "numeric",
     month: "long",
   });
+}
+
+/** The year only when the date is far enough off to need it. */
+function headlineDate(dateStr, todayStr) {
+  const label = longDate(dateStr);
+  return daysBetween(todayStr, dateStr) > 180 ? `${label} ${dateStr.slice(0, 4)}` : label;
+}
+
+/** The server's London wall-clock deadline, read out rather than recalculated. */
+function deadlineLabel(deadline) {
+  const [date, time = ""] = deadline.split("T");
+  return `${formatSlot(time.slice(0, 5))} on ${longDate(date)}`;
+}
+
+function WhatsAppLink() {
+  return (
+    <a href={SALON_WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="portal-text-link">
+      Message us on WhatsApp
+    </a>
+  );
+}
+
+/** What the customer can still do about this appointment, and who to ask when they can't. */
+function ChangeNote({ changeable, asksForApproval, move, isNext }) {
+  if (!changeable) {
+    return <p className="portal-booking-card-note">Need to tell us something? <WhatsAppLink />.</p>;
+  }
+  if (asksForApproval) return null;
+  if (move.state === "closed") {
+    return (
+      <p className="portal-booking-card-note">
+        {move.reason === "tooLate" ? "It’s too close to move this online." : "Moving appointments online is switched off for now."}{" "}
+        <WhatsAppLink /> and we’ll help.
+      </p>
+    );
+  }
+  if (move.state === "open" && isNext) {
+    return <p className="portal-booking-card-note">You can move this online until {deadlineLabel(move.until)}.</p>;
+  }
+  return null;
 }
 
 /**
@@ -52,7 +96,7 @@ function NextSlotPanel({ nextSlot, dogName, onChoose }) {
           <>
             <p className="portal-next-slot-date">{longDate(nextSlot.slot.date)}</p>
             <p className="portal-next-slot-time">{formatSlot(nextSlot.slot.dropOffTime)} drop-off</p>
-            <button type="button" className="portal-btn portal-btn--cta" onClick={() => onChoose(nextSlot.slot)}>Choose this time</button>
+            <button type="button" className="portal-btn portal-btn--secondary" onClick={() => onChoose(nextSlot.slot)}>Choose this time</button>
             <p className="portal-next-slot-help">
               We’ll check this time again for the dogs you choose.
             </p>
@@ -101,7 +145,7 @@ export function BookingCard(props) {
   ));
 }
 
-function AppointmentCard({ humanId, upcomingBookings, visitBookings, bookings, dogs, onBook, onBookAgain, onBookingChanged, isNext, nextSlot, nextSlotDogName, onChooseSlot }) {
+function AppointmentCard({ humanId, upcomingBookings, visitBookings, bookings, dogs, onBook, onBookAgain, onBookingChanged, isNext, nextSlot, nextSlotDogName, onChooseSlot, bookActionRef }) {
   const navigate = useNavigate();
   const { cancelBooking } = useCustomerBookingActions();
   const [confirmingReschedule, setConfirmingReschedule] = useState(false);
@@ -142,10 +186,11 @@ function AppointmentCard({ humanId, upcomingBookings, visitBookings, bookings, d
   const visitRows = [...bookings, ...(visitBookings ?? []).filter(sameVisit)];
   const isCancellableStatus = (status) =>
     status === BOOKING_STATUS.BOOKED || status === BOOKING_STATUS.RECONFIRMED;
-  const canCancelOnline =
+  const canChangeOnline =
     bookings.length > 0 && visitRows.every((booking) => isCancellableStatus(booking.status));
-  const dogName = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" })
-    .format(bookings.map((booking) => booking.dog?.name || "your dog"));
+  const namesOf = (rows) => new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" })
+    .format(rows.map((booking) => booking.dog?.name || "your dog"));
+  const dogName = namesOf(bookings);
   const requiresStaffApproval = upcomingBookings.some((booking) => {
     const sameVisit =
       next?.visitId && booking.visitId && booking.visitId === next.visitId;
@@ -158,6 +203,16 @@ function AppointmentCard({ humanId, upcomingBookings, visitBookings, bookings, d
       (booking.id === next?.id || sameVisit || sameLegacyGroup)
     );
   });
+
+  const stage = visitStage(bookings);
+  // Dogs in one visit can arrive at different times.
+  const here = bookings.filter((booking) => !isAwaited(booking));
+  const awaited = bookings.filter(isAwaited);
+  // The server measures the deadline from the earliest dog in the visit.
+  const move = useOnlineMove(
+    canChangeOnline && !requiresStaffApproval ? next.bookingDate : null,
+    visitRows.map((booking) => booking.slot).sort()[0] ?? null,
+  );
 
   // ----- Empty state -----
   if (!next) {
@@ -173,7 +228,7 @@ function AppointmentCard({ humanId, upcomingBookings, visitBookings, bookings, d
             Pick a date that suits you.
           </p>
           <div className="portal-booking-card-actions portal-booking-card-actions--single">
-            <button className="portal-btn portal-btn--cta" onClick={onBook}>
+            <button ref={bookActionRef} className="portal-btn portal-btn--cta" onClick={onBook}>
               <PawPrint size={18} aria-hidden="true" />
               Book a groom
               <ArrowRight size={18} aria-hidden="true" className="portal-btn-arrow" />
@@ -193,6 +248,9 @@ function AppointmentCard({ humanId, upcomingBookings, visitBookings, bookings, d
   // ----- Booked state -----
   const dateStr = formatDate(next.bookingDate);
   const timeStr = formatSlot(next.slot);
+  const several = bookings.length > 1;
+  const today = toDateStr(new Date());
+  const countdown = appointmentCountdown(next.bookingDate, today);
 
   const handleRescheduleConfirm = () => {
     // Keep the authoritative booking ID in the URL so refresh/auth navigation
@@ -262,29 +320,29 @@ function AppointmentCard({ humanId, upcomingBookings, visitBookings, bookings, d
 
   return (
     <>
-      <div role="region" aria-label={`Appointment for ${dogName} on ${dateStr} at ${timeStr}`} className={`portal-booking-card portal-booking-card--booked portal-section--full${cancelling ? "" : " portal-booking-card--split portal-booking-card--split-actions"}`}>
+      <div role="region" aria-label={`Appointment for ${dogName} on ${dateStr} at ${timeStr}`} className={`portal-booking-card portal-booking-card--booked portal-section--full${cancelling || stage !== "booked" ? "" : " portal-booking-card--split portal-booking-card--split-actions"}`}>
         <div className="portal-booking-card-main">
-        <div className="flex items-center gap-2">
+        <div className="flex items-start gap-3">
           <span className="portal-card-iconbadge portal-card-iconbadge--mint">
             <Scissors size={18} aria-hidden="true" />
           </span>
-          <h2 className="portal-booking-card-title">
-            {isNext ? "Next groom" : "Upcoming groom"}: {dateStr}, {timeStr}
-          </h2>
+          <div className="min-w-0">
+            {stage === "booked" ? (
+              <>
+                {countdown && <p className="portal-booking-card-when">{countdown}</p>}
+                <h2 className="portal-booking-card-title">
+                  {isNext ? "Next groom" : "Upcoming groom"}: {headlineDate(next.bookingDate, today)}, {timeStr}
+                </h2>
+              </>
+            ) : (
+              <h2 className="portal-booking-card-title">
+                {namesOf(here)} {here.length > 1 ? "are" : "is"} {stage === "ready" ? "nearly ready to go home" : "with us"}
+              </h2>
+            )}
+          </div>
         </div>
-        <p className="portal-booking-card-body">
-          Booked for {dogName}. Please ring the doorbell on arrival. We&apos;ll text you when your {bookings.length > 1 ? "dogs are" : "dog is"} ready.
-        </p>
-        <ul className="mb-3 space-y-2 text-sm text-[var(--color-ink-muted)]">
-          {bookings.map((booking) => (
-            <li key={booking.id}>
-              <strong>{booking.dog?.name || "Your dog"}</strong>
-              {booking.service && <> · {SERVICE_LABELS[booking.service] || booking.service}</>}
-              {" · Drop off at "}{formatSlot(booking.slot)}
-            </li>
-          ))}
-        </ul>
 
+        {/* A deposit is the one thing that can lose the appointment, so it comes first. */}
         {deposits === null && (
           <div role="status">
             <strong>Appointment saved</strong>
@@ -295,9 +353,38 @@ function AppointmentCard({ humanId, upcomingBookings, visitBookings, bookings, d
           </div>
         )}
         {deposits && <DepositNotices deposits={deposits} bank={depositBank} />}
+
+        <ul className="space-y-2 text-sm text-[var(--color-ink-muted)]">
+          {bookings.map((booking) => (
+            <li key={booking.id}>
+              <strong>{booking.dog?.name || "Your dog"}</strong>
+              {booking.service && <> · {SERVICE_LABELS[booking.service] || booking.service}</>}
+              {isAwaited(booking)
+                ? <>{" · Drop off at "}{formatSlot(booking.slot)}</>
+                : awaited.length > 0 && " · With us"}
+            </li>
+          ))}
+        </ul>
+        {stage === "booked" && isNext && (
+          <p className="portal-booking-card-body">
+            Please ring the doorbell on arrival. We&apos;ll message you when your {several ? "dogs are" : "dog is"} ready.
+          </p>
+        )}
+        {stage === "arrived" && (
+          <p className="portal-booking-card-body">
+            {awaited.length > 0 && <>Please ring the doorbell when you bring {namesOf(awaited)}. </>}
+            We&apos;ll message you when it&apos;s time to collect.
+          </p>
+        )}
+        {stage === "ready" && (
+          <p className="portal-booking-card-body">Please check your messages for your collection time.</p>
+        )}
+        {!cancelling && (
+          <ChangeNote changeable={canChangeOnline} asksForApproval={requiresStaffApproval} move={move} isNext={isNext} />
+        )}
         </div>
 
-        {!cancelling && (
+        {!cancelling && stage === "booked" && (
           <div
             className={`portal-booking-card-actions portal-booking-card-actions--stack ${
               requiresStaffApproval
@@ -306,16 +393,18 @@ function AppointmentCard({ humanId, upcomingBookings, visitBookings, bookings, d
             }`}
           >
             <AddToCalendarButton bookingId={next.id} pill />
-            <button
-              type="button"
-              className="portal-booking-action"
-              onClick={() => setConfirmingReschedule(true)}
-              disabled={saving}
-            >
-              <RefreshCw size={14} aria-hidden="true" />
-              {requiresStaffApproval ? "Request a change" : "Reschedule"}
-            </button>
-            {canCancelOnline && (
+            {canChangeOnline && move.state !== "closed" && (
+              <button
+                type="button"
+                className="portal-booking-action"
+                onClick={() => setConfirmingReschedule(true)}
+                disabled={saving}
+              >
+                <RefreshCw size={14} aria-hidden="true" />
+                {requiresStaffApproval ? "Request a change" : "Reschedule"}
+              </button>
+            )}
+            {canChangeOnline && (
               <button
                 type="button"
                 className="portal-booking-action portal-booking-action--danger"

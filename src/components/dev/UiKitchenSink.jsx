@@ -12,13 +12,11 @@
 // ============================================================
 
 import { useState } from "react";
-import { useLocation } from "react-router-dom";
 import { Plus, ArrowRight, Trash2, Check, Search, Pencil, X, MapPin, Bell } from "lucide-react";
 import { SIZE_THEME } from "../../constants/index";
 import { HeaderIconButton, OverflowMenu, PanelShell } from "../modals/shell/index.js";
 import { WorkflowStatusStrip } from "../dashboard/WorkflowStatusStrip.jsx";
 import { Badge, Button, Card, CardGridSkeleton, EmptyState, ErrorBanner, InlineError, LoadingBlock, LoadingSpinner, ModalShell, SectionLabel, SizeDot, SizeTag, SkeletonBlock, SkeletonChart, SkeletonCircle, SkeletonKpiRow, SkeletonText, Spinner, StatusPill, ThreadSkeleton } from "../ui";
-import { DesignReference } from "./DesignReference.jsx";
 
 function noop() {}
 
@@ -175,13 +173,7 @@ function ShellSpecimenPanels() {
   );
 }
 
-// /dev/ui opens the design reference; the older catalogue is at ?view=catalogue.
 export function UiKitchenSink() {
-  const { search } = useLocation();
-  return new URLSearchParams(search).get("view") === "catalogue" ? <Catalogue /> : <DesignReference />;
-}
-
-function Catalogue() {
   const [loading, setLoading] = useState(false);
   const [shellOpen, setShellOpen] = useState(false);
   const [shellFooterOpen, setShellFooterOpen] = useState(false);

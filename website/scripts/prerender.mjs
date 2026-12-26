@@ -105,7 +105,7 @@ try {
   if (!support.includes('href="https://wa.me/447873329440"')) {
     throw new Error('prerendered /support is missing the WhatsApp link');
   }
-  if (!support.includes('messages only — there is no phone line')) {
+  if (!support.includes('Messages only. There is no phone line.')) {
     throw new Error('prerendered /support is missing the WhatsApp-only note');
   }
   if (!support.includes('To delete your customer account, email or message us and we will help.')) {

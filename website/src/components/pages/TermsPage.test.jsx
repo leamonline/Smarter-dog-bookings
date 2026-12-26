@@ -14,9 +14,9 @@ describe('TermsPage cancellations', () => {
     expect(main.getByRole('heading', { name: 'Cancellations & No-Shows' })).toBeInTheDocument();
     for (const line of [
       "We know life doesn't always go to plan! If you need to cancel your dog's appointment, we'd really appreciate as much notice as possible.",
-      'You can cancel here any time before the day of your appointment.',
-      'Cancellations on the day and missed appointments will be recorded.',
-      'Repeated no-shows will require a non-refundable deposit to secure future bookings. This will be taken off the cost of the groom.',
+      'You can cancel online any time before the day of your appointment.',
+      'Cancellations on the day and missed appointments both count as no-shows.',
+      'Two no-shows in 12 months means a £10 non-refundable deposit to secure future bookings. This will be taken off the cost of the groom.',
       'Giving us a little notice means we can offer your appointment to another dog who might be waiting for a pamper.',
       'Thank you for your understanding and for supporting our little salon.',
     ]) {
@@ -24,5 +24,51 @@ describe('TermsPage cancellations', () => {
     }
     expect(main.queryByText(/24 hours' notice/)).toBeNull();
     expect(main.queryByText(/case-by-case basis and must be paid/)).toBeNull();
+  });
+});
+
+describe('TermsPage contents', () => {
+  it('links to every section, in order', () => {
+    render(
+      <MemoryRouter>
+        <TermsPage />
+      </MemoryRouter>,
+    );
+    const main = screen.getByRole('main');
+    const headings = within(main).getAllByRole('heading', { level: 2 });
+    expect(headings).toHaveLength(12);
+    for (const nav of main.querySelectorAll('nav')) {
+      const links = [...nav.querySelectorAll('a')];
+      expect(links.map((link) => link.textContent)).toEqual(headings.map((heading) => heading.textContent));
+      links.forEach((link, i) => {
+        expect(main.querySelector(link.getAttribute('href'))).toContainElement(headings[i]);
+      });
+    }
+  });
+});
+
+describe('TermsPage vaccinations', () => {
+  it('requires second vaccinations for puppies and recommends them for other dogs', () => {
+    render(
+      <MemoryRouter>
+        <TermsPage />
+      </MemoryRouter>,
+    );
+    const main = within(screen.getByRole('main'));
+    expect(main.getByText('Puppies must have had their second vaccinations before their appointment.')).toBeInTheDocument();
+    expect(main.getByText("For all other dogs, we strongly recommend that vaccinations are up to date, but this remains the owner's responsibility.")).toBeInTheDocument();
+  });
+});
+
+describe('TermsPage grooming services', () => {
+  it('says anal gland expression costs extra', () => {
+    render(
+      <MemoryRouter>
+        <TermsPage />
+      </MemoryRouter>,
+    );
+    const main = within(screen.getByRole('main'));
+    expect(main.getByText('Nail trims and ear cleaning are included within a full groom or available as walk-in services.')).toBeInTheDocument();
+    expect(main.getByText('Anal gland expression is not included in a full groom. It is an extra £10, or available as a walk-in service.')).toBeInTheDocument();
   });
 });

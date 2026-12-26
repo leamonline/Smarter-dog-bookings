@@ -53,7 +53,7 @@ export const additionalServices = {
     puppyIntro: {
         title: "Puppy Groom",
         icon: 'puppy-intro',
-        prices: { small: 38, medium: 38, large: null },
+        prices: { small: 38, medium: 38, large: 38 },
         price: "From £38",
         description: "A gentle first experience for puppies under 6 months. We focus on positive association with grooming sounds and sensations. Includes a gentle bath, slow dry, and lots of reassurance.",
         tagline: "No rushing. Plenty of cuddles."

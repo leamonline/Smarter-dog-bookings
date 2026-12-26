@@ -44,16 +44,18 @@ describe("whyHeld", () => {
     expect(r.text).toMatch(/some risk|review the wording/i);
   });
 
-  it("explains 'Human only' AI mode when the conversation is in human_takeover", () => {
+  it("says the reply waits for staff in a human_takeover chat, without naming a control that is not there", () => {
     const r = whyHeld(draft(), { ...aiAutoConversation, state: "human_takeover" });
     expect(r.tone).toBe("info");
-    expect(r.text).toMatch(/human only/i);
+    expect(r.text).toMatch(/waits for you/);
+    expect(r.text).not.toMatch(/selector|AI auto|AI drafts|Human only/i);
   });
 
-  it("explains 'AI drafts' mode when auto_send_enabled is false", () => {
+  it("says the same when auto_send_enabled is false", () => {
     const r = whyHeld(draft(), { ...aiAutoConversation, auto_send_enabled: false });
     expect(r.tone).toBe("info");
-    expect(r.text).toMatch(/ai drafts/i);
+    expect(r.text).toMatch(/waits for you/);
+    expect(r.text).not.toMatch(/selector|AI auto|AI drafts/i);
   });
 
   it("explains intent not on allowlist when auto_send_eligible is false on an otherwise-OK draft", () => {
@@ -72,7 +74,7 @@ describe("whyHeld", () => {
   it("explains 'global setting off' when nothing draft-side blocks it", () => {
     const r = whyHeld(draft(), aiAutoConversation);
     expect(r.tone).toBe("info");
-    expect(r.text).toMatch(/global auto-send setting/i);
+    expect(r.text).toMatch(/automatic sending is off/i);
   });
 
   it("orders signals from most specific to least: handoff > high risk > medium risk > conv mode > intent > global", () => {
@@ -91,6 +93,6 @@ describe("whyHeld", () => {
         draft({ auto_send_eligible: false, intent: "booking_propose" }),
         { ...aiAutoConversation, auto_send_enabled: false },
       ).text,
-    ).toMatch(/ai drafts/i);
+    ).toMatch(/every reply in this chat waits/i);
   });
 });

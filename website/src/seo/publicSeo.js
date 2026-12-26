@@ -1,4 +1,5 @@
 import { NEED_PAGES } from '../content/needPages';
+import { faqGroups } from '../content/faqs';
 import { SALON_FACTS_FALLBACK, whatsAppUrl, formatTime12h } from '../constants/salonFacts';
 import { HOME_DESCRIPTION, HOME_TITLE, formatDocumentTitle } from './documentTitle';
 
@@ -240,42 +241,15 @@ function hoursSummarySentence(businessHours) {
     .join(' ');
 }
 
+/** The questions on /faq, grouped, with the salon's live hours and address. */
+export function salonFaqGroups(facts = SALON_FACTS_FALLBACK) {
+  return faqGroups({ hours: hoursSummarySentence(facts.businessHours), address: facts.businessAddress });
+}
+
 function buildFaqPageSchema(facts) {
-  return {
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: [
-      {
-        '@type': 'Question',
-        name: 'My dog is nervous or reactive - can you still groom them?',
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: "Absolutely. We've worked with anxious, reactive, and fearful dogs for over 40 years. We take our time, read their body language, and never force anything.",
-        },
-      },
-      {
-        '@type': 'Question',
-        name: 'What are your opening hours?',
-        acceptedAnswer: { '@type': 'Answer', text: hoursSummarySentence(facts.businessHours) },
-      },
-      {
-        '@type': 'Question',
-        name: 'Where is Smarter Dog Grooming Salon located?',
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: `We are located at ${facts.businessAddress}, Greater Manchester, UK.`,
-        },
-      },
-      {
-        '@type': 'Question',
-        name: 'How do I book an appointment?',
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: 'You can request an appointment through our website or message us on WhatsApp, and we respond as quickly as possible during opening hours.',
-        },
-      },
-    ],
-  };
+  return faqPageFromQuestions(
+    salonFaqGroups(facts).flatMap((group) => group.faqs).map(({ question, answer }) => ({ name: question, text: answer })),
+  );
 }
 
 function faqPageFromQuestions(questions) {

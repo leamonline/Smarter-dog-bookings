@@ -222,9 +222,10 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
     setSlotAllocation(null);
     setSelectedDogs((prev) => toggleDogSelection(prev, dog));
   }, []);
-  const preselected = usePreselectOnlyDog({
+  const onlyOurTick = usePreselectOnlyDog({
     enabled: step === 1 && !selectedDogs.length && !repeatEntries.length && !offerId,
     dogs, loading: dogsLoading, error: dogsError, onSelect: toggleDog,
+    untouched: step === 1 && selectedDogs.length === 1,
   });
 
   useBookingDraftAutosave({
@@ -233,8 +234,7 @@ function BookingForm({ humanRecord, onComplete, onCancel }: BookingWizardProps) 
     finished: booked || waitlistJoined || pending !== null,
     step,
     // A dog we ticked is not yet the customer's unfinished booking.
-    selectedDogs: step === 1 && selectedDogs.length === 1 && selectedDogs[0].dogId === preselected
-      ? NO_DOGS : selectedDogs,
+    selectedDogs: onlyOurTick ? NO_DOGS : selectedDogs,
     services,
     selectedDate,
     slotAllocation,

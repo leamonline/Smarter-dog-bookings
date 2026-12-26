@@ -85,6 +85,27 @@ describe("one dog", () => {
     expect(mocks.save.mock.lastCall![0].selectedDogs).toHaveLength(1);
   });
 
+  // Losing the dog here would let "Book the same groom again" replace their
+  // unfinished booking without asking.
+  it("stays in the unfinished booking when they come back to this step", async () => {
+    const user = open([dog("d1", "Alfie")]);
+    await user.click(await press(/choose services/i));
+    await user.click(await press(/^full groom/i));
+    await user.click(await press(/^back$/i));
+    await heading(/select dogs/i);
+    expect(mocks.save.mock.lastCall![0]).toMatchObject({
+      step: 1, selectedDogs: [{ dogId: "d1" }], services: { d1: "full-groom" },
+    });
+  });
+
+  it("counts once they have ticked it themselves", async () => {
+    const user = open([dog("d1", "Alfie")]);
+    await waitFor(() => expect(screen.getByRole("button", { name: /Alfie/ })).toHaveAttribute("aria-pressed", "true"));
+    await user.click(await press(/Alfie/));
+    await user.click(await press(/Alfie/));
+    expect(mocks.save.mock.lastCall![0].selectedDogs).toHaveLength(1);
+  });
+
   it.each([
     ["two dogs", [dog("d1", "Alfie"), dog("d2", "Biscuit")]],
     ["a pregnant dog", [dog("d1", "Alfie", { isPregnant: true })]],

@@ -8,7 +8,7 @@ import { ToggleChip } from "../../ui";
 // presentational component here so the New client wizard can reuse the exact
 // same control. Callbacks take just the value/addon — the wizard keys by
 // clientKey at the call site. (Follow-up: dedupe with DogSearchSection.)
-export function ServiceAddonsPicker({ dogName, size, service, addons, onServiceChange, onAddonsChange }) {
+export function ServiceAddonsPicker({ dogName, size, service, addons, bookingDate, onServiceChange, onAddonsChange }) {
   const sz = size || "small";
   const label = dogName || "this dog";
   return (
@@ -29,7 +29,7 @@ export function ServiceAddonsPicker({ dogName, size, service, addons, onServiceC
       <div className="flex flex-wrap gap-1 mt-2" role="group" aria-label={`Add-ons for ${label}`}>
         {AVAILABLE_ADDONS.map((addon) => {
           const active = (addons || []).includes(addon);
-          const price = getAddonPrice(addon);
+          const price = getAddonPrice(addon, bookingDate);
           return (
             <ToggleChip
               key={addon}

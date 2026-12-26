@@ -205,12 +205,12 @@ export function ConversationPane({
           <div role="alert" className="m-4 rounded-card border border-brand-mustard-tint bg-feedback-warning-tint p-4">
             <h2 className="text-sm font-bold text-feedback-warning-ink">We can&apos;t load your messages right now</h2>
             <p className="mt-1 text-xs text-feedback-warning-ink">
-              The inbox is temporarily unavailable. This usually clears within a minute. If it keeps happening, the dashboard&apos;s WhatsApp widget may still show recent threads.
+              Check the internet connection, then try again.
             </p>
             <button
               type="button"
               onClick={refreshList}
-              className="mt-3 inline-flex items-center gap-1 rounded-full bg-feedback-warning-ink px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-ink"
+              className="mt-3 inline-flex min-h-11 items-center gap-1 rounded-full bg-feedback-warning-ink px-4 text-xs font-bold text-white hover:bg-brand-ink"
             >
               Try again
             </button>
@@ -241,7 +241,7 @@ export function ConversationPane({
                 <button
                   type="button"
                   onClick={() => { onClearSearch(); searchRef.current?.focus(); }}
-                  className="font-semibold text-brand-ink underline hover:text-brand-purple-light"
+                  className="font-semibold text-brand-ink underline hover:no-underline"
                 >
                   Clear search
                 </button>
@@ -254,7 +254,7 @@ export function ConversationPane({
                 <button
                   type="button"
                   onClick={() => onFilterChange("all")}
-                  className="font-semibold text-brand-ink underline hover:text-brand-purple-light"
+                  className="font-semibold text-brand-ink underline hover:no-underline"
                 >
                   Show all open conversations
                 </button>

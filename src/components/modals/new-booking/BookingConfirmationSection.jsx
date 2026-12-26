@@ -14,6 +14,7 @@ import { Button, Field, Select } from "../../ui";
 // and recipients may include trusted humans with different available channels.
 export function BookingConfirmationSection({
   dogEntries,
+  selectedDateStr,
   selectedDateDisplay,
   selectedSlotLabel,
   recurringWeeks,
@@ -26,7 +27,7 @@ export function BookingConfirmationSection({
   const id = useId();
   const allSizesKnown = dogEntries.every(({ dog, chosenSize }) => dog.size || chosenSize);
   const guideTotal = dogEntries.reduce((total, { dog, chosenSize, service, addons }) =>
-    total + computeBookingPricing({ service, size: dog.size || chosenSize, addons, customPrice: dog.customPrice, configPricing }).subtotal, 0);
+    total + computeBookingPricing({ service, size: dog.size || chosenSize, bookingDate: selectedDateStr, addons, customPrice: dog.customPrice, configPricing }).subtotal, 0);
   const hasAgreedPrice = ({ dog }) => Number(dog.customPrice) > 0;
   const allAgreed = dogEntries.every(hasAgreedPrice);
   const fromPriced = dogEntries.some((entry) => !hasAgreedPrice(entry) && FROM_PRICED_SERVICES.has(entry.service));

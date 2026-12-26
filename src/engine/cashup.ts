@@ -112,6 +112,7 @@ export function buildWeeklyCashUp(
       const pricing = computeBookingPricing({
         service: booking.service,
         size: booking.size,
+        bookingDate: dateStr,
         addons: booking.addons,
         payment: booking.payment,
         depositAmount: booking.depositAmount,

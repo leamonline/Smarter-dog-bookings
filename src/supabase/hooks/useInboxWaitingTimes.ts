@@ -46,7 +46,7 @@ export function useInboxWaitingTimes(conversations: (RequestTail & { id: string 
     if (!start || !schedule) return [c.id, null];
     const hours = workingHoursSince(start, schedule, now);
     const minutes = hours === null ? null : Math.floor(hours * 60);
-    return [c.id, minutes === null ? "Waiting time unavailable" : `Waiting ${Math.floor(minutes / 60)}h ${minutes % 60}m working time`];
+    return [c.id, minutes === null ? "Waiting time unavailable" : `Waiting ${minutes < 60 ? "" : `${Math.floor(minutes / 60)}h `}${minutes % 60}m working time`];
   }));
   return { labels, scheduleUnavailable: starts.length > 0 && current?.schedule === null };
 }

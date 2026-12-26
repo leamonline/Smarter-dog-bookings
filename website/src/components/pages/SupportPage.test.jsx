@@ -18,17 +18,18 @@ describe('SupportPage', () => {
     renderPage();
     const main = within(screen.getByRole('main'));
 
-    expect(screen.getByRole('heading', { level: 1, name: 'App support — Smarter Dog Grooming' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'App support' })).toBeInTheDocument();
     expect(main.getByRole('link', { name: SALON_FACTS_FALLBACK.businessEmail })).toHaveAttribute(
       'href',
       `mailto:${SALON_FACTS_FALLBACK.businessEmail}`,
     );
     expect(main.getByRole('heading', { name: 'WhatsApp' })).toBeInTheDocument();
-    const whatsApp = main.getByRole('link', { name: '07873 329440' });
+    const whatsApp = main.getByRole('link', { name: 'Message us on WhatsApp' });
     expect(whatsApp).toHaveAttribute('href', whatsAppUrl(SALON_FACTS_FALLBACK.businessPhone));
     expect(whatsApp.getAttribute('href')).toBe('https://wa.me/447873329440');
-    expect(whatsApp.getAttribute('href')).not.toMatch(/^tel:/);
-    expect(main.getByText(/messages only — there is no phone line/)).toBeInTheDocument();
+    // Owner's decision: contact is by message, so the number itself is not shown.
+    expect(screen.getByRole('main').textContent).not.toMatch(/0?7873 ?329440/);
+    expect(main.getByText('Messages only. There is no phone line.')).toBeInTheDocument();
 
     for (const line of ['Smarter Dog Grooming Salon', '183 Kings Road', 'Ashton-under-Lyne', 'OL6 8HD']) {
       expect(main.getByText(line)).toBeInTheDocument();
