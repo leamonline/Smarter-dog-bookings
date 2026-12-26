@@ -55,7 +55,7 @@ describe('ServicesPage', () => {
 
     const sizes = screen.getByRole('group', { name: 'How big is your dog?' });
     fireEvent.click(within(sizes).getByRole('radio', { name: /^Large/ }));
-    expect(lit()).toEqual(['LargeFrom £60', 'LargeFrom £55', 'LargeFrom £55', 'LargeNot available']);
+    expect(lit()).toEqual(['LargeFrom £60', 'LargeFrom £55', 'LargeFrom £55', 'LargeFrom £38']);
     expect(screen.getAllByRole('definition')).toHaveLength(12);
 
     fireEvent.click(within(sizes).getByRole('radio', { name: /^Small/ }));

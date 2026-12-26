@@ -91,7 +91,8 @@ const TermsPage = ({ onBookClick }) => {
             title: "Health & Medical Conditions",
             items: [
                 "Owners must inform us of any medical, behavioural, or mobility issues before the appointment.",
-                "We strongly recommend that vaccinations are up to date, but this remains the owner's responsibility.",
+                "Puppies must have had their second vaccinations before their appointment.",
+                "For all other dogs, we strongly recommend that vaccinations are up to date, but this remains the owner's responsibility.",
                 "We are not a veterinary practice. If a dog becomes unwell or an emergency occurs, we will contact you immediately. If required, we may use the local vet we work with."
             ]
         },

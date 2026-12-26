@@ -4,6 +4,8 @@
 // `prices` are guide prices in pounds by dog size. They mirror PRICING in the
 // booking app (src/constants/salon.ts at the repository root); the two apps share
 // values, not code (ADR 009), so change both together. servicesData.test.js pins them.
+// One known difference: the owner set the large Puppy Groom at £38 on 26 December 2026,
+// and PRICING still has it as not offered.
 export const sizeBands = [
     { id: 'small', label: 'Small', examples: 'Shih Tzu, Westie, Pug' },
     { id: 'medium', label: 'Medium', examples: 'Cockapoo, Cocker Spaniel, Border Collie' },
@@ -53,7 +55,7 @@ export const additionalServices = {
     puppyIntro: {
         title: "Puppy Groom",
         icon: 'puppy-intro',
-        prices: { small: 38, medium: 38, large: null },
+        prices: { small: 38, medium: 38, large: 38 },
         price: "From £38",
         description: "A gentle first experience for puppies under 6 months. We focus on positive association with grooming sounds and sensations. Includes a gentle bath, slow dry, and lots of reassurance.",
         tagline: "No rushing. Plenty of cuddles."
