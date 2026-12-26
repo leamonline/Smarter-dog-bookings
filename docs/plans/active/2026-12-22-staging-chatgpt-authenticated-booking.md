@@ -177,6 +177,7 @@ Resolved on staging (23–25 December 2026):
 - **Resolved:** Synthetic Accounts A and B confirmed with outbound notification suppression and zero payment invocations verified via staging runtime/edge logs.
 - **Resolved:** Stage 1 synthetic edge-case and disconnect suite passed over live HTTPS on 25 December 2026 (expired review, tampered payload hash, slot conflict fail-closed, deposit-required DB persistence, read-only grant denial, and `4e7a38f` disconnect/`mcp_grant_inactive` mapping; two UX defects recorded for Stage 2A before production cutover).
 - **Resolved:** Owner formally accepted [ADR 019](../../architecture/decisions/019-chatgpt-mcp-customer-oauth-and-isolation.md) (`Status: Accepted`, 25 December 2026) and approved the phased universal MCP production launch plan.
+- **Fixed in code, not yet on staging:** the two UX defects above (26 December 2026, requested by the owner, separate PR stacked on `#1592`). A refused confirmation is now explained from the gate's `DETAIL` code. The deposit appears in the review text and, read back from the saved rows, in the booking receipt and widget. Repeat the slot-conflict and deposit-required staging checks after deploying it.
 
 Remaining gates and deferred follow-ups:
 

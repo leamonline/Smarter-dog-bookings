@@ -15,6 +15,8 @@ import { resolvePublicOrigin, resolveSupabaseConfig, type VerifiedOAuthToken } f
 import { BOOKING_WIDGET_URI } from "./widget.js";
 import { isActiveBooking } from "../src/constants/salon";
 import type { PricingConfig } from "../src/engine/bookingRules";
+import { friendlyDenialMessage, mapDenialReason } from "../src/engine/denials";
+import { formatDepositDeadline, outstandingDeposits } from "../src/engine/deposits";
 import { isDateOpen } from "../src/engine/utils";
 import type { Booking, SlotOverrides } from "../src/types/index";
 
@@ -68,6 +70,18 @@ interface BookingRow {
   status: string;
   addons: string[] | null;
   payment: string | null;
+}
+
+interface SavedDepositRow {
+  id: string;
+  status: string | null;
+  payment: string | null;
+  deposit_required: boolean;
+  deposit_received_at: string | null;
+  deposit_amount: number | null;
+  deposit_reference: string | null;
+  deposit_due_by: string | null;
+  dogs: { name: string | null } | null;
 }
 
 const widgetMeta = {
@@ -138,13 +152,60 @@ function formatEstimate(totalPounds: number, anyFromPriced: boolean): string {
   return anyFromPriced ? `from ${formatted}` : formatted;
 }
 
+function formatPounds(pounds: number): string {
+  return Number.isInteger(pounds) ? `£${pounds}` : `£${pounds.toFixed(2)}`;
+}
+
+/**
+ * The deposit still owed on bookings that were just saved, or undefined when
+ * nothing is owed. A null read means "could not tell", never "nothing to pay".
+ */
+function savedDepositNotice(bookingIds: string[], rows: SavedDepositRow[] | null, portalUrl: string): string | undefined {
+  const complete = rows !== null &&
+    rows.length === bookingIds.length &&
+    bookingIds.every((id) => rows.some((row) => row.id === id));
+  const deposits = complete
+    ? outstandingDeposits(rows.map((row) => ({
+        id: row.id,
+        status: row.status,
+        payment: row.payment,
+        depositRequired: row.deposit_required,
+        depositReceivedAt: row.deposit_received_at,
+        depositAmount: row.deposit_amount,
+        depositReference: row.deposit_reference,
+        depositDueBy: row.deposit_due_by,
+        dog: row.dogs ? { name: row.dogs.name ?? "" } : null,
+      })))
+    : null;
+  if (!deposits) {
+    return `We could not check whether a deposit is needed. Please check this appointment at ${portalUrl} before treating it as confirmed.`;
+  }
+  if (deposits.length === 0) return undefined;
+  const owed = deposits.map((d) => {
+    const deadline = formatDepositDeadline(d.dueBy);
+    return `Please pay the ${formatPounds(d.amountPence / 100)} deposit${deadline ? ` by ${deadline}` : ""} to hold this appointment.`;
+  });
+  return `${owed.join(" ")} If we can't match it by then, the appointment will be released automatically. The payment details and reference are at ${portalUrl}.`;
+}
+
+/** Refusals about the dog or the account. Another time would not help, or might not. */
+const NOT_ABOUT_THE_SLOT = new Set([
+  "pregnant",
+  "customer_slot_blocked",
+  "double_booked",
+  "dog_size_unconfirmed",
+  "dog_not_owned",
+]);
+
 function mapCustomerSafeError(error: unknown, portalUrl: string): {
   widgetState: "unavailable" | "expired" | "conflict" | "disconnected" | "portal_fallback";
   message: string;
   portalUrl: string;
 } {
   if (error instanceof CustomerApiError) {
-    const key = (error.detail || error.code || "").toLowerCase();
+    // The booking gates raise P0001 for every refusal and name the reason in
+    // DETAIL, so read both: neither one may hide the other.
+    const key = `${error.code ?? ""} ${error.detail ?? ""}`.toLowerCase();
     if (key.includes("mcp_grant_inactive")) {
       return {
         widgetState: "disconnected",
@@ -180,14 +241,27 @@ function mapCustomerSafeError(error: unknown, portalUrl: string): {
         portalUrl,
       };
     }
-    if (key.includes("profile_incomplete") || key.includes("awaiting_approval")) {
+    if (["profile_incomplete", "awaiting_approval", "customer_not_approved", "customer_not_linked"].some((c) => key.includes(c))) {
       return {
         widgetState: "portal_fallback",
         message: "Please finish your account setup in the booking portal before booking online.",
         portalUrl,
       };
     }
-    if (key.includes("23505") || key.includes("p0001") || error.status === 409) {
+    const detail = error.detail?.trim() ?? "";
+    const reason = detail === "same_dog_already_booked" ? "double_booked" : mapDenialReason(null, detail);
+    if (reason !== "unknown") {
+      return {
+        widgetState: NOT_ABOUT_THE_SLOT.has(reason) ? "portal_fallback" : "conflict",
+        message: friendlyDenialMessage(null, reason),
+        portalUrl,
+      };
+    }
+    // No reason we recognise. A bare P0001 or a uniqueness clash still means
+    // the time was refused; a DETAIL code we don't know does not.
+    const isSlotClash =
+      !key.includes("idempotency_key_conflict") && (error.code === "23505" || error.status === 409);
+    if (isSlotClash || (error.code === "P0001" && !detail)) {
       return {
         widgetState: "conflict",
         message: "That appointment time is no longer available. Please choose another time or open the portal.",
@@ -732,7 +806,7 @@ export function registerCustomerAuthenticatedTools(
         const idemKey = idempotency_key ?? randomUUID();
         const deposit = computeDepositSummary(selectedDogs.length, ctx.deposit_required);
         const depositNotice = deposit.depositRequired
-          ? `A £${deposit.totalDepositPounds} deposit (£${deposit.perDogPounds} per dog) applies to this booking.`
+          ? `A £${deposit.totalDepositPounds} deposit (£${deposit.perDogPounds} per dog) is needed to hold this booking. You'll get the pay-by time once you confirm.`
           : undefined;
         const summary = {
           widgetState: "review_create",
@@ -758,7 +832,7 @@ export function registerCustomerAuthenticatedTools(
         if (!row?.confirmation_id) throw new Error("Failed to prepare booking confirmation");
 
         return okReply(
-          `Ready to review ${date} at ${drop_off_time} for ${rows.map((r) => `${r.dogName} (${r.service} at ${r.slot})`).join(", ")}. Estimated ${summary.estimatedTotalLabel}. No slot is held — ask the customer to explicitly confirm before calling confirm_booking.`,
+          `Ready to review ${date} at ${drop_off_time} for ${rows.map((r) => `${r.dogName} (${r.service} at ${r.slot})`).join(", ")}. Estimated ${summary.estimatedTotalLabel}.${depositNotice ? ` ${depositNotice} Tell the customer about this deposit before they confirm.` : ""} No slot is held — ask the customer to explicitly confirm before calling confirm_booking.`,
           {
             ...summary,
             confirmationId: row.confirmation_id,
@@ -800,14 +874,29 @@ export function registerCustomerAuthenticatedTools(
           p_expected_payload_hash: payload_hash,
         });
 
-        const text = receipt.replayed
-          ? `This booking was already confirmed on ${receipt.booking_date} (no duplicate created).`
-          : `Booking confirmed for ${receipt.booking_date} (${receipt.booking_ids.length} dog booking(s)).`;
-        return okReply(text, {
+        // The booking is saved by now. A failed deposit read must not make it
+        // look as though it failed, or the customer may book twice.
+        let saved: SavedDepositRow[] | null = null;
+        try {
+          saved = await api.selectTable<SavedDepositRow[]>(
+            "bookings?select=id,status,payment,deposit_required,deposit_received_at,deposit_amount,deposit_reference,deposit_due_by,dogs(name)" +
+              `&id=in.(${receipt.booking_ids.join(",")})`,
+          );
+        } catch {
+          saved = null;
+        }
+        const depositNotice = savedDepositNotice(receipt.booking_ids, saved, portalUrl);
+
+        const count = `${receipt.booking_ids.length} dog booking(s)`;
+        const outcome = receipt.replayed
+          ? `This booking was already ${depositNotice ? "saved" : "confirmed"} for ${receipt.booking_date} (no duplicate created).`
+          : `Booking ${depositNotice ? "saved" : "confirmed"} for ${receipt.booking_date} (${count}).`;
+        return okReply(depositNotice ? `${outcome} ${depositNotice}` : outcome, {
           widgetState: "booked",
           date: receipt.booking_date,
           bookingIds: receipt.booking_ids,
           confirmationId: receipt.confirmation_id,
+          depositNotice,
           replayed: receipt.replayed,
           portalUrl,
         });
