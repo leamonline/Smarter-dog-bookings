@@ -79,6 +79,14 @@ describe("friendlyDenialMessage", () => {
     ).toMatch(/message us on WhatsApp/i);
   });
 
+  // Contact is by message only: there is no phone line to ring.
+  it("never asks the customer to call", () => {
+    for (const code of Object.keys(DENIAL_REASON_LABELS)) {
+      expect(friendlyDenialMessage("refused", code), code).not.toMatch(/\b(call|ring|phone)\b/i);
+    }
+    expect(friendlyDenialMessage("refused", "large_dog_ineligible")).toMatch(/message us on WhatsApp/);
+  });
+
   it("falls back to a safe generic for unknown / empty messages", () => {
     for (const m of ["", null, "network request failed", "boom"]) {
       const friendly = friendlyDenialMessage(m);

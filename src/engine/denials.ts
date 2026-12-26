@@ -166,7 +166,7 @@ export function friendlyDenialMessage(
     case "calendar_closed":
       return "Sorry, the salon’s closed at that time. Please choose another day or slot.";
     case "large_dog_ineligible":
-      return "That time isn’t available for a larger dog. Please pick another slot, or give us a call and we’ll find one that works.";
+      return "That time isn’t available for a larger dog. Please pick another slot, or message us on WhatsApp and we’ll find one that works.";
     case "double_booked":
       return "That dog’s already booked in for that time. Check “My appointments”, or pick a different slot.";
     case "awaiting_approval":
