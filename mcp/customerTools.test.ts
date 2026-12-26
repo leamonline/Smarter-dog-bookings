@@ -46,6 +46,8 @@ interface MockState {
   open: boolean;
   openDaysRows?: Array<{ setting_date: string; is_open: boolean | null }>;
   bookings: Array<Record<string, unknown>>;
+  /** Status returned by the bookings read; the confirm RPC is unaffected. */
+  bookingsStatus?: number;
   occupancy: Array<{ slot: string; size: string }>;
   blocked: Array<{ setting_date: string; slot: string; seat_index: number }>;
   immediate: Array<{ setting_date: string; slot: string }>;
@@ -120,7 +122,7 @@ async function setupClient(state: MockState) {
     if (url.includes("/rpc/get_slot_occupancy")) return Response.json(state.occupancy);
     if (url.includes("/rpc/get_blocked_seats")) return Response.json(state.blocked);
     if (url.includes("/rpc/get_immediate_slots")) return Response.json(state.immediate);
-    if (url.includes("/rest/v1/bookings")) return Response.json(state.bookings);
+    if (url.includes("/rest/v1/bookings")) return Response.json(state.bookings, { status: state.bookingsStatus ?? 200 });
     if (url.includes("/rpc/mcp_prepare_booking_action")) {
       state.prepareCalls += 1;
       if (state.permissionLevel !== "write") {
@@ -465,4 +467,130 @@ it("falls back to Mon–Wed default open days when get_open_days has no override
   });
   expect(nullOverride.isError).toBe(false);
   expect((nullOverride.structuredContent as { status: string }).status).toBe("available");
+});
+
+const HASH = "a".repeat(64);
+const confirmArgs = { confirmation_id: CONF_ID, payload_hash: HASH, customer_confirmed: true };
+
+function replyText(result: Awaited<ReturnType<Client["callTool"]>>) {
+  return (result.content as Array<{ text: string }>).map((c) => c.text).join("\n");
+}
+
+function savedBooking(overrides: Record<string, unknown> = {}) {
+  return {
+    id: BOOKING_1,
+    status: "Booked",
+    payment: "Due at Pick-up",
+    deposit_required: true,
+    deposit_received_at: null,
+    deposit_amount: null,
+    deposit_reference: "SDG-AB23",
+    deposit_due_by: "2099-05-31T18:30:00+00:00",
+    dogs: { name: "Bella" },
+    ...overrides,
+  };
+}
+
+const oneBooking = { action: "create", confirmation_id: CONF_ID, booking_ids: [BOOKING_1], booking_date: "2099-06-01", replayed: false };
+
+it("states the deposit in plain text before the customer confirms", async () => {
+  const { client } = await setupClient(makeDefaultState({ depositRequired: true }));
+  const prep = await client.callTool({
+    name: "prepare_booking",
+    arguments: { date: "2099-06-01", drop_off_time: "08:30", dog_ids: [DOG_1, DOG_2], service: "full-groom" },
+  });
+  expect(prep.isError).toBe(false);
+  expect(replyText(prep)).toContain("£20 deposit (£10 per dog)");
+  expect((prep.structuredContent as { depositNotice: string }).depositNotice).toContain("£20 deposit (£10 per dog)");
+});
+
+it("does not mention a deposit when none applies", async () => {
+  const state = makeDefaultState({ confirmResult: oneBooking, bookings: [savedBooking({ deposit_required: false, deposit_reference: null, deposit_due_by: null })] });
+  const { client } = await setupClient(state);
+  const prep = await client.callTool({
+    name: "prepare_booking",
+    arguments: { date: "2099-06-01", drop_off_time: "10:00", dog_ids: [DOG_1] },
+  });
+  expect(prep.isError).toBe(false);
+  expect(replyText(prep)).not.toMatch(/deposit/i);
+  const booked = await client.callTool({ name: "confirm_booking", arguments: confirmArgs });
+  expect(replyText(booked)).toBe("Booking confirmed for 2099-06-01 (1 dog booking(s)).");
+  expect((booked.structuredContent as Record<string, unknown>).depositNotice).toBeUndefined();
+});
+
+it("states the saved deposit and its UK deadline after booking, using £10 when no amount is stored", async () => {
+  const state = makeDefaultState({ depositRequired: true, confirmResult: oneBooking, bookings: [savedBooking()] });
+  const { client, request } = await setupClient(state);
+  const booked = await client.callTool({ name: "confirm_booking", arguments: confirmArgs });
+  expect(booked.isError).toBe(false);
+  const text = replyText(booked);
+  expect(text).toContain("Booking saved for 2099-06-01");
+  expect(text).not.toContain("Booking confirmed");
+  expect(text).toContain("£10 deposit");
+  expect(text).toContain("19:30"); // 18:30 UTC is 19:30 in British Summer Time
+  expect(text).toContain("https://staging.smarterdog.co.uk/book");
+  expect(booked.structuredContent).toMatchObject({
+    widgetState: "booked",
+    depositNotice: expect.stringContaining("£10 deposit"),
+  });
+  // Only the rows just booked are read.
+  const read = request.mock.calls.map(([input]) => String(input)).find((u) => u.includes("/rest/v1/bookings"));
+  expect(read).toContain(`id=in.(${BOOKING_1})`);
+});
+
+it("adds up saved deposits for a multi-dog booking and leaves out a paid one", async () => {
+  const second = savedBooking({ id: BOOKING_2, dogs: { name: "Otto" }, deposit_amount: 12.5 });
+  const state = makeDefaultState({ bookings: [savedBooking(), second] });
+  const { client } = await setupClient(state);
+  const both = await client.callTool({ name: "confirm_booking", arguments: confirmArgs });
+  expect(replyText(both)).toContain("£22.50 deposit");
+
+  state.bookings = [savedBooking({ payment: "Deposit Paid" }), { ...second, payment: "Deposit Paid" }];
+  const paid = await client.callTool({ name: "confirm_booking", arguments: confirmArgs });
+  expect(replyText(paid)).not.toMatch(/deposit/i);
+});
+
+it.each([
+  ["the read fails", { bookingsStatus: 500 }],
+  ["a row is missing", { bookings: [] }],
+  ["the saved deposit is incomplete", { bookings: [savedBooking({ deposit_due_by: null })] }],
+])("keeps a completed booking successful but asks for a deposit check when %s", async (_label, overrides) => {
+  const { client } = await setupClient(makeDefaultState({ confirmResult: oneBooking, ...overrides }));
+  const booked = await client.callTool({ name: "confirm_booking", arguments: confirmArgs });
+  expect(booked.isError).toBe(false);
+  expect(booked.structuredContent).toMatchObject({ widgetState: "booked", bookingIds: [BOOKING_1] });
+  expect(replyText(booked)).toContain("could not check whether a deposit is needed");
+});
+
+it.each([
+  // The slot has gone: whichever capacity gate refused it.
+  ["P0001", "slot_full", "conflict", "just been taken"],
+  ["P0001", "capacity_2_2_1", "conflict", "just been taken"],
+  ["P0001", "seat_blocked", "conflict", "just been taken"],
+  ["P0001", "daily_cap", "conflict", "fully booked"],
+  ["P0001", "large_dog_ineligible", "conflict", "larger dog"],
+  ["P0001", "calendar_closed", "conflict", "closed"],
+  ["P0001", "past_cutoff", "conflict", "too close"],
+  // The slot is not the problem, so never say it has gone.
+  ["P0001", "pregnant", "portal_fallback", "Pregnant dogs"],
+  ["P0001", "customer_slot_blocked", "portal_fallback", "for your account"],
+  ["P0001", "same_dog_already_booked", "portal_fallback", "already booked"],
+  ["22023", "dog_size_unconfirmed", "portal_fallback", "confirm your dog’s size"],
+  ["P0001", "customer_not_approved", "portal_fallback", "account setup"],
+  ["P0001", "awaiting_approval", "portal_fallback", "account setup"],
+  ["23505", "idempotency_key_conflict", "unavailable", "could not complete"],
+  ["P0001", "booking_policy_settings_missing", "unavailable", "could not complete"],
+  // No usable code in DETAIL.
+  ["P0001", null, "conflict", "no longer available"],
+  ["23505", "Key (dog_id, booking_date, slot)=(x) already exists.", "conflict", "no longer available"],
+  // A DETAIL must not hide the error code.
+  ["SDR01", "any_detail", "portal_fallback", "our team"],
+])("explains a refused confirmation: %s %s", async (code, details, widgetState, message) => {
+  const state = makeDefaultState({ confirmResult: { status: 400, body: { code, details, message: "raw database text" } } });
+  const { client } = await setupClient(state);
+  const refused = await client.callTool({ name: "confirm_booking", arguments: confirmArgs });
+  expect(refused.isError).toBe(true);
+  expect(refused.structuredContent).toMatchObject({ widgetState });
+  expect(replyText(refused)).toContain(message);
+  expect(JSON.stringify(refused)).not.toContain("raw database text");
 });

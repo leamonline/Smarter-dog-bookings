@@ -141,6 +141,17 @@ it("renders all booking widget states safely without script injection", () => {
   expect(win.document.body.textContent).toContain("Booking confirmed");
   expect(win.document.body.textContent).toContain("no duplicate created");
 
+  pushState({
+    widgetState: "booked",
+    date: "2099-06-01",
+    bookingIds: ["one"],
+    depositNotice: "<img src=x onerror=alert(1)>£10 deposit needed.",
+  });
+  expect(win.document.querySelector("img")).toBeNull();
+  expect(win.document.querySelector(".banner-warn")?.textContent).toContain("£10 deposit needed.");
+  expect(win.document.querySelector("#app")?.textContent).toContain("Booking saved");
+  expect(win.document.querySelector("#app")?.textContent).not.toContain("confirmed");
+
   pushState({ widgetState: "cancelled", message: "Visit cancelled." });
   expect(win.document.body.textContent).toContain("Appointment cancelled");
 

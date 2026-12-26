@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { DepositInstruction } from "../../engine/deposits";
+import { formatDepositDeadline, type DepositInstruction } from "../../engine/deposits";
 
 export interface DepositBankDetails {
   accountName: string;
@@ -14,21 +14,6 @@ interface DepositHoldInstructionsProps {
   dueBy: string | null;
   bank: DepositBankDetails | null;
   compact?: boolean;
-}
-
-function formatDepositDeadline(dueBy: string | null): string | null {
-  if (!dueBy) return null;
-  const deadline = new Date(dueBy);
-  if (Number.isNaN(deadline.getTime())) return null;
-  return deadline.toLocaleString("en-GB", {
-    timeZone: "Europe/London",
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZoneName: "short",
-  });
 }
 
 interface CopyTarget {

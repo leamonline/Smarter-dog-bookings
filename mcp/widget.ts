@@ -332,15 +332,18 @@ export function renderBookingWidgetHtml(): string {
       if (s.sameDayNoShowNotice) html += '<div class="banner banner-warn">' + esc(s.sameDayNoShowNotice) + "</div>";
       html += '<p class="meta">No slot is held until you confirm in chat. Expires at ' + esc(formatExpiry(s.expiresAt)) + ".</p>";
     } else if (state === "booked" || state === "rescheduled") {
-      html += '<div class="banner banner-ok"><strong>' + (state === "booked" ? "Booking confirmed" : "Appointment rescheduled") + "</strong></div>";
-      if (s.replayed) html += '<p class="meta">Already confirmed — returning your existing receipt (no duplicate created).</p>';
+      // A booking that still needs its deposit is saved, not confirmed.
+      var bookedWord = s.depositNotice ? "saved" : "confirmed";
+      html += '<div class="banner banner-ok"><strong>' + (state === "booked" ? "Booking " + bookedWord : "Appointment rescheduled") + "</strong></div>";
+      if (s.depositNotice) html += '<div class="banner banner-warn">' + esc(s.depositNotice) + "</div>";
+      if (s.replayed) html += '<p class="meta">Already ' + bookedWord + ' — returning your existing receipt (no duplicate created).</p>';
       if (s.date) html += "<p><strong>Date:</strong> " + esc(s.date) + "</p>";
       var listItems = s.dogs || s.rows;
       if (Array.isArray(listItems) && listItems.length > 0) {
         html += renderRows(listItems);
       } else if (Array.isArray(s.bookingIds) && s.bookingIds.length > 0) {
         var count = s.bookingIds.length;
-        var verb = state === "booked" ? "confirmed" : "rescheduled";
+        var verb = state === "booked" ? bookedWord : "rescheduled";
         html += "<p>" + esc(count) + " dog booking" + (count === 1 ? "" : "s") + " " + verb + ".</p>";
       }
       html += fallbackLink(s.portalUrl, "Manage bookings");
