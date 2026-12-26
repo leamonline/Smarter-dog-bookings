@@ -22,6 +22,7 @@ extension EnvironmentValues {
 /// updates. Mirrors the staff website's Today stack (`StaffDayStack` + `StaffDayActions`).
 struct StaffTodayView: View {
     @State private var model: StaffTodayModel
+    @State private var refundToConfirm: StaffTerminalRefund?
     @State private var selectedID: String?
     @State private var presentedPrompt: StaffCollectionPrompt?
     @State private var showingCalendar = false
@@ -66,6 +67,18 @@ struct StaffTodayView: View {
                                     .padding(.horizontal, AppSpace.s2)
                             }
                             LazyVStack(alignment: .leading, spacing: AppSpace.s1_5) {
+                                ForEach(model.terminalRefunds) { refund in
+                                    VStack(alignment: .leading, spacing: AppSpace.s1) {
+                                        Text("Paid twice — check Square")
+                                            .font(.headline).foregroundStyle(AppColor.destructive)
+                                        Text(refund.details).font(.subheadline).textSelection(.enabled)
+                                        Button("Confirm existing refund") { refundToConfirm = refund }
+                                            .frame(minHeight: 44)
+                                    }
+                                    .padding(AppSpace.s1_5)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(AppColor.surfaceRaised, in: RoundedRectangle(cornerRadius: 14))
+                                }
                                 content
                             }
                             .padding(.horizontal, AppSpace.s2)
@@ -75,7 +88,10 @@ struct StaffTodayView: View {
                     // The floating tab bar sits over the bottom of a split screen.
                     .contentMargins(.bottom, paired ? 72 : 0, for: .scrollContent)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { availableHeight = $0 }
-                    .refreshable { await model.load() }
+                    .refreshable {
+                        await model.load()
+                        await model.refreshTerminal()
+                    }
                     }
                 } detail: {
                     detailPane
@@ -166,6 +182,15 @@ struct StaffTodayView: View {
         .task { await model.listenForRealtimeUpdates() }
         // Is the counter card Terminal switched on? Until it answers, Card is a manual record.
         .task { await model.checkTerminal() }
+        .alert("Has the duplicate payment been refunded in Square?", isPresented: Binding(
+            get: { refundToConfirm != nil },
+            set: { if !$0 { refundToConfirm = nil } }
+        ), presenting: refundToConfirm) { refund in
+            Button("Yes, already refunded") { Task { await model.confirmRefund(refund) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { refund in
+            Text("\(refund.details). This records your confirmation only. It does not send money.")
+        }
         // Coming back to the app: the salon may have moved on.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {

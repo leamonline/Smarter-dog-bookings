@@ -72,7 +72,26 @@ type Recovery = { otherCheckoutIds?: string[]; refundRequired?: boolean };
 type ContainmentAttempt = TerminalAttempt & Recovery & { canCancel?: boolean };
 const checkoutIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export interface TerminalRefund {
+  checkoutId: string;
+  bookingId: string;
+  paymentId?: string | null;
+  takenPence: number;
+  createdAt: string;
+}
+
+function isRefund(value: unknown): value is TerminalRefund {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Partial<TerminalRefund>;
+  return typeof item.checkoutId === "string" && checkoutIdPattern.test(item.checkoutId) &&
+    typeof item.bookingId === "string" && checkoutIdPattern.test(item.bookingId) &&
+    typeof item.takenPence === "number" && Number.isInteger(item.takenPence) && item.takenPence > 0 &&
+    typeof item.createdAt === "string" && (item.paymentId == null || typeof item.paymentId === "string");
+}
+
 export interface SquareTerminal {
+  refunds: TerminalRefund[];
+  confirmRefund: (checkoutId: string) => Promise<boolean>;
   enabled: boolean;
   requiresPaymentCheck: boolean;
   checkPayment: (bookingId: string) => Promise<ContainmentCheck>;
@@ -132,6 +151,9 @@ export function useSquareTerminal({
 }: UseSquareTerminalOptions = {}): SquareTerminal {
   const [attempts, setAttempts] = useState<Record<string, ContainmentAttempt>>({});
   const attemptsRef = useRef<Record<string, ContainmentAttempt>>({});
+  const [refunds, setRefunds] = useState<TerminalRefund[]>([]);
+  const refundSnapshot = useRef<TerminalRefund[]>([]);
+  const refreshGeneration = useRef(0);
   const generations = useRef(new Map<string, number>());
   const mounted = useRef(true);
   const callbacks = useRef({ onSettled, onNotice });
@@ -185,18 +207,54 @@ export function useSquareTerminal({
     adopt(bookingId,exact.reply,exact.canCancel,exact.recovery);
     return exact.result;
   },[invoke,active,adopt]);
+  // A confirmed refund only removes the warning for that charge. Never
+  // discard the live attempt or another duplicate on the same booking.
+  const replaceRefunds = useCallback((next: TerminalRefund[]) => {
+    const outstanding = new Set(next.map(item => item.bookingId));
+    for (const prior of refundSnapshot.current) {
+      const current = attemptsRef.current[prior.bookingId];
+      if (!current || next.some(item => item.checkoutId === prior.checkoutId)) continue;
+      if (current.phase.kind === "paidTwice" && current.checkoutId !== prior.checkoutId) continue;
+      attemptsRef.current = { ...attemptsRef.current, [prior.bookingId]: {
+        ...current, refundRequired: outstanding.has(prior.bookingId),
+        phase: current.phase.kind === "paidTwice" ? { kind: "paid" } : current.phase,
+      }};
+    }
+    refundSnapshot.current = next;
+    setAttempts(attemptsRef.current);
+    setRefunds(next);
+  }, []);
+  const confirmRefund = useCallback(async (checkoutId: string) => {
+    if (!invoke || !active || !refundSnapshot.current.some(item => item.checkoutId === checkoutId)) return false;
+    try {
+      const { status, body } = await invoke({ action: "confirmRefund", checkoutId });
+      const reply = body as Record<string, unknown> | null;
+      if (status !== 200 || reply?.ok !== true || reply.checkoutId !== checkoutId || reply.refundConfirmed !== true) return false;
+      if (mounted.current) {
+        refreshGeneration.current++;
+        replaceRefunds(refundSnapshot.current.filter(item => item.checkoutId !== checkoutId));
+      }
+      return true;
+    } catch { return false; }
+  }, [active, invoke, replaceRefunds]);
   const refresh=useCallback(async()=>{
     if(!invoke||!active)return;
+    const generation = ++refreshGeneration.current;
     const {status,body}=await invoke({action:"open"});
+    if (refreshGeneration.current !== generation) return;
     if(!mounted.current||status!==200||!body||typeof body!=="object")return;
     const rows=(body as {attempts?:unknown}).attempts;if(!Array.isArray(rows))return;
+    const snapshot = body as { ok?: boolean; refunds?: unknown };
+    if (snapshot.ok === true && Array.isArray(snapshot.refunds) && snapshot.refunds.every(isRefund)) {
+      replaceRefunds(snapshot.refunds);
+    }
     for(const raw of rows){
       const bookingId=raw?.bookingId;
       if(typeof bookingId!=="string")continue;
       const exact=exactAttempt(raw,bookingId);
       if(exact?.result==="held")adopt(bookingId,exact.reply,exact.canCancel,exact.recovery);
     }
-  },[invoke,active,adopt]);
+  },[invoke,active,adopt,replaceRefunds]);
   useEffect(()=>{
     if(!invoke||!active)return;
     void refresh();
@@ -238,5 +296,5 @@ export function useSquareTerminal({
   const start=useCallback(async(_bookingId:string,_amount:number)=>{},[]);
   const dismiss=useCallback((_bookingId:string)=>{},[]);
   const attemptFor=useCallback((bookingId:string)=>attempts[bookingId]??null,[attempts]);
-  return {enabled:false,requiresPaymentCheck:!!invoke,checkPayment,attemptFor,start,cancel,checkAgain,confirmChecked,dismiss,refresh};
+  return {refunds,confirmRefund,enabled:false,requiresPaymentCheck:!!invoke,checkPayment,attemptFor,start,cancel,checkAgain,confirmChecked,dismiss,refresh};
 }

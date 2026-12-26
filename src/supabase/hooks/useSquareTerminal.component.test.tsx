@@ -303,3 +303,26 @@ describe("useSquareTerminal temporary containment", () => {
     expect(result.current.attemptFor(BOOKING)).toBeNull();
   });
 });
+
+it("rediscovers completed-only refunds on reopen and refresh and confirms one charge at a time", async () => {
+  const refund = { checkoutId: CHECKOUT, bookingId: BOOKING, takenPence: 4800, paymentId: "sq1", createdAt: "2026-12-25T12:00:00Z" };
+  const second = { ...refund, checkoutId: OTHER, paymentId: "sq2" };
+  const snapshot = (refunds: unknown[]) => ({ status: 200, body: { ok: true, attempts: [], refunds } });
+  const { invoke } = scripted({
+    open: [snapshot([refund]), snapshot([refund]), snapshot([refund, second]), LOST],
+    confirmRefund: [FAIL, { status: 200, body: { ok: true, checkoutId: CHECKOUT, refundConfirmed: true } }],
+  });
+  const first = renderHook(() => useSquareTerminal({ invoke }));
+  await waitFor(() => expect(first.result.current.refunds).toEqual([refund]));
+  first.unmount();
+  const { result } = renderHook(() => useSquareTerminal({ invoke }));
+  await waitFor(() => expect(result.current.refunds).toEqual([refund]));
+  expect(result.current.attemptFor(BOOKING)).toBeNull();
+  await act(async () => { await result.current.refresh(); });
+  expect(result.current.refunds).toEqual([refund, second]);
+  await act(async () => { await result.current.refresh(); });
+  expect(await result.current.confirmRefund(CHECKOUT)).toBe(false);
+  expect(result.current.refunds).toEqual([refund, second]);
+  await act(async () => { expect(await result.current.confirmRefund(CHECKOUT)).toBe(true); });
+  expect(result.current.refunds).toEqual([second]);
+});

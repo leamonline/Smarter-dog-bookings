@@ -10,6 +10,15 @@ multi-row results. Keep automatic starts disabled throughout. Verify that a live
 replacement remains cancellable and a late duplicate still shows a refund warning.
 Rolling back the handler alone would break recovery for multi-attempt bookings.
 
+Apply the append-only `20261226150000_square_terminal_refund_reconciliation.sql`
+after recovery. The new handler accepts both preceding schemas. Completed-only
+duplicates are absent from the list, the staff confirmation RPC is unavailable,
+and concurrent writes lack the cancellation guard until this last step. Release
+the updated web and iOS clients after the RPC is available. Verify a completed
+duplicate appears on both Today screens, then verify a synthetic confirmation
+removes just that warning. Older clients ignore the separate refunds list.
+Keep the database guard and audit columns if a client rollback is necessary.
+
 ## Square Terminal check-out (#1537) — staging applied 21 December 2026, production pending
 
 `20261218120000_square_terminal_checkouts.sql` adds `public.square_terminal_checkouts`

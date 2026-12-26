@@ -35,6 +35,13 @@ function fakeWorld(options: { staff?: boolean; lookupError?: boolean; recordErro
     makeAdminClient: () => ({
       rpc: (fn, args) => {
         calls.push(fn);
+        if (fn === "confirm_square_terminal_refund") {
+          const row = rows.get(String(args.p_checkout_id));
+          assertEquals(args.p_staff_user_id, "staff-1");
+          if (row?.outcome !== "already_paid") return Promise.resolve({ data: false, error: null });
+          row.refund_confirmed_at = new Date().toISOString();
+          return Promise.resolve({ data: true, error: null });
+        }
         if (fn !== "record_square_terminal_checkout") {
           return Promise.resolve({ data: null, error: { message: "automatic admission and staff release are disabled" } });
         }
@@ -465,4 +472,53 @@ Deno.test("a confirmed cancel request cannot be repeated when the follow-up read
   const handler = createSquareTerminalHandler(world.deps);
   const body = await (await handler(post({ action: "cancel", checkoutId: ATTEMPT }))).json();
   assertEquals([body.providerStatus, body.canCancel, body.holding], ["CANCEL_REQUESTED", false, true]);
+});
+
+Deno.test("open returns each completed duplicate independently of holds and confirms only the selected charge", async () => {
+  const world = fakeWorld();
+  const duplicate = { status: "COMPLETED", outcome: "already_paid", taken_pence: 4700 };
+  world.seed({ ...duplicate, square_payment_id: "payment1" });
+  const other = world.seed({ ...duplicate, id: crypto.randomUUID(), square_payment_id: "payment2" });
+  const original = world.seed({ id: crypto.randomUUID(), status: "COMPLETED", outcome: "settled" });
+  const handle = createSquareTerminalHandler(world.deps);
+  const open = async () => (await handle(post({ action: "open" }))).json();
+  const snapshot = await open();
+  assertEquals(snapshot.attempts, []);
+  assertEquals(snapshot.refunds.map((item: { paymentId: string }) => item.paymentId), ["payment1", "payment2"]);
+  const confirm = (checkoutId: string) => post({ action: "confirmRefund", checkoutId, staffUserId: "spoof" });
+  assertEquals((await createSquareTerminalHandler(fakeWorld({ staff: false }).deps)(confirm(ATTEMPT))).status, 403);
+  assertEquals((await handle(confirm(original.id))).status, 409);
+  assertEquals((await (await handle(confirm(ATTEMPT))).json()).refundConfirmed, true);
+  assertEquals((await open()).refunds, [snapshot.refunds[1]]);
+  assertEquals((await handle(confirm(other.id))).status, 200);
+  assertEquals((await open()).refunds, []);
+  assertEquals((await (await handle(post({ action: "find", bookingId: BOOKING }))).json()).attempt.refundRequired, false);
+});
+
+Deno.test("a stale successful GET cannot reverse CANCEL_REQUESTED or permit another cancel", async () => {
+  for (const status of ["PENDING", "IN_PROGRESS"]) {
+    const world = fakeWorld();
+    const row = world.seed();
+    const handler = createSquareTerminalHandler(world.deps);
+    const stale = { ...OPEN, status };
+    world.squareResults.push(OPEN, { ...OPEN, status: "CANCEL_REQUESTED" }, stale, stale, stale, PAID);
+    for (const action of ["cancel", "status", "cancel"]) {
+      const body = await (await handler(post({ action, checkoutId: ATTEMPT }))).json();
+      assertEquals([row.status, body.providerStatus, body.canCancel, body.holding],
+        ["CANCEL_REQUESTED", "CANCEL_REQUESTED", false, true]);
+    }
+    assertEquals(world.calls.filter(call => call.startsWith("cancel:")).length, 1);
+    assertEquals(world.calls.slice(0, 4), ["get:sq_checkout", "cancel:sq_checkout", "record_square_terminal_checkout", "get:sq_checkout"]);
+    assertEquals((await (await handler(post({ action: "status", checkoutId: ATTEMPT }))).json()).paid, true);
+  }
+});
+
+Deno.test("a bound FAILED cancel response is persisted directly and remains a hold", async () => {
+  const world = fakeWorld();
+  const row = world.seed();
+  world.squareResults.push(OPEN, { ...OPEN, status: "FAILED" }, LOST);
+  const handler = createSquareTerminalHandler(world.deps);
+  const body = await (await handler(post({ action: "cancel", checkoutId: ATTEMPT }))).json();
+  assertEquals(world.calls, ["get:sq_checkout", "cancel:sq_checkout", "record_square_terminal_checkout"]);
+  assertEquals([row.status, body.providerStatus, body.canCancel, body.holding], ["FAILED", "FAILED", false, true]);
 });

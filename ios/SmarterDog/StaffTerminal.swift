@@ -117,6 +117,26 @@ struct StaffOpenTerminalPayment: Equatable, Sendable {
     var recovery = TerminalRecovery()
 }
 
+struct StaffTerminalRefund: Decodable, Equatable, Sendable, Identifiable {
+    let checkoutId: String
+    let bookingId: String
+    let paymentId: String?
+    let takenPence: Int
+    let createdAt: String
+
+    var id: String { checkoutId }
+    var details: String {
+        let date = StaffTerminal.parseISO8601(createdAt)?.formatted(date: .abbreviated, time: .shortened) ?? createdAt
+        let reference = paymentId.map { "Square payment " + $0 } ?? "Checkout " + checkoutId
+        return "\(StaffCheckout.money(Double(takenPence) / 100)) · \(date) · \(reference)"
+    }
+}
+
+struct StaffTerminalSnapshot: Sendable {
+    let holds: [StaffOpenTerminalPayment]
+    let refunds: [StaffTerminalRefund]?
+}
+
 struct TerminalRecovery: Equatable, Sendable {
     var otherCheckoutIds: [String] = []
     var refundRequired = false
@@ -150,13 +170,15 @@ protocol StaffTerminalClient: Sendable {
     func openPayments() async -> [StaffOpenTerminalPayment]
     func containmentLookup(bookingId: String) async -> StaffTerminalContainment
     func containmentStatus(checkoutId: String, bookingId: String, cancel: Bool) async -> StaffTerminalContainment
-    func containmentOpen() async -> [StaffOpenTerminalPayment]
+    func containmentOpen() async -> StaffTerminalSnapshot?
+    func confirmRefund(checkoutId: String) async -> Bool
 }
 
 extension StaffTerminalClient {
     func containmentLookup(bookingId: String) async -> StaffTerminalContainment { .unknown }
     func containmentStatus(checkoutId: String, bookingId: String, cancel: Bool) async -> StaffTerminalContainment { .unknown }
-    func containmentOpen() async -> [StaffOpenTerminalPayment] { [] }
+    func containmentOpen() async -> StaffTerminalSnapshot? { nil }
+    func confirmRefund(checkoutId: String) async -> Bool { false }
 }
 
 enum StaffTerminal {
@@ -243,7 +265,11 @@ enum StaffTerminal {
         }
     }
 
-    private struct OpenReply: Decodable { let attempts: [Reply] }
+    private struct OpenReply: Decodable {
+        let ok: Bool?
+        let attempts: [Reply]
+        let refunds: [StaffTerminalRefund]?
+    }
     private struct CheckReply: Decodable {
         let ok: Bool?
         let cleared: Bool?
@@ -310,12 +336,14 @@ enum StaffTerminal {
         return row.exactContainment
     }
 
-    static func containmentOpen(status: Int, body: Data) -> [StaffOpenTerminalPayment] {
-        guard status == 200, let decoded = try? JSONDecoder().decode(OpenReply.self, from: body) else { return [] }
-        return decoded.attempts.compactMap { row in
+    static func containmentOpen(status: Int, body: Data) -> StaffTerminalSnapshot? {
+        guard status == 200, let decoded = try? JSONDecoder().decode(OpenReply.self, from: body),
+              decoded.ok == true else { return nil }
+        let holds = decoded.attempts.compactMap { row -> StaffOpenTerminalPayment? in
             guard let bookingId = row.bookingId, case .held(let reply, let canCancel, let recovery) = row.exactContainment else { return nil }
             return StaffOpenTerminalPayment(bookingId: bookingId, reply: reply, canCancel: canCancel, recovery: recovery)
         }
+        return StaffTerminalSnapshot(holds: holds, refunds: decoded.refunds)
     }
 
     /// Read the answer to `checked`. Anything unclear is not saved, never cleared.

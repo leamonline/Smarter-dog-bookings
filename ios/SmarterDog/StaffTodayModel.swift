@@ -139,7 +139,9 @@ final class StaffTodayModel {
     let terminal: StaffTerminalClient?
     /// True once the server says the Terminal is switched on and paired.
     private(set) var terminalEnabled = false
-    /// Card payments sent to the Terminal, by booking id.
+    /// One warning for each duplicate charge, independent of booking visibility.
+    private(set) var terminalRefunds: [StaffTerminalRefund] = []
+    private var terminalRefreshID = UUID()
     private(set) var terminalAttempts: [String: StaffTerminalAttempt] = [:]
     private(set) var paymentChecks: [String: StaffPaymentCheck] = [:]
     private var paymentCheckGeneration: [String: UUID] = [:]
@@ -473,9 +475,38 @@ final class StaffTodayModel {
 
     func confirmTerminalChecked(bookingId: String) async { await checkTerminalAgain(bookingId: bookingId) }
 
+    private func replaceRefunds(_ next: [StaffTerminalRefund]) {
+        let outstanding = Set(next.map(\.bookingId))
+        let remaining = Set(next.map(\.checkoutId))
+        for prior in terminalRefunds where !remaining.contains(prior.checkoutId) {
+            guard var current = terminalAttempts[prior.bookingId] else { continue }
+            if current.phase == .paidTwice {
+                guard current.checkoutId == prior.checkoutId else { continue }
+                current.phase = .paid
+            }
+            current.recovery.refundRequired = outstanding.contains(prior.bookingId)
+            terminalAttempts[prior.bookingId] = current
+        }
+        terminalRefunds = next
+    }
+
+    func confirmRefund(_ refund: StaffTerminalRefund) async {
+        guard let terminal, canWrite, terminalRefunds.contains(refund) else { return }
+        guard await terminal.confirmRefund(checkoutId: refund.checkoutId) else {
+            showError("Could not record the refund confirmation. Check again.", retry: nil)
+            return
+        }
+        terminalRefreshID = UUID()
+        replaceRefunds(terminalRefunds.filter { $0.id != refund.id })
+    }
+
     func refreshTerminal() async {
         guard let terminal, canWrite else { return }
-        for item in await terminal.containmentOpen() {
+        let token = UUID()
+        terminalRefreshID = token
+        guard let snapshot = await terminal.containmentOpen(), terminalRefreshID == token else { return }
+        if let refunds = snapshot.refunds { replaceRefunds(refunds) }
+        for item in snapshot.holds {
             let bookingId = item.bookingId
             guard case let .attempt(checkoutId, _, _, _, _, _, _, _) = item.reply else { continue }
             let known = terminalAttempts[bookingId]

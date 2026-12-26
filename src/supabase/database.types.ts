@@ -3821,6 +3821,8 @@ export type Database = {
           error: string | null
           id: string
           outcome: string | null
+          refund_confirmed_at: string | null
+          refund_confirmed_by: string | null
           square_checkout_id: string | null
           square_payment_id: string | null
           staff_checked_at: string | null
@@ -3839,6 +3841,8 @@ export type Database = {
           error?: string | null
           id?: string
           outcome?: string | null
+          refund_confirmed_at?: string | null
+          refund_confirmed_by?: string | null
           square_checkout_id?: string | null
           square_payment_id?: string | null
           staff_checked_at?: string | null
@@ -3857,6 +3861,8 @@ export type Database = {
           error?: string | null
           id?: string
           outcome?: string | null
+          refund_confirmed_at?: string | null
+          refund_confirmed_by?: string | null
           square_checkout_id?: string | null
           square_payment_id?: string | null
           staff_checked_at?: string | null
@@ -5106,6 +5112,10 @@ export type Database = {
         Args: { p_checkout_id: string; p_staff_user_id: string }
         Returns: string
       }
+      confirm_square_terminal_refund: {
+        Args: { p_checkout_id: string; p_staff_user_id: string }
+        Returns: boolean
+      }
       create_customer_booking_group: {
         Args: { p_booking_date: string; p_bookings: Json }
         Returns: {
@@ -5368,6 +5378,8 @@ export type Database = {
           error: string | null
           id: string
           outcome: string | null
+          refund_confirmed_at: string | null
+          refund_confirmed_by: string | null
           square_checkout_id: string | null
           square_payment_id: string | null
           staff_checked_at: string | null
@@ -5614,6 +5626,8 @@ export type Database = {
           error: string | null
           id: string
           outcome: string | null
+          refund_confirmed_at: string | null
+          refund_confirmed_by: string | null
           square_checkout_id: string | null
           square_payment_id: string | null
           staff_checked_at: string | null

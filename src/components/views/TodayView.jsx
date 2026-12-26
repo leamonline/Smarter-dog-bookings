@@ -379,6 +379,7 @@ export function TodayView({
   // The chain hands back a method and the amount taken; the pricing inputs it
   // needs to record the payment are resolved here, where the dog is in scope.
   const refreshTerminal = terminal.refresh;
+  const [refundToConfirm, setRefundToConfirm] = useState(null);
   const collectWithPayment = useCallback(async (booking, { method, amountTaken }) => {
     const dog = getDogByIdOrName(dogs, booking._dogId || booking.dogName);
     const saved = await actions.collectWithPayment(
@@ -543,7 +544,7 @@ export function TodayView({
     // The warm paper is painted on the scroll area itself (see
     // sectionSurfaceClass), so it runs to the same edges as the header and to
     // the bottom of the screen instead of stopping inside the gutter.
-    <PullToRefresh onRefresh={onRefresh}>
+    <PullToRefresh onRefresh={() => Promise.all([onRefresh?.(), refreshTerminal()])}>
       <div data-wallet-background>
         <TodayHeader
           dateLabel={dateLabel}
@@ -564,6 +565,34 @@ export function TodayView({
 
       <div className="today-queue mx-auto flex w-full max-w-5xl flex-col gap-3 pb-10 sm:gap-4">
         <p className="sr-only" aria-live="polite" aria-atomic="true">{boardAnnouncement}</p>
+
+        {terminal.refunds.map(refund => (
+          <section key={refund.checkoutId} role="alert" className="rounded-control bg-white p-4 text-brand-ink shadow-sm">
+            <h2 className="font-bold text-brand-coral-text">
+              {terminalMessage(refund, "Paid twice — check Square")}
+            </h2>
+            <p className="break-all">
+              £{(refund.takenPence / 100).toFixed(2)} · {new Date(refund.createdAt).toLocaleString("en-GB")}
+              {" · "}{refund.paymentId ? "Square payment" : "Checkout"} {refund.paymentId || refund.checkoutId}
+            </p>
+            <button type="button" className="min-h-11 font-bold underline"
+              onClick={() => setRefundToConfirm(refund)}>Confirm existing refund</button>
+          </section>
+        ))}
+        {refundToConfirm && (
+          <ConfirmDialog
+            title="Has the duplicate payment been refunded in Square?"
+            body={`Check £${(refundToConfirm.takenPence / 100).toFixed(2)} · ${refundToConfirm.paymentId || refundToConfirm.checkoutId}. This records your confirmation only. It does not send money.`}
+            confirmLabel="Yes, already refunded"
+            onClose={() => setRefundToConfirm(null)}
+            onConfirm={async () => {
+              setRefundToConfirm(null);
+              if (!await terminal.confirmRefund(refundToConfirm.checkoutId)) {
+                toast.show("Could not record the refund confirmation. Check again.", "error");
+              }
+            }}
+          />
+        )}
 
         {isRefreshing ? (
           <div data-wallet-background role="status" aria-label="Refreshing bookings" className="-mt-3 h-0.5 overflow-hidden rounded-full bg-brand-ink/10">

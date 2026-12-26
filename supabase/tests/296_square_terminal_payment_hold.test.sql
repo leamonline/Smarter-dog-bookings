@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(61);
+select plan(72);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -227,10 +227,32 @@ select is(public.record_square_terminal_checkout((select id from aged_empty_erro
   'already_paid', 'the older payment is a duplicate');
 select is((select id from public.find_square_terminal_containment_attempt('29600000-0000-4000-8000-000000000036')
   where outcome='already_paid'), (select id from aged_empty_error), 'find preserves the older refund warning');
+select is((select id from public.list_square_terminal_containment_attempts()
+  where booking_id='29600000-0000-4000-8000-000000000036'), (select id from aged_empty_error),
+  'reopening after both charges complete surfaces the duplicate even without a hold');
 select pg_temp.historical_attempt('29600000-0000-4000-8000-000000000036',4500,'dev',null);
 select is((select count(*) from public.list_square_terminal_containment_attempts()
   where booking_id='29600000-0000-4000-8000-000000000036' and outcome='already_paid'),
   1::bigint, 'a simultaneous hold does not mask the refund warning');
+
+select ok(not has_function_privilege('authenticated','public.confirm_square_terminal_refund(uuid,uuid)','execute')
+  and not has_function_privilege('anon','public.confirm_square_terminal_refund(uuid,uuid)','execute'),
+  'refund confirmations require the staff Edge handler');
+select ok(not public.confirm_square_terminal_refund((select id from first_paid),'29600000-0000-4000-8000-000000000001'),
+  'cannot confirm the ordinary settlement as a duplicate');
+select ok(public.confirm_square_terminal_refund((select id from aged_empty_error),'29600000-0000-4000-8000-000000000001'),
+  'staff can confirm the specific external refund');
+select ok((select refund_confirmed_at is not null and refund_confirmed_by='29600000-0000-4000-8000-000000000001'
+  and outcome='already_paid' and status='COMPLETED' from public.square_terminal_checkouts where id=(select id from aged_empty_error)),
+  'refund attestation preserves the payment history');
+select public.confirm_square_terminal_refund((select id from aged_empty_error),'29600000-0000-4000-8000-000000000002');
+select public.record_square_terminal_checkout((select id from aged_empty_error),
+  'sq_age_empty', 'COMPLETED', 'pay_duplicate', 4500, '');
+select ok((select refund_confirmed_by='29600000-0000-4000-8000-000000000001'
+  from public.square_terminal_checkouts where id=(select id from aged_empty_error)),
+  'repeated confirmation and webhook delivery preserve the first staff confirmation');
+select is((select status from public.list_square_terminal_containment_attempts()
+  where booking_id='29600000-0000-4000-8000-000000000036'),'PENDING','only the warning disappears, the hold remains');
 
 -- Non-COMPLETED record calls must not revert or overwrite an expired FAILED row.
 select public.record_square_terminal_checkout(
@@ -275,6 +297,17 @@ select is((select id from public.find_square_terminal_containment_attempt('29600
   (select id from younger_replacement), 'unresolved replacement remains visible after older payment completes');
 select is((select id from public.list_square_terminal_containment_attempts() where booking_id='29600000-0000-4000-8000-000000000035'),
   (select id from younger_replacement), 'open listing also chooses unresolved replacement');
+
+select public.record_square_terminal_checkout((select id from younger_replacement), 'sq_live', 'CANCEL_REQUESTED', '', null, '');
+select is(public.record_square_terminal_checkout((select id from younger_replacement), 'sq_live', 'PENDING', '', null, '')->>'status',
+  'CANCEL_REQUESTED','stale pending webhook cannot undo cancellation');
+select is(public.record_square_terminal_checkout((select id from younger_replacement), 'sq_live', 'IN_PROGRESS', '', null, '')->>'status',
+  'CANCEL_REQUESTED','stale in-progress status cannot undo cancellation');
+select is((select status from public.square_terminal_checkouts where id=(select id from younger_replacement)),
+  'CANCEL_REQUESTED','the protected status is durable');
+select is(public.record_square_terminal_checkout((select id from younger_replacement), 'sq_live', 'CANCELED', '', null, '')->>'status',
+  'CANCELED','authoritative cancellation still wins');
+
 select is((select count(*) from public.find_square_terminal_containment_attempt('29600000-0000-4000-8000-000000000031')),
   0::bigint, 'unaffected booking has no recovery row');
 select ok(not has_function_privilege('authenticated','public.find_square_terminal_containment_attempt(uuid)','execute')

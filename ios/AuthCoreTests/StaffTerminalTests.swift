@@ -348,6 +348,31 @@ final class StaffTerminalTests: XCTestCase {
         XCTAssertTrue(model.terminalAttempt(for: "b1")?.isOpen == true)
     }
 
+    func testCompletedDuplicatesOnReopenAndRefreshWithoutHolds() async throws {
+        let data = Data(#"{"ok":true,"attempts":[],"refunds":[{"checkoutId":"c1","bookingId":"b1","takenPence":4800,"paymentId":"sq1","createdAt":"2026-12-26T11:00:00Z"}]}"#.utf8)
+        let snapshot = try XCTUnwrap(StaffTerminal.containmentOpen(status: 200, body: data))
+        XCTAssertTrue(snapshot.holds.isEmpty)
+        let refund = try XCTUnwrap(snapshot.refunds?.first)
+        let terminal = FakeTerminal(script: [])
+        terminal.refunds = [refund]
+        let first = try await readyModel(terminal)
+        XCTAssertEqual(first.terminalRefunds, [refund])
+        let reopened = try await readyModel(terminal)
+        XCTAssertTrue(reopened.terminalRefunds.first?.details.contains("sq1") == true)
+        XCTAssertNil(reopened.terminalAttempt(for: "b1"))
+        let second = StaffTerminalRefund(checkoutId: "c2", bookingId: "b1", paymentId: "sq2",
+                                         takenPence: 4800, createdAt: refund.createdAt)
+        terminal.refunds = [refund, second]
+        await reopened.refreshTerminal()
+        await reopened.confirmRefund(refund)
+        XCTAssertEqual(reopened.terminalRefunds, [refund, second])
+        terminal.confirmationSucceeds = true
+        await reopened.confirmRefund(refund)
+        XCTAssertEqual(reopened.terminalRefunds, [second])
+        await first.refreshTerminal()
+        XCTAssertEqual(first.terminalRefunds, [second])
+    }
+
     func testRefundWarningSurvivesOtherSettlementAndLiveReplacement() async throws {
         let twice: StaffTerminalReply = .attempt(checkoutId: "older", status: "COMPLETED", outcome: "already_paid",
             amountPence: 4700, takenPence: 4700)
@@ -590,8 +615,17 @@ private final class FakeTerminal: StaffTerminalClient, @unchecked Sendable {
         }
     }
 
-    func containmentOpen() async -> [StaffOpenTerminalPayment] {
-        lock.withLock { containmentOpenRows }
+    var refunds: [StaffTerminalRefund]?
+    var confirmationSucceeds = false
+    func confirmRefund(checkoutId: String) async -> Bool {
+        lock.withLock {
+            guard confirmationSucceeds else { return false }
+            refunds?.removeAll { $0.id == checkoutId }
+            return true
+        }
+    }
+    func containmentOpen() async -> StaffTerminalSnapshot? {
+        lock.withLock { StaffTerminalSnapshot(holds: containmentOpenRows, refunds: refunds) }
     }
 
     func setContainmentOpen(_ rows: [StaffOpenTerminalPayment]) {

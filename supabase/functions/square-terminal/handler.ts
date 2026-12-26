@@ -6,7 +6,8 @@
 //   cancel  → ask Square to take the amount off the Terminal
 //   find    → the latest attempt for one booking, for a screen that lost the
 //             answer to start or did not send the card itself
-//   open    → every attempt still holding a booking, for a screen just opened
+//   open    → booking holds and separate outstanding refund warnings
+//   confirmRefund → attest an external refund for one duplicate, never move funds
 //   checked → legacy action, read status only; no staff release
 //
 // The booking is settled by record_square_terminal_checkout in ONE update,
@@ -52,6 +53,7 @@ export type TerminalBody =
   | { action: "start"; bookingId: string; amountPence: number }
   | { action: "status"; checkoutId: string }
   | { action: "cancel"; checkoutId: string }
+  | { action: "confirmRefund"; checkoutId: string }
   | { action: "checked"; checkoutId: string };
 
 export function validateTerminalBody(
@@ -80,13 +82,14 @@ export function validateTerminalBody(
     }
     case "status":
     case "cancel":
+    case "confirmRefund":
     case "checked": {
       const checkoutId = typeof record.checkoutId === "string" ? record.checkoutId.trim() : "";
       if (!UUID.test(checkoutId)) return { ok: false, reason: "checkout not found" };
       return { ok: true, value: { action: record.action, checkoutId } };
     }
     default:
-      return { ok: false, reason: "action must be config, open, find, start, status, cancel or checked" };
+      return { ok: false, reason: "action must be config, open, find, start, status, cancel, confirmRefund or checked" };
   }
 }
 
@@ -111,11 +114,13 @@ export interface AttemptRow {
   error: string | null;
   created_at: string;
   staff_checked_at: string | null;
+  square_payment_id?: string | null;
+  refund_confirmed_at?: string | null;
 }
 
 export interface AdminClientLike {
   rpc(
-    fn: "begin_square_terminal_checkout" | "record_square_terminal_checkout" | "confirm_square_terminal_checked",
+    fn: "begin_square_terminal_checkout" | "record_square_terminal_checkout" | "confirm_square_terminal_checked" | "confirm_square_terminal_refund",
     args: Record<string, unknown>,
   ): Promise<{ data: unknown; error: RpcError }>;
   readAttempt(id: string): Promise<{ data: AttemptRow | null; error: RpcError }>;
@@ -138,9 +143,6 @@ function json(req: Request, body: unknown, status = 200): Response {
   });
 }
 
-const ATTEMPT_COLUMNS =
-  "id, booking_id, square_checkout_id, device_id, amount_pence, status, taken_pence, outcome, error, created_at, staff_checked_at";
-
 const defaultDeps: TerminalDeps = {
   makeUserClient: (authHeader) =>
     createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -154,15 +156,28 @@ const defaultDeps: TerminalDeps = {
       rpc: (fn, args) => client.rpc(fn, args) as unknown as Promise<{ data: unknown; error: RpcError }>,
       readAttempt: (id) =>
         client.from("square_terminal_checkouts")
-          .select(ATTEMPT_COLUMNS)
+          // Optional refund columns are absent until the final migration.
+          .select("*")
           .eq("id", id)
           .maybeSingle() as unknown as Promise<{ data: AttemptRow | null; error: RpcError }>,
       bookingAttempts: (bookingId) =>
         client.rpc("find_square_terminal_containment_attempt", { p_booking_id: bookingId }) as unknown as Promise<{ data: AttemptRow[] | null; error: RpcError }>,
-      openAttempts: () =>
-        client.rpc("list_square_terminal_containment_attempts") as unknown as Promise<
-          { data: AttemptRow[] | null; error: RpcError }
-        >,
+      openAttempts: async () => {
+        // A truncated recovery list would make the clients drop outstanding
+        // warnings. Use a stable cursor so concurrent removals cannot skip rows.
+        const rows: AttemptRow[] = [];
+        for (;;) {
+          const query = client.rpc("list_square_terminal_containment_attempts", {}, { count: "exact" })
+            .order("id").limit(500);
+          if (rows.length) query.gt("id", rows[rows.length - 1].id);
+          const { data, error, count } = await query;
+          if (error || !data || count == null || (!data.length && count > 0)) {
+            return { data: null, error: error ?? { message: "incomplete recovery list" } };
+          }
+          rows.push(...data as AttemptRow[]);
+          if (data.length >= count) return { data: rows, error: null };
+        }
+      },
     };
   },
   create: async () => { throw new Error("new Terminal starts disabled during containment"); },
@@ -192,7 +207,8 @@ function view(row: Record<string, unknown>, checkoutId: string) {
     canCancel: holding && typeof row.square_checkout_id === "string" && row.square_checkout_id.length > 0 &&
       canRequestCancel(providerStatus),
     amountPence: row.amount_pence ?? null, takenPence: row.taken_pence ?? null,
-    outcome: row.outcome ?? null,
+    // A reconciled duplicate remains paid. Preserve the original outcome in storage.
+    outcome: row.refund_confirmed_at ? "settled" : row.outcome ?? null,
     providerCancelReason: providerStatus === "CANCELED" ? cancelReasonFromError(error) : null,
     cancelReason: null, expired: holding, holdExpiresAt: null,
   };
@@ -220,13 +236,17 @@ function isHoldingAttempt(row: AttemptRow): boolean {
 function rowView(row: AttemptRow) {
   return view(row as unknown as Record<string, unknown>, row.id);
 }
+function needsRefund(row: AttemptRow) {
+  return row.status === "COMPLETED" && row.outcome === "already_paid" && !row.refund_confirmed_at;
+}
+
 // The partial unique index permits one open checkout, but any number of
 // previously closed checkouts can still settle. Keep the legacy single row
 // actionable and expose the remaining bound IDs for status reads only.
 function recoveryView(rows: AttemptRow[]) {
   const held = rows.filter(isHoldingAttempt);
   const bound = held.filter(row => row.square_checkout_id);
-  const duplicate = rows.find(row => row.status === "COMPLETED" && row.outcome === "already_paid");
+  const duplicate = rows.find(needsRefund);
   const primary = bound.find(row => canRequestCancel(row.status) || row.status === "CANCEL_REQUESTED")
     ?? bound[0] ?? held[0] ?? duplicate ?? rows[0];
   if (!primary) return null;
@@ -281,12 +301,28 @@ export function createSquareTerminalHandler(deps: TerminalDeps = defaultDeps) {
 
     const admin = deps.makeAdminClient();
 
+    if (body.action === "confirmRefund") {
+      const result = await admin.rpc("confirm_square_terminal_refund", {
+        p_checkout_id: body.checkoutId, p_staff_user_id: userRes.user.id,
+      });
+      if (result.error || result.data !== true) {
+        return json(req, { ok: false, reason: "could not confirm the refund" }, result.error ? 500 : 409);
+      }
+      return json(req, { ok: true, checkoutId: body.checkoutId, refundConfirmed: true });
+    }
+
     if (body.action === "open") {
       const open = await admin.openAttempts();
       if (open.error || !open.data) return json(req, { ok: false, reason: "could not read the card payments" }, 500);
       const groups = Map.groupBy(open.data, row => row.booking_id);
       const attempts = Array.from(groups.values(), recoveryView).filter(row => row?.holding);
-      return json(req, { ok: true, attempts });
+      // Keep holds compatible with older clients. Refunds are per checkout,
+      // including multiple duplicates for one already collected booking.
+      const refunds = open.data.filter(needsRefund).map(row => ({
+        checkoutId: row.id, bookingId: row.booking_id, takenPence: row.taken_pence,
+        paymentId: row.square_payment_id, createdAt: row.created_at,
+      }));
+      return json(req, { ok: true, attempts, refunds });
     }
 
     if (body.action === "find" || body.action === "start") {
@@ -304,7 +340,7 @@ export function createSquareTerminalHandler(deps: TerminalDeps = defaultDeps) {
     const read = await admin.readAttempt(body.checkoutId);
     if (read.error) return json(req, { ok: false, reason: "could not read the card payment" }, 500);
     if (!read.data) return json(req, { ok: false, reason: "checkout not found" }, 404);
-    const row = read.data;
+    const row = { ...read.data };
 
     if (row.status === "COMPLETED") return json(req, rowView(row));
     // Missing provider ID remains unresolved; never redispatch Create to find
@@ -315,6 +351,9 @@ export function createSquareTerminalHandler(deps: TerminalDeps = defaultDeps) {
     // currently open bound checkout; do not treat its response as clearance.
     const first = await deps.get(row.square_checkout_id);
     if (first.id !== row.square_checkout_id || !first.status) return json(req, rowView(row));
+    if (row.status === "CANCEL_REQUESTED" && canRequestCancel(first.status)) {
+      return json(req, rowView(row));
+    }
     let fresh = first;
     if (body.action === "cancel" && canRequestCancel(first.status)) {
       const canceled = await deps.cancel(row.square_checkout_id);
@@ -322,11 +361,19 @@ export function createSquareTerminalHandler(deps: TerminalDeps = defaultDeps) {
       if (bound && (canceled.status === "CANCELED" || canceled.status === "FAILED" || verifiedCompletion(canceled))) {
         fresh = canceled;
       } else {
+        // Persist acceptance before the second network call. A stale GET,
+        // transport failure or concurrent webhook cannot undo that fact.
+        const requested = bound && canceled.status === "CANCEL_REQUESTED";
+        if (requested) {
+          const saved = await record(admin, row.id, canceled);
+          if (saved.error || !saved.data) return json(req, { ok: false, reason: "could not record cancellation" }, 500);
+          if (saved.data.status !== "CANCEL_REQUESTED") return json(req, view(saved.data, row.id));
+          row.status = "CANCEL_REQUESTED";
+        }
         fresh = await deps.get(row.square_checkout_id);
-        if (fresh.id !== row.square_checkout_id || !fresh.status) {
-          // A confirmed request is still a hold, but must not offer a second cancel.
-          if (!bound || canceled.status !== "CANCEL_REQUESTED") return json(req, rowView(row));
-          fresh = canceled;
+        if (fresh.id !== row.square_checkout_id || !fresh.status ||
+            (requested && (canRequestCancel(fresh.status) || fresh.status === "CANCEL_REQUESTED"))) {
+          return json(req, rowView(row));
         }
       }
     }

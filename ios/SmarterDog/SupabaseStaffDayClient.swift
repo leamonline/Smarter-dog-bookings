@@ -375,8 +375,20 @@ final class SupabaseTerminalClient: StaffTerminalClient, Sendable {
         return StaffTerminal.containmentStatus(status: answer.status, body: answer.body, bookingId: bookingId, checkoutId: checkoutId)
     }
 
-    func containmentOpen() async -> [StaffOpenTerminalPayment] {
-        guard let answer = await post(TerminalBody(action: "open")) else { return [] }
+    func confirmRefund(checkoutId: String) async -> Bool {
+        struct Confirmation: Decodable {
+            let ok: Bool
+            let checkoutId: String
+            let refundConfirmed: Bool
+        }
+        guard let answer = await post(TerminalBody(action: "confirmRefund", checkoutId: checkoutId)),
+              answer.status == 200,
+              let reply = try? JSONDecoder().decode(Confirmation.self, from: answer.body) else { return false }
+        return reply.ok && reply.checkoutId == checkoutId && reply.refundConfirmed
+    }
+
+    func containmentOpen() async -> StaffTerminalSnapshot? {
+        guard let answer = await post(TerminalBody(action: "open")) else { return nil }
         return StaffTerminal.containmentOpen(status: answer.status, body: answer.body)
     }
 
