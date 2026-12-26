@@ -7,12 +7,6 @@ import FooterSection from '../sections/FooterSection';
 import { useSalonFacts } from '../../hooks/useSalonFacts';
 import { whatsAppUrl } from '../../constants/salonFacts';
 
-const toNationalDisplay = (e164) => {
-    const digits = String(e164 || '').replace(/[^0-9]/g, '');
-    const national = digits.startsWith('44') ? `0${digits.slice(2)}` : digits;
-    return national.length === 11 ? `${national.slice(0, 5)} ${national.slice(5)}` : national;
-};
-
 const PrivacyPolicyPage = ({ onBookClick }) => {
     const [isLoaded, setIsLoaded] = useState(false);
     const facts = useSalonFacts();
@@ -284,7 +278,7 @@ const PrivacyPolicyPage = ({ onBookClick }) => {
                                 </li>
                                 <li className="body-font text-lg leading-relaxed flex gap-3" style={{ color: colors.inkMuted }}>
                                     <span style={{ color: colors.inkMuted }}>•</span>
-                                    <span><strong>WhatsApp:</strong> <a href={whatsAppUrl(facts.businessPhone)} target="_blank" rel="noopener noreferrer" className="underline hover:opacity-70" style={{ color: colors.inkMuted }}>{toNationalDisplay(facts.businessPhone)}</a></span>
+                                    <span><strong>WhatsApp:</strong> <a href={whatsAppUrl(facts.businessPhone)} target="_blank" rel="noopener noreferrer" className="underline hover:opacity-70" style={{ color: colors.inkMuted }}>send us a message</a></span>
                                 </li>
                                 <li className="body-font text-lg leading-relaxed flex gap-3" style={{ color: colors.inkMuted }}>
                                     <span style={{ color: colors.inkMuted }}>•</span>

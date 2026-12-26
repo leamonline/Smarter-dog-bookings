@@ -31,7 +31,7 @@ enum BookingDenial {
         "daily_cap": "That day’s now fully booked. Try another day, or join the waitlist and we’ll be in touch as soon as a space opens up.",
         "slot_full": "That time’s just been taken. Please choose another slot — there’s usually one free close by.",
         "seat_blocked": "That time’s just been taken. Please choose another slot — there’s usually one free close by.",
-        "large_dog_ineligible": "That time isn’t available for a larger dog. Please pick another slot, or give us a call and we’ll find one that works.",
+        "large_dog_ineligible": "That time isn’t available for a larger dog. Please pick another slot, or message us on WhatsApp and we’ll find one that works.",
         "calendar_closed": "Sorry, the salon’s closed at that time. Please choose another day or slot.",
         "past_date": "That date has already passed. Please choose an upcoming day.",
         "past_cutoff": "That slot’s a bit too close to its start time to book online now — we need a little notice. Please pick a later time or another day.",

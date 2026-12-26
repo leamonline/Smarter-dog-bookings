@@ -22,7 +22,7 @@ Only the owner changes these.
 | No purple | The website's `plum` and the app's `brand-purple` tokens are old names for charcoal. Confirmed bookings are periwinkle, an [approved status colour](../plans/active/2026-11-22-flyer-visual-language.md). `src/noPurple.test.ts` holds this for the app. |
 | Charcoal base, WCAG AA contrast | Check it with an accessibility scan, not by eye. |
 | New customers are approved before they see times | Explain it as care for the dog, never as a barrier. |
-| Contact is by message only | WhatsApp or email. Do not write the phone number out or offer a call. Tests hold this on the guide pages and the booking unavailable page. |
+| Contact is by message only | WhatsApp or email. Do not write the phone number out or offer a call. Tests hold this on the guide pages, the privacy notice, the booking unavailable page and the booking messages. |
 | The £10 deposit follows two missed appointments in 12 months | It comes off the cost of the groom. Cancelling on the day counts as missed ([ADR 015](../architecture/decisions/015-same-day-cancellation-is-a-no-show.md)). |
 | The Terms are the owner's words | Layout can change freely. Wording needs their approval. |
 | Status, size and safety colours are frozen | They carry meaning staff rely on. |
@@ -103,15 +103,10 @@ never say something about a payment or message that is not true.
 
 ## Where the product does not match yet
 
-Found on 26 December 2026. None is approved for change.
-
-- **The number is still written out** in the privacy notice
-  (`PrivacyPolicyPage.jsx`) and in `website/public/llms.txt`, which AI assistants read.
-- **Some messages still invite a call**, though there is no phone line: the email
-  reminder (`src/lib/reminders/templates.js`), the message when a large dog cannot
-  have a time (`src/engine/denials.ts`), and the database's message when it is too
-  late to book online (the wizard shows its own wording instead; changing the
-  original needs a migration).
+Two database messages (a pregnant dog, and booking too close to the start time) still
+say to ring the salon. The website, the iPhone app and the WhatsApp booking form show
+their own wording instead, so customers do not normally see them. Changing them needs a
+migration.
 
 ## Open question
 

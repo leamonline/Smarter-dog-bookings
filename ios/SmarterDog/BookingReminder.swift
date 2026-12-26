@@ -60,13 +60,13 @@ enum RescheduleFailure {
     static func customerMessage(code: String?, serverMessage: String?) -> String {
         let blob = [code, serverMessage].compactMap { $0 }.joined(separator: " ")
         if blob.contains(tooLate) {
-            return "It's too late to move this groom in the app. There's less than 24 hours to go, so please call the salon."
+            return "It's too late to move this groom in the app. There's less than 24 hours to go, so please message the salon on WhatsApp."
         }
         if blob.contains(notReschedulable) {
             return "This booking can't be moved in the app from its current status."
         }
         if blob.contains(bookedByStaff) {
-            return "The salon booked this one, so please call or message them to move it."
+            return "The salon booked this one, so please message them on WhatsApp to move it."
         }
         let trimmed = serverMessage?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return trimmed.isEmpty ? "That move couldn't be saved. Please try again." : trimmed

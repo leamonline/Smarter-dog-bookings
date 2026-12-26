@@ -116,7 +116,7 @@ export function renderEmailReminder({ firstName, dogNames, date, slot, service }
     "",
     `Just a friendly reminder that ${dogs} ${verb} booked in with us at Smarter Dog Grooming${svc} on ${formatDateWhen(date)} at ${formatTime(slot)}.`,
     "",
-    "If you need to change anything, just reply to this email or give us a call.",
+    "If you need to change anything, just reply to this email or message us on WhatsApp.",
     "",
     "See you soon!",
     "Smarter Dog Grooming",

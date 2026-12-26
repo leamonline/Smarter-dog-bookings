@@ -38,7 +38,7 @@ function safeRebookingConflictMessage(message: string): string {
     return "One of your dogs already has an appointment on that date.";
   }
   if (lower.includes("pregnant")) {
-    return "Because of a dog's pregnancy flag, our team needs to arrange this appointment directly. Please choose 'None of these dates work' or call the salon.";
+    return "Because of a dog's pregnancy flag, our team needs to arrange this appointment directly. Please choose 'None of these dates work' or message the salon on WhatsApp.";
   }
   if (lower.includes("blocked_slot")) {
     return "That time slot is unavailable for this account. Please pick another time.";
