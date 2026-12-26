@@ -21,7 +21,15 @@ describe('need pages', () => {
       expect(screen.getByRole('heading', { level: 1, name: page.faqs[0].name })).toBeInTheDocument();
       expect(screen.getByText(/there's no phone line/)).toBeInTheDocument();
       expect(screen.getByText(/Free street parking on Kings Road and the side streets/)).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: '07873 329440' })).toHaveAttribute('href', 'https://wa.me/447873329440');
+      expect(screen.getByRole('link', { name: 'WhatsApp message' })).toHaveAttribute('href', 'https://wa.me/447873329440');
+      for (const link of screen.getAllByRole('link', { name: 'bookings@smarterdog.co.uk' })) {
+        expect(link).toHaveAttribute('href', 'mailto:bookings@smarterdog.co.uk');
+      }
+      for (const link of screen.getAllByRole('link', { name: /WhatsApp/ })) {
+        expect(link).toHaveAttribute('href', 'https://wa.me/447873329440');
+      }
+      // Contact is by message only, so the number is never written out.
+      expect(document.body.textContent).not.toMatch(/7873\s?329440/);
       unmount();
     }
     expect(SALON_FACTS_NOTE).toContain('message only, there\'s no phone line');

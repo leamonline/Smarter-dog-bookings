@@ -49,7 +49,7 @@ export function AppointmentsSection({
         disabled={isEmpty}
       >
         <div className="flex items-center gap-2">
-          <span className="portal-card-iconbadge portal-card-iconbadge--lavender">
+          <span className="portal-card-iconbadge portal-card-iconbadge--paper">
             <ClipboardList size={18} aria-hidden="true" />
           </span>
           <h2 className="portal-card-title" style={{ margin: 0 }}>

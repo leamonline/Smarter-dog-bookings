@@ -81,7 +81,7 @@ export function CapacityPreventedReport({ days }) {
               <div key={s.slot} className="flex items-center gap-2">
                 <span className="text-caption font-bold text-slate-600 w-[50px] shrink-0">{s.label}</span>
                 <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden" role="img" aria-label={`${s.label}: ${s.n}`}>
-                  <div className="h-full rounded-full bg-purple-400 transition-all" style={{ width: `${(s.n / maxSlot) * 100}%` }} />
+                  <div className="h-full rounded-full bg-brand-cyan/60 transition-all" style={{ width: `${(s.n / maxSlot) * 100}%` }} />
                 </div>
                 <span className="text-micro font-extrabold text-slate-500 w-[28px] shrink-0 text-right tabular-nums">{s.n}</span>
               </div>

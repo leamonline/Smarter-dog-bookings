@@ -6,7 +6,7 @@ import { linkLabelFor } from '../../content/linkLabel';
 import useDocumentTitle from '../../hooks/useDocumentTitle';
 import Navigation from '../sections/Navigation';
 import FooterSection from '../sections/FooterSection';
-import { whatsAppUrl } from '../../constants/salonFacts';
+import { SALON_FACTS_FALLBACK, whatsAppUrl } from '../../constants/salonFacts';
 import { BOOKING_URL } from '../../constants/links';
 import { goToBooking } from '../../utils/booking';
 
@@ -37,7 +37,7 @@ function Parts({ parts }) {
     if (!label) return null;
     if (part.link) return <TextLink key={index} href={part.link}>{label}</TextLink>;
     if (part.href) return <TextLink key={index} href={part.href}>{label}</TextLink>;
-    if (part.wa) return <TextLink key={index} href={whatsAppUrl(part.wa)}>{label}</TextLink>;
+    if (part.wa) return <TextLink key={index} href={whatsAppUrl(SALON_FACTS_FALLBACK.businessPhone)}>{label}</TextLink>;
     if (part.book) return <TextLink key={index} href={BOOKING_URL}>{label}</TextLink>;
     return null;
   });
@@ -132,26 +132,23 @@ function groupSections(blocks) {
   return { h1: h1 ? h1.text : '', intro, sections };
 }
 
-export function SalonFactsNote() {
-  const phoneAt = SALON_FACTS_NOTE.indexOf('07873 329440');
-  const emailAt = SALON_FACTS_NOTE.indexOf('bookings@smarterdog.co.uk');
-  const bookAt = SALON_FACTS_NOTE.lastIndexOf('book online');
-  const beforePhone = SALON_FACTS_NOTE.slice(0, phoneAt);
-  const betweenPhoneAndEmail = SALON_FACTS_NOTE.slice(phoneAt + '07873 329440'.length, emailAt);
-  const betweenEmailAndBook = SALON_FACTS_NOTE.slice(emailAt + 'bookings@smarterdog.co.uk'.length, bookAt);
-  const afterBook = SALON_FACTS_NOTE.slice(bookAt + 'book online'.length);
+// The note is one plain sentence in content; these phrases in it become links.
+const NOTE_LINKS = {
+  'WhatsApp message': whatsAppUrl(SALON_FACTS_FALLBACK.businessPhone),
+  'bookings@smarterdog.co.uk': 'mailto:bookings@smarterdog.co.uk',
+  'book online': BOOKING_URL,
+};
+const SALON_NAME = 'Smarter Dog Grooming Salon';
+const NOTE_PARTS = SALON_FACTS_NOTE.slice(SALON_NAME.length)
+  .split(/(WhatsApp message|bookings@smarterdog\.co\.uk|book online)/);
 
+export function SalonFactsNote() {
   return (
     <aside className="mt-12 bg-white rounded-2xl p-8 shadow-sm border border-gray-100">
       <p className="body-font text-lg leading-relaxed" style={{ color: colors.inkMuted }}>
-        <strong style={{ color: colors.plum }}>Smarter Dog Grooming Salon</strong>
-        {beforePhone.slice('Smarter Dog Grooming Salon'.length)}
-        <TextLink href={whatsAppUrl('07873 329440')}>07873 329440</TextLink>
-        {betweenPhoneAndEmail}
-        <TextLink href="mailto:bookings@smarterdog.co.uk">bookings@smarterdog.co.uk</TextLink>
-        {betweenEmailAndBook}
-        <TextLink href={BOOKING_URL}>book online</TextLink>
-        {afterBook}
+        <strong style={{ color: colors.plum }}>{SALON_NAME}</strong>
+        {NOTE_PARTS.map((part, index) =>
+          NOTE_LINKS[part] ? <TextLink key={index} href={NOTE_LINKS[part]}>{part}</TextLink> : part)}
       </p>
     </aside>
   );

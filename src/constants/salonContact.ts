@@ -3,10 +3,8 @@
 //
 // NOTE: this number is a WhatsApp-message line ONLY — there is no phone
 // line for calls. Customers reach us by WhatsApp or email; never render a
-// tel:/"Call" action for it.
+// tel:/"Call" action for it, and never write the number out on screen.
 export const SALON_PHONE_E164 = "+447873329440";
-export const SALON_PHONE_NATIONAL = "07873329440";
-export const SALON_PHONE_DISPLAY = "07873 329440";
 export const SALON_WHATSAPP_URL = "https://wa.me/447873329440";
 
 export const SALON_EMAIL = "bookings@smarterdog.co.uk";

@@ -177,7 +177,7 @@ export function ReportsInsightsView({ loadError = null }) {
               cur={stats.avgPer}
               prev={stats.prevAvgPer}
               hideDelta={isLowN}
-              color="#7C3AED"
+              color="var(--color-brand-ink)"
             />
             <Kpi
               label="Capacity"
