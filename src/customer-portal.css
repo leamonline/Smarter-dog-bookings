@@ -295,7 +295,7 @@
 .portal-card-iconbadge--coral    { background: #FFD8E0; color: var(--color-brand-coral-text); }
 .portal-card-iconbadge--buttercup{ background: #FFE9A8; color: #8A6300; }
 .portal-card-iconbadge--mint     { background: #BFF0CE; color: var(--color-sd-green-dark); }
-.portal-card-iconbadge--lavender { background: #E5D8F4; color: var(--color-ink); }
+.portal-card-iconbadge--paper    { background: var(--color-brand-paper); color: var(--color-ink); }
 
 .portal-card-title {
   font-family: var(--font-display);

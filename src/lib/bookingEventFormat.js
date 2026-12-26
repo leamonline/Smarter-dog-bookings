@@ -118,8 +118,8 @@ export const EVENT_TONE = {
     label: "Reconfirmed",
   },
   completed: {
-    dot: "bg-violet-500",
-    pill: "text-violet-700",
+    dot: "bg-brand-ink",
+    pill: "text-brand-ink",
     label: "Completed",
   },
   completion_reopened: {

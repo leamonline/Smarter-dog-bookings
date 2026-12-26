@@ -19,10 +19,10 @@ Only the owner changes these.
 | Rule | What it means in practice |
 |---|---|
 | No dark theme | One light look everywhere. |
-| No purple | The website's `plum` and the app's `brand-purple` tokens are old names for charcoal. Confirmed bookings are periwinkle, an [approved status colour](../plans/active/2026-11-22-flyer-visual-language.md). |
+| No purple | The website's `plum` and the app's `brand-purple` tokens are old names for charcoal. Confirmed bookings are periwinkle, an [approved status colour](../plans/active/2026-11-22-flyer-visual-language.md). `src/noPurple.test.ts` holds this for the app. |
 | Charcoal base, WCAG AA contrast | Check it with an accessibility scan, not by eye. |
 | New customers are approved before they see times | Explain it as care for the dog, never as a barrier. |
-| Contact is by message only | WhatsApp or email. Do not show a phone number or offer a call. |
+| Contact is by message only | WhatsApp or email. Do not write the phone number out or offer a call. Tests hold this on the guide pages and the booking unavailable page. |
 | The £10 deposit follows two missed appointments in 12 months | It comes off the cost of the groom. Cancelling on the day counts as missed ([ADR 015](../architecture/decisions/015-same-day-cancellation-is-a-no-show.md)). |
 | The Terms are the owner's words | Layout can change freely. Wording needs their approval. |
 | Status, size and safety colours are frozen | They carry meaning staff rely on. |
@@ -105,12 +105,13 @@ never say something about a payment or message that is not true.
 
 Found on 26 December 2026. None is approved for change.
 
-- **Phone number.** It is still written out on the website's guide pages
-  (`website/src/content/needPages.js`, `NeedGuide.jsx`) and on the page customers
-  see when booking is unavailable (`src/components/CustomerUnavailablePage.jsx`).
-  In both it opens or refers to WhatsApp.
-- **Purple.** Staff can still see it in the email reminder box (`EmailComposer.jsx`)
-  and in the bars of two reports (`DemandPattern.jsx`, `CapacityPreventedReport.jsx`).
+- **The number is still written out** in the privacy notice
+  (`PrivacyPolicyPage.jsx`) and in `website/public/llms.txt`, which AI assistants read.
+- **Some messages still invite a call**, though there is no phone line: the email
+  reminder (`src/lib/reminders/templates.js`), the message when a large dog cannot
+  have a time (`src/engine/denials.ts`), and the database's message when it is too
+  late to book online (the wizard shows its own wording instead; changing the
+  original needs a migration).
 
 ## Open question
 
