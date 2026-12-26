@@ -42,10 +42,9 @@ describe("availableServicesFor", () => {
     expect(availableServicesFor(SMALL).map((s) => s.id)).toContain("puppy-groom");
   });
 
-  // PRICING marks puppy-groom as null for large — not offered at that size.
-  it("drops puppy groom for a large dog", () => {
+  it("offers puppy groom to a large dog", () => {
     const ids = availableServicesFor(LARGE).map((s) => s.id);
-    expect(ids).not.toContain("puppy-groom");
+    expect(ids).toContain("puppy-groom");
     expect(ids).toContain("full-groom");
   });
 
@@ -64,10 +63,8 @@ describe("defaultServiceFor", () => {
     expect(defaultServiceFor(SMALL, undefined)).toBe("full-groom");
   });
 
-  // A large dog previously booked as a puppy groom must not default back into
-  // a service that isn't offered at its current size.
   it("falls back when the last service is not offered at this dog's size", () => {
-    expect(defaultServiceFor(LARGE, { d3: "puppy-groom" })).toBe("full-groom");
+    expect(defaultServiceFor(SIZELESS, { [SIZELESS.id]: "puppy-groom" })).toBe("full-groom");
   });
 
   it("ignores an unknown service id", () => {

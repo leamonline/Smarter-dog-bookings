@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — puppy grooms for large dogs
+
+- Customers and staff can book a Puppy Groom for a large dog at £38, on the website, through the WhatsApp booking form and, from its next release, in the iPhone app. It was not offered at that size before.
+- The public website shows the £38 price, and its Terms say puppies must have had their second vaccinations before their appointment.
+
 ## Unreleased — email through Resend
 
 - Email now goes through Resend instead of SendGrid (#1554). No email the app tried to send had ever been accepted: the SendGrid key was dead, and SendGrid no longer has a free plan. Messages, the order channels are tried in, and how outcomes are recorded are all unchanged. The Edge Function secrets are now `RESEND_API_KEY` and `EMAIL_FROM`.

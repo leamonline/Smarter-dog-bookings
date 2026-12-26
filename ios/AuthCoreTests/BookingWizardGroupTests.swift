@@ -93,14 +93,12 @@ final class BookingWizardGroupTests: XCTestCase {
         XCTAssertTrue(state.canContinue)
     }
 
-    func testPuppyGroomIsRefusedForTheLargeDogOnly() throws {
+    func testPuppyGroomIsAllowedForSmallAndLargeDogs() throws {
         var state = BookingWizardState()
         try state.toggle(dog: dog("pip", "Pip", size: .small))
         try state.toggle(dog: dog("moose", "Moose", size: .large))
         XCTAssertNoThrow(try state.choose(service: .puppyGroom, for: "pip"))
-        XCTAssertThrowsError(try state.choose(service: .puppyGroom, for: "moose")) {
-            XCTAssertEqual($0 as? BookingWizardError, .serviceNotOffered)
-        }
+        XCTAssertNoThrow(try state.choose(service: .puppyGroom, for: "moose"))
         XCTAssertThrowsError(try state.choose(service: .fullGroom, for: "not-picked"))
     }
 

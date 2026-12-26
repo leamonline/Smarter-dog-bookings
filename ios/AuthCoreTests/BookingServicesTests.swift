@@ -53,7 +53,7 @@ final class BookingServicesTests: XCTestCase {
     func testThePriceLinesReadTheWayTheWebsiteRendersThem() {
         XCTAssertEqual(BookingService.fullGroom.priceLine(for: .medium), "From £46+")
         XCTAssertEqual(BookingService.puppyGroom.priceLine(for: .small), "From £38")
-        XCTAssertNil(BookingService.puppyGroom.priceLine(for: .large), "not offered for a large dog")
+        XCTAssertEqual(BookingService.puppyGroom.priceLine(for: .large), "From £38")
     }
 
     func testPoundsAreFormattedLikeTheWebsite() {

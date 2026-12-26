@@ -25,7 +25,7 @@
   "puppy-groom": {
    "small": "£38",
    "medium": "£38",
-   "large": null
+   "large": "£38"
   }
  },
  "offered": {
@@ -44,7 +44,8 @@
   "large": [
    "full-groom",
    "bath-and-brush",
-   "bath-and-deshed"
+   "bath-and-deshed",
+   "puppy-groom"
   ]
  }
 }

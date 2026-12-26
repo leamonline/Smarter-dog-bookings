@@ -129,9 +129,8 @@ describe("option builders", () => {
     expect(small.find((s) => s.id === "puppy-groom")?.description).toBe("from £38");
     expect(small.find((s) => s.id === "full-groom")?.description).toBe("from £42");
 
-    // puppy-groom is N/A for large dogs, so it must not be offered.
     const large = serviceOptions("large", null);
-    expect(large.some((s) => s.id === "puppy-groom")).toBe(false);
+    expect(large.find((s) => s.id === "puppy-groom")?.description).toBe("from £38");
     expect(large.find((s) => s.id === "full-groom")?.description).toBe("from £60");
   });
 

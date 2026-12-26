@@ -446,7 +446,8 @@ function buildCheckoutFixtures() {
     { id: "large-bath-custom", bookingDate: GMT_DAY, service: "bath-and-brush", size: "large", addons: [], payment: "Due at Pick-up", depositAmount: null, priceOverride: null, customPrice: 50 },
     { id: "override-beats-custom", bookingDate: GMT_DAY, service: "full-groom", size: "small", addons: ["Flea Bath"], payment: "Deposit Paid", depositAmount: 15, priceOverride: 35.5, customPrice: 50 },
     { id: "paid-in-full", bookingDate: GMT_DAY, service: "full-groom", size: "medium", addons: [], payment: "Paid in Full", depositAmount: null, priceOverride: null, customPrice: null },
-    { id: "puppy-large-normalises", bookingDate: GMT_DAY, service: "puppy-groom", size: "large", addons: [], payment: "Due at Pick-up", depositAmount: null, priceOverride: null, customPrice: null },
+    { id: "unknown-large-normalises", bookingDate: GMT_DAY, service: "retired-service", size: "large", addons: [], payment: "Due at Pick-up", depositAmount: null, priceOverride: null, customPrice: null },
+    { id: "puppy-large", bookingDate: GMT_DAY, service: "puppy-groom", size: "large", addons: [], payment: "Due at Pick-up", depositAmount: null, priceOverride: null, customPrice: null },
   ].map((c) => {
     const res = computeBookingPricing({
       service: c.service,

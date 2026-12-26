@@ -183,12 +183,12 @@ final class BookingFlowModelTests: XCTestCase {
         XCTAssertEqual(model.priceLine(for: .fullGroom), "From £46+")
 
         model.select(dog: model.dogs.first { $0.name == "Moose" }!)
-        XCTAssertEqual(model.offeredServices.map(\.rawValue), ["Full Groom", "Bath & Brush", "Bath & De-shed"])
+        XCTAssertEqual(model.offeredServices.map(\.rawValue), ["Full Groom", "Bath & Brush", "Bath & De-shed", "Puppy Groom"])
         XCTAssertEqual(model.priceLine(for: .fullGroom), "From £60+")
-        XCTAssertNil(model.priceLine(for: .puppyGroom))
+        XCTAssertEqual(model.priceLine(for: .puppyGroom), "From £38")
     }
 
-    func testChoosingAServiceLetsYouContinueAndAServiceTheDogCannotHaveIsIgnored() async {
+    func testChoosingAServiceLetsYouContinueAndALargeDogCanHaveAPuppyGroom() async {
         let (model, _) = await loaded([row("1", "Moose", size: "large")])
         model.select(service: .fullGroom)
         XCTAssertNil(model.selectedService, "no dog yet")
@@ -198,8 +198,8 @@ final class BookingFlowModelTests: XCTestCase {
         XCTAssertFalse(model.canContinue)
 
         model.select(service: .puppyGroom)
-        XCTAssertNil(model.selectedService, "Puppy Groom is not offered for a large dog")
-        XCTAssertFalse(model.canContinue)
+        XCTAssertEqual(model.selectedService, .puppyGroom)
+        XCTAssertTrue(model.canContinue)
 
         model.select(service: .bathAndDeshed)
         XCTAssertEqual(model.selectedService, .bathAndDeshed)
@@ -209,7 +209,7 @@ final class BookingFlowModelTests: XCTestCase {
         XCTAssertEqual(model.stepCaption, "Step 3 of 5")
     }
 
-    func testGoingBackAndChoosingALargeDogDropsAPuppyGroom() async {
+    func testGoingBackAndChoosingALargeDogKeepsAPuppyGroom() async {
         let (model, _) = await loaded([row("1", "Pip", size: "small"), row("2", "Moose", size: "large")])
         model.select(dog: model.dogs.first { $0.name == "Pip" }!)
         model.next()
@@ -217,9 +217,9 @@ final class BookingFlowModelTests: XCTestCase {
         XCTAssertEqual(model.selectedService, .puppyGroom)
         model.back()
         model.select(dog: model.dogs.first { $0.name == "Moose" }!)
-        XCTAssertNil(model.selectedService, "a large dog cannot keep Puppy Groom")
+        XCTAssertEqual(model.selectedService, .puppyGroom, "a large dog can have Puppy Groom")
         model.next()
-        XCTAssertFalse(model.canContinue, "a service has to be chosen again")
+        XCTAssertTrue(model.canContinue)
     }
 
     // MARK: the date step

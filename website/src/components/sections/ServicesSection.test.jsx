@@ -22,7 +22,7 @@ describe('ServicesSection', () => {
     ['Full Groom', ['From £42', 'From £46', 'From £60']],
     ['Bath & Brush', ['From £38', 'From £42', 'From £55']],
     ['Bath & De-shed', ['From £38', 'From £42', 'From £55']],
-    ['Puppy Groom', ['From £38', 'From £38', 'Not available']],
+    ['Puppy Groom', ['From £38', 'From £38', 'From £38']],
   ])('shows the starting price of a %s for small, medium and large dogs', (name, prices) => {
     render(<ServicesSection />);
     const card = screen.getByRole('heading', { name }).parentElement;

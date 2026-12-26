@@ -131,9 +131,10 @@ final class BookingModelsTests: XCTestCase {
 
     // MARK: services and slots
 
-    func testPuppyGroomIsNotOfferedForLargeDogs() {
-        XCTAssertFalse(BookingService.puppyGroom.isOffered(forSize: "large"))
-        XCTAssertFalse(BookingService.puppyGroom.isOffered(forSize: "Large"))
+    func testEveryServiceIsOfferedForAKnownSizeOnly() {
+        XCTAssertTrue(BookingService.puppyGroom.isOffered(forSize: "large"))
+        XCTAssertTrue(BookingService.puppyGroom.isOffered(forSize: "Large"))
+        XCTAssertFalse(BookingService.puppyGroom.isOffered(forSize: "giant"))
         XCTAssertTrue(BookingService.puppyGroom.isOffered(forSize: "small"))
         XCTAssertTrue(BookingService.fullGroom.isOffered(forSize: "large"))
         XCTAssertEqual(
@@ -197,7 +198,7 @@ final class BookingModelsTests: XCTestCase {
         }
         fails([choice(slot: "14:00")], .slotNotOnTheGrid("14:00"))
         fails([choice(slot: "9:30")], .slotNotOnTheGrid("9:30"))
-        fails([choice("big", size: "large", .puppyGroom)], .serviceNotOffered(dogId: "big"))
+        fails([choice("big", size: "giant", .puppyGroom)], .serviceNotOffered(dogId: "big"))
         fails([choice(addOns: ["Teeth Whitening"])], .unknownAddOn("Teeth Whitening"))
     }
 

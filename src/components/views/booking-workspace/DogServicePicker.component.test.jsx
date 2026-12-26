@@ -81,14 +81,13 @@ describe("DogServicePicker", () => {
     expect(onSetService).toHaveBeenCalledWith("d1", "bath-and-deshed");
   });
 
-  // PRICING marks puppy-groom as unavailable at large.
-  it("omits a service that is not offered at the dog's size", () => {
+  it("offers a puppy groom to a large dog", () => {
     renderPicker({
       selectedDogIds: ["d3"],
       servicesByDogId: { d3: "full-groom" },
     });
     const select = screen.getByLabelText("Service for Rex");
-    expect(within(select).queryByRole("option", { name: "Puppy Groom" })).toBeNull();
+    expect(within(select).getByRole("option", { name: "Puppy Groom" })).toBeInTheDocument();
     expect(within(select).getByRole("option", { name: "Full Groom" })).toBeInTheDocument();
   });
 

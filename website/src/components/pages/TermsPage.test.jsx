@@ -47,6 +47,19 @@ describe('TermsPage contents', () => {
   });
 });
 
+describe('TermsPage vaccinations', () => {
+  it('requires second vaccinations for puppies and recommends them for other dogs', () => {
+    render(
+      <MemoryRouter>
+        <TermsPage />
+      </MemoryRouter>,
+    );
+    const main = within(screen.getByRole('main'));
+    expect(main.getByText('Puppies must have had their second vaccinations before their appointment.')).toBeInTheDocument();
+    expect(main.getByText("For all other dogs, we strongly recommend that vaccinations are up to date, but this remains the owner's responsibility.")).toBeInTheDocument();
+  });
+});
+
 describe('TermsPage grooming services', () => {
   it('says anal gland expression costs extra', () => {
     render(

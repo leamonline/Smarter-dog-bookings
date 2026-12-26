@@ -123,8 +123,9 @@ and staff use today.
    insert RPC and `validate_booking_calendar` do not read the horizon. While
    the runtime is inactive, `get_open_days` only rejects a read wider than 92
    days (lines 963–970).
-2. **Which of the four services can be booked, including puppy groom for a
-   large dog.** The web price table returns null for puppy groom on large
+2. **Which of the four services can be booked for each size.** Every service is
+   offered at every size since 26 December 2026, when the owner set the large
+   puppy groom at £38. The web price table decides
    ([salon.ts](../../src/constants/salon.ts) lines 29–34 and 64–68;
    [bookingRules.ts](../../src/engine/bookingRules.ts) lines 189–190). The
    iPhone request builder refuses it before the call

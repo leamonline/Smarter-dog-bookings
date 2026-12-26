@@ -2356,9 +2356,9 @@
     "isDepositPaid": false
    },
    {
-    "id": "puppy-large-normalises",
+    "id": "unknown-large-normalises",
     "bookingDate": "2026-11-24",
-    "service": "puppy-groom",
+    "service": "retired-service",
     "size": "large",
     "addons": [],
     "payment": "Due at Pick-up",
@@ -2370,6 +2370,24 @@
     "subtotal": 60,
     "depositPaid": 0,
     "amountDue": 60,
+    "isPaidInFull": false,
+    "isDepositPaid": false
+   },
+   {
+    "id": "puppy-large",
+    "bookingDate": "2026-11-24",
+    "service": "puppy-groom",
+    "size": "large",
+    "addons": [],
+    "payment": "Due at Pick-up",
+    "depositAmount": null,
+    "priceOverride": null,
+    "customPrice": null,
+    "basePrice": 38,
+    "addonsTotal": 0,
+    "subtotal": 38,
+    "depositPaid": 0,
+    "amountDue": 38,
     "isPaidInFull": false,
     "isDepositPaid": false
    }

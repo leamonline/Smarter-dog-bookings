@@ -182,9 +182,9 @@ enum BookingService: String, CaseIterable, Sendable {
     case bathAndDeshed = "Bath & De-shed"
     case puppyGroom = "Puppy Groom"
 
-    /// Puppy Groom is not offered for large dogs.
+    /// Offered when the price table has a price for that size, as on the website.
     func isOffered(forSize size: String) -> Bool {
-        !(self == .puppyGroom && size.lowercased() == "large")
+        DogSize(rawValue: size.lowercased()).flatMap { pricePence(for: $0) } != nil
     }
 
     /// Resolves either a canonical database slug (`"bath-and-brush"`) or a legacy display name
