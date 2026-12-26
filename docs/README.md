@@ -154,6 +154,8 @@ These files remain authoritative for their bounded topics:
   mustard token does, and why warnings must not use the action yellow. Draft.
 - [`ux/design-system-health.md`](ux/design-system-health.md) — the six ratchet counts,
   the one command that shows them, and the rule that ceilings only go down.
+- [`ux/design-decisions.md`](ux/design-decisions.md) — what the owner chose about how
+  the website and app look, and why. Read before changing either.
 - [`ux/design-system.md`](ux/design-system.md) — current visual and interaction rules, source precedence and export limitations.
 - [`ux/buttons.md`](ux/buttons.md) — which button for which job: yellow primary,
   charcoal strong secondary, and the rest.
