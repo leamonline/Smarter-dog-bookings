@@ -23,38 +23,6 @@ function contrast(a: string, b: string): number {
   return (bright + 0.05) / (dark + 0.05);
 }
 
-describe("calm look: contrast on every surface it sits on", () => {
-  const calm = readFileSync(new URL("./calm-look.css", import.meta.url), "utf8");
-  const value = (name: string) => {
-    const match = calm.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})\\s*;`));
-    if (!match) throw new Error(`Expected calm colour ${name}`);
-    return match[1];
-  };
-  const surfaces = ["#FFFFFF", literal("color-brand-paper")];
-
-  it.each([
-    ["color-slate-500", 4.5],
-    ["color-slate-600", 4.5],
-    ["color-slate-700", 4.5],
-    ["color-text-muted", 4.5],
-    ["color-slate-400", 3], // control outlines, not text
-  ])("%s is at least %s:1 on white and on paper", (name, minimum) => {
-    for (const surface of surfaces) expect(contrast(value(name), surface)).toBeGreaterThanOrEqual(minimum);
-  });
-
-  it("keeps unselected and disabled labels readable on the grey track and fill", () => {
-    expect(contrast(value("color-slate-600"), value("color-slate-200"))).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it("applies nothing until a screen opts in", () => {
-    const rules = calm.replace(/\/\*[\s\S]*?\*\//g, "").match(/^[^\s@}][^{]*(?=\{)/gm) ?? [];
-    expect(rules.length).toBeGreaterThan(5);
-    for (const selector of rules.flatMap((rule) => rule.split(/,\s*(?=:root)/))) {
-      expect(selector.trim()).toMatch(/^:root\[data-look="calm"\]/);
-    }
-  });
-});
-
 describe("design system: WCAG AA text pairs", () => {
   it.each([
     ["dark coral danger", "color-brand-coral-dark", "#FFFFFF"],

@@ -9,7 +9,7 @@ Dependencies: None in-repo. Builds on the [brand reskin](2026-09-20-brand-reskin
 Related requirements: `REQ-A11Y-001`
 Related ADRs: [ADR 009](../../architecture/decisions/009-independent-applications-in-one-repository.md). The website and the iPhone app follow in their own codebases; nothing is shared at code level.
 
-> A [calmer restyle](2026-12-23-calm-visual-refresh.md) was going to replace decision 1
+> A [calmer restyle](../completed/2026-12-23-calm-visual-refresh.md) was going to replace decision 1
 > ("equally bold") and Montserrat. The owner chose to keep this look, so both still
 > stand. See [design decisions](../../ux/design-decisions.md).
 
