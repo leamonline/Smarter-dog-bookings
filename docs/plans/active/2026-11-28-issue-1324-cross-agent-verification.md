@@ -219,6 +219,14 @@ Per owner approval of **documentation reconciliation** (do not start until Stage
   independently before relying on any connector. The prior local credential
   instructions below are historical and must not be executed as a new grant.
 
+### 27 December 2026: connectors listed under an ID
+
+The guard matched Supabase by server name, so an ID-named connector was
+allowed to run `apply_migration` and `execute_sql` against production.
+Reproduced with a synthetic payload, then fixed: see the
+[target guard](../../hosted-supabase-target-guard.md). Local decisions only;
+no live host was verified.
+
 ### Historical checkpoint (November)
 
 - **Revision and ownership** — Issue [#1324](https://github.com/leamonline/Smarter-dog-bookings/issues/1324), Draft PR [#1326](https://github.com/leamonline/Smarter-dog-bookings/pull/1326) (`DO NOT MERGE`), branch `feat/1324-cross-agent-verification` from `main@70d18818`. Codex Desktop completed Stage 2 (`7232496959`).

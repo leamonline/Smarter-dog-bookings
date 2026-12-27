@@ -598,3 +598,49 @@ describe("owner approval boundaries (#1324)", () => {
     expect(run("mcp__github__fetch_issue")).toEqual({});
   }, 15000);
 });
+
+describe("Supabase connectors listed under an ID (#1324)", () => {
+  const id = "mcp__0f9d1c2a-1111-2222-3333-444455556666";
+  const claude = (tool: string, input: Record<string, unknown> = {}) =>
+    evalClaude(JSON.stringify({ tool_name: tool, tool_input: input }));
+
+  it.each(["apply_migration", "execute_sql", "deploy_edge_function", "create_edge_function_secret", "merge_branch", "reset_branch", "rebase_branch", "delete_branch"])(
+    "denies %s on production and on an unknown target",
+    (tool) => {
+      expect(claude(`${id}__${tool}`, { project_id: PRODUCTION_PROJECT_REF })).toBe("deny");
+      expect(claude(`${id}__${tool}`)).toBe("deny");
+    },
+  );
+
+  it("recognises any tool that targets one of our project refs", () => {
+    expect(claude(`${id}__pause_project`, { project_id: PRODUCTION_PROJECT_REF })).toBe("deny");
+    expect(claude(`${id}__query_logs`, { project_id: PRODUCTION_PROJECT_REF })).toBe("ask");
+    expect(claude(`${id}__execute_sql`, { project_id: STAGING_PROJECT_REF })).toBe("ask");
+  });
+
+  it("guards SQL, migration and function tools under any server name", () => {
+    expect(claude("mcp__database__execute_sql", { project_id: "other" })).toBe("deny");
+    expect(claude("mcp__db__apply_migration")).toBe("deny");
+  });
+
+  it("leaves other connectors alone", () => {
+    expect(claude(`${id}__list_projects`)).toBe("none");
+    expect(claude(`${id}__create_project`, { name: "site" })).toBe("none");
+    expect(claude("mcp__github__delete_branch", { branch: "old" })).toBe("none");
+    expect(claude("mcp__Figma__create_branch", { fileKey: "abc" })).toBe("none");
+  });
+
+  it("applies the same rule to Antigravity, through the tracked matcher", () => {
+    const server = id.slice("mcp__".length);
+    const args = { project_id: PRODUCTION_PROJECT_REF };
+    expect(evalAntigravity(antigravityCallMcpPayload(server, "execute_sql", args)).decision).toBe("deny");
+    expect(evalAntigravity(antigravityCallMcpPayload(server, "pause_project", args)).decision).toBe("deny");
+    const direct = JSON.stringify({ toolCall: { name: `${id}__execute_sql`, args } });
+    expect(evalAntigravity(direct).decision).toBe("deny");
+    const hooks = JSON.parse(readFileSync(antigravityHooksPath, "utf8"));
+    const matcher = new RegExp(hooks["supabase-migration-guard"].PreToolUse[0].matcher);
+    for (const tool of ["execute_sql", "deploy_edge_function", "reset_branch", "pause_project"]) {
+      expect(`${id}__${tool}`).toMatch(matcher);
+    }
+  });
+});
