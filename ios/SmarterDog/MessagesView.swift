@@ -5,17 +5,30 @@ struct MessagesView: View {
     var nextVisit: UpcomingGroom?
     var onOpenVisit: () -> Void = {}
 
+    /// The name customers see for the salon on this screen.
+    private static let salonName = "Smarter Dog"
+
     @State private var messages: [AppThreadMessage] = []
     @State private var draft = ""
     @State private var failed = false
     @State private var sendFailed = false
     @State private var sending = false
+    @FocusState private var composing: Bool
 
     var body: some View {
         NavigationStack {
             thread
                 .navigationTitle("Messages")
                 .navigationBarTitleDisplayMode(.inline)
+                // The keyboard covers the tab bar, so give a way to close it that stays on screen.
+                .toolbar {
+                    if composing {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") { composing = false }
+                                .accessibilityHint("Closes the keyboard")
+                        }
+                    }
+                }
         }
     }
 
@@ -45,6 +58,8 @@ struct MessagesView: View {
                 .padding(.vertical, 16)
             }
             .refreshable { await load() }
+            .scrollDismissesKeyboard(.interactively)
+            .simultaneousGesture(TapGesture().onEnded { composing = false })
             ActionPane { composer }
         }
         .adaptiveScreen(paired: true)
@@ -66,10 +81,10 @@ struct MessagesView: View {
                     .rotationEffect(.degrees(8))
                     .offset(x: 8, y: 8)
             }
-            Text("Sam & the team")
+            Text(Self.salonName)
                 .font(V2Font.threadTitle)
                 .foregroundStyle(V2Color.ink)
-            Text("Smarter Dog · Usually replies during salon hours")
+            Text("Usually replies during salon hours")
                 .font(V2Font.metaSemi)
                 .foregroundStyle(V2Color.muted)
                 .multilineTextAlignment(.center)
@@ -121,7 +136,7 @@ struct MessagesView: View {
                 ChatBubble(
                     outgoing: message.isCustomer,
                     text: message.body,
-                    sender: message.isCustomer ? nil : "Smarter Dog",
+                    sender: message.isCustomer ? nil : Self.salonName,
                     time: message.timeText,
                     showMeta: lastInRun
                 )
@@ -133,7 +148,8 @@ struct MessagesView: View {
     private var composer: some View {
         VStack(alignment: .leading, spacing: 6) {
         HStack(spacing: 8) {
-            TextField("Message Sam & the team", text: $draft)
+            TextField("Message \(Self.salonName)", text: $draft)
+                .focused($composing)
                 .font(V2Font.bodyLarge)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 44)
