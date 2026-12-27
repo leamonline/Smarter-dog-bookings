@@ -224,6 +224,7 @@ One archive is enough to prove the pipeline. Apple includes a number of Xcode Cl
 - An approved customer sees a Home screen: a greeting, their coming-up grooms (today and later, soonest first) and their dogs, with **Manage your dogs** to add or edit dogs. Booking and cancellation are not enabled in Release builds yet. If the lookup fails it says so and offers Try again, rather than saying nothing is booked.
 - Staff see three tabs, **Today**, **Diary** and **More** (below).
 - A new customer who has finished Join the Pack but is not approved yet sees a waiting screen, with Check again and Sign out. They do not see the customer home.
+- The customer **Account** tab has **Privacy policy** and **Delete my account**. Delete asks first, then sends the salon a message from that customer asking for deletion. Nothing is deleted automatically: someone on the team has to do it, within one month, and reply in Messages. App messages do not send a notification, and the website inbox only shows them when `VITE_APP_INBOX_ENABLED=1`.
 
 ## Staff: Today and More
 

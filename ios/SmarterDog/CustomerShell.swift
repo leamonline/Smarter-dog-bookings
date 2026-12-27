@@ -60,7 +60,7 @@ struct CustomerShell: View {
                 .tag(Tab.messages)
 
             NavigationStack {
-                AccountView(account: account, auth: auth)
+                AccountView(account: account, auth: auth, messenger: SupabaseMessengerClient.shared)
             }
             .tabItem { Label("Account", systemImage: "person.fill") }
             .tag(Tab.account)
@@ -241,6 +241,10 @@ private struct CustomerHomeLoader: View {
 struct AccountView: View {
     let account: AccountCard
     var auth: AuthService
+    var messenger: SalonMessengerClient? = nil
+
+    @State private var deletion = AccountDeletionModel()
+    @State private var confirmingDeletion = false
 
     var body: some View {
         ReadingScroll {
@@ -266,15 +270,53 @@ struct AccountView: View {
                         .foregroundStyle(V2Color.inkSoft)
                 }
                 .v2Card()
+                Link("Privacy policy", destination: SalonLinks.privacy)
+                    .font(V2Font.link)
+                    .foregroundStyle(V2Color.brandBlue)
+                    .frame(minHeight: 44)
                 Button("Sign out") { Task { await auth.signOut() } }
                     .font(V2Font.link)
                     .foregroundStyle(V2Color.brandBlue)
                     .frame(minHeight: 44)
+                accountDeletion
             }
             .padding(.horizontal, V2Space.side)
             .padding(.vertical, 16)
         }
         .adaptiveScreen()
         .background(V2Color.paper.ignoresSafeArea())
+        .alert("Delete your account?", isPresented: $confirmingDeletion) {
+            Button("Keep my account", role: .cancel) {}
+            Button("Ask to delete", role: .destructive) { requestDeletion() }
+        } message: {
+            Text("We'll ask the salon to delete your account and personal details, within one month. "
+                + "Some records, such as payments, must be kept by law. This does not cancel upcoming visits.")
+        }
+    }
+
+    @ViewBuilder private var accountDeletion: some View {
+        if deletion.state == .sent {
+            Text("Deletion request sent. We'll delete your account within one month and reply in Messages.")
+                .font(V2Font.meta)
+                .foregroundStyle(V2Color.ink)
+        } else {
+            Button("Delete my account", role: .destructive) { confirmingDeletion = true }
+                .font(V2Font.link)
+                .frame(minHeight: 44)
+                .disabled(!deletion.canRequest)
+            if deletion.state == .failed {
+                Text("Your request didn't send. Try again, or email bookings@smarterdog.co.uk.")
+                    .font(V2Font.meta)
+                    .foregroundStyle(V2Color.ink)
+            }
+        }
+    }
+
+    private func requestDeletion() {
+        let messenger = messenger
+        let send: (@Sendable (String) async throws -> Void)? = messenger.map { client in
+            { body in try await client.send(body) }
+        }
+        Task { await deletion.request(using: send) }
     }
 }
