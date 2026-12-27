@@ -202,6 +202,12 @@ jobs:
           git fetch --no-tags --depth=1 origin "$MIGRATION_REF"
           rm -rf supabase/migrations
           git checkout "$MIGRATION_REF" -- supabase/migrations/
+          # The order exceptions travel with the files they describe: a branch
+          # that adds an older-dated migration lists it here, and main cannot
+          # list a file it does not carry yet. Only the validator reads it.
+          # Shown in the log so the run records what differs from main.
+          git diff "$main_sha" "$MIGRATION_REF" -- supabase/migration-ledger-exceptions.json
+          git show "$MIGRATION_REF:supabase/migration-ledger-exceptions.json" > supabase/migration-ledger-exceptions.json
           echo "Migration files taken from commit $MIGRATION_REF: $(git log -1 --format='%s' "$MIGRATION_REF")"
           echo "| Current main at run time | \`$main_sha\` (dispatched from \`$GITHUB_SHA\`) |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Migration files overlaid from | \`$MIGRATION_REF\` ($(git log -1 --format='%s' "$MIGRATION_REF" | sed 's/|/ /g')); $provenance |" >> "$GITHUB_STEP_SUMMARY"
