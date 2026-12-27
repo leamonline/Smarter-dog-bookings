@@ -84,6 +84,11 @@ connector reads. Approval in chat cannot override this denial. Use the scoped
 diagnostics route above or have the owner execute an authorised operation
 separately through the existing release or access procedure. Claude requests
 approval for staging and general reads. Both deny direct production mutations.
+A connector does not have to be named `supabase`. SQL, migration,
+function-deploy and function-secret tools are guarded under any server name.
+A server listed under an ID is also guarded for branch tools and for any call
+that targets the staging or production project ref. Other calls from an
+ID-named server, such as creating a project, are not recognised.
 Shell matching covers selected direct CLI and Management API
 commands. Hooks cannot mediate arbitrary scripts, code-mode calls, unregistered
 aliases, connectors on other hosts or indirect releases via GitHub.

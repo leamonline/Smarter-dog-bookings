@@ -34,6 +34,24 @@ const SUPABASE_PROJECT_READ_TOOLS = new Set([
   "query_logs",
 ]);
 
+// Connectors can be listed under an opaque ID, so the server name alone cannot
+// say whether a call reaches Supabase. These names are guarded on any server.
+const SUPABASE_DISTINCT_TOOLS = new Set([
+  "execute_sql",
+  "deploy_edge_function",
+  "create_edge_function_secret",
+]);
+
+// Too generic to claim from every server, so only from an ID-named one.
+const SUPABASE_BRANCH_TOOLS = new Set([
+  "merge_branch",
+  "reset_branch",
+  "rebase_branch",
+  "delete_branch",
+]);
+
+const CONNECTOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 function isPlainObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -103,6 +121,21 @@ function isSupabaseServerName(serverName) {
 
 function isApplyMigrationToolName(toolName) {
   return toolName === "apply_migration" || toolName.endsWith("apply_migration");
+}
+
+// A named server such as `github` is left alone unless the tool name is
+// unmistakable. An ID-named one is also judged by branch tools and our refs.
+function isSupabaseCall(serverName, toolName, args) {
+  if (
+    isSupabaseServerName(serverName) ||
+    isApplyMigrationToolName(toolName) ||
+    SUPABASE_DISTINCT_TOOLS.has(toolName)
+  ) {
+    return true;
+  }
+  if (!CONNECTOR_ID.test(serverName)) return false;
+  const target = classifyProjectRef(args.project_id).kind;
+  return SUPABASE_BRANCH_TOOLS.has(toolName) || target === "staging" || target === "production";
 }
 
 function evaluateBashCommandForSupabase(command) {
@@ -222,7 +255,7 @@ function evaluateClaudePayload(payload) {
   if (serverName === "codex_apps" && mcpToolName.startsWith("supabase_")) {
     return evaluateSupabaseTool(mcpToolName.slice("supabase_".length), payload.tool_input, "claude");
   }
-  if (!isSupabaseServerName(serverName)) {
+  if (!isSupabaseCall(serverName, mcpToolName, payload.tool_input)) {
     return {};
   }
 
@@ -264,17 +297,14 @@ function evaluateAntigravityPayload(payload) {
       );
     }
 
-    const isSupabase = isSupabaseServerName(serverName);
-    const isMigration = isApplyMigrationToolName(mcpToolName);
-
-    if (!isSupabase && !isMigration) {
+    const parsedArgs = parseArgumentsObject(argsObj.Arguments);
+    if (!isSupabaseCall(serverName, mcpToolName, parsedArgs.ok ? parsedArgs.value : {})) {
       return antigravityResponse(
         "ask",
         `Non-Supabase MCP call (${serverName}/${mcpToolName}) deferred to Antigravity permission settings.`,
       );
     }
 
-    const parsedArgs = parseArgumentsObject(argsObj.Arguments);
     if (!parsedArgs.ok) {
       return antigravityResponse(
         "deny",
@@ -286,22 +316,23 @@ function evaluateAntigravityPayload(payload) {
 
   const directName = toolName.toLowerCase();
   const separator = directName.lastIndexOf("__");
-  const directSupabase = separator > 0 && isSupabaseServerName(directName.slice(0, separator));
-  if (isApplyMigrationToolName(directName) || directSupabase) {
-    const nestedArgs = parseArgumentsObject(argsObj.Arguments);
-    if (!nestedArgs.ok) {
+  const server = separator > 0 ? directName.slice(0, separator).replace(/^mcp__/, "") : "";
+  const tool = separator > 0 ? directName.slice(separator + 2) : directName;
+  const directArgs = parseArgumentsObject(argsObj.Arguments);
+  const nestedId = directArgs.ok ? directArgs.value.project_id : undefined;
+  if (isSupabaseCall(server, tool, { project_id: argsObj.project_id ?? nestedId })) {
+    if (!directArgs.ok) {
       return antigravityResponse(
         "deny",
-        `Supabase migration guard blocked unreadable Arguments (${nestedArgs.error}).`,
+        `Supabase migration guard blocked unreadable Arguments (${directArgs.error}).`,
       );
     }
-    const nestedId = nestedArgs.value.project_id;
     if (argsObj.project_id !== undefined && nestedId !== undefined && argsObj.project_id !== nestedId) {
       return antigravityResponse("deny", "Conflicting project targets.");
     }
     const project_id = argsObj.project_id === undefined ? nestedId : argsObj.project_id;
-    const tool = directSupabase ? directName.slice(separator + 2) : "apply_migration";
-    return evaluateSupabaseTool(tool, { project_id }, "antigravity");
+    const operation = isApplyMigrationToolName(directName) ? "apply_migration" : tool;
+    return evaluateSupabaseTool(operation, { project_id }, "antigravity");
   }
 
   return antigravityResponse(

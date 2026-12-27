@@ -2,7 +2,7 @@
   "supabase-migration-guard": {
     "PreToolUse": [
       {
-        "matcher": "call_mcp_tool|.*apply_migration.*|.*supabase.*__.*",
+        "matcher": "call_mcp_tool|.*apply_migration.*|.*supabase.*__.*|.*execute_sql|.*deploy_edge_function|.*create_edge_function_secret|.*__(merge|reset|rebase|delete)_branch|.*__(pause|restore)_project",
         "hooks": [
           {
             "type": "command",
