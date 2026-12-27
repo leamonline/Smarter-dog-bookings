@@ -32,6 +32,7 @@ Implementation does not silently overrule signed product policy. Record a materi
 - Use [task intake and recovery](docs/project-management.md#authorised-development-and-session-recovery) to check ownership, select skills and resume from existing evidence.
 - Make routine engineering decisions within the authorised issue. Obtain separate approval for business, authentication or security policy changes, production database changes or deployments (including deploy-triggering merges), payment activation, destructive operations, customer-facing communications, live convergence decisions and material architecture changes outside scope.
 - Work from an up-to-date branch off `main`; `main` deploys the frontend and changed Edge Functions.
+- Before merging, applying a migration, deploying or switching anything on, follow the [release skill](.agents/skills/smarter-dog-release/SKILL.md).
 - Find or create the corresponding issue. Check its blockers before implementation.
 - Claim the work on its issue before writing, and release or hand it over before stopping ([work claims](docs/project-management.md#work-claims)).
 - Give each parallel agent exclusive ownership. Do not assign simultaneous writers to migrations, generated database types, shared RPC wrappers, hooks, configuration or the same UI integration point.

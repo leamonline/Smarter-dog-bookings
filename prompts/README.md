@@ -51,6 +51,7 @@ head needs fresh validation. A failed migration must follow its own release proc
 
 - [Booking change](../.agents/skills/smarter-dog-booking-change/SKILL.md) routes authorised booking changes through the policy, write authority and verification sources (excludes generic intake, release reviews and unrelated UI/docs).
 - [Release review](../.agents/skills/smarter-dog-release-review/SKILL.md) gathers read-only evidence for an exact candidate and target (excludes merges, migrations, deploys and implementation).
+- [Release](../.agents/skills/smarter-dog-release/SKILL.md) takes an authorised change through staging, migration order, security checks and the owner's go-ahead to production. Claude Code loads it through `.claude/skills/`, which defers to the shared file.
 - [Codebase memory](../.agents/skills/smarter-dog-codebase-memory/SKILL.md) recalls existing implementations, decisions, overlapping work and stale documentation before work starts, read-only (excludes implementation, release review and hosted access). Claude Code also exposes it as the `codebase-memory` subagent in `.claude/agents/`, which defers to the skill file.
 
 Booking change and release review are at version 2 (refined trigger boundaries and optional-tool fallbacks, 28 November 2026). Record material revisions here with their
