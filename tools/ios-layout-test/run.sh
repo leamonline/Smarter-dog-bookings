@@ -6,6 +6,8 @@ OUT="$PWD/layout-shots"; mkdir -p "$OUT"
 APP="$1"
 BUNDLE=uk.co.smarterdog.app
 
+capped() { perl -e 'alarm shift; exec @ARGV' "$@"; } # seconds command...
+
 udid_for() { # name
   xcrun simctl list devices available -j | python3 -c '
 import json,sys
@@ -37,103 +39,94 @@ launch() { # udid args...
 shot() { # udid name
   sleep 2
   axe screenshot --udid "$1" --output "$OUT/$2.png" >/dev/null || xcrun simctl io "$1" screenshot "$OUT/$2.png" || echo "SHOT FAILED $2"
-  axe describe-ui --udid "$1" > "$OUT/$2.json" 2>/dev/null || echo "TREE FAILED $2"
+  capped 30 axe describe-ui --udid "$1" > "$OUT/$2.json" 2>/dev/null || echo "TREE FAILED $2"
   xcrun simctl spawn "$1" launchctl list 2>/dev/null | grep -q "$BUNDLE" || echo "NOT RUNNING at $2"
 }
 
 tap() { axe tap --label "$2" --wait-timeout 4 --udid "$1" || echo "TAP FAILED '$2'"; sleep 2; }
 
-screens() { # udid prefix
-  local u=$1 p=$2
-  launch "$u";                                   shot "$u" "$p-signin"
-  launch "$u" -sampleHome;                       shot "$u" "$p-home"
-  for t in bookings dogs messages account; do
-    launch "$u" -sampleHome -sampleTab "$t";     shot "$u" "$p-$t"
-  done
-  launch "$u" -sampleBookGroom;                  shot "$u" "$p-book-start"
-  launch "$u" -sampleBookGroom -samplePreset times; shot "$u" "$p-book-times"
-  launch "$u" -sampleBookedGroup;                shot "$u" "$p-booked"
-  launch "$u" -sampleCancellation;               shot "$u" "$p-cancel-list"
-  launch "$u" -sampleStaffToday;                 shot "$u" "$p-staff-today"
-  tap "$u" "More";                               shot "$u" "$p-staff-more"
-  launch "$u" -sampleStaffDiary;                 shot "$u" "$p-staff-diary"
-}
+# Second, shorter pass: keyboard, large text on Duo, and folding part way through a task.
 
-xcrun simctl list runtimes; xcrun simctl list devices available
-axe --version; axe hinge --help; axe rotate --help; axe tap --help
+# Tap the centre of the first element whose type or label matches, read from the live tree.
+tap_el() { # udid jq-ish-key value
+  local u=$1 key=$2 want=$3 xy
+  xy=$(capped 30 axe describe-ui --udid "$u" 2>/dev/null | python3 -I -c '
+import json,sys
+key,want=sys.argv[1],sys.argv[2]
+def walk(n):
+    if isinstance(n,list):
+        for x in n:
+            r=walk(x)
+            if r: return r
+        return None
+    f=n.get("frame") or {}
+    if f.get("width",0)>0 and want in str(n.get(key) or ""):
+        return "%d %d"%(f["x"]+f["width"]/2, f["y"]+f["height"]/2)
+    return walk(n.get("children",[]))
+try: print(walk(json.load(sys.stdin)) or "")
+except Exception: pass' "$key" "$want")
+  if [ -z "$xy" ]; then echo "TAP FAILED $key=$want"; return 1; fi
+  axe tap -x ${xy% *} -y ${xy#* } --udid "$u" || echo "TAP FAILED $key=$want at $xy"
+  sleep 3
+}
+fold() { capped 40 axe hinge set "$1" --udid "$DUO" || echo "HINGE FAILED $1"; sleep 4; }
+flow() { # name, screen already set up on the open Duo
+  shot "$DUO" "flow-$1-a-open"; fold closed; shot "$DUO" "flow-$1-b-closed"
+  fold tabletop; shot "$DUO" "flow-$1-c-half"; fold open; shot "$DUO" "flow-$1-d-reopen"
+}
+type_in() { capped 30 axe type "$2" --udid "$1" || echo "TYPE FAILED $2"; sleep 2; }
 
 # Make the on-screen keyboard appear.
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 
-PRO=$(udid_for "iPhone 18 Pro"); MAX=$(udid_for "iPhone 18 Pro Max"); DUO=$(udid_for "iPhone Duo")
-echo "PRO=$PRO MAX=$MAX DUO=$DUO"
+PRO=$(udid_for "iPhone 18 Pro"); DUO=$(udid_for "iPhone Duo")
+echo "PRO=$PRO DUO=$DUO"
 
-echo "=== iPhone 18 Pro ==="
-boot "$PRO"
-screens "$PRO" pro
-# Keyboard
-launch "$PRO" -sampleHome -sampleTab messages
-axe describe-ui --udid "$PRO" | grep -i '"AXValue"\|TextField' | head
-tap "$PRO" "Message Smarter Dog";               shot "$PRO" pro-kb-messages
-launch "$PRO";                                  tap "$PRO" "Mobile number"; shot "$PRO" pro-kb-signin
-launch "$PRO";                                  tap "$PRO" "Staff sign-in"; shot "$PRO" pro-staff-signin
-tap "$PRO" "Password";                          shot "$PRO" pro-kb-staff-signin
-launch "$PRO" -sampleHome -sampleTab dogs;      tap "$PRO" "Add a dog"; shot "$PRO" pro-dog-add
-# Rotation
-launch "$PRO" -sampleHome; axe rotate left --udid "$PRO" || echo ROTATE FAILED; sleep 3
-screens "$PRO" proland
-axe rotate right --udid "$PRO"; sleep 3
-# Large text
-for size in extra-extra-large accessibility-large; do
-  xcrun simctl ui "$PRO" content_size "$size"
-  screens "$PRO" "pro-text-$size"
-done
-xcrun simctl ui "$PRO" content_size large
-xcrun simctl ui "$PRO" appearance dark
-launch "$PRO" -sampleHome; shot "$PRO" pro-dark-home
-launch "$PRO" -sampleStaffToday; shot "$PRO" pro-dark-staff-today
-xcrun simctl ui "$PRO" appearance light
-xcrun simctl shutdown "$PRO"
+echo "=== iPhone Duo: folding ==="
+date; boot "$DUO"; fold open
+launch "$DUO" -sampleHome -sampleTab messages; tap_el "$DUO" type TextField; type_in "$DUO" 'Running ten minutes late'; flow message
+date
+launch "$DUO"; type_in "$DUO" '07700900123'; flow signin
+date
+launch "$DUO" -sampleBookGroom -samplePreset times; flow booking
+date
+launch "$DUO" -sampleHome -sampleTab dogs; tap_el "$DUO" AXLabel "Add a dog"; tap_el "$DUO" type TextField; type_in "$DUO" 'Rolo'; flow adddog
+date
+launch "$DUO" -sampleStaffToday; tap_el "$DUO" AXLabel "Moose"; flow staffsheet
+date
 
-echo "=== iPhone 18 Pro Max ==="
-boot "$MAX"; screens "$MAX" max; xcrun simctl shutdown "$MAX"
-
-echo "=== iPhone Duo ==="
-boot "$DUO"
-for pose in closed open tabletop; do
-  axe hinge set "$pose" --udid "$DUO" || echo "HINGE FAILED $pose"; sleep 4
-  screens "$DUO" "duo-$pose"
-  launch "$DUO" -sampleHome -sampleTab messages; tap "$DUO" "Message Smarter Dog"; shot "$DUO" "duo-$pose-kb-messages"
-  launch "$DUO"; tap "$DUO" "Staff sign-in"; shot "$DUO" "duo-$pose-staff-signin"
-  tap "$DUO" "Password"; shot "$DUO" "duo-$pose-kb-staff-signin"
-  launch "$DUO" -sampleHome -sampleTab dogs; tap "$DUO" "Add a dog"; shot "$DUO" "duo-$pose-dog-add"
-done
-# Rotated
+echo "=== iPhone Duo: keyboard ==="
 for pose in closed open; do
-  axe hinge set "$pose" --udid "$DUO"; sleep 3
-  launch "$DUO" -sampleHome; axe rotate left --udid "$DUO" || echo ROTATE FAILED; sleep 3
-  screens "$DUO" "duo-$pose-rot"
-  axe rotate right --udid "$DUO"; sleep 3
+  fold $pose
+  launch "$DUO" -sampleHome -sampleTab messages; tap_el "$DUO" type TextField; shot "$DUO" "kb-$pose-messages"
+  tap_el "$DUO" AXLabel "Done"; shot "$DUO" "kb-$pose-messages-after-done"
+  launch "$DUO"; shot "$DUO" "kb-$pose-signin-before"
+  capped 30 axe swipe --start-x 200 --start-y 200 --end-x 200 --end-y 600 --udid "$DUO"; sleep 2; shot "$DUO" "kb-$pose-signin-after-swipe-down"
 done
-# Large text on both Duo screens
+date
+
+echo "=== iPhone 18 Pro: keyboard ==="
+boot "$PRO"
+launch "$PRO" -sampleHome -sampleTab messages; tap_el "$PRO" type TextField; shot "$PRO" kb-pro-messages
+tap_el "$PRO" AXLabel "Done"; shot "$PRO" kb-pro-messages-after-done
+launch "$PRO"; shot "$PRO" kb-pro-signin-before
+capped 30 axe swipe --start-x 200 --start-y 200 --end-x 200 --end-y 700 --udid "$PRO"; sleep 2; shot "$PRO" kb-pro-signin-after-swipe-down
+launch "$PRO"; capped 30 axe swipe --start-x 200 --start-y 420 --end-x 200 --end-y 120 --udid "$PRO"; sleep 2; shot "$PRO" kb-pro-signin-after-swipe-up
+xcrun simctl shutdown "$PRO"
+date
+
+echo "=== iPhone Duo: large text ==="
 xcrun simctl ui "$DUO" content_size accessibility-large
 for pose in closed open; do
-  axe hinge set "$pose" --udid "$DUO"; sleep 3; screens "$DUO" "duo-$pose-text-ax"
+  fold $pose
+  launch "$DUO" -sampleHome; shot "$DUO" "ax-$pose-home"
+  launch "$DUO" -sampleHome -sampleTab messages; shot "$DUO" "ax-$pose-messages"
+  launch "$DUO" -sampleBookGroom -samplePreset times; shot "$DUO" "ax-$pose-book-times"
+  launch "$DUO" -sampleStaffToday; shot "$DUO" "ax-$pose-staff-today"
+  launch "$DUO" -sampleStaffDiary; shot "$DUO" "ax-$pose-staff-diary"
 done
 xcrun simctl ui "$DUO" content_size large
-
-# Fold and unfold part way through a task.
-fold() { axe hinge set "$1" --udid "$DUO" || echo "HINGE FAILED $1"; sleep 4; }
-flow() { # name, then the screen is already set up
-  shot "$DUO" "flow-$1-a-open"; fold closed; shot "$DUO" "flow-$1-b-closed"
-  fold tabletop; shot "$DUO" "flow-$1-c-half"; fold open; shot "$DUO" "flow-$1-d-reopen"
-}
-fold open
-launch "$DUO" -sampleHome -sampleTab messages; tap "$DUO" "Message Smarter Dog"; axe type 'Running ten minutes late' --udid "$DUO"; flow message
-launch "$DUO"; tap "$DUO" "Mobile number"; axe type '07700900123' --udid "$DUO"; flow signin
-launch "$DUO" -sampleBookGroom -samplePreset times; axe swipe --start-x 300 --start-y 600 --end-x 300 --end-y 250 --udid "$DUO"; flow booking
-launch "$DUO" -sampleHome -sampleTab dogs; tap "$DUO" "Add a dog"; axe type 'Rolo' --udid "$DUO"; flow adddog
-launch "$DUO" -sampleStaffToday; tap "$DUO" "Biscuit"; shot "$DUO" probe-biscuit; flow staffsheet
+date
 
 # Keep the download small: JPEG copies, longest side 1400.
 for f in "$OUT"/*.png; do sips -s format jpeg -s formatOptions 70 -Z 1400 "$f" --out "${f%.png}.jpg" >/dev/null && rm "$f"; done
