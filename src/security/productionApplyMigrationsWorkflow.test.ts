@@ -101,7 +101,7 @@ describe("production apply-migrations workflow", () => {
     for (const body of runScripts) expect(body).not.toMatch(/\$\{\{/);
   });
 
-  it("takes only supabase/migrations from the named commit, after checking out main", () => {
+  it("takes only supabase/migrations and the order exceptions from the named commit, after checking out main", () => {
     const checkout = positionOf("        uses: actions/checkout@v7");
     const overlay = positionOf("      - name: Take supabase/migrations from the reviewed commit");
     const preflight = positionOf("      - name: Validate the requested names and show the exact SQL");
@@ -168,6 +168,11 @@ describe("production apply-migrations workflow", () => {
     expect(workflow).toContain(
       '          rm -rf supabase/migrations\n          git checkout "$MIGRATION_REF" -- supabase/migrations/',
     );
+    // The order exceptions come from the same commit, written over main's copy
+    // before the validator reads it, and nothing else does.
+    const exceptions = '          git show "$MIGRATION_REF:supabase/migration-ledger-exceptions.json" > supabase/migration-ledger-exceptions.json';
+    expect(positionOf(exceptions)).toBeLessThan(positionOf("          node scripts/check-migrations.mjs"));
+    expect(workflow.match(/git show "\$MIGRATION_REF:[^"]+" >/g)).toHaveLength(1);
     // Every requested file must be a regular blob in that commit (never a symlink)
     // and byte-identical to it after the overlay.
     expect(workflow).toContain('mode="$(git ls-tree "$MIGRATION_REF" -- "supabase/migrations/$migration" | awk \'{print $1}\')"');

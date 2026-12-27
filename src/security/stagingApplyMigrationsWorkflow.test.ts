@@ -151,6 +151,8 @@ describe("staging apply-migrations workflow", () => {
       '          scripts/production-ref-provenance.sh "$MAIN_SHA" "$MIGRATION_REF" | tee provenance-now.out',
     );
     expect(workflow).toContain('git checkout "$MIGRATION_REF" -- supabase/migrations/');
+    // Kept in step with production: the order exceptions travel with the files.
+    expect(workflow).toContain('git show "$MIGRATION_REF:supabase/migration-ledger-exceptions.json" > supabase/migration-ledger-exceptions.json');
     expect(workflow).not.toMatch(/git checkout "\$MIGRATION_REF"(?! -- supabase\/migrations\/)/);
   });
 

@@ -1167,7 +1167,8 @@ retention `delete from`), which is how staging fell behind the repository.
 Use the manual workflow **Apply named migrations to staging**
 (`.github/workflows/staging-apply-migrations.yml`) for every staging apply,
 including a file that is not on `main` yet. Run it from `main` and pass that
-commit as `ref`. The job takes `supabase/migrations/` from that commit, the
+commit as `ref`. The job takes `supabase/migrations/` and
+`supabase/migration-ledger-exceptions.json` from that commit, the
 same way production does, and only when the commit is on `main` or is the
 current head of an open, non-draft pull request. It demands the exact staging
 ref as confirmation, links staging only, and hands the space-separated list of
@@ -1601,7 +1602,8 @@ Fill in:
   approves or it is dismissed, as GitHub counts it), or a commit already on
   `main`; the run checks this through the GitHub API and records each
   reviewer's latest review with the commit it was given on, so a superseded
-  or unreviewed head cannot apply SQL under a current filename; only `supabase/migrations/` is taken from that
+  or unreviewed head cannot apply SQL under a current filename; only `supabase/migrations/` and the order
+  exceptions in `supabase/migration-ledger-exceptions.json` are taken from that
   commit, and a file that already exists on `main` must be byte-identical to
   `main`'s copy (history is append-only: a fix is a new, later migration).
   `main` here is the branch as it is when the run executes, fetched once
@@ -1645,7 +1647,10 @@ hold:
    `scripts/production-ref-provenance.sh`, against that tip, to be on `main`
    or the current head of an open, non-draft pull request into `main` with no
    reviewer's latest review requesting changes; then `supabase/migrations/`
-   is emptied and refilled from that commit alone; every requested name
+   is emptied and refilled from that commit alone, and
+   `supabase/migration-ledger-exceptions.json` is taken from it too (a branch
+   lists its own older-dated files there; the run log shows the difference
+   from `main`); every requested name
    matches `<14-digit version>_<snake_case_name>.sql`, appears once, is a
    regular file in that commit (never a symbolic link), is byte-identical to
    its blob after the overlay (a file that only exists on `main` fails the
