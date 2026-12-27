@@ -333,7 +333,7 @@ export function BookingRulesSettings({
             />
             <InlineField
               label="Current deposit hold window"
-              sublabel="How long the live legacy booking keeps an unpaid deposit slot"
+              sublabel="How long a customer has to pay before staff are asked to check"
               suffix="hours"
               value={config?.depositReleaseHours ?? 12}
               onChange={(event) =>

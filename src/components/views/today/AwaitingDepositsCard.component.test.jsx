@@ -28,7 +28,7 @@ describe("AwaitingDepositsCard", () => {
     expect(screen.getByText(/2h left/i)).toBeInTheDocument();
   });
 
-  it("flags overdue rows ahead of the sweep", () => {
+  it("flags overdue rows for staff to check", () => {
     render(
       <AwaitingDepositsCard
         bookings={[awaiting]}
@@ -36,7 +36,7 @@ describe("AwaitingDepositsCard", () => {
         onOpenBooking={() => {}}
       />,
     );
-    expect(screen.getByText(/overdue/i)).toBeInTheDocument();
+    expect(screen.getByText("overdue — check the bank")).toBeInTheDocument();
   });
 
   it("renders nothing when none are awaiting", () => {
