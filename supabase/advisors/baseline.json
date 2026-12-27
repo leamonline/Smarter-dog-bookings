@@ -1,7 +1,7 @@
 {
   "$comment": "Supabase advisor baseline for the hosted project. Regenerate with `npm run check:advisors -- --update` after deliberately accepting or fixing findings; see docs/supabase-advisors.md.",
   "project_ref": "nlzhllhkigmsvrzduefz",
-  "recorded_at": "2026-12-01",
+  "recorded_at": "2026-12-27",
   "security": [
     {
       "cache_key": "anon_security_definer_function_executable_public_booking_policy_runtime_",
@@ -34,10 +34,22 @@
       "detail": "Function `public.get_public_salon_facts()` can be executed by the `anon` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/get_public_salon_facts`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
     },
     {
+      "cache_key": "anon_security_definer_function_executable_public_mcp_guard_api_request_",
+      "name": "anon_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.mcp_guard_api_request()` can be executed by the `anon` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/mcp_guard_api_request`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
       "cache_key": "auth_leaked_password_protection",
       "name": "auth_leaked_password_protection",
       "level": "WARN",
       "detail": "Supabase Auth prevents the use of compromised passwords by checking against HaveIBeenPwned.org. Enable this feature to enhance security."
+    },
+    {
+      "cache_key": "authenticated_security_definer_function_executable_public_activate_emergency_closure_p_input jsonb",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.activate_emergency_closure(p_input jsonb)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/activate_emergency_closure`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
     },
     {
       "cache_key": "authenticated_security_definer_function_executable_public_apply_whatsapp_booking_action_p_action_id uuid",
@@ -106,6 +118,12 @@
       "detail": "Function `public.complete_customer_profile(p_name text, p_surname text, p_address text, p_postcode text, p_policies_version text)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/complete_customer_profile`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
     },
     {
+      "cache_key": "authenticated_security_definer_function_executable_public_confirm_customer_booking_p_booking_id uuid",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.confirm_customer_booking(p_booking_id uuid)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/confirm_customer_booking`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
       "cache_key": "authenticated_security_definer_function_executable_public_create_customer_booking_group_p_bookings jsonb, p_booking_date date",
       "name": "authenticated_security_definer_function_executable",
       "level": "WARN",
@@ -152,6 +170,12 @@
       "name": "authenticated_security_definer_function_executable",
       "level": "WARN",
       "detail": "Function `public.current_customer_booking_rules()` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/current_customer_booking_rules`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
+      "cache_key": "authenticated_security_definer_function_executable_public_customer_app_booking_enabled_",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.customer_app_booking_enabled()` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/customer_app_booking_enabled`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
     },
     {
       "cache_key": "authenticated_security_definer_function_executable_public_customer_change_deadline_preview_p_booking_date date, p_slot text",
@@ -230,6 +254,12 @@
       "name": "authenticated_security_definer_function_executable",
       "level": "WARN",
       "detail": "Function `public.get_customer_credit_balance()` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/get_customer_credit_balance`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
+      "cache_key": "authenticated_security_definer_function_executable_public_get_emergency_closure_dashboard_p_closure_id uuid, p_closure_date date",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.get_emergency_closure_dashboard(p_closure_id uuid, p_closure_date date)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/get_emergency_closure_dashboard`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
     },
     {
       "cache_key": "authenticated_security_definer_function_executable_public_get_immediate_slots_",
@@ -334,6 +364,12 @@
       "detail": "Function `public.list_customer_trusted_humans()` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/list_customer_trusted_humans`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
     },
     {
+      "cache_key": "authenticated_security_definer_function_executable_public_list_emergency_closures_p_limit integer",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.list_emergency_closures(p_limit integer)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/list_emergency_closures`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
       "cache_key": "authenticated_security_definer_function_executable_public_list_staff_booking_policy_attention_",
       "name": "authenticated_security_definer_function_executable",
       "level": "WARN",
@@ -376,6 +412,48 @@
       "detail": "Function `public.mark_whatsapp_conversation_read(p_conversation_id uuid)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/mark_whatsapp_conversation_read`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
     },
     {
+      "cache_key": "authenticated_security_definer_function_executable_public_mcp_confirm_booking_action_p_confirmation_id uuid, p_expected_payload_hash text",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.mcp_confirm_booking_action(p_confirmation_id uuid, p_expected_payload_hash text)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/mcp_confirm_booking_action`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
+      "cache_key": "authenticated_security_definer_function_executable_public_mcp_get_customer_context_",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.mcp_get_customer_context()` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/mcp_get_customer_context`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
+      "cache_key": "authenticated_security_definer_function_executable_public_mcp_guard_api_request_",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.mcp_guard_api_request()` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/mcp_guard_api_request`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
+      "cache_key": "authenticated_security_definer_function_executable_public_mcp_oauth_grant_active_p_min_level text",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.mcp_oauth_grant_active(p_min_level text)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/mcp_oauth_grant_active`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
+      "cache_key": "authenticated_security_definer_function_executable_public_mcp_prepare_booking_action_p_action text, p_idempotency_key text, p_payload_hash text, p_summary jsonb, p_request_payload jsonb",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.mcp_prepare_booking_action(p_action text, p_idempotency_key text, p_payload_hash text, p_summary jsonb, p_request_payload jsonb)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/mcp_prepare_booking_action`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
+      "cache_key": "authenticated_security_definer_function_executable_public_mcp_record_customer_consent_p_client_id text, p_permission_level text, p_ttl_seconds integer",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.mcp_record_customer_consent(p_client_id text, p_permission_level text, p_ttl_seconds integer)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/mcp_record_customer_consent`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
+      "cache_key": "authenticated_security_definer_function_executable_public_mcp_revoke_customer_grant_p_client_id text",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.mcp_revoke_customer_grant(p_client_id text)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/mcp_revoke_customer_grant`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
       "cache_key": "authenticated_security_definer_function_executable_public_merge_humans_p_winner uuid, p_loser uuid",
       "name": "authenticated_security_definer_function_executable",
       "level": "WARN",
@@ -392,6 +470,12 @@
       "name": "authenticated_security_definer_function_executable",
       "level": "WARN",
       "detail": "Function `public.preview_customer_cancel_visit(p_visit_id uuid)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/preview_customer_cancel_visit`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
+      "cache_key": "authenticated_security_definer_function_executable_public_preview_emergency_closure_p_closure_date date, p_replacement_dates date[]",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.preview_emergency_closure(p_closure_date date, p_replacement_dates date[])` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/preview_emergency_closure`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
     },
     {
       "cache_key": "authenticated_security_definer_function_executable_public_preview_legacy_visit_opening_money_p_visit_id uuid, p_classification text, p_evidence jsonb",
@@ -544,6 +628,12 @@
       "detail": "Function `public.settle_booking_refund_due(p_refund_due_id uuid, p_actual_paid_at timestamp with time zone, p_bank_reference text, p_idempotency_key uuid, p_reason text)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/settle_booking_refund_due`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
     },
     {
+      "cache_key": "authenticated_security_definer_function_executable_public_staff_approve_emergency_notifications_p_closure_id uuid, p_visit_ids uuid[]",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.staff_approve_emergency_notifications(p_closure_id uuid, p_visit_ids uuid[])` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/staff_approve_emergency_notifications`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
       "cache_key": "authenticated_security_definer_function_executable_public_staff_customer_cancellation_history_p_human_id uuid",
       "name": "authenticated_security_definer_function_executable",
       "level": "WARN",
@@ -556,10 +646,58 @@
       "detail": "Function `public.staff_customer_no_show_history(p_human_id uuid)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/staff_customer_no_show_history`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
     },
     {
+      "cache_key": "authenticated_security_definer_function_executable_public_staff_emergency_rebook_visit_p_affected_visit_id uuid, p_target_date date, p_allocations jsonb, p_capacity_override boolean, p_note text",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.staff_emergency_rebook_visit(p_affected_visit_id uuid, p_target_date date, p_allocations jsonb, p_capacity_override boolean, p_note text)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/staff_emergency_rebook_visit`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
+      "cache_key": "authenticated_security_definer_function_executable_public_staff_mark_emergency_visit_manual_assistance_p_affected_visit_id uuid, p_note text",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.staff_mark_emergency_visit_manual_assistance(p_affected_visit_id uuid, p_note text)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/staff_mark_emergency_visit_manual_assistance`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
       "cache_key": "authenticated_security_definer_function_executable_public_staff_reenable_whatsapp_number_p_phone text, p_human_ids uuid[], p_last_stop_at timestamp with time zone, p_permission_note text",
       "name": "authenticated_security_definer_function_executable",
       "level": "WARN",
       "detail": "Function `public.staff_reenable_whatsapp_number(p_phone text, p_human_ids uuid[], p_last_stop_at timestamp with time zone, p_permission_note text)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/staff_reenable_whatsapp_number`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
+      "cache_key": "authenticated_security_definer_function_executable_public_staff_refund_booking_deposit_p_booking_id uuid, p_reason text",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.staff_refund_booking_deposit(p_booking_id uuid, p_reason text)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/staff_refund_booking_deposit`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
+      "cache_key": "authenticated_security_definer_function_executable_public_staff_reschedule_notification_p_operation_id uuid, p_action text, p_input jsonb",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.staff_reschedule_notification(p_operation_id uuid, p_action text, p_input jsonb)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/staff_reschedule_notification`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
+      "cache_key": "authenticated_security_definer_function_executable_public_staff_reschedule_reconciliation_p_action text, p_input jsonb",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.staff_reschedule_reconciliation(p_action text, p_input jsonb)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/staff_reschedule_reconciliation`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
+      "cache_key": "authenticated_security_definer_function_executable_public_staff_resolve_emergency_visit_p_affected_visit_id uuid, p_outcome text, p_note text, p_cancel_original_as_salon boolean",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.staff_resolve_emergency_visit(p_affected_visit_id uuid, p_outcome text, p_note text, p_cancel_original_as_salon boolean)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/staff_resolve_emergency_visit`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
+      "cache_key": "authenticated_security_definer_function_executable_public_staff_retry_or_reconcile_emergency_notification_p_notification_id uuid, p_action text, p_input jsonb",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.staff_retry_or_reconcile_emergency_notification(p_notification_id uuid, p_action text, p_input jsonb)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/staff_retry_or_reconcile_emergency_notification`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
+    },
+    {
+      "cache_key": "authenticated_security_definer_function_executable_public_staff_waive_booking_deposit_p_booking_id uuid, p_reason text",
+      "name": "authenticated_security_definer_function_executable",
+      "level": "WARN",
+      "detail": "Function `public.staff_waive_booking_deposit(p_booking_id uuid, p_reason text)` can be executed by the `authenticated` role as a `SECURITY DEFINER` function via `/rest/v1/rpc/staff_waive_booking_deposit`. Revoke `EXECUTE` or switch it to `SECURITY INVOKER` if that is not intentional."
     },
     {
       "cache_key": "authenticated_security_definer_function_executable_public_staff_whatsapp_number_opt_out_scope_p_phone text",
@@ -628,16 +766,22 @@
       "detail": "Table \\`public.ai_whatsapp_settings\\` has RLS enabled, but no policies exist"
     },
     {
+      "cache_key": "rls_enabled_no_policy_public_app_booking_access",
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "detail": "Table \\`public.app_booking_access\\` has RLS enabled, but no policies exist"
+    },
+    {
+      "cache_key": "rls_enabled_no_policy_public_app_booking_testers",
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "detail": "Table \\`public.app_booking_testers\\` has RLS enabled, but no policies exist"
+    },
+    {
       "cache_key": "rls_enabled_no_policy_public_booking_change_destination_reservations",
       "name": "rls_enabled_no_policy",
       "level": "INFO",
       "detail": "Table \\`public.booking_change_destination_reservations\\` has RLS enabled, but no policies exist"
-    },
-    {
-      "cache_key": "rls_enabled_no_policy_public_booking_change_requests",
-      "name": "rls_enabled_no_policy",
-      "level": "INFO",
-      "detail": "Table \\`public.booking_change_requests\\` has RLS enabled, but no policies exist"
     },
     {
       "cache_key": "rls_enabled_no_policy_public_booking_customer_contact_events",
@@ -700,12 +844,6 @@
       "detail": "Table \\`public.booking_policy_incident_audit\\` has RLS enabled, but no policies exist"
     },
     {
-      "cache_key": "rls_enabled_no_policy_public_booking_policy_incidents",
-      "name": "rls_enabled_no_policy",
-      "level": "INFO",
-      "detail": "Table \\`public.booking_policy_incidents\\` has RLS enabled, but no policies exist"
-    },
-    {
       "cache_key": "rls_enabled_no_policy_public_booking_policy_settings",
       "name": "rls_enabled_no_policy",
       "level": "INFO",
@@ -766,12 +904,6 @@
       "detail": "Table \\`public.booking_visit_service_payments\\` has RLS enabled, but no policies exist"
     },
     {
-      "cache_key": "rls_enabled_no_policy_public_booking_visits",
-      "name": "rls_enabled_no_policy",
-      "level": "INFO",
-      "detail": "Table \\`public.booking_visits\\` has RLS enabled, but no policies exist"
-    },
-    {
       "cache_key": "rls_enabled_no_policy_public_customer_booking_rule_overrides",
       "name": "rls_enabled_no_policy",
       "level": "INFO",
@@ -808,13 +940,385 @@
       "detail": "Table \\`public.whatsapp_stop_applications\\` has RLS enabled, but no policies exist"
     },
     {
+      "cache_key": "rls_enabled_no_policy_smarter_dog_private_emergency_rebooking_claims",
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_claims\\` has RLS enabled, but no policies exist"
+    },
+    {
+      "cache_key": "rls_enabled_no_policy_smarter_dog_private_emergency_rebooking_invitations",
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_invitations\\` has RLS enabled, but no policies exist"
+    },
+    {
+      "cache_key": "rls_enabled_no_policy_smarter_dog_private_emergency_rebooking_notification_attempts",
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_notification_attempts\\` has RLS enabled, but no policies exist"
+    },
+    {
+      "cache_key": "rls_enabled_no_policy_smarter_dog_private_emergency_rebooking_notifications",
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_notifications\\` has RLS enabled, but no policies exist"
+    },
+    {
+      "cache_key": "rls_enabled_no_policy_smarter_dog_private_emergency_rebooking_rate_limits",
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_rate_limits\\` has RLS enabled, but no policies exist"
+    },
+    {
+      "cache_key": "rls_enabled_no_policy_smarter_dog_private_emergency_rebooking_receipts",
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_receipts\\` has RLS enabled, but no policies exist"
+    },
+    {
+      "cache_key": "rls_enabled_no_policy_smarter_dog_private_mcp_customer_grants",
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.mcp_customer_grants\\` has RLS enabled, but no policies exist"
+    },
+    {
+      "cache_key": "rls_enabled_no_policy_smarter_dog_private_mcp_pending_confirmations",
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.mcp_pending_confirmations\\` has RLS enabled, but no policies exist"
+    },
+    {
       "cache_key": "rls_enabled_no_policy_smarter_dog_private_policy_milestones",
       "name": "rls_enabled_no_policy",
       "level": "INFO",
       "detail": "Table \\`smarter_dog_private.policy_milestones\\` has RLS enabled, but no policies exist"
+    },
+    {
+      "cache_key": "rls_enabled_no_policy_smarter_dog_private_staff_reschedule_attempt_events",
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.staff_reschedule_attempt_events\\` has RLS enabled, but no policies exist"
+    },
+    {
+      "cache_key": "rls_enabled_no_policy_smarter_dog_private_staff_reschedule_intents",
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.staff_reschedule_intents\\` has RLS enabled, but no policies exist"
+    },
+    {
+      "cache_key": "rls_enabled_no_policy_smarter_dog_private_staff_reschedule_operations",
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.staff_reschedule_operations\\` has RLS enabled, but no policies exist"
+    },
+    {
+      "cache_key": "rls_enabled_no_policy_smarter_dog_private_staff_reschedule_reviews",
+      "name": "rls_enabled_no_policy",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.staff_reschedule_reviews\\` has RLS enabled, but no policies exist"
     }
   ],
   "performance": [
+    {
+      "cache_key": "auth_db_connections_absolute",
+      "name": "auth_db_connections_absolute",
+      "level": "INFO",
+      "detail": "Your project's Auth server is configured to use at most 10 connections. Increasing the instance size without manually adjusting this number will not improve the performance of the Auth server. Switch to a percentage based connection allocation strategy instead."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_app_conversations_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.app_conversations\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_app_messages_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.app_messages\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_booking_capacity_audit_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.booking_capacity_audit\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_booking_change_requests_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.booking_change_requests\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_booking_denials_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.booking_denials\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_booking_events_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.booking_events\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_booking_funnel_events_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.booking_funnel_events\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_booking_payment_history_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.booking_payment_history\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_booking_policy_incidents_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.booking_policy_incidents\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_booking_visits_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.booking_visits\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_bookings_mcp_oauth_require_grant_select",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.bookings\\` has a row level security policy \\`mcp_oauth_require_grant_select\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_calendar_feed_tokens_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.calendar_feed_tokens\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_customer_trusted_contacts_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.customer_trusted_contacts\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_data_access_log_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.data_access_log\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_day_settings_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.day_settings\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_deposit_payments_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.deposit_payments\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_device_tokens_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.device_tokens\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_dogs_mcp_oauth_require_grant_select",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.dogs\\` has a row level security policy \\`mcp_oauth_require_grant_select\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_emergency_closure_events_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.emergency_closure_events\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_emergency_closure_reservations_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.emergency_closure_reservations\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_emergency_closure_visits_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.emergency_closure_visits\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_emergency_closures_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.emergency_closures\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_groom_photos_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.groom_photos\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_human_trusted_contacts_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.human_trusted_contacts\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_humans_mcp_oauth_require_grant_select",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.humans\\` has a row level security policy \\`mcp_oauth_require_grant_select\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_notification_dismissals_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.notification_dismissals\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_notification_log_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.notification_log\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_retention_marks_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.retention_marks\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_salon_config_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.salon_config\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_salon_todos_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.salon_todos\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_signup_dog_photos_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.signup_dog_photos\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_slack_alerts_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.slack_alerts\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_square_terminal_checkouts_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.square_terminal_checkouts\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_staff_alert_prefs_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.staff_alert_prefs\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_staff_dog_care_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.staff_dog_care\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_staff_profiles_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.staff_profiles\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_staff_push_subscriptions_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.staff_push_subscriptions\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_waitlist_entries_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.waitlist_entries\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_whatsapp_ai_action_audit_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.whatsapp_ai_action_audit\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_whatsapp_booking_actions_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.whatsapp_booking_actions\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_whatsapp_conversations_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.whatsapp_conversations\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_whatsapp_drafts_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.whatsapp_drafts\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_whatsapp_events_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.whatsapp_events\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_whatsapp_flow_sessions_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.whatsapp_flow_sessions\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_whatsapp_messages_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.whatsapp_messages\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_whatsapp_opt_out_reenables_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.whatsapp_opt_out_reenables\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "auth_rls_init_plan_public_whatsapp_templates_mcp_oauth_block_unrelated",
+      "name": "auth_rls_initplan",
+      "level": "WARN",
+      "detail": "Table \\`public.whatsapp_templates\\` has a row level security policy \\`mcp_oauth_block_unrelated\\` that re-evaluates current_setting() or auth.<function>() for each row. This produces suboptimal query performance at scale. Resolve the issue by replacing \\`auth.<function>()\\` with \\`(select auth.<function>())\\`. See [docs](https://supabase.com/docs/guides/database/postgres/row-level-security#call-functions-with-select) for more info."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_public_app_booking_access_app_booking_access_updated_by_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`public.app_booking_access\\` has a foreign key \\`app_booking_access_updated_by_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_public_app_booking_testers_app_booking_testers_added_by_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`public.app_booking_testers\\` has a foreign key \\`app_booking_testers_added_by_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
     {
       "cache_key": "unindexed_foreign_keys_public_app_messages_app_messages_staff_user_id_fkey",
       "name": "unindexed_foreign_keys",
@@ -1188,6 +1692,72 @@
       "detail": "Table \\`public.customer_credit_reservations\\` has a foreign key \\`customer_credit_reservations_visit_id_human_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
     },
     {
+      "cache_key": "unindexed_foreign_keys_public_deposit_payments_deposit_payments_carried_from_booking_id_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`public.deposit_payments\\` has a foreign key \\`deposit_payments_carried_from_booking_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_public_deposit_payments_deposit_payments_human_id_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`public.deposit_payments\\` has a foreign key \\`deposit_payments_human_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_public_deposit_payments_deposit_payments_original_booking_id_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`public.deposit_payments\\` has a foreign key \\`deposit_payments_original_booking_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_public_emergency_closure_events_emergency_closure_events_affected_visit_id_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`public.emergency_closure_events\\` has a foreign key \\`emergency_closure_events_affected_visit_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_public_emergency_closure_reservations_emergency_closure_reservations_staffing_authorised_by_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`public.emergency_closure_reservations\\` has a foreign key \\`emergency_closure_reservations_staffing_authorised_by_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_public_emergency_closure_visits_emergency_closure_visits_followup_todo_id_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`public.emergency_closure_visits\\` has a foreign key \\`emergency_closure_visits_followup_todo_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_public_emergency_closure_visits_emergency_closure_visits_replacement_visit_id_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`public.emergency_closure_visits\\` has a foreign key \\`emergency_closure_visits_replacement_visit_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_public_emergency_closure_visits_emergency_closure_visits_resolved_by_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`public.emergency_closure_visits\\` has a foreign key \\`emergency_closure_visits_resolved_by_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_public_emergency_closures_emergency_closures_activated_by_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`public.emergency_closures\\` has a foreign key \\`emergency_closures_activated_by_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_public_emergency_closures_emergency_closures_notifications_confirmed_by_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`public.emergency_closures\\` has a foreign key \\`emergency_closures_notifications_confirmed_by_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_public_emergency_closures_emergency_closures_resolved_by_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`public.emergency_closures\\` has a foreign key \\`emergency_closures_resolved_by_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
       "cache_key": "unindexed_foreign_keys_public_humans_humans_claims_human_id_fkey",
       "name": "unindexed_foreign_keys",
       "level": "INFO",
@@ -1206,16 +1776,94 @@
       "detail": "Table \\`public.slack_alerts\\` has a foreign key \\`slack_alerts_conversation_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
     },
     {
-      "cache_key": "unused_index_public_app_messages_app_messages_conversation_created_idx",
-      "name": "unused_index",
+      "cache_key": "unindexed_foreign_keys_smarter_dog_private_emergency_rebooking_claims_emergency_rebooking_claims_affected_visit_id_fkey",
+      "name": "unindexed_foreign_keys",
       "level": "INFO",
-      "detail": "Index \\`app_messages_conversation_created_idx\\` on table \\`public.app_messages\\` has not been used"
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_claims\\` has a foreign key \\`emergency_rebooking_claims_affected_visit_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
     },
     {
-      "cache_key": "unused_index_public_app_messages_app_messages_customer_unread_idx",
-      "name": "unused_index",
+      "cache_key": "unindexed_foreign_keys_smarter_dog_private_emergency_rebooking_claims_emergency_rebooking_claims_closure_id_fkey",
+      "name": "unindexed_foreign_keys",
       "level": "INFO",
-      "detail": "Index \\`app_messages_customer_unread_idx\\` on table \\`public.app_messages\\` has not been used"
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_claims\\` has a foreign key \\`emergency_rebooking_claims_closure_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_smarter_dog_private_emergency_rebooking_claims_emergency_rebooking_claims_dog_id_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_claims\\` has a foreign key \\`emergency_rebooking_claims_dog_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_smarter_dog_private_emergency_rebooking_claims_emergency_rebooking_claims_invitation_id_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_claims\\` has a foreign key \\`emergency_rebooking_claims_invitation_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_smarter_dog_private_emergency_rebooking_invitations_emergency_rebooking_invitations_closure_id_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_invitations\\` has a foreign key \\`emergency_rebooking_invitations_closure_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_smarter_dog_private_emergency_rebooking_invitations_emergency_rebooking_invitations_human_id_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_invitations\\` has a foreign key \\`emergency_rebooking_invitations_human_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_smarter_dog_private_emergency_rebooking_invitations_emergency_rebooking_invitations_recipient_id_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_invitations\\` has a foreign key \\`emergency_rebooking_invitations_recipient_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_smarter_dog_private_emergency_rebooking_notification_attempts_emergency_rebooking_notification_attempts_invitation_id_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_notification_attempts\\` has a foreign key \\`emergency_rebooking_notification_attempts_invitation_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_smarter_dog_private_emergency_rebooking_notifications_emergency_rebooking_notifications_approved_by_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_notifications\\` has a foreign key \\`emergency_rebooking_notifications_approved_by_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_smarter_dog_private_emergency_rebooking_notifications_emergency_rebooking_notifications_recipient_id_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_notifications\\` has a foreign key \\`emergency_rebooking_notifications_recipient_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_smarter_dog_private_emergency_rebooking_notifications_emergency_rebooking_notifications_reconciled_by_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_notifications\\` has a foreign key \\`emergency_rebooking_notifications_reconciled_by_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_smarter_dog_private_emergency_rebooking_receipts_emergency_rebooking_receipts_closure_id_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.emergency_rebooking_receipts\\` has a foreign key \\`emergency_rebooking_receipts_closure_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_smarter_dog_private_mcp_customer_grants_mcp_customer_grants_human_id_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.mcp_customer_grants\\` has a foreign key \\`mcp_customer_grants_human_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_smarter_dog_private_mcp_pending_confirmations_mcp_pending_confirmations_grant_id_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.mcp_pending_confirmations\\` has a foreign key \\`mcp_pending_confirmations_grant_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
+    },
+    {
+      "cache_key": "unindexed_foreign_keys_smarter_dog_private_mcp_pending_confirmations_mcp_pending_confirmations_human_id_fkey",
+      "name": "unindexed_foreign_keys",
+      "level": "INFO",
+      "detail": "Table \\`smarter_dog_private.mcp_pending_confirmations\\` has a foreign key \\`mcp_pending_confirmations_human_id_fkey\\` without a covering index. This can lead to suboptimal query performance."
     },
     {
       "cache_key": "unused_index_public_app_messages_app_messages_staff_unread_idx",
@@ -1236,76 +1884,16 @@
       "detail": "Index \\`booking_change_requests_pending_staff_queue_idx\\` on table \\`public.booking_change_requests\\` has not been used"
     },
     {
-      "cache_key": "unused_index_public_booking_change_requests_booking_change_requests_proposed_received_idx",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`booking_change_requests_proposed_received_idx\\` on table \\`public.booking_change_requests\\` has not been used"
-    },
-    {
-      "cache_key": "unused_index_public_booking_change_requests_booking_change_requests_source_received_idx",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`booking_change_requests_source_received_idx\\` on table \\`public.booking_change_requests\\` has not been used"
-    },
-    {
-      "cache_key": "unused_index_public_booking_denials_idx_booking_denials_date",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`idx_booking_denials_date\\` on table \\`public.booking_denials\\` has not been used"
-    },
-    {
-      "cache_key": "unused_index_public_booking_deposit_money_reconciliations_booking_deposit_recon_visit_time_idx",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`booking_deposit_recon_visit_time_idx\\` on table \\`public.booking_deposit_money_reconciliations\\` has not been used"
-    },
-    {
-      "cache_key": "unused_index_public_booking_events_booking_events_visit_id_idx",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`booking_events_visit_id_idx\\` on table \\`public.booking_events\\` has not been used"
-    },
-    {
       "cache_key": "unused_index_public_booking_financial_ledger_booking_financial_ledger_refund_due_idx",
       "name": "unused_index",
       "level": "INFO",
       "detail": "Index \\`booking_financial_ledger_refund_due_idx\\` on table \\`public.booking_financial_ledger\\` has not been used"
     },
     {
-      "cache_key": "unused_index_public_booking_financial_ledger_booking_financial_ledger_refund_due_time_idx",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`booking_financial_ledger_refund_due_time_idx\\` on table \\`public.booking_financial_ledger\\` has not been used"
-    },
-    {
-      "cache_key": "unused_index_public_booking_financial_ledger_booking_financial_ledger_related_visit_idx",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`booking_financial_ledger_related_visit_idx\\` on table \\`public.booking_financial_ledger\\` has not been used"
-    },
-    {
       "cache_key": "unused_index_public_booking_financial_ledger_booking_financial_ledger_settles_idx",
       "name": "unused_index",
       "level": "INFO",
       "detail": "Index \\`booking_financial_ledger_settles_idx\\` on table \\`public.booking_financial_ledger\\` has not been used"
-    },
-    {
-      "cache_key": "unused_index_public_booking_financial_ledger_booking_financial_ledger_visit_idx",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`booking_financial_ledger_visit_idx\\` on table \\`public.booking_financial_ledger\\` has not been used"
-    },
-    {
-      "cache_key": "unused_index_public_booking_payment_history_booking_payment_history_booking_id_idx",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`booking_payment_history_booking_id_idx\\` on table \\`public.booking_payment_history\\` has not been used"
-    },
-    {
-      "cache_key": "unused_index_public_booking_policy_audit_booking_policy_audit_visit_idx",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`booking_policy_audit_visit_idx\\` on table \\`public.booking_policy_audit\\` has not been used"
     },
     {
       "cache_key": "unused_index_public_booking_policy_incident_audit_booking_incident_audit_incident_time_idx",
@@ -1320,22 +1908,10 @@
       "detail": "Index \\`booking_policy_incidents_human_date_idx\\` on table \\`public.booking_policy_incidents\\` has not been used"
     },
     {
-      "cache_key": "unused_index_public_booking_service_prepayment_reconciliations_booking_service_recon_visit_time_idx",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`booking_service_recon_visit_time_idx\\` on table \\`public.booking_service_prepayment_reconciliations\\` has not been used"
-    },
-    {
       "cache_key": "unused_index_public_booking_visit_deposits_booking_visit_deposits_awaiting_idx",
       "name": "unused_index",
       "level": "INFO",
       "detail": "Index \\`booking_visit_deposits_awaiting_idx\\` on table \\`public.booking_visit_deposits\\` has not been used"
-    },
-    {
-      "cache_key": "unused_index_public_booking_visit_service_payments_booking_visit_service_payments_visit_revision_idx",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`booking_visit_service_payments_visit_revision_idx\\` on table \\`public.booking_visit_service_payments\\` has not been used"
     },
     {
       "cache_key": "unused_index_public_booking_visits_booking_visits_active_confirmed_date_idx",
@@ -1356,10 +1932,34 @@
       "detail": "Index \\`idx_data_access_log_created\\` on table \\`public.data_access_log\\` has not been used"
     },
     {
-      "cache_key": "unused_index_public_device_tokens_device_tokens_user_id_idx",
+      "cache_key": "unused_index_public_emergency_closure_events_emergency_closure_events_closure_time_idx",
       "name": "unused_index",
       "level": "INFO",
-      "detail": "Index \\`device_tokens_user_id_idx\\` on table \\`public.device_tokens\\` has not been used"
+      "detail": "Index \\`emergency_closure_events_closure_time_idx\\` on table \\`public.emergency_closure_events\\` has not been used"
+    },
+    {
+      "cache_key": "unused_index_public_emergency_closure_reservations_emergency_closure_reservations_closure_pos_idx",
+      "name": "unused_index",
+      "level": "INFO",
+      "detail": "Index \\`emergency_closure_reservations_closure_pos_idx\\` on table \\`public.emergency_closure_reservations\\` has not been used"
+    },
+    {
+      "cache_key": "unused_index_public_emergency_closure_visits_emergency_closure_visits_closure_resolution_idx",
+      "name": "unused_index",
+      "level": "INFO",
+      "detail": "Index \\`emergency_closure_visits_closure_resolution_idx\\` on table \\`public.emergency_closure_visits\\` has not been used"
+    },
+    {
+      "cache_key": "unused_index_public_emergency_closure_visits_emergency_closure_visits_original_visit_idx",
+      "name": "unused_index",
+      "level": "INFO",
+      "detail": "Index \\`emergency_closure_visits_original_visit_idx\\` on table \\`public.emergency_closure_visits\\` has not been used"
+    },
+    {
+      "cache_key": "unused_index_public_emergency_closures_emergency_closures_status_date_idx",
+      "name": "unused_index",
+      "level": "INFO",
+      "detail": "Index \\`emergency_closures_status_date_idx\\` on table \\`public.emergency_closures\\` has not been used"
     },
     {
       "cache_key": "unused_index_public_humans_idx_humans_preferred_channel",
@@ -1368,22 +1968,10 @@
       "detail": "Index \\`idx_humans_preferred_channel\\` on table \\`public.humans\\` has not been used"
     },
     {
-      "cache_key": "unused_index_public_salon_todos_idx_salon_todos_booking_visit_id",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`idx_salon_todos_booking_visit_id\\` on table \\`public.salon_todos\\` has not been used"
-    },
-    {
       "cache_key": "unused_index_public_salon_todos_idx_salon_todos_human_id",
       "name": "unused_index",
       "level": "INFO",
       "detail": "Index \\`idx_salon_todos_human_id\\` on table \\`public.salon_todos\\` has not been used"
-    },
-    {
-      "cache_key": "unused_index_public_salon_todos_idx_salon_todos_open_closure_date",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`idx_salon_todos_open_closure_date\\` on table \\`public.salon_todos\\` has not been used"
     },
     {
       "cache_key": "unused_index_public_salon_todos_salon_todos_dog_id_idx",
@@ -1398,10 +1986,10 @@
       "detail": "Index \\`idx_slack_alerts_queued\\` on table \\`public.slack_alerts\\` has not been used"
     },
     {
-      "cache_key": "unused_index_public_waitlist_entries_idx_waitlist_entries_human_id",
+      "cache_key": "unused_index_public_square_terminal_checkouts_square_terminal_checkouts_booking",
       "name": "unused_index",
       "level": "INFO",
-      "detail": "Index \\`idx_waitlist_entries_human_id\\` on table \\`public.waitlist_entries\\` has not been used"
+      "detail": "Index \\`square_terminal_checkouts_booking\\` on table \\`public.square_terminal_checkouts\\` has not been used"
     },
     {
       "cache_key": "unused_index_public_whatsapp_ai_action_audit_idx_ai_action_audit_created",
@@ -1422,40 +2010,16 @@
       "detail": "Index \\`idx_whatsapp_ai_action_audit_draft_id\\` on table \\`public.whatsapp_ai_action_audit\\` has not been used"
     },
     {
-      "cache_key": "unused_index_public_whatsapp_booking_actions_idx_whatsapp_booking_actions_applied_booking_id",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`idx_whatsapp_booking_actions_applied_booking_id\\` on table \\`public.whatsapp_booking_actions\\` has not been used"
-    },
-    {
-      "cache_key": "unused_index_public_whatsapp_booking_actions_idx_whatsapp_booking_actions_awaiting_confirm",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`idx_whatsapp_booking_actions_awaiting_confirm\\` on table \\`public.whatsapp_booking_actions\\` has not been used"
-    },
-    {
       "cache_key": "unused_index_public_whatsapp_booking_actions_idx_whatsapp_booking_actions_confirm_msg",
       "name": "unused_index",
       "level": "INFO",
       "detail": "Index \\`idx_whatsapp_booking_actions_confirm_msg\\` on table \\`public.whatsapp_booking_actions\\` has not been used"
     },
     {
-      "cache_key": "unused_index_public_whatsapp_booking_actions_idx_whatsapp_booking_actions_decided_by",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`idx_whatsapp_booking_actions_decided_by\\` on table \\`public.whatsapp_booking_actions\\` has not been used"
-    },
-    {
       "cache_key": "unused_index_public_whatsapp_booking_actions_idx_whatsapp_booking_actions_draft_id",
       "name": "unused_index",
       "level": "INFO",
       "detail": "Index \\`idx_whatsapp_booking_actions_draft_id\\` on table \\`public.whatsapp_booking_actions\\` has not been used"
-    },
-    {
-      "cache_key": "unused_index_public_whatsapp_conversations_idx_whatsapp_conversations_closed_at",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`idx_whatsapp_conversations_closed_at\\` on table \\`public.whatsapp_conversations\\` has not been used"
     },
     {
       "cache_key": "unused_index_public_whatsapp_conversations_idx_whatsapp_conversations_closure_suggested",
@@ -1468,12 +2032,6 @@
       "name": "unused_index",
       "level": "INFO",
       "detail": "Index \\`idx_whatsapp_conversations_state\\` on table \\`public.whatsapp_conversations\\` has not been used"
-    },
-    {
-      "cache_key": "unused_index_public_whatsapp_drafts_idx_whatsapp_drafts_handoff",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`idx_whatsapp_drafts_handoff\\` on table \\`public.whatsapp_drafts\\` has not been used"
     },
     {
       "cache_key": "unused_index_public_whatsapp_drafts_idx_whatsapp_drafts_high_risk",
@@ -1494,12 +2052,6 @@
       "detail": "Index \\`idx_whatsapp_flow_sessions_expires\\` on table \\`public.whatsapp_flow_sessions\\` has not been used"
     },
     {
-      "cache_key": "unused_index_public_whatsapp_flow_sessions_idx_whatsapp_flow_sessions_phone",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`idx_whatsapp_flow_sessions_phone\\` on table \\`public.whatsapp_flow_sessions\\` has not been used"
-    },
-    {
       "cache_key": "unused_index_public_whatsapp_manage_sessions_whatsapp_manage_sessions_expires_idx",
       "name": "unused_index",
       "level": "INFO",
@@ -1518,16 +2070,46 @@
       "detail": "Index \\`whatsapp_stop_applications_conversation_id_idx\\` on table \\`public.whatsapp_stop_applications\\` has not been used"
     },
     {
-      "cache_key": "unused_index_public_whatsapp_templates_idx_whatsapp_templates_status",
-      "name": "unused_index",
-      "level": "INFO",
-      "detail": "Index \\`idx_whatsapp_templates_status\\` on table \\`public.whatsapp_templates\\` has not been used"
-    },
-    {
       "cache_key": "unused_index_smarter_dog_private_booking_change_reviews_booking_change_reviews_customer_idx",
       "name": "unused_index",
       "level": "INFO",
       "detail": "Index \\`booking_change_reviews_customer_idx\\` on table \\`smarter_dog_private.booking_change_reviews\\` has not been used"
+    },
+    {
+      "cache_key": "unused_index_smarter_dog_private_emergency_rebooking_claims_emergency_rebooking_claims_lookup_idx",
+      "name": "unused_index",
+      "level": "INFO",
+      "detail": "Index \\`emergency_rebooking_claims_lookup_idx\\` on table \\`smarter_dog_private.emergency_rebooking_claims\\` has not been used"
+    },
+    {
+      "cache_key": "unused_index_smarter_dog_private_emergency_rebooking_notification_attempts_emergency_rebooking_notification_attempts_notif_idx",
+      "name": "unused_index",
+      "level": "INFO",
+      "detail": "Index \\`emergency_rebooking_notification_attempts_notif_idx\\` on table \\`smarter_dog_private.emergency_rebooking_notification_attempts\\` has not been used"
+    },
+    {
+      "cache_key": "unused_index_smarter_dog_private_emergency_rebooking_notifications_emergency_rebooking_notifications_provider_idx",
+      "name": "unused_index",
+      "level": "INFO",
+      "detail": "Index \\`emergency_rebooking_notifications_provider_idx\\` on table \\`smarter_dog_private.emergency_rebooking_notifications\\` has not been used"
+    },
+    {
+      "cache_key": "unused_index_smarter_dog_private_emergency_rebooking_rate_limits_emergency_rebooking_rate_limits_bucket_idx",
+      "name": "unused_index",
+      "level": "INFO",
+      "detail": "Index \\`emergency_rebooking_rate_limits_bucket_idx\\` on table \\`smarter_dog_private.emergency_rebooking_rate_limits\\` has not been used"
+    },
+    {
+      "cache_key": "unused_index_smarter_dog_private_staff_reschedule_attempt_events_staff_reschedule_sms_attempts",
+      "name": "unused_index",
+      "level": "INFO",
+      "detail": "Index \\`staff_reschedule_sms_attempts\\` on table \\`smarter_dog_private.staff_reschedule_attempt_events\\` has not been used"
+    },
+    {
+      "cache_key": "unused_index_smarter_dog_private_staff_reschedule_intents_staff_reschedule_delivery_review_queue",
+      "name": "unused_index",
+      "level": "INFO",
+      "detail": "Index \\`staff_reschedule_delivery_review_queue\\` on table \\`smarter_dog_private.staff_reschedule_intents\\` has not been used"
     }
   ]
 }
