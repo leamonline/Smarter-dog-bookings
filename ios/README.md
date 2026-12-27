@@ -135,6 +135,29 @@ Today. Use synthetic bookings for status writes and read-back. Collection
 provider calls are disabled in this mode. Local mocked-provider and database
 tests cover collection sends separately.
 
+## How builds and releases work
+
+Xcode Cloud has three workflows. They were set this way in App Store Connect on 27 December 2026. "iOS files" means anything in `ios/`, `SmarterDog.xcodeproj` or `ci_scripts/`.
+
+| Workflow | Starts when | What it does |
+| --- | --- | --- |
+| **Default** | A pull request into `main` changes iOS files | Compile check only |
+| **Internal TestFlight Build** | A merge to `main` changes iOS files | TestFlight build for the Smarter Dog Staff group. Internal only, so it can never go to the App Store |
+| **App Store** | A tag beginning `ios-v` is pushed | Build that can be submitted to the App Store. Nothing is submitted automatically |
+
+All three can also be started by hand. A change to the website alone starts none of them on its own.
+
+### Releasing a version
+
+1. Check the TestFlight build from `main` on your phone.
+2. Make sure the version number (`MARKETING_VERSION` in the Xcode project) matches the release. A version that is already on the App Store cannot be used again, so raise it in a pull request first.
+3. Tag the commit on `main`, for example `ios-v1.0.0`. On GitHub: Releases, Draft a new release, type the tag, target `main`, Publish release.
+4. Wait for the **App Store** workflow to finish and the build to finish processing.
+5. In App Store Connect, open the app's version page, add that build, fill in anything new (notes, screenshots, privacy answers), then **Add for Review**.
+6. After Apple approves it, press **Release this version**. Version 1.0 is set to manual release; check that setting on each new version.
+
+The first release also needs the store listing filled in (description, screenshots, support URL, review sign-in details and so on).
+
 ## 6. First TestFlight build with Xcode Cloud
 
 TestFlight is Apple’s app for installing a build that is not on the public App Store yet. Internal testing means only people on your developer team. Keep this build on internal testing. It signs customers and staff in, shows Customer Home (upcoming grooms plus adding and editing dogs) and Staff Today (live status moves, Undo and opt-in collection notices). Customer booking and cancellation stay gated to Debug until approved for Release, so it is not ready for outside testers yet.
@@ -201,6 +224,7 @@ One archive is enough to prove the pipeline. Apple includes a number of Xcode Cl
 - An approved customer sees a Home screen: a greeting, their coming-up grooms (today and later, soonest first) and their dogs, with **Manage your dogs** to add or edit dogs. Booking and cancellation are not enabled in Release builds yet. If the lookup fails it says so and offers Try again, rather than saying nothing is booked.
 - Staff see three tabs, **Today**, **Diary** and **More** (below).
 - A new customer who has finished Join the Pack but is not approved yet sees a waiting screen, with Check again and Sign out. They do not see the customer home.
+- The customer **Account** tab has **Privacy policy** and **Delete my account**. Delete asks first, then sends the salon a message from that customer asking for deletion. Nothing is deleted automatically: someone on the team has to do it, within one month, and reply in Messages. App messages do not send a notification, and the website inbox only shows them when `VITE_APP_INBOX_ENABLED=1`.
 
 ## Staff: Today and More
 
@@ -273,7 +297,7 @@ Sign in as staff, with the website's calendar open beside it on the same date.
 
 Merging these files to `main` publishes the website, because that is what a merge always does. This change does not alter the website or the booking screens.
 
-Merging does **not** put the iPhone app on the App Store. A TestFlight build is uploaded only when the Xcode Cloud workflow runs (or when you archive by hand from Xcode). After this version is on `main`, start a new Internal TestFlight build. Sign-in is already connected. You do not add the Supabase values to the workflow.
+Merging does **not** put the iPhone app on the App Store. A merge that changes iOS files uploads a TestFlight build by itself (see [How builds and releases work](#how-builds-and-releases-work)). Sign-in is already connected. You do not add the Supabase values to the workflow.
 
 ## If something goes wrong
 

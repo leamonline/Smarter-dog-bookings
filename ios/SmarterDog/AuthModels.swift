@@ -1,8 +1,44 @@
 import Foundation
+import Observation
 
 enum SalonLinks {
     static let book = URL(string: "https://smarterdog.co.uk/book")!
     static let whatsApp = URL(string: "https://wa.me/447873329440")!
+    static let privacy = URL(string: "https://smarterdog.co.uk/privacy")!
+}
+
+/// Account deletion has to start inside the app (App Review guideline 5.1.1(v)). The salon finishes
+/// it by hand, so the app sends the request down the customer's own message thread.
+enum AccountDeletion {
+    static let requestMessage =
+        "Please delete my account and the personal details you hold about me. "
+        + "I sent this with Delete my account in the app."
+}
+
+@MainActor @Observable
+final class AccountDeletionModel {
+    enum State: Equatable { case idle, sending, sent, failed }
+
+    private(set) var state = State.idle
+
+    /// A second tap while sending, or after it has gone, does nothing.
+    var canRequest: Bool { state == .idle || state == .failed }
+
+    /// `send` is nil when the app has no server to talk to, which counts as a failure.
+    func request(using send: (@Sendable (String) async throws -> Void)?) async {
+        guard canRequest else { return }
+        guard let send else {
+            state = .failed
+            return
+        }
+        state = .sending
+        do {
+            try await send(AccountDeletion.requestMessage)
+            state = .sent
+        } catch {
+            state = .failed
+        }
+    }
 }
 
 struct SignInFailure: Error {
