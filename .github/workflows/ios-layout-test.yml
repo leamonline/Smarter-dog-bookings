@@ -1,0 +1,49 @@
+# Temporary test harness: screenshots of the iPhone app (sample data only) on
+# iPhone 18 Pro, Pro Max and iPhone Duo simulators. Not for main.
+name: iPhone layout test
+on:
+  push:
+    branches: [claude/project-thread-6lyvc4]
+    paths: [tools/ios-layout-test/**, .github/workflows/ios-layout-test.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Choose Xcode (same minor version as Xcode Cloud)
+        run: |
+          ls /Applications | grep -i xcode
+          app=$(ls -d /Applications/Xcode_27.3*.app | head -1)
+          sudo xcode-select -s "$app"
+          xcodebuild -version
+      - name: Use the Messages screen from PR 1623
+        run: |
+          git fetch --depth=1 origin pull/1623/head
+          git show FETCH_HEAD:ios/SmarterDog/MessagesView.swift > ios/SmarterDog/MessagesView.swift
+      - name: Add sample data and point the app away from the salon
+        run: |
+          python3 tools/ios-layout-test/patch.py
+          printf 'SUPABASE_URL = https:/$()/offline.invalid\nSUPABASE_PUBLISHABLE_KEY = sb_publishable_offline_test\n' > ios/Config/Config.local.xcconfig
+      - name: Build for the simulator
+        run: |
+          xcodebuild -project SmarterDog.xcodeproj -scheme SmarterDog -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep -E "error:" build.log | head -50; tail -40 build.log; exit 1; }
+      - name: Install AXe
+        run: brew install cameroncooke/axe/axe
+      - name: Run the screens
+        run: |
+          app=$(ls -d build/dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
+          tools/ios-layout-test/run.sh "$app" 2>&1 | tee run.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: layout-shots
+          path: |
+            layout-shots
+            run.log
+          retention-days: 7
