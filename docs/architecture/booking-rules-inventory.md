@@ -349,6 +349,10 @@ While a deposit is outstanding the customer gets a deposit request (SMS, or
 email) instead of a confirmation
 ([depositRequest.ts](../../supabase/functions/notify-booking-confirmed/depositRequest.ts)).
 Marking the deposit received sends the ordinary confirmation.
+A reschedule that cancels and rebooks moves a received transfer onto the
+replacement for the same dog, in the same transaction, as it already does for
+Square money
+([20261228100000](../../supabase/migrations/20261228100000_carry_bank_deposit_on_reschedule.sql)).
 
 A second no-show in the recorded window turns `humans.deposit_required` on
 and does not turn it off
