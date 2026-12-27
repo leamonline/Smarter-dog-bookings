@@ -313,9 +313,12 @@ struct AccountView: View {
     }
 
     private func requestDeletion() {
-        let messenger = messenger
-        let send: (@Sendable (String) async throws -> Void)? = messenger.map { client in
-            { body in try await client.send(body) }
+        // Spelled out: the compiler cannot type a closure returned from `Optional.map` here.
+        let send: (@Sendable (String) async throws -> Void)?
+        if let client = messenger {
+            send = { body in try await client.send(body) }
+        } else {
+            send = nil
         }
         Task { await deletion.request(using: send) }
     }
