@@ -273,6 +273,18 @@
   ],
   "rewrites": [
     {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "/api/oauth-protected-resource"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/:path*",
+      "destination": "/api/oauth-protected-resource"
+    },
+    {
+      "source": "/oauth/consent",
+      "destination": "/api/oauth-consent"
+    },
+    {
       "source": "/book",
       "destination": "/app/index.html"
     },

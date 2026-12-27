@@ -74,6 +74,24 @@
       "after": "20261206154954_cross_breed_signup.sql",
       "reason": "Recorded on staging (staging-apply-migrations run 47727958843) and production (production-apply-migrations run 47876590586) under this version, last statement sha256 e21f00cabb42415213c72a87acffc44950245837548fc4d6f38ef96f705f5e4a equal to the committed file, so it is not renamed. 20261206154954 merged to main first and defines only public.signup_dog_photos and public.submit_customer_signup; 20261206100000 replaces only public.validate_booking_capacity, so the order does not change the schema.",
       "evidence": "docs/migrations.md, section 'Partly cancelled group stays editable (#1416) \u2014 production applied 7 December 2026'"
+    },
+    {
+      "file": "20261222180000_mcp_oauth_isolation_and_confirmations.sql",
+      "after": "20261224100000_square_terminal_staff_check.sql",
+      "reason": "Recorded on staging under this version by staging-apply-migrations run 51172977984 (file sha256 52ff1a7eb1b327fb6a49ba43fded4024688840bf6b8ec835db124c29c93d155a, equal to the committed file), so it is not renamed. 20261224100000 merged to main first with #1537. The four Terminal migrations define only square_terminal_checkouts, its functions and one trigger on bookings; this file defines none of those, so applying it after them produces the same schema as filename order.",
+      "evidence": "docs/migrations.md, section 'ChatGPT booking isolation (#1588) \u2014 staging only'"
+    },
+    {
+      "file": "20261223134500_mcp_customer_context_unassigned_grant.sql",
+      "after": "20261224100000_square_terminal_staff_check.sql",
+      "reason": "Recorded on staging under this version by staging-apply-migrations run 51354162803 (file sha256 781301066580be7de5e7ec51a0bf55c1452343f6d3927a4c4c7bbae9ce6d9409, equal to the committed file), so it is not renamed. 20261224100000 merged to main first with #1537. The four Terminal migrations define only square_terminal_checkouts, its functions and one trigger on bookings; this file replaces only mcp_get_customer_context, so the order does not change the schema.",
+      "evidence": "docs/migrations.md, section 'ChatGPT booking isolation (#1588) \u2014 staging only'"
+    },
+    {
+      "file": "20261223160000_mcp_oauth_default_deny.sql",
+      "after": "20261224100000_square_terminal_staff_check.sql",
+      "reason": "Recorded on staging under this version by staging-apply-migrations run 51415200763 (file sha256 e352d755d12c5a894a04d8a1cbb92f590cde9287845a303e9314bdf1758eb047, equal to the committed file), so it is not renamed. 20261224100000 merged to main first with #1537. The four Terminal migrations define only square_terminal_checkouts, its functions and one trigger on bookings; this file adds a restrictive policy to every table signed-in users can reach. square_terminal_checkouts exists before it in either order and 20261224100000 creates no table, so the order does not change the schema.",
+      "evidence": "docs/migrations.md, section 'ChatGPT booking isolation (#1588) \u2014 staging only'"
     }
   ]
 }

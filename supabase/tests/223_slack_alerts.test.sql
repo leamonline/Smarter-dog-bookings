@@ -16,9 +16,9 @@ select ok(
   'RLS is enabled on slack_alerts'
 );
 select is(
-  (select count(*)::int from pg_policy where polrelid = 'public.slack_alerts'::regclass),
+  (select count(*)::int from pg_policy where polrelid = 'public.slack_alerts'::regclass and polpermissive),
   1,
-  'exactly one policy: staff read. Writes are service-role only, so nothing reachable from a browser can forge or clear a dedupe claim'
+  'exactly one permissive policy: staff read. Writes are service-role only, so nothing reachable from a browser can forge or clear a dedupe claim'
 );
 
 -- ── Deduplication: the claim ──────────────────────────────────

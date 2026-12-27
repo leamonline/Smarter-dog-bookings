@@ -12,6 +12,7 @@
     "dev:mcp": "tsx scripts/booking-mcp.ts",
     "build": "vite build",
     "build:combined": "node scripts/build-combined.mjs",
+    "build:mcp": "node scripts/build-mcp-functions.mjs",
     "preview": "vite preview",
     "seed": "tsx src/supabase/seed.ts",
     "test": "vitest run",

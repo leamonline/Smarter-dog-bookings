@@ -97,6 +97,22 @@ export function outstandingDeposits(lines: readonly DepositLine[]): DepositInstr
   return [...groups.values()];
 }
 
+/** Pay-by time in UK time, for the portal and ChatGPT. */
+export function formatDepositDeadline(dueBy: string | null): string | null {
+  if (!dueBy) return null;
+  const deadline = new Date(dueBy);
+  if (Number.isNaN(deadline.getTime())) return null;
+  return deadline.toLocaleString("en-GB", {
+    timeZone: "Europe/London",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+}
+
 export interface HumanSlotRules {
   blockedSlots?: string[] | null;
   preferredSlots?: string[] | null;
