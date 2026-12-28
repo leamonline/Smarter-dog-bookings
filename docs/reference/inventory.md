@@ -60,7 +60,7 @@ def apply(p,s):
   return
  m=re.match(r'(create(?: or replace)?|drop|alter) (?:constraint )?(policy|trigger) (?:if exists )?("[^"]+"|\w+).*? on (?:only )?([\w.]+)',lower)
  if m:
-  act,kind,n,t=m.groups();kind=kind.upper();k=qual(t)+' / '+n.strip('"')
+  act,kind,n,t=m.groups();kind=kind.upper();k=qual(t)+' / '+s[m.start(3):m.end(3)].strip('"')
   if act=='drop':drop(kind,k)
   elif act=='alter':alter[k].append((p,s))
   else:save(kind,k,p,s)
@@ -68,6 +68,7 @@ def apply(p,s):
  m=re.match(r'(create(?: or replace)?|drop|alter) (?:unlogged )?(table|view|type|(?:unique )?index) (?:if (?:not )?exists )?(?:only )?([\w.]+)',lower)
  if m:
   act,kind,n=m.groups();k=qual(n);kind=kind.split()[-1].upper()
+  if kind=='INDEX' and ' on smarter_dog_private.' in lower:k='smarter_dog_private.'+k.split('.')[-1]
   if act=='drop':
    drop(kind,k)
    if kind=='TABLE':
@@ -83,6 +84,8 @@ def apply(p,s):
   if 'function ' not in lower:
    for n in splitargs(first(r' on (?:table )?(.+?) (?:to|from) ',s)):acl[qual(n)].append((p,s))
  if lower.startswith('do '):
+  for stmt in allrx(r"(?:then|begin|;) ((?:create (?:policy|trigger)|alter table) [^;]+);",s):
+   if '%I' not in stmt:apply(p,stmt)
   for name,items in allrx(r'v_(\w+)_tables text\[\] := array\[(.*?)\]',s):
    for table in allrx(r"'(\w+)'",items):
     for stmt in allrx(r"execute format\( '((?:''|[^'])+)'",s):
@@ -105,11 +108,12 @@ def test(p):return bool(re.search(r'(\.test\.|\.spec\.|_test\.|/tests?/|/AuthCor
 code={};variables=defaultdict(set)
 for p in paths:
  f=Path(p);b=f.name
- if p.startswith(('docs/','archive/','.design-sync/','.superpowers/')):continue
+ if p.startswith(('docs/','archive/','.design-sync/','.superpowers/')) and p!='.design-sync/build-css-entry.mjs':continue
  if p.startswith('.github/workflows/') and f.suffix in ('.yml','.yaml'):add('CI',b,p)
  if p.startswith(('scripts/','ci_scripts/','website/scripts/','.claude/hooks/','.agents/hooks/','.codex/hooks/')) and f.suffix in ('.mjs','.js','.ts','.sh','.py','.pl','.swift','.sql'):add('SCRIPT',p,p)
  if p.startswith('prompts/'):add('PROMPT',p,p)
- if b=='SKILL.md' or b=='hooks.json':add('AGENT',p,p)
+ if p=='.design-sync/build-css-entry.mjs':add('SCRIPT',p,p)
+ if b=='SKILL.md' or b=='hooks.json' or p in ('.claude/agents/codebase-memory.md','.claude/settings.json','.agent/PLANS.md'):add('AGENT',p,p)
  if p.startswith('supabase/tests/') and f.suffix=='.sql':add('PGTAP',b,p)
  if re.fullmatch('supabase/functions/[^_][^/]*/index.ts',p):add('EDGE',p.split('/')[2],p)
  if re.fullmatch(r'api/.+(?<!\.d)\.ts',p):add('HTTP','/'+p[:-3],p)
@@ -128,6 +132,7 @@ for p in paths:
  if p.startswith('mcp/'):
   for n in allrx(r'registerTool\(\s*"(\w+)"',s):add('TOOL',n,p)
  if p.startswith('ios/') and f.suffix=='.swift':
+  for nc in re.findall(r'(?:struct|class|enum|actor|protocol)\s+(\w+Client)\b',s):add('SWIFT',nc,p)
   for n in re.findall(r'(?:struct|class|enum|actor|protocol)\s+(\w+)[^{\n]*:\s*(?:SwiftUI\.)?(?:View|App|UIViewControllerRepresentable|UIViewRepresentable)\b',s):add('SWIFTUI',n,p)
   if re.search(r'(Client|Service|Delegate|Model|Engine|Config|Switch|Push|Auth|Flow|Session|Booking|Terminal)',b):add('SWIFT',f.stem,p)
   for m in re.finditer(r'(?m)^[ \t]*(?!(?:file)?private\b)(?:\w+[ \t]+)*func\s+(\w+)\s*(?:<.*?>)?\s*\(([^)]*)\)',s):
@@ -141,10 +146,17 @@ for p in paths:
    else:add('ROUTE',('/book/' if 'CustomerApp' in p else '/staff' if n.startswith('/') else '/staff/' if n=='*' else '/staff/reports/')+n,p)
  if p=='website/src/content/needPages.js':
   for n in allrx(r"path: '([^']+)'",s):add('PAGE',n,p)
+ if p=='src/App.jsx':
+  for n in allrx(r'location.pathname === "(/dev/[^"]+)"',s):add('ROUTE','/staff'+n,p)
  if p=='src/components/views/SettingsView.jsx':
   for n in allrx(r'slug: "([^"]+)"',s):add('SETTING',n,p)
  if p=='src/routing/entrypoints.ts':
   for n in allrx(r'"(/(?:stafflogin|book|staff|reset-password))"',s):add('ROUTE',n,p)
+# Modal hooks, non-default exports and class components can mount outside the usual filename convention.
+for p,s in code.items():
+ if test(p) or not p.startswith(('src/','website/src/')) or not p.endswith(('.jsx','.tsx')):continue
+ for n in re.findall(r'(?:class\s+([A-Z]\w+)\s+extends|(?:function|const)\s+((?:useReschedulePrompt|ProfileLoading|ProfileUnavailable|DeclineConfirm|DeclineOutcome|CustomerAppContent))\b)',s):
+  add('UI',p+' / '+(n[0] or n[1]),p)
 for n,ps in variables.items():
  add('ENV',n,sorted(ps,key=lambda p:(test(p),p.endswith('.example'),p))[0])
  if n.endswith('_ENABLED') or n.startswith('VITE_'):add('FLAG',n,rows['ENV'][n])
@@ -199,6 +211,21 @@ for p,s in ddl:
    table=key.split(' / ')[0];n=table+' / mcp_oauth_block_unrelated'
    if table.startswith(('public.','storage.')) and not any(table+' / '+r in rows['POLICY'] for r in ('mcp_oauth_require_grant_select','mcp_oauth_block_unrelated')) and re.search(r'\b(?:authenticated|public)\b',first(r'\bto (.*?)(?: using| with check|$)',t,'public')) and 'as restrictive' not in t.lower():
     save('POLICY',n,p,'inferred from catalogue loop: restrictive all to authenticated, absent or empty client_id required');add('POLICY',n,p)
+for n in re.findall(r'registerUri\("([\w-]+)"',code['mcp/widget.ts']):
+ assert '"'+n+'"' in code['mcp/widget.ts']
+ add('RESOURCE',n,'mcp/widget.ts')
+for n in re.findall(r'static var (\w+): Bool',code['ios/SmarterDog/CustomerFeature.swift']):add('NATIVEFLAG',n,'ios/SmarterDog/CustomerFeature.swift')
+for n in ('STAFF_RESCHEDULE_NOTIFICATION_ROUTE','EMERGENCY_REBOOKING_NOTIFICATION_ROUTE','SQUARE_ENVIRONMENT','AI_BOOKING_DAILY_CAP'):
+ if n in rows['ENV']:add('FLAG',n,rows['ENV'][n])
+for p,s in code.items():
+ if p.endswith(('.py','.sh','.js','.ts','.mjs','.swift','.yml')) and not test(p):
+  for n in re.findall(r'''(?:environment|environ|process\.env|Deno\.env|env|envOr|envVar|readSetting|envValue|optionalEnv|readSecret|requiredEnv|readEnv|getEnv|secret|readVariable|readEnvVar|requireSecret|envOrThrow|maybeEnv|requireEnv|lookupEnv|envGet|needEnv|mustGetEnv|envString|envBool|getenv)(?:\.get)?\s*[(\[]\s*['"]([A-Z][A-Z0-9_]+)['"]''',s):
+   variables[n].add(p)
+   if n not in rows['ENV']:add('ENV',n,p)
+for name,field in [('public.app_booking_access','mode'),('public.app_booking_testers','human_id')]:
+ p,s=db['TABLE'][name]
+ assert re.search(r'\b'+field+r'\b',s)
+ add('SWITCH',name+'.'+field,p)
 ids={(k,n):k+str(i+1).zfill(4) for k,v in sorted(rows.items()) for i,n in enumerate(sorted(v))}
 if __name__=='__main__':
  for (k,n),i in ids.items():print(i,n,rows[k][n],sep='\t')
