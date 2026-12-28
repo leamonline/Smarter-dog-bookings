@@ -14,7 +14,7 @@ For the visit dispatchers, replay_receipt looks up the caller scope, key and pay
 
 Reconcile Square refund evidence with the refund attempt. [Workflow](../workflows/money.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Reachable · application or service path with the stated role and record requirements. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_payment_id uuid, p_square_refund_id text, p_square_status text, p_error text, p_amount_pence integer optional`. Result · `jsonb`.
 
 - Referenced by `supabase/functions/_shared/squareDepositRefund.ts`, `supabase/functions/square-deposit-refund/handler.ts`, `supabase/functions/square-deposit-staff/handler.ts`, `supabase/functions/square-deposit-webhook/handler.ts`.
@@ -30,7 +30,7 @@ Inputs · `p_payment_id uuid, p_square_refund_id text, p_square_status text, p_e
 
 Record the result of an earlier collection-notice claim. [Workflow](../workflows/salon-day.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
+Reachable · application or service path with the stated role and record requirements. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_attempt_id uuid, p_state text, p_provider_id text, p_recorded boolean`. Result · `boolean`.
 
 - Referenced by `supabase/functions/_shared/staffCollectionClaim.ts`.
@@ -65,7 +65,7 @@ Approve emergency notifications for the affected visits. [Workflow](../workflows
 Gated · emergency workflow. VITE_EMERGENCY_REBOOKING_ENABLED for browser controls and EMERGENCY_REBOOKING_ENABLED for the invitation route default off. Direct SQL authority is separate. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
 Inputs · `p_closure_id uuid, p_visit_ids uuid[] optional`. Result · `jsonb`.
 
-- Referenced by `src/supabase/repositories/emergencyRebookingRepo.ts`.
+- Referenced by `src/supabase/repositories/emergencyRebookingRepo.ts` · Wrapper candidates · `staffApproveEmergencyNotifications` · `src/supabase/hooks/useEmergencyRebooking.ts`.
 - Direct SQL · from `public.emergency_closure_visits`, `public.emergency_closures` · insert into `public.emergency_closure_events` · update `public.emergency_closures`, `smarter_dog_private.emergency_rebooking_notifications`.
 - Calls · [RPC0142](database-3.md#rpc0142) `public.is_staff`.
 - Failure indicators · `40001`, `42501`, `P0002`, `emergency_closure_not_active`, `emergency_closure_not_found`. Concurrency and retry evidence · `for update`. A lock alone gives no replay guarantee.
@@ -78,10 +78,10 @@ Inputs · `p_closure_id uuid, p_visit_ids uuid[] optional`. Result · `jsonb`.
 
 Read cancellation history for a customer under staff authority. [Workflow](../workflows/changes.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · `is_staff`.
+Reachable · application or service path with the stated role and record requirements. SQL security **definer**. Direct identity checks or context reads · `is_staff`.
 Inputs · `p_human_id uuid`. Result · `jsonb`.
 
-- Referenced by `src/supabase/repositories/cancellationHistoryRepo.ts`.
+- Referenced by `src/supabase/repositories/cancellationHistoryRepo.ts` · Wrapper candidates · `getCancellationHistory` · `src/components/modals/human-card/CancellationHistoryPanel.tsx`.
 - Direct SQL · from `smarter_dog_private.late_cancellation_history`.
 - Calls · [RPC0142](database-3.md#rpc0142) `public.is_staff`.
 - Failure indicators · `42501`, `staff_only`. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -94,10 +94,10 @@ Inputs · `p_human_id uuid`. Result · `jsonb`.
 
 Read no-show history separately from cancellations. [Workflow](../workflows/changes.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · `is_staff`.
+Reachable · application or service path with the stated role and record requirements. SQL security **definer**. Direct identity checks or context reads · `is_staff`.
 Inputs · `p_human_id uuid`. Result · `jsonb`.
 
-- Referenced by `src/supabase/repositories/noShowHistoryRepo.ts`.
+- Referenced by `src/supabase/repositories/noShowHistoryRepo.ts` · Wrapper candidates · `getNoShowHistory` · `src/components/modals/human-card/NoShowHistoryPanel.tsx`.
 - Direct SQL · from `public.bookings`, `smarter_dog_private.policy_milestones` · join `public.dogs`.
 - Calls · [RPC0142](database-3.md#rpc0142) `public.is_staff` · [RPC0346](database-7.md#rpc0346) `smarter_dog_private.no_show_count`.
 - Failure indicators · `42501`, `staff_only`. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -113,7 +113,7 @@ Apply a replacement appointment with staff authority. [Workflow](../workflows/ex
 Gated · emergency workflow. VITE_EMERGENCY_REBOOKING_ENABLED for browser controls and EMERGENCY_REBOOKING_ENABLED for the invitation route default off. Direct SQL authority is separate. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
 Inputs · `p_affected_visit_id uuid, p_target_date date, p_allocations jsonb, p_capacity_override boolean optional, p_note text optional`. Result · `jsonb`.
 
-- Referenced by `src/supabase/repositories/emergencyRebookingRepo.ts`.
+- Referenced by `src/supabase/repositories/emergencyRebookingRepo.ts` · Wrapper candidates · `staffEmergencyRebookVisit` · `src/supabase/hooks/useEmergencyRebooking.ts`.
 - Direct SQL · from `public.bookings`, `public.dogs`, `public.emergency_closure_visits`, `public.emergency_closures` · insert into `public.bookings`, `public.emergency_closure_events` · update `public.bookings`, `public.emergency_closure_visits`, `public.salon_todos`, `smarter_dog_private.emergency_rebooking_invitations`, `smarter_dog_private.emergency_rebooking_notifications`.
 - Calls · [RPC0142](database-3.md#rpc0142) `public.is_staff` · [RPC0328](database-7.md#rpc0328) `smarter_dog_private.emergency_rebooking_maybe_auto_release`.
 - Failure indicators · `22023`, `40001`, `42501`, `P0002`, `SDC04`, `affected_visit_already_resolved`, `affected_visit_not_found`, `cannot_rebook_onto_closed_date`, `emergency_visit_already_changed`, `invalid_staff_emergency_rebook_payload`, `replacement_visit_mismatch`. Concurrency and retry evidence · `for update`, `pg_advisory_xact_lock`. A lock alone gives no replay guarantee.
@@ -129,7 +129,7 @@ Flag the affected visit as needing staff help. [Workflow](../workflows/exception
 Gated · emergency workflow. VITE_EMERGENCY_REBOOKING_ENABLED for browser controls and EMERGENCY_REBOOKING_ENABLED for the invitation route default off. Direct SQL authority is separate. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
 Inputs · `p_affected_visit_id uuid, p_note text optional`. Result · `jsonb`.
 
-- Referenced by `src/supabase/repositories/emergencyRebookingRepo.ts`.
+- Referenced by `src/supabase/repositories/emergencyRebookingRepo.ts` · Wrapper candidates · `staffMarkEmergencyVisitManualAssistance` · `src/supabase/hooks/useEmergencyRebooking.ts`.
 - Direct SQL · from `public.dogs`, `public.emergency_closure_visits`, `public.emergency_closures`, `public.humans` · insert into `public.emergency_closure_events` · update `public.emergency_closure_visits`.
 - Calls · [RPC0142](database-3.md#rpc0142) `public.is_staff` · [RPC0327](database-7.md#rpc0327) `smarter_dog_private.emergency_rebooking_followup_todo`.
 - Failure indicators · `40001`, `42501`, `P0002`, `affected_visit_already_resolved`, `affected_visit_not_found`. Concurrency and retry evidence · `for update`. A lock alone gives no replay guarantee.
@@ -142,10 +142,10 @@ Inputs · `p_affected_visit_id uuid, p_note text optional`. Result · `jsonb`.
 
 Restore WhatsApp contact only after checking the exact affected set, last stop and staff note. [Workflow](../workflows/messaging.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
+Reachable · application or service path with the stated role and record requirements. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
 Inputs · `p_phone text, p_human_ids uuid[], p_last_stop_at timestamptz, p_permission_note text`. Result · `jsonb`.
 
-- Referenced by `src/supabase/rpc.ts`.
+- Referenced by `src/supabase/rpc.ts` · Wrapper candidates · `reenableWhatsappNumber` · `src/supabase/repositories/whatsappOptOutRepo.ts`.
 - Direct SQL · from `public.humans`, `public.whatsapp_conversations` · insert into `public.whatsapp_opt_out_reenables` · update `public.humans`, `public.whatsapp_conversations`.
 - Calls · [RPC0142](database-3.md#rpc0142) `public.is_staff` · [RPC0297](database-6.md#rpc0297) `public.whatsapp_phone_key`.
 - Failure indicators · `42501`, `P0001`, `invalid_phone`, `nothing_to_reenable`, `permission_note_required`, `reenable_scope_changed`. Concurrency and retry evidence · `for update`, `pg_advisory_xact_lock`. A lock alone gives no replay guarantee.
@@ -158,7 +158,7 @@ Inputs · `p_phone text, p_human_ids uuid[], p_last_stop_at timestamptz, p_permi
 
 Record a staff deposit refund decision. Provider settlement remains a separate step. [Workflow](../workflows/money.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
+Unknown · staff handler exists but no first-party caller was located. Check the operator integration and the IOS_DEPOSITS_ENABLED waiver gate. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
 Inputs · `p_booking_id uuid, p_reason text`. Result · `jsonb`.
 
 - Referenced by `supabase/functions/square-deposit-staff/handler.ts`.
@@ -225,7 +225,7 @@ Record the resolution of an affected visit. [Workflow](../workflows/exceptions.m
 Gated · emergency workflow. VITE_EMERGENCY_REBOOKING_ENABLED for browser controls and EMERGENCY_REBOOKING_ENABLED for the invitation route default off. Direct SQL authority is separate. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
 Inputs · `p_affected_visit_id uuid, p_outcome text, p_note text, p_cancel_original_as_salon boolean optional`. Result · `jsonb`.
 
-- Referenced by `src/supabase/repositories/emergencyRebookingRepo.ts`.
+- Referenced by `src/supabase/repositories/emergencyRebookingRepo.ts` · Wrapper candidates · `staffResolveEmergencyVisit` · `src/supabase/hooks/useEmergencyRebooking.ts`.
 - Direct SQL · from `public.bookings`, `public.emergency_closure_visits`, `public.emergency_closures` · insert into `public.emergency_closure_events` · update `public.bookings`, `public.emergency_closure_visits`, `public.salon_todos`, `smarter_dog_private.emergency_rebooking_invitations`, `smarter_dog_private.emergency_rebooking_notifications`.
 - Calls · [RPC0142](database-3.md#rpc0142) `public.is_staff` · [RPC0328](database-7.md#rpc0328) `smarter_dog_private.emergency_rebooking_maybe_auto_release`.
 - Failure indicators · `22023`, `42501`, `P0002`, `affected_visit_not_found`, `emergency_resolution_note_required`, `emergency_visit_still_booked_on_closed_date`, `invalid_emergency_resolution_outcome`. Concurrency and retry evidence · `for update`. A lock alone gives no replay guarantee.
@@ -241,7 +241,7 @@ Retry a known failed emergency notice or reconcile uncertain delivery. [Workflow
 Gated · emergency workflow. VITE_EMERGENCY_REBOOKING_ENABLED for browser controls and EMERGENCY_REBOOKING_ENABLED for the invitation route default off. Direct SQL authority is separate. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
 Inputs · `p_notification_id uuid, p_action text, p_input jsonb optional`. Result · `jsonb`.
 
-- Referenced by `src/supabase/repositories/emergencyRebookingRepo.ts`.
+- Referenced by `src/supabase/repositories/emergencyRebookingRepo.ts` · Wrapper candidates · `staffRetryOrReconcileEmergencyNotification` · `src/supabase/hooks/useEmergencyRebooking.ts`.
 - Direct SQL · from `public.emergency_closure_visits`, `public.emergency_closures`, `public.humans`, `smarter_dog_private.emergency_rebooking_notifications` · insert into `public.emergency_closure_events` · update `smarter_dog_private.emergency_rebooking_notifications`.
 - Calls · [RPC0142](database-3.md#rpc0142) `public.is_staff`.
 - Failure indicators · `22023`, `40001`, `42501`, `P0002`, `invalid_notification_review_action`, `notification_cannot_be_suppressed`, `notification_not_awaiting_reconciliation`, `notification_not_found`, `notification_target_resolved`, `only_failed_notifications_can_be_retried`, `reconciliation_requires_evidence_and_reason`. Concurrency and retry evidence · `for update`. A lock alone gives no replay guarantee.
@@ -254,7 +254,7 @@ Inputs · `p_notification_id uuid, p_action text, p_input jsonb optional`. Resul
 
 Record a staff waiver of the booking deposit. [Workflow](../workflows/money.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
+Unknown · staff handler exists but no first-party caller was located. Check the operator integration and the IOS_DEPOSITS_ENABLED waiver gate. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
 Inputs · `p_booking_id uuid, p_reason text`. Result · `jsonb`.
 
 - Referenced by `supabase/functions/square-deposit-staff/handler.ts`.
@@ -270,10 +270,10 @@ Inputs · `p_booking_id uuid, p_reason text`. Result · `jsonb`.
 
 Return the affected humans and stop evidence for a proposed number-wide change. [Workflow](../workflows/messaging.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · `is_staff`.
+Reachable · application or service path with the stated role and record requirements. SQL security **definer**. Direct identity checks or context reads · `is_staff`.
 Inputs · `p_phone text`. Result · `jsonb`.
 
-- Referenced by `src/supabase/rpc.ts`.
+- Referenced by `src/supabase/rpc.ts` · Wrapper candidates · `getWhatsappNumberOptOutScope` · `src/supabase/repositories/whatsappOptOutRepo.ts`.
 - Direct SQL · from `public.humans`, `public.whatsapp_conversations`.
 - Calls · [RPC0142](database-3.md#rpc0142) `public.is_staff` · [RPC0297](database-6.md#rpc0297) `public.whatsapp_phone_key`.
 - Failure indicators · `42501`, `P0001`, `invalid_phone`. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -321,7 +321,7 @@ Submit the completed signup for staff review. [Workflow](../workflows/customers.
 Reachable · invoked in the linked workflow subject to the caller and data checks below. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
 Inputs · `p_owner jsonb, p_dogs jsonb`. Result · `jsonb`.
 
-- Referenced by `src/supabase/rpc.ts`.
+- Referenced by `src/supabase/rpc.ts` · Wrapper candidates · `submitCustomerSignup` · `src/supabase/hooks/useCustomerOnboardingActions.ts`.
 - Direct SQL · from `public.humans` · insert into `public.dogs`, `public.signup_dog_photos` · update `public.humans`.
 - Calls · [RPC0036](database-1.md#rpc0036) `public.canonical_single_breed_size` · [RPC0078](database-2.md#rpc0078) `public.derive_canonical_dog_size`.
 - Failure indicators · `28000`, `P0001`, `not_authenticated`, `signup_not_pending`. Concurrency and retry evidence · `for update`. A lock alone gives no replay guarantee.
@@ -334,7 +334,7 @@ Inputs · `p_owner jsonb, p_dogs jsonb`. Result · `jsonb`.
 
 Identify conversations that may be ready for closure. [Workflow](../workflows/messaging.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `no declared arguments`. Result · `table(conversation_id uuid, reason text)`.
 
 - Referenced by [CRON0018](jobs.md#cron0018).
@@ -382,7 +382,7 @@ Inputs · `no declared arguments`. Result · `trigger`.
 
 Synchronise the completion state of a visit. [Workflow](../workflows/salon-day.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_visit_id uuid`. Result · `text`.
 
 - Referenced by [RPC0276](database-6.md#rpc0276) · [RPC0277](database-6.md#rpc0277).
@@ -478,10 +478,10 @@ Inputs · `no declared arguments`. Result · `trigger`.
 
 Validate and persist staff changes to the booking rules. [Workflow](../workflows/booking.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_owner`.
+Reachable · application or service path with the stated role and record requirements. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_owner`.
 Inputs · `p_rules jsonb`. Result · `jsonb`.
 
-- Referenced by `src/supabase/client.ts`, `src/supabase/rpc.ts`.
+- Referenced by `src/supabase/client.ts`, `src/supabase/rpc.ts` · Wrapper candidates · `updateBookingRules` · `src/components/layout/StaffRoutes.jsx`, `src/supabase/hooks/useBookingPolicyRuntime.ts`, `src/supabase/hooks/useSalonConfig.ts`.
 - Direct SQL · from `public.booking_deposit_bank_instruction_versions`, `public.booking_policy_settings`, `public.booking_terms_publication_versions` · insert into `public.booking_deposit_bank_instruction_versions`, `public.booking_policy_settings_audit`, `public.booking_terms_publication_versions` · update `public.booking_policy_settings`.
 - Calls · [RPC0017](database-1.md#rpc0017) `public.booking_policy_runtime` · [RPC0061](database-2.md#rpc0061) `public.current_booking_rules` · [RPC0341](database-7.md#rpc0341) `smarter_dog_private.is_owner` · [RPC0347](database-7.md#rpc0347) `smarter_dog_private.normalise_booking_terms_url`.
 - Failure indicators · `22023`, `42501`, `P0001`, `terms_publication_required_active`. Concurrency and retry evidence · `for update`, `on conflict`. A lock alone gives no replay guarantee.
@@ -497,7 +497,7 @@ Update the signed-in customer's contact information. [Workflow](../workflows/cus
 Reachable · invoked in the linked workflow subject to the caller and data checks below. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
 Inputs · `p_name text, p_surname text, p_address text, p_postcode text optional, p_email text optional, p_whatsapp boolean optional, p_fb text optional, p_insta text optional, p_tiktok text optional`. Result · `table ( id uuid, name text, surname text, address text, postcode text, email text, whatsapp boolean, fb text, insta text, tiktok text )`.
 
-- Referenced by `src/supabase/rpc.ts`.
+- Referenced by `src/supabase/rpc.ts` · Wrapper candidates · `updateCustomerContactDetails` · `src/supabase/hooks/useCustomerDashboardData.ts`.
 - Direct SQL · update `public.humans`.
 - Calls · no further repository routine identified.
 - Failure indicators · `22023`, `28000`, `42501`, `no_linked_human`, `not_authenticated`, `profile_fields_required`. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -513,7 +513,7 @@ Update a dog available to the signed-in customer. [Workflow](../workflows/custom
 Reachable · invoked in the linked workflow subject to the caller and data checks below. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
 Inputs · `p_dog_id uuid, p_name text, p_breed text optional, p_size text optional, p_dob text optional`. Result · `table ( id uuid, name text, breed text, size text, reported_size text, dob text, human_id uuid )`.
 
-- Referenced by `ios/SmarterDog/SupabaseDogsClient.swift`, `src/supabase/rpc.ts`.
+- Referenced by `ios/SmarterDog/SupabaseDogsClient.swift`, `src/supabase/rpc.ts` · Wrapper candidates · `updateCustomerDog` · `src/supabase/repositories/dogsRepo.ts`.
 - Direct SQL · from `public.dogs`, `public.humans` · update `public.dogs`.
 - Calls · [RPC0078](database-2.md#rpc0078) `public.derive_canonical_dog_size`.
 - Failure indicators · `22023`, `28000`, `42704`, `dog_not_found`, `invalid_size`, `name_required`, `no_linked_human`, `not_authenticated`. Concurrency and retry evidence · `for update`. A lock alone gives no replay guarantee.
@@ -545,7 +545,7 @@ Change a staff visit through the applicable policy command. [Workflow](../workfl
 Dormant · V1_ONLY_COMMANDS in src/security/bookingPolicyInactiveIsolation.test.ts checks for application callers in browser source. This test does not block runtime execution. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_visit_id uuid, p_expected_revision integer, p_changes jsonb, p_idempotency_key uuid, p_reason text`. Result · `jsonb`.
 
-- Referenced by `src/supabase/rpc.ts`.
+- Referenced by `src/supabase/rpc.ts` · Wrapper candidates · `updateStaffBookingVisit` · no other non-test browser reference located.
 - Direct SQL · no named application table operation matched.
 - Calls · [RPC0366](database-8.md#rpc0366) `smarter_dog_private.update_staff_visit_dispatch`.
 - Failure indicators · no explicit error code located. Concurrency and retry evidence · `p_expected_revision`, `p_idempotency_key`. A lock alone gives no replay guarantee.
@@ -622,7 +622,7 @@ Inputs · `p_visit_id uuid`. Result · `setof public.bookings`.
 
 Convert the visit's start into an instant for time-based checks. [Workflow](../workflows/availability.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_visit_id uuid`. Result · `timestamptz`.
 
 - Referenced by [RPC0039](database-1.md#rpc0039) · [RPC0072](database-2.md#rpc0072) · [RPC0203](database-5.md#rpc0203) · [RPC0287](database-6.md#rpc0287) · [RPC0320](database-7.md#rpc0320) · [RPC0370](database-8.md#rpc0370).
@@ -638,10 +638,10 @@ Inputs · `p_visit_id uuid`. Result · `timestamptz`.
 
 Record a waiver against historical late cancellation evidence. [Workflow](../workflows/changes.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
+Reachable · application or service path with the stated role and record requirements. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
 Inputs · `p_incident_id uuid, p_reason text`. Result · `void`.
 
-- Referenced by `src/supabase/repositories/cancellationHistoryRepo.ts`.
+- Referenced by `src/supabase/repositories/cancellationHistoryRepo.ts` · Wrapper candidates · `waiveCancellation` · `src/components/modals/human-card/CancellationHistoryPanel.tsx`.
 - Direct SQL · update `smarter_dog_private.late_cancellation_history`.
 - Calls · [RPC0142](database-3.md#rpc0142) `public.is_staff`.
 - Failure indicators · `22023`, `42501`, `incident_missing_or_already_waived`, `staff_only`, `waiver_reason_required`. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -657,7 +657,7 @@ Waive the visit deposit under the visit policy controls. [Workflow](../workflows
 Dormant · V1_ONLY_COMMANDS in src/security/bookingPolicyInactiveIsolation.test.ts checks for application callers in browser source. This test does not block runtime execution. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `require_staff`.
 Inputs · `p_visit_id uuid, p_expected_visit_revision integer, p_reason text, p_idempotency_key uuid`. Result · `jsonb`.
 
-- Referenced by `src/supabase/rpc.ts`.
+- Referenced by `src/supabase/rpc.ts` · Wrapper candidates · `waiveVisitDepositRequirement` · no other non-test browser reference located.
 - Direct SQL · from `public.booking_visit_deposits`, `public.booking_visits`, `public.customer_credit_reservations` · insert into `public.booking_financial_ledger`, `public.booking_policy_audit` · update `public.booking_visit_deposits`, `public.booking_visits`, `public.customer_credit_reservations`.
 - Calls · [RPC0017](database-1.md#rpc0017) `public.booking_policy_runtime` · [RPC0308](database-7.md#rpc0308) `smarter_dog_private.blocked_receipt` · [RPC0320](database-7.md#rpc0320) `smarter_dog_private.confirm_booking_visit_core` · [RPC0356](database-8.md#rpc0356) `smarter_dog_private.replay_receipt` · [RPC0357](database-8.md#rpc0357) `smarter_dog_private.require_staff` · [RPC0364](database-8.md#rpc0364) `smarter_dog_private.store_receipt` · [RPC0368](database-8.md#rpc0368) `smarter_dog_private.visit_receipt`.
 - Failure indicators · `22023`, `not_found`, `policy_not_active`, `stale_review`, `state_not_eligible`. Concurrency and retry evidence · `for update`, `idempotency_key`, `p_idempotency_key`. A lock alone gives no replay guarantee.
@@ -734,7 +734,7 @@ Inputs · `no declared arguments`. Result · `trigger`.
 
 Summarise failure information from the Meta delivery path. [Workflow](../workflows/messaging.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_errors text`. Result · `text`.
 
 - Referenced by [RPC0200](database-4.md#rpc0200) · [RPC0201](database-5.md#rpc0201).
@@ -750,7 +750,7 @@ Inputs · `p_errors text`. Result · `text`.
 
 Derive the shared comparison key for a WhatsApp number. [Workflow](../workflows/messaging.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_phone text`. Result · `text`.
 
 - Referenced by [RPC0046](database-1.md#rpc0046) · [RPC0136](database-3.md#rpc0136) · [RPC0137](database-3.md#rpc0137) · [RPC0259](database-6.md#rpc0259) · [RPC0267](database-6.md#rpc0267) · [RPC0292](database-6.md#rpc0292) · [RPC0293](database-6.md#rpc0293).
@@ -801,7 +801,7 @@ Withdraw a pending visit change request on the customer path. [Workflow](../work
 Dormant · V1_ONLY_COMMANDS in src/security/bookingPolicyInactiveIsolation.test.ts checks for application callers in browser source. This test does not block runtime execution. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
 Inputs · `p_request_id uuid, p_idempotency_key uuid`. Result · `jsonb`.
 
-- Referenced by `src/supabase/rpc.ts`.
+- Referenced by `src/supabase/rpc.ts` · Wrapper candidates · `withdrawCustomerBookingChangeRequest` · no other non-test browser reference located.
 - Direct SQL · from `public.booking_change_requests`, `public.booking_visits` · insert into `public.booking_policy_audit` · update `public.booking_change_destination_reservations`, `public.booking_change_requests`, `public.booking_visits`.
 - Calls · [RPC0017](database-1.md#rpc0017) `public.booking_policy_runtime` · [RPC0308](database-7.md#rpc0308) `smarter_dog_private.blocked_receipt` · [RPC0348](database-7.md#rpc0348) `smarter_dog_private.owned_human_id` · [RPC0356](database-8.md#rpc0356) `smarter_dog_private.replay_receipt` · [RPC0364](database-8.md#rpc0364) `smarter_dog_private.store_receipt` · [RPC0368](database-8.md#rpc0368) `smarter_dog_private.visit_receipt`.
 - Failure indicators · `no_customer_record`, `not_found`, `policy_not_active`. Concurrency and retry evidence · `for update`, `p_idempotency_key`, `p_request_id`. A lock alone gives no replay guarantee.

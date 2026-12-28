@@ -65,3 +65,30 @@ A row can commit while a notification is pending. A confirmed booking, an accept
 No entry claims live confirmation. Open PRs are excluded from the baseline. [Accepted decisions](../architecture/decisions/README.md) and [specifications](../specifications/booking-policy.md) describe intent. The final code and tests at this SHA describe implementation. A named test is evidence of an assertion to inspect, not a report that it passed here.
 
 The database pass is ordered static analysis because the local Docker daemon was unavailable. Generated public names are a second check, not a catalogue replay. References and inferred dependencies can include inactive branches. Operational metadata, dynamic SQL, runtime caller paths and end-to-end behaviour remain subject to the [verification limits](gaps.md#checks-that-require-separate-authority). The ledger measures detected declarations and their destinations. It cannot by itself establish exhaustive semantic coverage.
+
+## Verification performed on 28 December 2026
+
+- The inventory was extracted from the [embedded listing](inventory.md) and run again against the pinned checkout. The two ordered outputs matched byte for byte. Each ID, name, source path and destination was compared with the ledger. Every ID had one destination heading. Every trigger had a surviving routine. Automated name checks establish token presence. They cannot establish intent, callability or the correctness of every possible branch.
+- `npm run check:docs`, `git diff --cached --check` and `scripts/check-edge-function-auth.mjs` passed. The latter checks the authentication contracts for the 39 Edge Functions.
+- 758 tests passed in 32 Vitest files with offline staff mode, and 24 tests passed with `python3 -B -m unittest discover -s scripts/operations -p 'test_*.py'`. The exact focused Vitest selection is below. Two additional suites, `mcp/booking.test.ts` and `mcp/customerTools.test.ts`, could not bind a loopback server in this sandbox. Those results are excluded.
+- SwiftPM could not start its nested sandbox. The unmodified `ios/AuthCoreTests/CapacityParityTests.swift` suite ran separately with swiftc and XCTest on macOS against `ios/SmarterDog/CapacityEngine.swift` and the unchanged `BookingSlots` declaration extracted from `ios/SmarterDog/BookingModels.swift`. All 12 tests passed. This covered the capacity fixtures, not the full Swift package or signed application.
+- The SQL analysis did not execute pgTAP. No hosted data, provider state, release, app build or message delivery was tested. For follow-up, replay in a disposable database, compare the inferred objects and privileges, and run the two blocked suites on a host allowing loopback. Review **Partial** and **Unknown** callers before using them as evidence of a customer journey.
+
+Run the focused selection in a credential-free checkout with installed dependencies and a shell supporting brace expansion.
+
+```bash
+CI=1 VITE_FORCE_OFFLINE=1 ./node_modules/.bin/vitest run --no-cache --maxWorkers=3 --reporter=dot src/engine/{capacity,capacityParityFixtures.ios,capacityParityFixtures,cashup,deposits,repeatBooking,reportsAnalytics,closures,slotGrid,collectionNotice,pricing,addonPriceDate}.test.ts mcp/{availabilityParity,oauthAllowlist,widget}.test.ts \
+  src/lib/whatsapp/{flowBooking,manageBooking,rescheduleConfirm,capacityParity}.test.ts \
+  src/lib/ai/agentRisk.test.ts \
+  src/lib/appInboxFlag.test.ts \
+  src/lib/analytics.test.ts \
+  src/supabase/appInbox.test.ts \
+  src/security/bookingPolicyInactiveIsolation.test.ts \
+  src/security/staffBookingGroupRpc.test.ts \
+  src/security/iosProjectIsolation.test.ts \
+  src/engine/signupDecline.test.ts \
+  src/routing/{todayLanding,entrypoints}.test.ts \
+  src/supabase/customerBookingRules.test.ts \
+  src/components/views/today/useBookingActions.component.test.tsx \
+  src/components/modals/booking-detail/PaymentStateSection.component.test.jsx
+```

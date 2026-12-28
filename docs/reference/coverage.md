@@ -1,6 +1,6 @@
 # Coverage ledger
 
-Base `main@de8de6a27b6645972e872fdccaaa4c2b88587d87` · 28 December 2026 · **5,899 rows** · ordered static analysis. No hosted checks.
+Base `main@de8de6a27b6645972e872fdccaaa4c2b88587d87` · 28 December 2026 · **5,903 rows** · ordered static analysis. No hosted checks.
 
 The unit is a declaration or binding, not a unique business feature. An export from two modules has two rows. ENV includes shell locals and test references to avoid losing names. SWITCH includes Boolean state as well as policy. RPC includes private and trigger functions. A link is a locator, not a claim of activation.
 
@@ -40,7 +40,7 @@ The migration pass splits statements outside literals, folds replacements, drops
 | [SCRIPT](#script) | 107 | SCRIPT0001 |
 | [SETTING](#setting) | 12 | SETTING0001 |
 | [SHARED](#shared) | 68 | SHARED0001 |
-| [SWIFT](#swift) | 59 | SWIFT0001 |
+| [SWIFT](#swift) | 63 | SWIFT0001 |
 | [SWIFTUI](#swiftui) | 114 | SWIFTUI0001 |
 | [SWITCH](#switch) | 58 | SWITCH0001 |
 | [TABLE](#table) | 100 | TABLE0001 |
@@ -5102,48 +5102,52 @@ The migration pass splits statements outside literals, folds replacements, drops
 | SWIFT0015 | `BookingWizard` | [features/iphone-clients](features/iphone-clients.md#swift0015) |
 | SWIFT0016 | `CancelFlowModel` | [features/iphone-clients](features/iphone-clients.md#swift0016) |
 | SWIFT0017 | `CapacityEngine` | [features/iphone-clients](features/iphone-clients.md#swift0017) |
-| SWIFT0018 | `CustomerPush` | [features/iphone-clients](features/iphone-clients.md#swift0018) |
-| SWIFT0019 | `DepositChargeClient` | [features/iphone-clients](features/iphone-clients.md#swift0019) |
-| SWIFT0020 | `DogPhotoClient` | [features/iphone-clients](features/iphone-clients.md#swift0020) |
-| SWIFT0021 | `DogsModels` | [features/iphone-clients](features/iphone-clients.md#swift0021) |
-| SWIFT0022 | `HomeModels` | [features/iphone-clients](features/iphone-clients.md#swift0022) |
-| SWIFT0023 | `LiveBookingDebug` | [features/iphone-clients](features/iphone-clients.md#swift0023) |
-| SWIFT0024 | `MessengerClient` | [features/iphone-clients](features/iphone-clients.md#swift0024) |
-| SWIFT0025 | `PreviewBookingClient` | [features/iphone-clients](features/iphone-clients.md#swift0025) |
-| SWIFT0026 | `RescheduleFlow` | [features/iphone-clients](features/iphone-clients.md#swift0026) |
-| SWIFT0027 | `SalonBookingDataClient` | [features/iphone-clients](features/iphone-clients.md#swift0027) |
-| SWIFT0028 | `SalonCancelClient` | [features/iphone-clients](features/iphone-clients.md#swift0028) |
-| SWIFT0029 | `SalonClient` | [features/iphone-clients](features/iphone-clients.md#swift0029) |
-| SWIFT0030 | `SalonDogsClient` | [features/iphone-clients](features/iphone-clients.md#swift0030) |
-| SWIFT0031 | `SalonHomeClient` | [features/iphone-clients](features/iphone-clients.md#swift0031) |
-| SWIFT0032 | `SalonMessengerClient` | [features/iphone-clients](features/iphone-clients.md#swift0032) |
-| SWIFT0033 | `SalonSessionClient` | [features/iphone-clients](features/iphone-clients.md#swift0033) |
-| SWIFT0034 | `SampleBookingClient` | [features/iphone-clients](features/iphone-clients.md#swift0034) |
-| SWIFT0035 | `SampleCancellationClient` | [features/iphone-clients](features/iphone-clients.md#swift0035) |
-| SWIFT0036 | `SampleGroupBookingClient` | [features/iphone-clients](features/iphone-clients.md#swift0036) |
-| SWIFT0037 | `SampleHomeClient` | [features/iphone-clients](features/iphone-clients.md#swift0037) |
-| SWIFT0038 | `SampleStaffDayClient` | [features/iphone-clients](features/iphone-clients.md#swift0038) |
-| SWIFT0039 | `SessionClient` | [features/iphone-clients](features/iphone-clients.md#swift0039) |
-| SWIFT0040 | `StaffDayClient` | [features/iphone-clients](features/iphone-clients.md#swift0040) |
-| SWIFT0041 | `StaffDayModels` | [features/iphone-clients](features/iphone-clients.md#swift0041) |
-| SWIFT0042 | `StaffDiaryClient` | [features/iphone-clients](features/iphone-clients.md#swift0042) |
-| SWIFT0043 | `StaffDiaryModel` | [features/iphone-clients](features/iphone-clients.md#swift0043) |
-| SWIFT0044 | `StaffPush` | [features/iphone-clients](features/iphone-clients.md#swift0044) |
-| SWIFT0045 | `StaffPushRegistrationClient` | [features/iphone-clients](features/iphone-clients.md#swift0045) |
-| SWIFT0046 | `StaffTerminal` | [features/iphone-clients](features/iphone-clients.md#swift0046) |
-| SWIFT0047 | `StaffTerminalClient` | [features/iphone-clients](features/iphone-clients.md#swift0047) |
-| SWIFT0048 | `StaffTodayModel` | [features/iphone-clients](features/iphone-clients.md#swift0048) |
-| SWIFT0049 | `SupabaseBookingClient` | [features/iphone-clients](features/iphone-clients.md#swift0049) |
-| SWIFT0050 | `SupabaseConfig` | [features/iphone-clients](features/iphone-clients.md#swift0050) |
-| SWIFT0051 | `SupabaseDepositClient` | [features/iphone-clients](features/iphone-clients.md#swift0051) |
-| SWIFT0052 | `SupabaseDogsClient` | [features/iphone-clients](features/iphone-clients.md#swift0052) |
-| SWIFT0053 | `SupabaseHomeClient` | [features/iphone-clients](features/iphone-clients.md#swift0053) |
-| SWIFT0054 | `SupabaseMessengerClient` | [features/iphone-clients](features/iphone-clients.md#swift0054) |
-| SWIFT0055 | `SupabasePushClient` | [features/iphone-clients](features/iphone-clients.md#swift0055) |
-| SWIFT0056 | `SupabaseSessionClient` | [features/iphone-clients](features/iphone-clients.md#swift0056) |
-| SWIFT0057 | `SupabaseStaffDayClient` | [features/iphone-clients](features/iphone-clients.md#swift0057) |
-| SWIFT0058 | `SupabaseStaffDiaryClient` | [features/iphone-clients](features/iphone-clients.md#swift0058) |
-| SWIFT0059 | `SupabaseTerminalClient` | [features/iphone-clients](features/iphone-clients.md#swift0059) |
+| SWIFT0018 | `CardTokenProvider` | [features/iphone-clients](features/iphone-clients.md#swift0018) |
+| SWIFT0019 | `CustomerPush` | [features/iphone-clients](features/iphone-clients.md#swift0019) |
+| SWIFT0020 | `CustomerPushCoordinator` | [features/iphone-clients](features/iphone-clients.md#swift0020) |
+| SWIFT0021 | `DepositChargeClient` | [features/iphone-clients](features/iphone-clients.md#swift0021) |
+| SWIFT0022 | `DogPhotoClient` | [features/iphone-clients](features/iphone-clients.md#swift0022) |
+| SWIFT0023 | `DogsModels` | [features/iphone-clients](features/iphone-clients.md#swift0023) |
+| SWIFT0024 | `HomeModels` | [features/iphone-clients](features/iphone-clients.md#swift0024) |
+| SWIFT0025 | `LiveBookingDebug` | [features/iphone-clients](features/iphone-clients.md#swift0025) |
+| SWIFT0026 | `MessengerClient` | [features/iphone-clients](features/iphone-clients.md#swift0026) |
+| SWIFT0027 | `PreviewBookingClient` | [features/iphone-clients](features/iphone-clients.md#swift0027) |
+| SWIFT0028 | `RescheduleFlow` | [features/iphone-clients](features/iphone-clients.md#swift0028) |
+| SWIFT0029 | `SalonBookingDataClient` | [features/iphone-clients](features/iphone-clients.md#swift0029) |
+| SWIFT0030 | `SalonCancelClient` | [features/iphone-clients](features/iphone-clients.md#swift0030) |
+| SWIFT0031 | `SalonClient` | [features/iphone-clients](features/iphone-clients.md#swift0031) |
+| SWIFT0032 | `SalonDogsClient` | [features/iphone-clients](features/iphone-clients.md#swift0032) |
+| SWIFT0033 | `SalonHomeClient` | [features/iphone-clients](features/iphone-clients.md#swift0033) |
+| SWIFT0034 | `SalonMessengerClient` | [features/iphone-clients](features/iphone-clients.md#swift0034) |
+| SWIFT0035 | `SalonSessionClient` | [features/iphone-clients](features/iphone-clients.md#swift0035) |
+| SWIFT0036 | `SampleBookingClient` | [features/iphone-clients](features/iphone-clients.md#swift0036) |
+| SWIFT0037 | `SampleCancellationClient` | [features/iphone-clients](features/iphone-clients.md#swift0037) |
+| SWIFT0038 | `SampleGroupBookingClient` | [features/iphone-clients](features/iphone-clients.md#swift0038) |
+| SWIFT0039 | `SampleHomeClient` | [features/iphone-clients](features/iphone-clients.md#swift0039) |
+| SWIFT0040 | `SampleStaffDayClient` | [features/iphone-clients](features/iphone-clients.md#swift0040) |
+| SWIFT0041 | `SandboxCardTokenProvider` | [features/iphone-clients](features/iphone-clients.md#swift0041) |
+| SWIFT0042 | `SessionClient` | [features/iphone-clients](features/iphone-clients.md#swift0042) |
+| SWIFT0043 | `StaffDayClient` | [features/iphone-clients](features/iphone-clients.md#swift0043) |
+| SWIFT0044 | `StaffDayModels` | [features/iphone-clients](features/iphone-clients.md#swift0044) |
+| SWIFT0045 | `StaffDiaryClient` | [features/iphone-clients](features/iphone-clients.md#swift0045) |
+| SWIFT0046 | `StaffDiaryModel` | [features/iphone-clients](features/iphone-clients.md#swift0046) |
+| SWIFT0047 | `StaffPush` | [features/iphone-clients](features/iphone-clients.md#swift0047) |
+| SWIFT0048 | `StaffPushCoordinator` | [features/iphone-clients](features/iphone-clients.md#swift0048) |
+| SWIFT0049 | `StaffPushRegistrationClient` | [features/iphone-clients](features/iphone-clients.md#swift0049) |
+| SWIFT0050 | `StaffTerminal` | [features/iphone-clients](features/iphone-clients.md#swift0050) |
+| SWIFT0051 | `StaffTerminalClient` | [features/iphone-clients](features/iphone-clients.md#swift0051) |
+| SWIFT0052 | `StaffTodayModel` | [features/iphone-clients](features/iphone-clients.md#swift0052) |
+| SWIFT0053 | `SupabaseBookingClient` | [features/iphone-clients](features/iphone-clients.md#swift0053) |
+| SWIFT0054 | `SupabaseConfig` | [features/iphone-clients](features/iphone-clients.md#swift0054) |
+| SWIFT0055 | `SupabaseDepositClient` | [features/iphone-clients](features/iphone-clients.md#swift0055) |
+| SWIFT0056 | `SupabaseDogsClient` | [features/iphone-clients](features/iphone-clients.md#swift0056) |
+| SWIFT0057 | `SupabaseHomeClient` | [features/iphone-clients](features/iphone-clients.md#swift0057) |
+| SWIFT0058 | `SupabaseMessengerClient` | [features/iphone-clients](features/iphone-clients.md#swift0058) |
+| SWIFT0059 | `SupabasePushClient` | [features/iphone-clients](features/iphone-clients.md#swift0059) |
+| SWIFT0060 | `SupabaseSessionClient` | [features/iphone-clients](features/iphone-clients.md#swift0060) |
+| SWIFT0061 | `SupabaseStaffDayClient` | [features/iphone-clients](features/iphone-clients.md#swift0061) |
+| SWIFT0062 | `SupabaseStaffDiaryClient` | [features/iphone-clients](features/iphone-clients.md#swift0062) |
+| SWIFT0063 | `SupabaseTerminalClient` | [features/iphone-clients](features/iphone-clients.md#swift0063) |
 
 ## SWIFTUI
 

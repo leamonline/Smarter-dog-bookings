@@ -6,7 +6,7 @@ A missing value, a disabled switch and an unreachable branch are three different
 2. Edge handlers read runtime bindings. The gateway configuration does not validate the user on their behalf. See [authentication families](functions/edge.md#authentication-families). A feature can require both an environment variable and an approved database row or provider template.
 3. Database defaults are initial declarations. In particular `app_booking_access.mode` is initially off, with named and everyone alternatives. `app_booking_testers` is independent of the iPhone build fingerprint. `booking_policy_versions` controls effective time. `salon_config`, `booking_policy_settings` and per-person fields are different sources. [Enforcement matrix](business-rules.md).
 4. GitHub variables, secrets, service configuration, shell temporaries and test inputs share names. ENV deliberately includes local shell variables. A filename is a reference, not an instruction to populate it. Example-only and ambiguous references must be checked at the consuming call. SWITCH includes ordinary Boolean state and is not a list of editable controls.
-5. [Flag index](coverage.md#flag) · [Native launch arguments](coverage.md#launch) · [Database Boolean declarations](coverage.md#switch) · [All variable references](coverage.md#env). Initial Boolean defaults can be superseded. The only safe conclusion for computed names and inherited settings without a proven fallback is **Unknown** pending configuration inspection.
+5. [Flag index](coverage.md#flag) · [Native launch arguments](coverage.md#launch) · [Database switches and Boolean declarations](coverage.md#switch) · [All variable references](coverage.md#env). Initial Boolean defaults can be superseded. The only safe conclusion for computed names and inherited settings without a proven fallback is **Unknown** pending configuration inspection.
 
 ### ENV0001
 
@@ -3108,79 +3108,79 @@ Boolean declaration. Initial default · not determined. Same-name references, wh
 
 **`-liveBooking`** · `ios/SmarterDog/SmarterDogApp.swift`
 
-Native launch argument. Absent unless supplied. Inspect the DEBUG branch, sample route or sandbox provider in this source.
+**Gated** · DEBUG only. Absent by default. Requires the LiveBookingGuard.isStaging check and test credentials in ios/SmarterDog/LiveBookingDebug.swift. Staff Today also needs a staff profile. This is not a sample mode.
 
 ### LAUNCH0002
 
 **`-liveStaffToday`** · `ios/SmarterDog/SmarterDogApp.swift`
 
-Native launch argument. Absent unless supplied. Inspect the DEBUG branch, sample route or sandbox provider in this source.
+**Gated** · DEBUG only. Absent by default. Requires the LiveBookingGuard.isStaging check and test credentials in ios/SmarterDog/LiveBookingDebug.swift. Staff Today also needs a staff profile. This is not a sample mode.
 
 ### LAUNCH0003
 
 **`-sampleBookGroom`** · `ios/SmarterDog/SmarterDogApp.swift`
 
-Native launch argument. Absent unless supplied. Inspect the DEBUG branch, sample route or sandbox provider in this source.
+**Gated** · DEBUG only. Absent by default. Local sample scene for group groom selection. The first matching sample branch takes precedence.
 
 ### LAUNCH0004
 
 **`-sampleBooked`** · `ios/SmarterDog/SmarterDogApp.swift`
 
-Native launch argument. Absent unless supplied. Inspect the DEBUG branch, sample route or sandbox provider in this source.
+**Gated** · DEBUG only. Absent by default. Local sample scene for one saved booking. The first matching sample branch takes precedence.
 
 ### LAUNCH0005
 
 **`-sampleBookedGroup`** · `ios/SmarterDog/SmarterDogApp.swift`
 
-Native launch argument. Absent unless supplied. Inspect the DEBUG branch, sample route or sandbox provider in this source.
+**Gated** · DEBUG only. Absent by default. Local sample scene for a saved group. The first matching sample branch takes precedence.
 
 ### LAUNCH0006
 
 **`-sampleBooking`** · `ios/SmarterDog/SmarterDogApp.swift`
 
-Native launch argument. Absent unless supplied. Inspect the DEBUG branch, sample route or sandbox provider in this source.
+**Gated** · DEBUG only. Absent by default. Local sample scene for the booking wizard. The first matching sample branch takes precedence.
 
 ### LAUNCH0007
 
 **`-sampleCancellation`** · `ios/SmarterDog/SmarterDogApp.swift`
 
-Native launch argument. Absent unless supplied. Inspect the DEBUG branch, sample route or sandbox provider in this source.
+**Gated** · DEBUG only. Absent by default. Local sample scene for the cancellation flow. The first matching sample branch takes precedence.
 
 ### LAUNCH0008
 
 **`-sampleHome`** · `ios/SmarterDog/SmarterDogApp.swift`
 
-Native launch argument. Absent unless supplied. Inspect the DEBUG branch, sample route or sandbox provider in this source.
+**Gated** · DEBUG only. Absent by default. Local sample scene for customer home. The first matching sample branch takes precedence.
 
 ### LAUNCH0009
 
 **`-samplePreset`** · `ios/SmarterDog/SmarterDogApp.swift`
 
-Native launch argument. Absent unless supplied. Inspect the DEBUG branch, sample route or sandbox provider in this source.
+**Gated** · DEBUG only. Absent by default. Select pick, times or together within the sample booking journey.
 
 ### LAUNCH0010
 
 **`-sampleStaffDiary`** · `ios/SmarterDog/SmarterDogApp.swift`
 
-Native launch argument. Absent unless supplied. Inspect the DEBUG branch, sample route or sandbox provider in this source.
+**Gated** · DEBUG only. Absent by default. Local sample scene for the staff diary. The first matching sample branch takes precedence.
 
 ### LAUNCH0011
 
 **`-sampleStaffToday`** · `ios/SmarterDog/SmarterDogApp.swift`
 
-Native launch argument. Absent unless supplied. Inspect the DEBUG branch, sample route or sandbox provider in this source.
+**Gated** · DEBUG only. Absent by default. Local sample scene for staff Today. The first matching sample branch takes precedence.
 
 ### LAUNCH0012
 
 **`-sandboxDeclined`** · `ios/SmarterDog/DepositCardForm.swift`
 
-Native launch argument. Absent unless supplied. Inspect the DEBUG branch, sample route or sandbox provider in this source.
+**Gated** · DEBUG only. Absent by default. With sandbox deposits selected, return the simulated decline token instead of the accepted one.
 
 ### LAUNCH0013
 
 **`-sandboxDeposits`** · `ios/SmarterDog/DepositPayment.swift`
 
-Native launch argument. Absent unless supplied. Inspect the DEBUG branch, sample route or sandbox provider in this source.
+**Gated** · DEBUG only. Absent by default. Selects the sandbox token provider in ios/SmarterDog/DepositCardForm.swift. Release builds lack a card token provider.
 
 ### NATIVEFLAG0001
 

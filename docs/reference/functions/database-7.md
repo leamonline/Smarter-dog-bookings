@@ -17,7 +17,7 @@ Forward the authenticated customer's withdrawal with statement time to the inter
 Dormant · V1_ONLY_COMMANDS in src/security/bookingPolicyInactiveIsolation.test.ts checks for application callers in browser source. This test does not block runtime execution. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_visit_id uuid, p_idempotency_key uuid, p_reason text optional`. Result · `jsonb`.
 
-- Referenced by `src/supabase/rpc.ts`.
+- Referenced by `src/supabase/rpc.ts` · Wrapper candidates · `withdrawCustomerBookingVisit` · no other non-test browser reference located.
 - Direct SQL · no named application table operation matched.
 - Calls · [RPC0370](database-8.md#rpc0370) `smarter_dog_private.withdraw_customer_visit_dispatch`.
 - Failure indicators · no explicit error code located. Concurrency and retry evidence · `p_idempotency_key`. A lock alone gives no replay guarantee.
@@ -46,7 +46,7 @@ Inputs · `no declared arguments`. Result · `trigger`.
 
 Apply the deposit outcome where eligible. A returned outcome alone does not prove a row changed. Pending charges can defer forfeiture or refund. [Workflow](../workflows/money.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_booking_id uuid, p_status text, p_cause text, p_date date, p_slot text, p_at timestamptz`. Result · `text`.
 
 - Referenced by [RPC0005](database-1.md#rpc0005) · [RPC0250](database-5.md#rpc0250).
@@ -62,7 +62,7 @@ Inputs · `p_booking_id uuid, p_status text, p_cause text, p_date date, p_slot t
 
 Enforce the bounded disclosure window for customer availability queries. [Workflow](../workflows/availability.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_label text, p_start date, p_end date`. Result · `void`.
 
 - Referenced by [RPC0100](database-2.md#rpc0100) · [RPC0111](database-3.md#rpc0111) · [RPC0112](database-3.md#rpc0112).
@@ -78,7 +78,7 @@ Inputs · `p_label text, p_start date, p_end date`. Result · `void`.
 
 Attach a pending or completed carry for the same dog in the same transaction. Return the payment identifier or null. [Workflow](../workflows/money.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_new_booking_id uuid`. Result · `uuid`.
 
 - Referenced by [RPC0011](database-1.md#rpc0011).
@@ -126,7 +126,7 @@ Inputs · `p_visit_id uuid`. Result · `void`.
 
 Build a blocked response with empty booking identifiers and any reason or context. [Workflow](../workflows/booking.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
+Dormant · internal visit command path. See V1_ONLY_COMMANDS in src/security/bookingPolicyInactiveIsolation.test.ts and the unset effective date. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_reason text, p_visit_id uuid optional, p_deadline timestamptz optional, p_staff_alert_key text optional`. Result · `jsonb`.
 
 - Referenced by [RPC0008](database-1.md#rpc0008) · [RPC0030](database-1.md#rpc0030) · [RPC0072](database-2.md#rpc0072) · [RPC0074](database-2.md#rpc0074) · [RPC0161](database-4.md#rpc0161) · [RPC0189](database-4.md#rpc0189) · [RPC0203](database-5.md#rpc0203) · [RPC0205](database-5.md#rpc0205) · [RPC0208](database-5.md#rpc0208) · [RPC0218](database-5.md#rpc0218) · [RPC0228](database-5.md#rpc0228) · [RPC0242](database-5.md#rpc0242) · [RPC0247](database-5.md#rpc0247) · [RPC0249](database-5.md#rpc0249) · [RPC0291](database-6.md#rpc0291) · [RPC0300](database-6.md#rpc0300) · [RPC0312](database-7.md#rpc0312) · [RPC0370](database-8.md#rpc0370).
@@ -142,7 +142,7 @@ Inputs · `p_reason text, p_visit_id uuid optional, p_deadline timestamptz optio
 
 Calculate the indicative service price in pence. [Workflow](../workflows/money.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_service text, p_size text`. Result · `integer`.
 
 - Referenced by `public.booking_visit_bill_summary`.
@@ -222,7 +222,7 @@ Inputs · `p_visit_id uuid, p_expected_revision integer, p_idempotency_key uuid,
 
 Resolve the cancellation notice interval. [Workflow](../workflows/changes.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `no declared arguments`. Result · `numeric`.
 
 - Referenced by [RPC0062](database-2.md#rpc0062) · [RPC0353](database-8.md#rpc0353).
@@ -302,7 +302,7 @@ Inputs · `no declared arguments`. Result · `trigger`.
 
 Close outstanding change requests when their underlying visit changes. [Workflow](../workflows/changes.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Dormant · internal visit command path. See V1_ONLY_COMMANDS in src/security/bookingPolicyInactiveIsolation.test.ts and the unset effective date. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_visit_id uuid, p_except_request_id uuid optional`. Result · `void`.
 
 - Referenced by [RPC0074](database-2.md#rpc0074) · [RPC0208](database-5.md#rpc0208) · [RPC0312](database-7.md#rpc0312) · [RPC0313](database-7.md#rpc0313) · [RPC0358](database-8.md#rpc0358) · [RPC0370](database-8.md#rpc0370).
@@ -318,7 +318,7 @@ Inputs · `p_visit_id uuid, p_except_request_id uuid optional`. Result · `void`
 
 Confirm a visit, replay prior confirmation or return a review requirement for a started visit outside the retrospective branch. [Workflow](../workflows/booking.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
+Dormant · internal visit command path. See V1_ONLY_COMMANDS in src/security/bookingPolicyInactiveIsolation.test.ts and the unset effective date. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
 Inputs · `p_visit_id uuid, p_branch text, p_at timestamptz, p_actor_scope text, p_reason text optional, p_attendance_evidence_id uuid optional, p_service_evidence_ids uuid[] optional`. Result · `jsonb`.
 
 - Referenced by [RPC0008](database-1.md#rpc0008) · [RPC0208](database-5.md#rpc0208) · [RPC0291](database-6.md#rpc0291).
@@ -350,7 +350,7 @@ Inputs · `p_bookings jsonb, p_booking_date date, p_human_id uuid, p_idempotency
 
 Create the staff visit under the newer policy rules. [Workflow](../workflows/booking.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
+Dormant · internal visit command path. See V1_ONLY_COMMANDS in src/security/bookingPolicyInactiveIsolation.test.ts and the unset effective date. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
 Inputs · `p_human_id uuid, p_date date, p_at timestamptz, p_source text, p_notice_method text optional`. Result · `uuid`.
 
 - Referenced by [RPC0321](database-7.md#rpc0321).
@@ -398,7 +398,7 @@ Inputs · `p_quality text`. Result · `text`.
 
 Compare a proposed destination with the stored change evidence. [Workflow](../workflows/changes.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_booking_date date, p_slot_assignments jsonb`. Result · `text`.
 
 - Referenced by [RPC0219](database-5.md#rpc0219) · [RPC0352](database-8.md#rpc0352).
@@ -414,7 +414,7 @@ Inputs · `p_booking_date date, p_slot_assignments jsonb`. Result · `text`.
 
 Fingerprint the diary used by the closure preview so activation can detect drift. [Workflow](../workflows/exceptions.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Gated · emergency feature switches default off for the initiating browser and delivery routes. See the linked emergency workflow. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_closure_date date, p_replacement_dates date[] optional`. Result · `text`.
 
 - Referenced by [RPC0001](database-1.md#rpc0001) · [RPC0190](database-4.md#rpc0190).
@@ -430,7 +430,7 @@ Inputs · `p_closure_date date, p_replacement_dates date[] optional`. Result · 
 
 Create follow-up work for an emergency rebooking. [Workflow](../workflows/exceptions.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Gated · emergency feature switches default off for the initiating browser and delivery routes. See the linked emergency workflow. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_visit public.emergency_closure_visits, p_closure_date date, p_text text`. Result · `uuid`.
 
 - Referenced by [RPC0087](database-2.md#rpc0087) · [RPC0258](database-6.md#rpc0258).
@@ -446,7 +446,7 @@ Inputs · `p_visit public.emergency_closure_visits, p_closure_date date, p_text 
 
 Release replacement capacity once the closure meets its release conditions. [Workflow](../workflows/exceptions.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Gated · emergency feature switches default off for the initiating browser and delivery routes. See the linked emergency workflow. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_closure_id uuid, p_trigger text, p_actor_id uuid optional`. Result · `boolean`.
 
 - Referenced by [RPC0001](database-1.md#rpc0001) · [RPC0087](database-2.md#rpc0087) · [RPC0257](database-6.md#rpc0257) · [RPC0264](database-6.md#rpc0264).
@@ -590,7 +590,7 @@ Inputs · `no declared arguments`. Result · `trigger`.
 
 Check user, client, live grant, approval and required permission. A staff profile disqualifies the caller. [Workflow](../workflows/records.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
+Reachable · checks OAuth context at the database boundary. MCP tool access separately requires enabled server flags. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
 Inputs · `p_min_level text optional`. Result · `boolean`.
 
 - Referenced by [RPC0164](database-4.md#rpc0164) · [RPC0167](database-4.md#rpc0167) · [RPC0168](database-4.md#rpc0168).
@@ -606,7 +606,7 @@ Inputs · `p_min_level text optional`. Result · `boolean`.
 
 Resolve opening status for the holiday diary check. [Workflow](../workflows/availability.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
+Gated · emergency feature switches default off for the initiating browser and delivery routes. See the linked emergency workflow. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_date date, p_is_open boolean`. Result · `boolean`.
 
 - Referenced by [RPC0001](database-1.md#rpc0001) · [RPC0086](database-2.md#rpc0086) · [RPC0087](database-2.md#rpc0087) · [RPC0114](database-3.md#rpc0114) · [RPC0190](database-4.md#rpc0190) · [RPC0234](database-5.md#rpc0234) · [RPC0335](database-7.md#rpc0335).
@@ -638,7 +638,7 @@ Inputs · `p_visit_id uuid`. Result · `boolean`.
 
 Insert the underlying staff visit rows. [Workflow](../workflows/booking.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Dormant · internal visit command path. See V1_ONLY_COMMANDS in src/security/bookingPolicyInactiveIsolation.test.ts and the unset effective date. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_visit_id uuid, p_booking_date date, p_bookings jsonb`. Result · `uuid[]`.
 
 - Referenced by [RPC0321](database-7.md#rpc0321).
@@ -654,7 +654,7 @@ Inputs · `p_visit_id uuid, p_booking_date date, p_bookings jsonb`. Result · `u
 
 Resolve owner authority for the internal check. [Workflow](../workflows/records.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · `auth.jwt`, `auth.uid`.
+Partial · the linked administrative or backfill routine has no confirmed regular caller. Operator use is not determined. SQL security **definer**. Direct identity checks or context reads · `auth.jwt`, `auth.uid`.
 Inputs · `no declared arguments`. Result · `boolean`.
 
 - Referenced by [RPC0095](database-2.md#rpc0095) · [RPC0246](database-5.md#rpc0246) · [RPC0280](database-6.md#rpc0280).
@@ -670,7 +670,7 @@ Inputs · `no declared arguments`. Result · `boolean`.
 
 Validate the proposed booking terms address. [Workflow](../workflows/booking.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_url text`. Result · `boolean`.
 
 - Referenced by [RPC0347](database-7.md#rpc0347) · `public.booking_policy_settings` · `public.booking_terms_publication_versions`.
@@ -686,7 +686,7 @@ Inputs · `p_url text`. Result · `boolean`.
 
 Read the OAuth client identifier from the current session claims. [Workflow](../workflows/records.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **invoker**. Direct identity checks or context reads · `auth.jwt`.
+Reachable · checks OAuth context at the database boundary. MCP tool access separately requires enabled server flags. SQL security **invoker**. Direct identity checks or context reads · `auth.jwt`.
 Inputs · `no declared arguments`. Result · `text`.
 
 - Referenced by [RPC0164](database-4.md#rpc0164) · [RPC0165](database-4.md#rpc0165) · [RPC0167](database-4.md#rpc0167) · [RPC0168](database-4.md#rpc0168) · [RPC0169](database-4.md#rpc0169) · [RPC0170](database-4.md#rpc0170) · [RPC0337](database-7.md#rpc0337).
@@ -702,7 +702,7 @@ Inputs · `no declared arguments`. Result · `text`.
 
 Detect visit children that prevent the requested human merge. [Workflow](../workflows/records.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_loser uuid`. Result · `boolean`.
 
 - Referenced by [RPC0171](database-4.md#rpc0171).
@@ -718,7 +718,7 @@ Inputs · `p_loser uuid`. Result · `boolean`.
 
 Apply the move and queue notices. A matching replay needs an unchanged revision. Stale attempts raise 40001. [Workflow](../workflows/changes.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
+Gated · staff notice intents require VITE_STAFF_RESCHEDULE_NOTIFICATIONS_ENABLED, off by default. The delivery route is initially unset. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
 Inputs · `p_operation_id uuid, p_booking_id uuid, p_expected_revision integer, p_date date, p_slot text, p_capacity_override boolean optional`. Result · `integer`.
 
 - Referenced by [RPC0262](database-6.md#rpc0262).
@@ -734,7 +734,7 @@ Inputs · `p_operation_id uuid, p_booking_id uuid, p_expected_revision integer, 
 
 Count the customer's qualifying no-show history. [Workflow](../workflows/changes.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_human_id uuid`. Result · `integer`.
 
 - Referenced by [RPC0098](database-2.md#rpc0098) · [RPC0256](database-6.md#rpc0256).
@@ -750,7 +750,7 @@ Inputs · `p_human_id uuid`. Result · `integer`.
 
 Normalise the booking terms address. [Workflow](../workflows/booking.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_url text`. Result · `text`.
 
 - Referenced by [RPC0280](database-6.md#rpc0280).
@@ -766,7 +766,7 @@ Inputs · `p_url text`. Result · `text`.
 
 Resolve a single human from the current user ID. This lookup alone does not check approval or archive state. [Workflow](../workflows/records.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
 Inputs · `no declared arguments`. Result · `uuid`.
 
 - Referenced by [RPC0030](database-1.md#rpc0030) · [RPC0158](database-4.md#rpc0158) · [RPC0159](database-4.md#rpc0159) · [RPC0189](database-4.md#rpc0189) · [RPC0218](database-5.md#rpc0218) · [RPC0300](database-6.md#rpc0300) · [RPC0312](database-7.md#rpc0312) · [RPC0370](database-8.md#rpc0370).

@@ -14,10 +14,10 @@ For the visit dispatchers, replay_receipt looks up the caller scope, key and pay
 
 List visit backfill cases that need review. [Workflow](../workflows/records.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · `is_staff`.
+Dormant · a wrapper exists in src/supabase/rpc.ts but no ordinary application call to that wrapper was located. SQL security **definer**. Direct identity checks or context reads · `is_staff`.
 Inputs · `no declared arguments`. Result · `jsonb`.
 
-- Referenced by `src/supabase/rpc.ts`.
+- Referenced by `src/supabase/rpc.ts` · Wrapper candidates · `getBookingVisitBackfillReview` · no other non-test browser reference located.
 - Direct SQL · from `public.booking_visit_backfill_review`.
 - Calls · [RPC0142](database-3.md#rpc0142) `public.is_staff`.
 - Failure indicators · `42501`. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -46,10 +46,10 @@ Inputs · `p_from date, p_to date`. Result · `jsonb`.
 
 Compute the customer actions available for the requested visit. [Workflow](../workflows/changes.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
+Dormant · a wrapper exists in src/supabase/rpc.ts but no ordinary application call to that wrapper was located. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
 Inputs · `p_visit_id uuid`. Result · `jsonb`.
 
-- Referenced by `src/supabase/rpc.ts`.
+- Referenced by `src/supabase/rpc.ts` · Wrapper candidates · `getCustomerBookingVisitCapabilities` · no other non-test browser reference located.
 - Direct SQL · from `public.booking_visits` · join `public.humans`.
 - Calls · [RPC0287](database-6.md#rpc0287) `public.visit_actionability`.
 - Failure indicators · `P0001`. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -62,10 +62,10 @@ Inputs · `p_visit_id uuid`. Result · `jsonb`.
 
 Return the signed-in customer's available credit. [Workflow](../workflows/money.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
+Dormant · a wrapper exists in src/supabase/rpc.ts but no ordinary application call to that wrapper was located. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
 Inputs · `no declared arguments`. Result · `jsonb`.
 
-- Referenced by `src/supabase/rpc.ts`.
+- Referenced by `src/supabase/rpc.ts` · Wrapper candidates · `getCustomerCreditBalance` · no other non-test browser reference located.
 - Direct SQL · from `public.humans`.
 - Calls · [RPC0065](database-2.md#rpc0065) `public.customer_credit_balance`.
 - Failure indicators · `P0001`. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -78,10 +78,10 @@ Inputs · `no declared arguments`. Result · `jsonb`.
 
 Derive grooming intervals from dog history. [Workflow](../workflows/records.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **invoker**. Direct identity checks or context reads · `is_staff`.
+Reachable · application or service path with the stated role and record requirements. SQL security **invoker**. Direct identity checks or context reads · `is_staff`.
 Inputs · `no declared arguments`. Result · `table ( dog_id uuid, visit_count int, median_interval_days numeric, last_groomed_date date, first_groomed_date date, last_service text )`.
 
-- Referenced by `src/supabase/rpc.ts`.
+- Referenced by `src/supabase/rpc.ts` · Wrapper candidates · `getDogGroomingIntervals` · `src/hooks/useRetentionData.ts`.
 - Direct SQL · from `public.bookings`.
 - Calls · [RPC0142](database-3.md#rpc0142) `public.is_staff`.
 - Failure indicators · `42501`. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -97,7 +97,7 @@ Assemble staff progress and unresolved work for an emergency closure. [Workflow]
 Gated · emergency workflow. VITE_EMERGENCY_REBOOKING_ENABLED for browser controls and EMERGENCY_REBOOKING_ENABLED for the invitation route default off. Direct SQL authority is separate. SQL security **definer**. Direct identity checks or context reads · `is_staff`.
 Inputs · `p_closure_id uuid optional, p_closure_date date optional`. Result · `jsonb`.
 
-- Referenced by `src/supabase/repositories/emergencyRebookingRepo.ts`.
+- Referenced by `src/supabase/repositories/emergencyRebookingRepo.ts` · Wrapper candidates · `getEmergencyClosureDashboard` · `src/supabase/hooks/useEmergencyRebooking.ts`.
 - Direct SQL · from `public.emergency_closure_events`, `public.emergency_closure_reservations`, `public.emergency_closure_visits`, `public.emergency_closures`, `smarter_dog_private.emergency_rebooking_invitations`, `smarter_dog_private.emergency_rebooking_notifications` · join `public.humans`. Other effects or returns · `return null`.
 - Calls · [RPC0142](database-3.md#rpc0142) `public.is_staff`.
 - Failure indicators · `42501`. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -113,7 +113,7 @@ List same-day starts that survive the immediate booking checks. [Workflow](../wo
 Reachable · invoked in the linked workflow subject to the caller and data checks below. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `no declared arguments`. Result · `table (setting_date date, slot text)`.
 
-- Referenced by `ios/SmarterDog/SupabaseBookingClient.swift`, `mcp/customerTools.ts`, `src/supabase/client.type-contract.ts`, `src/supabase/rpc.ts`, `supabase/functions/whatsapp-flow-endpoint/db.ts`.
+- Referenced by `ios/SmarterDog/SupabaseBookingClient.swift`, `mcp/customerTools.ts`, `src/supabase/client.type-contract.ts`, `src/supabase/rpc.ts`, `supabase/functions/whatsapp-flow-endpoint/db.ts` · Wrapper candidates · `getImmediateSlots` · `src/supabase/client.type-contract.ts`, `src/supabase/repositories/bookingsRepo.ts`.
 - Direct SQL · from `public.day_settings`, `public.emergency_closure_reservations`.
 - Calls · [RPC0003](database-1.md#rpc0003) `public.active_slots_for`.
 - Failure indicators · no explicit error code located. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -177,7 +177,7 @@ Return occupancy over a bounded date range. [Workflow](../workflows/availability
 Reachable · invoked in the linked workflow subject to the caller and data checks below. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_from date, p_to date`. Result · `table(booking_date date, slot text, size text)`.
 
-- Referenced by `ios/SmarterDog/SupabaseBookingClient.swift`, `src/components/customer/booking/DateSelection.tsx`, `src/supabase/rpc.ts`.
+- Referenced by `ios/SmarterDog/SupabaseBookingClient.swift`, `src/components/customer/booking/DateSelection.tsx`, `src/supabase/rpc.ts` · Wrapper candidates · `getOccupancyRange` · `src/supabase/repositories/bookingsRepo.ts`.
 - Direct SQL · from `public.bookings`.
 - Calls · [RPC0015](database-1.md#rpc0015) `public.booking_occupies_seat` · [RPC0017](database-1.md#rpc0017) `public.booking_policy_runtime` · [RPC0304](database-7.md#rpc0304) `smarter_dog_private.assert_customer_range`.
 - Failure indicators · exception without an extracted code. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -193,7 +193,7 @@ Resolve opening days and dated exceptions for the requested range. [Workflow](..
 Reachable · invoked in the linked workflow subject to the caller and data checks below. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_start date, p_end date`. Result · `table(setting_date date, is_open boolean)`.
 
-- Referenced by `ios/SmarterDog/SupabaseBookingClient.swift`, `mcp/customerTools.ts`, `src/components/customer/booking/DateSelection.tsx`, `src/supabase/rpc.ts`.
+- Referenced by `ios/SmarterDog/SupabaseBookingClient.swift`, `mcp/customerTools.ts`, `src/components/customer/booking/DateSelection.tsx`, `src/supabase/rpc.ts` · Wrapper candidates · `getOpenDays` · `src/supabase/hooks/useCustomerAvailability.ts`.
 - Direct SQL · from `public.day_settings`, `public.emergency_closure_reservations`.
 - Calls · [RPC0017](database-1.md#rpc0017) `public.booking_policy_runtime` · [RPC0304](database-7.md#rpc0304) `smarter_dog_private.assert_customer_range`.
 - Failure indicators · exception without an extracted code. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -209,7 +209,7 @@ Obtain a scoped calendar subscription token. Treat the result as a credential. [
 Reachable · invoked in the linked workflow subject to the caller and data checks below. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
 Inputs · `p_feed_type text`. Result · `text`.
 
-- Referenced by `src/supabase/rpc.ts`.
+- Referenced by `src/supabase/rpc.ts` · Wrapper candidates · `getOrCreateCalendarFeedToken` · `src/supabase/hooks/calendarFeedActions.ts`.
 - Direct SQL · from `public.calendar_feed_tokens`, `public.humans` · insert into `public.calendar_feed_tokens`.
 - Calls · [RPC0142](database-3.md#rpc0142) `public.is_staff`.
 - Failure indicators · exception without an extracted code. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -305,7 +305,7 @@ Calculate occupancy for the requested slot. [Workflow](../workflows/availability
 Reachable · invoked in the linked workflow subject to the caller and data checks below. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_date date`. Result · `table(slot text, size text)`.
 
-- Referenced by `mcp/customerTools.ts`, `src/supabase/rpc.ts`.
+- Referenced by `mcp/customerTools.ts`, `src/supabase/rpc.ts` · Wrapper candidates · `getSlotOccupancy` · `src/supabase/repositories/bookingsRepo.ts`.
 - Direct SQL · from `public.bookings`.
 - Calls · [RPC0015](database-1.md#rpc0015) `public.booking_occupies_seat`.
 - Failure indicators · exception without an extracted code. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -334,10 +334,10 @@ Inputs · `p_from date, p_to date`. Result · `table (booking_date date, slot te
 
 Inspect credit for a customer under staff authority. [Workflow](../workflows/money.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · `is_staff`.
+Dormant · a wrapper exists in src/supabase/rpc.ts but no ordinary application call to that wrapper was located. SQL security **definer**. Direct identity checks or context reads · `is_staff`.
 Inputs · `p_human_id uuid`. Result · `jsonb`.
 
-- Referenced by `src/supabase/rpc.ts`.
+- Referenced by `src/supabase/rpc.ts` · Wrapper candidates · `getStaffCustomerCreditBalance` · no other non-test browser reference located.
 - Direct SQL · no named application table operation matched.
 - Calls · [RPC0065](database-2.md#rpc0065) `public.customer_credit_balance` · [RPC0142](database-3.md#rpc0142) `public.is_staff`.
 - Failure indicators · `42501`. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -350,10 +350,10 @@ Inputs · `p_human_id uuid`. Result · `jsonb`.
 
 Read holiday records for staff administration. [Workflow](../workflows/availability.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · `is_staff`.
+Reachable · application or service path with the stated role and record requirements. SQL security **definer**. Direct identity checks or context reads · `is_staff`.
 Inputs · `no declared arguments`. Result · `setof public.salon_holidays`.
 
-- Referenced by `src/supabase/holidays.ts`, `src/supabase/repositories/inboxWorkingSchedule.ts`.
+- Referenced by `src/supabase/holidays.ts`, `src/supabase/repositories/inboxWorkingSchedule.ts` · Wrapper candidates · `fetchInboxWorkingSchedule` · `src/supabase/hooks/useInboxWaitingTimes.ts`.
 - Direct SQL · from `public.salon_holidays`.
 - Calls · [RPC0142](database-3.md#rpc0142) `public.is_staff`.
 - Failure indicators · `42501`. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -366,7 +366,7 @@ Inputs · `no declared arguments`. Result · `setof public.salon_holidays`.
 
 Resolve the configured service address for internal calls. [Workflow](../workflows/operations.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `no declared arguments`. Result · `text`.
 
 - Referenced by [CRON0001](jobs.md#cron0001) · [CRON0002](jobs.md#cron0002) · [CRON0003](jobs.md#cron0003) · [CRON0004](jobs.md#cron0004) · [CRON0006](jobs.md#cron0006) · [CRON0011](jobs.md#cron0011) · [CRON0012](jobs.md#cron0012) · [CRON0013](jobs.md#cron0013) · [CRON0014](jobs.md#cron0014) · [CRON0015](jobs.md#cron0015) · [CRON0016](jobs.md#cron0016) · [CRON0017](jobs.md#cron0017) · [CRON0019](jobs.md#cron0019) · [RPC0080](database-2.md#rpc0080) · [RPC0173](database-4.md#rpc0173) · [RPC0174](database-4.md#rpc0174) · [RPC0175](database-4.md#rpc0175) · [RPC0176](database-4.md#rpc0176) · [RPC0177](database-4.md#rpc0177) · [RPC0178](database-4.md#rpc0178) · [RPC0179](database-4.md#rpc0179) · [RPC0180](database-4.md#rpc0180) · [RPC0181](database-4.md#rpc0181).
@@ -382,7 +382,7 @@ Inputs · `no declared arguments`. Result · `text`.
 
 Resolve the server credential used for internal webhook requests. Never log the result. [Workflow](../workflows/operations.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `no declared arguments`. Result · `text`.
 
 - Referenced by [CRON0001](jobs.md#cron0001) · [CRON0002](jobs.md#cron0002) · [CRON0003](jobs.md#cron0003) · [CRON0004](jobs.md#cron0004) · [CRON0006](jobs.md#cron0006) · [CRON0011](jobs.md#cron0011) · [CRON0012](jobs.md#cron0012) · [CRON0013](jobs.md#cron0013) · [CRON0014](jobs.md#cron0014) · [CRON0015](jobs.md#cron0015) · [CRON0016](jobs.md#cron0016) · [CRON0017](jobs.md#cron0017) · [CRON0019](jobs.md#cron0019) · [RPC0080](database-2.md#rpc0080) · [RPC0173](database-4.md#rpc0173) · [RPC0174](database-4.md#rpc0174) · [RPC0175](database-4.md#rpc0175) · [RPC0176](database-4.md#rpc0176) · [RPC0177](database-4.md#rpc0177) · [RPC0178](database-4.md#rpc0178) · [RPC0179](database-4.md#rpc0179) · [RPC0180](database-4.md#rpc0180) · [RPC0181](database-4.md#rpc0181).
@@ -718,7 +718,7 @@ Inputs · `p_slot text`. Result · `boolean`.
 
 Calculate the applicable change deadline for an older visit. [Workflow](../workflows/changes.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_date date, p_slot text`. Result · `timestamptz`.
 
 - Referenced by [RPC0004](database-1.md#rpc0004) · [RPC0198](database-4.md#rpc0198).
@@ -734,7 +734,7 @@ Inputs · `p_date date, p_slot text`. Result · `timestamptz`.
 
 Fingerprint the legacy money state used to detect stale reconciliation. [Workflow](../workflows/money.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Partial · the linked administrative or backfill routine has no confirmed regular caller. Operator use is not determined. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_visit_id uuid`. Result · `text`.
 
 - Referenced by [RPC0191](database-4.md#rpc0191) · [RPC0206](database-5.md#rpc0206).
@@ -750,10 +750,10 @@ Inputs · `p_visit_id uuid`. Result · `text`.
 
 Attach the signed-in customer to the corresponding human record. [Workflow](../workflows/customers.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
+Reachable · application or service path with the stated role and record requirements. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
 Inputs · `no declared arguments`. Result · `TABLE ( id uuid, name text, surname text, phone text, sms boolean, whatsapp boolean, email text, fb text, insta text, tiktok text, address text, customer_user_id uuid, has_password boolean )`.
 
-- Referenced by `ios/SmarterDog/SupabaseSessionClient.swift`, `mcp/consentPage.ts`, `src/supabase/hooks/useCustomerAuth.ts`, `src/supabase/rpc.ts`.
+- Referenced by `ios/SmarterDog/SupabaseSessionClient.swift`, `mcp/consentPage.ts`, `src/supabase/hooks/useCustomerAuth.ts`, `src/supabase/rpc.ts` · Wrapper candidates · `linkCustomerToHuman` · `src/supabase/hooks/useCustomerAuth.ts`.
 - Direct SQL · from `auth.users`, `public.humans` · update `public.humans`.
 - Calls · no further repository routine identified.
 - Failure indicators · `28000`, `no_verified_phone`, `not_authenticated`. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -769,7 +769,7 @@ Resolve a pending signup by linking it to the existing record and approving the 
 Reachable · invoked in the linked workflow subject to the caller and data checks below. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
 Inputs · `p_existing uuid, p_pending uuid`. Result · `void`.
 
-- Referenced by `src/supabase/rpc.ts`.
+- Referenced by `src/supabase/rpc.ts` · Wrapper candidates · `linkPendingSignup` · `src/components/layout/StaffModals.jsx`, `src/supabase/hooks/humans/useHumanLifecycle.ts`, `src/supabase/hooks/useHumans.ts`.
 - Direct SQL · from `public.humans` · update `public.humans`, `public.salon_todos`.
 - Calls · [RPC0142](database-3.md#rpc0142) `public.is_staff` · [RPC0171](database-4.md#rpc0171) `public.merge_humans`.
 - Failure indicators · `22023`, `42501`, `42704`. Concurrency and retry evidence · `for update`. A lock alone gives no replay guarantee.
@@ -785,7 +785,7 @@ List visits belonging to the customer. [Workflow](../workflows/booking.md)
 Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
 Inputs · `p_include_history boolean optional`. Result · `jsonb`.
 
-- Referenced by `src/supabase/repositories/bookingPolicyRepo.ts`.
+- Referenced by `src/supabase/repositories/bookingPolicyRepo.ts` · Wrapper candidates · `listCustomerBookingVisits` · no other non-test browser reference located.
 - Direct SQL · from `public.booking_change_destination_reservations`, `public.booking_change_requests`, `public.booking_deposit_money_reconciliations`, `public.booking_financial_ledger`, `public.booking_policy_settings`, `public.booking_service_prepayment_reconciliations`, `public.booking_visit_deposits`, `public.booking_visits`, `public.bookings`, `public.humans` · join `public.booking_deposit_bank_instruction_versions`, `public.booking_terms_publication_versions`, `public.booking_visit_deposits`, `public.dogs`.
 - Calls · [RPC0021](database-1.md#rpc0021) `public.booking_visit_data_quality` · [RPC0022](database-1.md#rpc0022) `public.booking_visit_malformed_children` · [RPC0287](database-6.md#rpc0287) `public.visit_actionability` · [RPC0323](database-7.md#rpc0323) `smarter_dog_private.customer_change_review_reason` · [RPC0324](database-7.md#rpc0324) `smarter_dog_private.customer_quality_note`.
 - Failure indicators · no explicit error code located. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
@@ -798,10 +798,10 @@ Inputs · `p_include_history boolean optional`. Result · `jsonb`.
 
 Return the customer's trusted contacts. [Workflow](../workflows/records.md)
 
-Partial · reference found. See caller gates before treating it as a user action. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
+Reachable · application or service path with the stated role and record requirements. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
 Inputs · `no declared arguments`. Result · `table ( id uuid, name text, surname text, phone text, relationship text )`.
 
-- Referenced by `src/supabase/rpc.ts`.
+- Referenced by `src/supabase/rpc.ts` · Wrapper candidates · `listCustomerTrustedContacts` · `src/supabase/hooks/useCustomerDashboardData.ts`.
 - Direct SQL · from `public.customer_trusted_contacts` · join `public.humans`.
 - Calls · no further repository routine identified.
 - Failure indicators · no explicit error code located. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.

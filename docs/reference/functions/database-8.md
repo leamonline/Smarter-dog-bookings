@@ -14,7 +14,7 @@ For the visit dispatchers, replay_receipt looks up the caller scope, key and pay
 
 Queue the recipient intents for a staff reschedule. [Workflow](../workflows/changes.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
+Gated · staff notice intents require VITE_STAFF_RESCHEDULE_NOTIFICATIONS_ENABLED, off by default. The delivery route is initially unset. SQL security **definer**. Direct identity checks or context reads · `auth.uid`.
 Inputs · `p_operation_id uuid, p_before public.bookings[], p_after public.bookings[]`. Result · `void`.
 
 - Referenced by [RPC0262](database-6.md#rpc0262).
@@ -94,7 +94,7 @@ Inputs · `no declared arguments`. Result · `integer`.
 
 Read a command receipt. Missing key raises 22023, no row returns null, a mismatched hash raises P0001 and a match returns the stored response. [Workflow](../workflows/booking.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Dormant · internal visit command path. See V1_ONLY_COMMANDS in src/security/bookingPolicyInactiveIsolation.test.ts and the unset effective date. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_scope text, p_key uuid, p_request_hash text`. Result · `jsonb`.
 
 - Referenced by [RPC0008](database-1.md#rpc0008) · [RPC0030](database-1.md#rpc0030) · [RPC0072](database-2.md#rpc0072) · [RPC0074](database-2.md#rpc0074) · [RPC0203](database-5.md#rpc0203) · [RPC0205](database-5.md#rpc0205) · [RPC0208](database-5.md#rpc0208) · [RPC0218](database-5.md#rpc0218) · [RPC0228](database-5.md#rpc0228) · [RPC0242](database-5.md#rpc0242) · [RPC0247](database-5.md#rpc0247) · [RPC0249](database-5.md#rpc0249) · [RPC0291](database-6.md#rpc0291) · [RPC0300](database-6.md#rpc0300) · [RPC0312](database-7.md#rpc0312) · [RPC0313](database-7.md#rpc0313) · [RPC0321](database-7.md#rpc0321) · [RPC0358](database-8.md#rpc0358) · [RPC0366](database-8.md#rpc0366) · [RPC0370](database-8.md#rpc0370).
@@ -142,7 +142,7 @@ Inputs · `p_visit_id uuid, p_expected_revision integer, p_booking_date date, p_
 
 Map no-show to forfeiture, reschedule cancellation to pending carry and other cancellation to refund due. Otherwise return null. [Workflow](../workflows/money.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_status text, p_cause text, p_date date, p_slot text, p_at timestamptz`. Result · `text`.
 
 - Referenced by [RPC0303](database-7.md#rpc0303).
@@ -158,7 +158,7 @@ Inputs · `p_status text, p_cause text, p_date date, p_slot text, p_at timestamp
 
 Determine whether an earlier uncertain notice blocks a subsequent dispatch. [Workflow](../workflows/changes.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
+Gated · staff notice intents require VITE_STAFF_RESCHEDULE_NOTIFICATIONS_ENABLED, off by default. The delivery route is initially unset. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_operation smarter_dog_private.staff_reschedule_operations, p_recipient_id uuid`. Result · `boolean`.
 
 - Referenced by [RPC0261](database-6.md#rpc0261).
@@ -174,7 +174,7 @@ Inputs · `p_operation smarter_dog_private.staff_reschedule_operations, p_recipi
 
 Classify the SMS failure for a staff move. [Workflow](../workflows/changes.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
+Gated · staff notice intents require VITE_STAFF_RESCHEDULE_NOTIFICATIONS_ENABLED, off by default. The delivery route is initially unset. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
 Inputs · `intent smarter_dog_private.staff_reschedule_intents`. Result · `text`.
 
 - Referenced by [RPC0263](database-6.md#rpc0263).
@@ -190,7 +190,7 @@ Inputs · `intent smarter_dog_private.staff_reschedule_intents`. Result · `text
 
 Construct the staff response with booking identifiers, revision and detail. [Workflow](../workflows/booking.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Dormant · internal visit command path. See V1_ONLY_COMMANDS in src/security/bookingPolicyInactiveIsolation.test.ts and the unset effective date. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_visit_id uuid, p_outcome text, p_replacement_visit_id uuid optional, p_detail jsonb optional`. Result · `jsonb`.
 
 - Referenced by [RPC0313](database-7.md#rpc0313) · [RPC0321](database-7.md#rpc0321) · [RPC0358](database-8.md#rpc0358) · [RPC0366](database-8.md#rpc0366).
@@ -222,7 +222,7 @@ Inputs · `no declared arguments`. Result · `trigger`.
 
 Insert the command response once. A conflicting insert returns null and does not fetch the winning receipt. [Workflow](../workflows/booking.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Dormant · internal visit command path. See V1_ONLY_COMMANDS in src/security/bookingPolicyInactiveIsolation.test.ts and the unset effective date. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_scope text, p_key uuid, p_request_hash text, p_response jsonb`. Result · `jsonb`.
 
 - Referenced by [RPC0008](database-1.md#rpc0008) · [RPC0030](database-1.md#rpc0030) · [RPC0072](database-2.md#rpc0072) · [RPC0074](database-2.md#rpc0074) · [RPC0203](database-5.md#rpc0203) · [RPC0205](database-5.md#rpc0205) · [RPC0208](database-5.md#rpc0208) · [RPC0218](database-5.md#rpc0218) · [RPC0228](database-5.md#rpc0228) · [RPC0242](database-5.md#rpc0242) · [RPC0247](database-5.md#rpc0247) · [RPC0249](database-5.md#rpc0249) · [RPC0291](database-6.md#rpc0291) · [RPC0300](database-6.md#rpc0300) · [RPC0312](database-7.md#rpc0312) · [RPC0313](database-7.md#rpc0313) · [RPC0321](database-7.md#rpc0321) · [RPC0358](database-8.md#rpc0358) · [RPC0366](database-8.md#rpc0366) · [RPC0370](database-8.md#rpc0370).
@@ -238,7 +238,7 @@ Inputs · `p_scope text, p_key uuid, p_request_hash text, p_response jsonb`. Res
 
 Reverse an individual move by its original actor. Check the revision, handle pending notices and queue corrections for sent ones. [Workflow](../workflows/changes.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
+Gated · staff notice intents require VITE_STAFF_RESCHEDULE_NOTIFICATIONS_ENABLED, off by default. The delivery route is initially unset. SQL security **definer**. Direct identity checks or context reads · `auth.uid`, `is_staff`.
 Inputs · `p_operation_id uuid`. Result · `integer`.
 
 - Referenced by [RPC0262](database-6.md#rpc0262).
@@ -270,7 +270,7 @@ Inputs · `p_visit_id uuid, p_expected_revision integer, p_changes jsonb, p_idem
 
 Fingerprint the visit for a stale-state check. [Workflow](../workflows/booking.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Dormant · internal visit command path. See V1_ONLY_COMMANDS in src/security/bookingPolicyInactiveIsolation.test.ts and the unset effective date. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_visit_id uuid`. Result · `text`.
 
 - Referenced by [RPC0189](database-4.md#rpc0189) · [RPC0312](database-7.md#rpc0312).
@@ -286,7 +286,7 @@ Inputs · `p_visit_id uuid`. Result · `text`.
 
 Assemble customer timing, terms and money information. Payment instructions require an awaiting-payment state and instruction identifier. [Workflow](../workflows/booking.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Dormant · internal visit command path. See V1_ONLY_COMMANDS in src/security/bookingPolicyInactiveIsolation.test.ts and the unset effective date. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `p_visit_id uuid, p_outcome text, p_replacement_visit_id uuid optional, p_money_outcome jsonb optional, p_outcome_key text optional`. Result · `jsonb`.
 
 - Referenced by [RPC0008](database-1.md#rpc0008) · [RPC0074](database-2.md#rpc0074) · [RPC0208](database-5.md#rpc0208) · [RPC0228](database-5.md#rpc0228) · [RPC0291](database-6.md#rpc0291) · [RPC0300](database-6.md#rpc0300) · [RPC0312](database-7.md#rpc0312) · [RPC0370](database-8.md#rpc0370).
@@ -302,7 +302,7 @@ Inputs · `p_visit_id uuid, p_outcome text, p_replacement_visit_id uuid optional
 
 Fingerprint bookings, date overrides, daily cap and the latest active offer expiry to detect a changed waitlist state. This value is not a seat count. [Workflow](../workflows/exceptions.md)
 
-Partial · internal dependency. Reachability depends on the calling branch. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
+Reachable · internal operation through the referenced SQL path, subject to its caller checks. SQL security **definer**. Direct identity checks or context reads · none identified in this body.
 Inputs · `day_date date`. Result · `text`.
 
 - Referenced by [RPC0182](database-4.md#rpc0182) · [RPC0316](database-7.md#rpc0316).

@@ -132,7 +132,7 @@ for p in paths:
  if p.startswith('mcp/'):
   for n in allrx(r'registerTool\(\s*"(\w+)"',s):add('TOOL',n,p)
  if p.startswith('ios/') and f.suffix=='.swift':
-  for nc in re.findall(r'(?:struct|class|enum|actor|protocol)\s+(\w+Client)\b',s):add('SWIFT',nc,p)
+  for nc in re.findall(r'(?:struct|class|enum|actor|protocol)\s+(\w+(?:Client|Provider|Coordinator))\b',s):add('SWIFT',nc,p)
   for n in re.findall(r'(?:struct|class|enum|actor|protocol)\s+(\w+)[^{\n]*:\s*(?:SwiftUI\.)?(?:View|App|UIViewControllerRepresentable|UIViewRepresentable)\b',s):add('SWIFTUI',n,p)
   if re.search(r'(Client|Service|Delegate|Model|Engine|Config|Switch|Push|Auth|Flow|Session|Booking|Terminal)',b):add('SWIFT',f.stem,p)
   for m in re.finditer(r'(?m)^[ \t]*(?!(?:file)?private\b)(?:\w+[ \t]+)*func\s+(\w+)\s*(?:<.*?>)?\s*\(([^)]*)\)',s):
