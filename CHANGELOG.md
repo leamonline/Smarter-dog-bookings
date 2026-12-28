@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — website terms: late collection and photos
+
+- The public Terms no longer say a late collection may incur a fee, and say we only share photos of a dog with the owner's permission. Before, photos could be used unless the owner objected at check-in.
+
 ## Unreleased — puppy grooms for large dogs
 
 - Customers and staff can book a Puppy Groom for a large dog at £38, on the website, through the WhatsApp booking form and, from its next release, in the iPhone app. It was not offered at that size before.
