@@ -44,6 +44,13 @@ describe("HumanCardConfirmDialogs", () => {
     expect(h.onCancelDelete).toHaveBeenCalledTimes(1);
   });
 
+  it("delete: says history blocks it and offers Archive, without promising bookings go", () => {
+    renderDialogs({ pendingDelete: true });
+    expect(screen.getByText(/no booking or payment history/)).toBeInTheDocument();
+    expect(screen.getByText(/archive them instead/)).toBeInTheDocument();
+    expect(screen.queryByText(/bookings, photos all go too/)).not.toBeInTheDocument();
+  });
+
   it("archive: Archive vs Cancel", () => {
     const h = renderDialogs({ pendingArchive: true });
     expect(screen.getByText("Archive this person?")).toBeInTheDocument();
