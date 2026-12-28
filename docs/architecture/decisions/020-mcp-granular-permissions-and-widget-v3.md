@@ -1,13 +1,13 @@
 # ADR 020: Granular MCP customer permissions, PII-free audit log, per-client revocation and interactive Widget v3
 
-**Status:** Accepted (28 December 2026)
+**Status:** Deferred (28 December 2026 — superseded for current release by Owner Decision 10 on PR #1637 and Issue #1644)
 **Date:** 2026-12-28
 **Issue:** [#1588](https://github.com/leamonline/Smarter-dog-bookings/issues/1588)
 **Depends on:** [ADR 019](019-chatgpt-mcp-customer-oauth-and-isolation.md) (Accepted)
 **Related ADRs:** [ADR 001](001-postgresql-capacity-authority.md), [ADR 006](006-manual-target-verified-database-rollout.md), [ADR 007](007-customer-capacity-read-disclosure.md), [ADR 008](008-customer-facing-refusal-wording.md), [ADR 015](015-same-day-cancellation-is-a-no-show.md)
 **Plan:** [Staging ChatGPT authenticated booking](../../plans/active/2026-12-22-staging-chatgpt-authenticated-booking.md)
 
-> **Rollout gate:** Accepted by the owner on 28 December 2026. Stage 1's three MCP migrations are already applied and ledger-verified on production (`nlzhllhkigmsvrzduefz`, `production-apply-migrations` run `52114530832`, 27 December 2026). Stage 2B ships in its own follow-up PR with one consolidated append-only migration, full pgTAP + Widget v3 verification, and separate staging/production migration approval per [ADR 006](006-manual-target-verified-database-rollout.md). Staff MCP remains separate under **ADR 021**.
+> **Deferral notice:** Owner Decision 10 ([PR #1637 comment](https://github.com/leamonline/Smarter-dog-bookings/pull/1637#issuecomment-8165579986), 28 December 2026) and [Issue #1644](https://github.com/leamonline/Smarter-dog-bookings/issues/1644) narrowed customer MCP access for this release to **read-only** (public salon services, prices, opening hours, and availability, plus verified personal reads of the customer's own dogs and upcoming appointments; no bookings, reschedules, cancellations, payments, or profile edits). All Stage 2B write capabilities specified below (`create`/`update`/`cancel` grants, `mcp_discard_pending_action`/`discard_pending_action`, and interactive Widget v3 Confirm write buttons) are **out of scope and deferred**. Stage 1's three MCP migrations remain applied on production (`nlzhllhkigmsvrzduefz`, `production-apply-migrations` run `52114530832`, 27 December 2026). Any non-write items (such as PII-free audit logging or per-client revocation UI) require separate read-only scoping. Staff MCP remains separate under **ADR 021**.
 
 ## Context
 
@@ -132,5 +132,6 @@ Introduce `ui://smarter-dog/booking-widget-v3.html` as the canonical interactive
 
 ## Revisit when
 
-- Stage 2B has been live on production long enough to retire the legacy `permission_level` `'write'` alias in a clean contract migration.
+- The owner explicitly reopens customer MCP booking/write capabilities after [Issue #1644](https://github.com/leamonline/Smarter-dog-bookings/issues/1644) (read-only customer MCP) is completed and verified.
+- Non-write items from this record (PII-free audit log, direct-session `mcp_list_customer_grants()`, and per-client revocation UI) are scoped separately under a read-only release.
 - Staff MCP (`/api/mcp/staff`) is specified under **ADR 021** (starting read-only behind a separate staff OAuth client and grant ledger while keeping customer OAuth `is_staff() = false` invariant).

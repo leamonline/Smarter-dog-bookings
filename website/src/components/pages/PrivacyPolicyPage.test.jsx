@@ -23,10 +23,14 @@ describe('PrivacyPolicyPage', () => {
     const text = screen.getByRole('main').textContent;
     expect(text).toContain('completely optional');
     expect(text).toContain('smarterdog.co.uk/book');
+    expect(text).toContain('read-only access to your first name');
+    expect(text).toContain('AI assistants cannot book, reschedule, cancel, take payments, or edit your profile');
     expect(text).toContain('Staff records, private salon notes, passwords, SMS verification codes, and card details are never shared');
     expect(text).toContain("that provider's privacy policy");
     expect(text).toContain('/oauth/consent');
     expect(text).toContain('Technical server logs exclude customer names, phone numbers, email addresses, and dog details');
-    expect(text).toContain('short-lived booking confirmation tokens');
+    expect(text).toContain('Consent grants are kept only for access control until revoked or expired');
+    expect(text).not.toContain('confirmed-booking permissions');
+    expect(text).not.toContain('short-lived booking confirmation tokens');
   });
 });

@@ -140,11 +140,11 @@ const TermsPage = ({ onBookClick }) => {
             ]
         },
         {
-            title: "Optional AI Assistant Bookings",
+            title: "Optional AI Assistant Access",
             items: [
-                "Using an AI assistant (such as ChatGPT or another compatible assistant) to check times or manage appointments is completely optional; our online booking portal at smarterdog.co.uk/book remains available at any time.",
-                "Reviewing a booking, reschedule, or cancellation with an AI assistant does not hold a time slot; an appointment or change only takes effect after your explicit confirmation.",
-                "All salon policies — including deposits, same-day cancellation and no-show rules, dog eligibility, and opening hours — apply identically to bookings made through an AI assistant.",
+                "Using an AI assistant (such as ChatGPT or another compatible assistant) to view services, prices, opening hours, availability, your dogs, or upcoming appointments is completely optional; our online booking portal at smarterdog.co.uk/book remains available at any time.",
+                "Customer AI assistant access is read-only: an assistant cannot book, reschedule, or cancel appointments, take payments, or edit your account details.",
+                "Viewing available times through an AI assistant does not hold a slot. All bookings, reschedules, and cancellations must be completed through smarterdog.co.uk/book or directly with the salon under our standard policies.",
                 "You may disconnect an AI assistant at any time without affecting your existing appointments."
             ]
         }

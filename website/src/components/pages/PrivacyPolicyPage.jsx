@@ -198,7 +198,7 @@ const PrivacyPolicyPage = ({ onBookClick }) => {
                             <ul className="space-y-3">
                                 <li className="body-font text-lg leading-relaxed flex gap-3" style={{ color: colors.inkMuted }}>
                                     <span style={{ color: colors.inkMuted }}>•</span>
-                                    <span><strong>Scoped access and exclusions:</strong> When you connect an assistant with your explicit consent, it only receives the information needed for your chosen read or confirmed-booking permissions (your first name, your dogs' details, service guide prices, available slots, and upcoming bookings). Staff records, private salon notes, passwords, SMS verification codes, and card details are never shared.</span>
+                                    <span><strong>Read-only access and exclusions:</strong> When you connect an assistant with your explicit consent, it only receives read-only access to your first name, your dogs' details, service guide prices, opening hours, available slots, and upcoming appointments. AI assistants cannot book, reschedule, cancel, take payments, or edit your profile. Staff records, private salon notes, passwords, SMS verification codes, and card details are never shared.</span>
                                 </li>
                                 <li className="body-font text-lg leading-relaxed flex gap-3" style={{ color: colors.inkMuted }}>
                                     <span style={{ color: colors.inkMuted }}>•</span>
@@ -211,7 +211,7 @@ const PrivacyPolicyPage = ({ onBookClick }) => {
                                 </li>
                                 <li className="body-font text-lg leading-relaxed flex gap-3" style={{ color: colors.inkMuted }}>
                                     <span style={{ color: colors.inkMuted }}>•</span>
-                                    <span><strong>Logs and confirmation retention:</strong> Technical server logs exclude customer names, phone numbers, email addresses, and dog details. Consent grants and short-lived booking confirmation tokens are kept only for access control and duplicate-booking prevention until revoked or expired.</span>
+                                    <span><strong>Logs and grant retention:</strong> Technical server logs exclude customer names, phone numbers, email addresses, and dog details. Consent grants are kept only for access control until revoked or expired.</span>
                                 </li>
                             </ul>
                         </div>

@@ -205,7 +205,9 @@ describe("consentPageHandler & renderConsentPage", () => {
     expect(alt.html).toContain("data-denied-redirect-hosts=");
     expect(alt.html).toContain("data-client-labels=");
 
-    expect(html).toContain("Allow read access only");
+    expect(html).toContain("Allow read-only access");
+    expect(html).not.toContain("Allow reading & confirmed bookings");
+    expect(html).not.toContain('p_permission_level: "write"');
     expect(html).toContain("Disconnect AI assistant");
     expect(html).not.toContain("service_role");
     expect(html).not.toContain("ChatGPT");
@@ -323,10 +325,12 @@ describe("consentPageHandler & renderConsentPage", () => {
       },
     });
     await signIn();
-    const allowBtn = Array.from<HTMLButtonElement>(
+    const buttons = Array.from<HTMLButtonElement>(
       dom.window.document.querySelectorAll("button"),
-    ).find((b) =>
-      b.textContent?.includes("Allow reading & confirmed bookings"),
+    );
+    expect(buttons.map((b) => b.textContent)).toEqual(["Allow read-only access", "Decline"]);
+    const allowBtn = buttons.find((b) =>
+      b.textContent?.includes("Allow read-only access"),
     ) as HTMLButtonElement;
     allowBtn.click();
     await flushMicrotasks();
@@ -359,7 +363,7 @@ describe("consentPageHandler & renderConsentPage", () => {
       const allowBtn = Array.from<HTMLButtonElement>(
         doc.querySelectorAll("button"),
       ).find((b) =>
-        b.textContent?.includes("Allow read access only"),
+        b.textContent?.includes("Allow read-only access"),
       ) as HTMLButtonElement;
       allowBtn.click();
       await flushMicrotasks();
@@ -405,7 +409,7 @@ describe("consentPageHandler & renderConsentPage", () => {
       const allowBtn = Array.from<HTMLButtonElement>(
         dom.window.document.querySelectorAll("button"),
       ).find((b) =>
-        b.textContent?.includes("Allow reading & confirmed bookings"),
+        b.textContent?.includes("Allow read-only access"),
       ) as HTMLButtonElement;
       allowBtn.click();
       await flushMicrotasks();
@@ -414,7 +418,7 @@ describe("consentPageHandler & renderConsentPage", () => {
       expect(fetchCalls.some((c) => c.url.includes("mcp_record_customer_consent"))).toBe(false);
     }
 
-    // Single static client still records consent on the single configured client ID.
+    // Single static client still records read-only consent on the single configured client ID.
     const { dom, signIn, fetchCalls, redirects } = await mountConsentDom({
       envOverrides: { MCP_OAUTH_ALLOW_DCR: "false", MCP_OAUTH_CLIENT_ID: "only-client", MCP_OAUTH_CLIENT_IDS: undefined },
       authDetails: {
@@ -425,7 +429,7 @@ describe("consentPageHandler & renderConsentPage", () => {
     const allowBtn = Array.from<HTMLButtonElement>(
       dom.window.document.querySelectorAll("button"),
     ).find((b) =>
-      b.textContent?.includes("Allow read access only"),
+      b.textContent?.includes("Allow read-only access"),
     ) as HTMLButtonElement;
     allowBtn.click();
     await flushMicrotasks();

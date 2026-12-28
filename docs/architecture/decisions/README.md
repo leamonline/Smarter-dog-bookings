@@ -34,7 +34,7 @@ complete.
 | [017](017-postgresql-native-durable-job-mechanism.md) | PostgreSQL-native durable job mechanism: leased job and attempt tables, enqueue separated from dispatch, `unknown` never retried; synthetic pilot first | Proposed |
 | [018](018-module-import-boundaries.md) | `src/` import boundaries follow the module-map layers; the lint warns until the owner accepts the rule | Proposed |
 | [019](019-chatgpt-mcp-customer-oauth-and-isolation.md) | ChatGPT MCP customer OAuth 2.1 verification and PostgreSQL `client_id` isolation | Accepted 25 December 2026 |
-| [020](020-mcp-granular-permissions-and-widget-v3.md) | Granular MCP customer permissions, PII-free audit log, per-client revocation and interactive Widget v3 | Accepted 28 December 2026 (Stage 2B implementation pending follow-up PR) |
+| [020](020-mcp-granular-permissions-and-widget-v3.md) | Granular MCP customer permissions, PII-free audit log, per-client revocation and interactive Widget v3 | Deferred 28 December 2026 (customer MCP narrowed to read-only by Decision 10 / #1644) |
 
 The [architecture overview](../overview.md) explains how these decisions fit
 together. Implementation status and issue differences are recorded separately

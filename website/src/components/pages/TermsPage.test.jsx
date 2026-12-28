@@ -73,22 +73,23 @@ describe('TermsPage grooming services', () => {
   });
 });
 
-describe('TermsPage optional AI assistant bookings', () => {
-  it('explains optionality, explicit confirmation, identical salon policies, and safe disconnection', () => {
+describe('TermsPage optional AI assistant access', () => {
+  it('explains optionality, read-only boundaries, non-holding availability views, and safe disconnection', () => {
     render(
       <MemoryRouter>
         <TermsPage />
       </MemoryRouter>,
     );
     const main = within(screen.getByRole('main'));
-    expect(main.getByRole('heading', { name: 'Optional AI Assistant Bookings' })).toBeInTheDocument();
+    expect(main.getByRole('heading', { name: 'Optional AI Assistant Access' })).toBeInTheDocument();
+    expect(main.queryByRole('heading', { name: 'Optional AI Assistant Bookings' })).toBeNull();
 
     const text = screen.getByRole('main').textContent;
     expect(text).toContain('completely optional');
     expect(text).toContain('smarterdog.co.uk/book');
-    expect(text).toContain('does not hold a time slot');
-    expect(text).toContain('explicit confirmation');
-    expect(text).toContain('deposits, same-day cancellation and no-show rules, dog eligibility, and opening hours');
+    expect(text).toContain('Customer AI assistant access is read-only');
+    expect(text).toContain('cannot book, reschedule, or cancel appointments, take payments, or edit your account details');
+    expect(text).toContain('does not hold a slot');
     expect(text).toContain('disconnect an AI assistant at any time without affecting your existing appointments');
   });
 });

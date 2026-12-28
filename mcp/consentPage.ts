@@ -267,7 +267,7 @@ const CONSENT_SCRIPT = `(function () {
     app.appendChild(el("p", { text: "Signed in as " + (ctx.first_name || "Customer") + " · " + (Array.isArray(ctx.dogs) ? ctx.dogs.length : 0) + " registered dog(s)." }));
     var boxChildren = [
       el("strong", { text: clientLabel }),
-      el("p", { className: "meta", text: "Choose what " + clientLabel + " may access. Ordinary website permissions are blocked at the database layer." })
+      el("p", { className: "meta", text: "Read-only access: " + clientLabel + " may view salon services, prices, opening hours, availability, your dogs, and your upcoming appointments. It cannot book, reschedule, cancel, take payments, or edit your details — use smarterdog.co.uk/book for bookings and changes. Ordinary website permissions are blocked at the database layer." })
     ];
     if (details && details.redirect_uri) {
       try {
@@ -277,18 +277,16 @@ const CONSENT_SCRIPT = `(function () {
     }
     app.appendChild(el("div", { className: "box" }, boxChildren));
 
-    var allowRead = el("button", { type: "button", className: "btn btn-secondary", text: "Allow read access only" });
-    var allowWrite = el("button", { type: "button", className: "btn btn-primary", text: "Allow reading & confirmed bookings" });
+    var allowRead = el("button", { type: "button", className: "btn btn-primary", text: "Allow read-only access" });
     var denyBtn = el("button", { type: "button", className: "btn btn-quiet", text: "Decline" });
 
-    allowRead.addEventListener("click", function () { approve("read", authClientId); });
-    allowWrite.addEventListener("click", function () { approve("write", authClientId); });
+    allowRead.addEventListener("click", function () { approve(authClientId); });
     denyBtn.addEventListener("click", deny);
 
-    app.appendChild(el("div", { className: "actions" }, [allowWrite, allowRead, denyBtn]));
+    app.appendChild(el("div", { className: "actions" }, [allowRead, denyBtn]));
   }
 
-  async function approve(level, authClientId) {
+  async function approve(authClientId) {
     clear();
     app.appendChild(el("h1", { text: "Saving consent…" }));
     try {
@@ -322,7 +320,7 @@ const CONSENT_SCRIPT = `(function () {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           p_client_id: targetClient,
-          p_permission_level: level,
+          p_permission_level: "read",
           p_ttl_seconds: 86400
         })
       });
