@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — website terms: deposit refunds
+
+- The public Terms no longer call the £10 deposit non-refundable. Cancelling at least 24 hours ahead gives a choice of a full refund or account credit. With less notice the deposit is normally kept (#1640).
+
 ## Unreleased — puppy grooms for large dogs
 
 - Customers and staff can book a Puppy Groom for a large dog at £38, on the website, through the WhatsApp booking form and, from its next release, in the iPhone app. It was not offered at that size before.
