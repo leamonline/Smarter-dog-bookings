@@ -281,6 +281,10 @@
       "destination": "/api/oauth-protected-resource"
     },
     {
+      "source": "/.well-known/openai-apps-challenge",
+      "destination": "/api/openai-apps-challenge"
+    },
+    {
       "source": "/oauth/consent",
       "destination": "/api/oauth-consent"
     },

@@ -36,7 +36,7 @@ describe('TermsPage contents', () => {
     );
     const main = screen.getByRole('main');
     const headings = within(main).getAllByRole('heading', { level: 2 });
-    expect(headings).toHaveLength(12);
+    expect(headings).toHaveLength(13);
     for (const nav of main.querySelectorAll('nav')) {
       const links = [...nav.querySelectorAll('a')];
       expect(links.map((link) => link.textContent)).toEqual(headings.map((heading) => heading.textContent));
@@ -70,5 +70,25 @@ describe('TermsPage grooming services', () => {
     const main = within(screen.getByRole('main'));
     expect(main.getByText('Nail trims and ear cleaning are included within a full groom or available as walk-in services.')).toBeInTheDocument();
     expect(main.getByText('Anal gland expression is not included in a full groom. It is an extra £10, or available as a walk-in service.')).toBeInTheDocument();
+  });
+});
+
+describe('TermsPage optional AI assistant bookings', () => {
+  it('explains optionality, explicit confirmation, identical salon policies, and safe disconnection', () => {
+    render(
+      <MemoryRouter>
+        <TermsPage />
+      </MemoryRouter>,
+    );
+    const main = within(screen.getByRole('main'));
+    expect(main.getByRole('heading', { name: 'Optional AI Assistant Bookings' })).toBeInTheDocument();
+
+    const text = screen.getByRole('main').textContent;
+    expect(text).toContain('completely optional');
+    expect(text).toContain('smarterdog.co.uk/book');
+    expect(text).toContain('does not hold a time slot');
+    expect(text).toContain('explicit confirmation');
+    expect(text).toContain('deposits, same-day cancellation and no-show rules, dog eligibility, and opening hours');
+    expect(text).toContain('disconnect an AI assistant at any time without affecting your existing appointments');
   });
 });

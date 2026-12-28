@@ -41,7 +41,7 @@ const PrivacyPolicyPage = ({ onBookClick }) => {
                             This policy explains how we collect and use personal data at Smarter Dog Grooming Salon. We're committed to protecting your privacy and being transparent about how we handle your information.
                         </p>
                         <p className="body-font text-base mt-4" style={{ color: colors.inkMuted }}>
-                            <strong>Last updated:</strong> November 2026
+                            <strong>Last updated:</strong> December 2026
                         </p>
                     </div>
 
@@ -182,6 +182,36 @@ const PrivacyPolicyPage = ({ onBookClick }) => {
                                 <li className="body-font text-lg leading-relaxed flex gap-3" style={{ color: colors.inkMuted }}>
                                     <span style={{ color: colors.inkMuted }}>•</span>
                                     <span><strong>Legal requirements:</strong> Only if required by law or court order</span>
+                                </li>
+                            </ul>
+                        </div>
+
+                        {/* Optional AI Assistant Account Linking */}
+                        <div className="bg-white rounded-2xl p-8 shadow-sm border-l-4" style={{ borderLeftColor: colors.cyan }}>
+                            <h2 className="heading-font font-bold text-2xl mb-4" style={{ color: colors.plum }}>
+                                Optional AI Assistant Account Linking
+                            </h2>
+                            <p className="body-font text-lg leading-relaxed mb-4" style={{ color: colors.inkMuted }}>
+                                Linking your Smarter Dog account to a compatible AI assistant (such as ChatGPT or another Model Context Protocol client) is completely optional. You can always view and manage your appointments directly in our online booking portal at{' '}
+                                <a href="/book" className="underline hover:opacity-70" style={{ color: colors.inkMuted }}>smarterdog.co.uk/book</a>.
+                            </p>
+                            <ul className="space-y-3">
+                                <li className="body-font text-lg leading-relaxed flex gap-3" style={{ color: colors.inkMuted }}>
+                                    <span style={{ color: colors.inkMuted }}>•</span>
+                                    <span><strong>Scoped access and exclusions:</strong> When you connect an assistant with your explicit consent, it only receives the information needed for your chosen read or confirmed-booking permissions (your first name, your dogs' details, service guide prices, available slots, and upcoming bookings). Staff records, private salon notes, passwords, SMS verification codes, and card details are never shared.</span>
+                                </li>
+                                <li className="body-font text-lg leading-relaxed flex gap-3" style={{ color: colors.inkMuted }}>
+                                    <span style={{ color: colors.inkMuted }}>•</span>
+                                    <span><strong>External AI provider processing:</strong> Prompts you enter and tool responses displayed inside a third-party AI assistant are processed by that provider under your own account and that provider's privacy policy.</span>
+                                </li>
+                                <li className="body-font text-lg leading-relaxed flex gap-3" style={{ color: colors.inkMuted }}>
+                                    <span style={{ color: colors.inkMuted }}>•</span>
+                                    <span><strong>Immediate revocation:</strong> You can disconnect an AI assistant at any time through the assistant itself, at{' '}
+                                        <a href="/oauth/consent" className="underline hover:opacity-70" style={{ color: colors.inkMuted }}>/oauth/consent</a>, or by contacting us, and access stops immediately.</span>
+                                </li>
+                                <li className="body-font text-lg leading-relaxed flex gap-3" style={{ color: colors.inkMuted }}>
+                                    <span style={{ color: colors.inkMuted }}>•</span>
+                                    <span><strong>Logs and confirmation retention:</strong> Technical server logs exclude customer names, phone numbers, email addresses, and dog details. Consent grants and short-lived booking confirmation tokens are kept only for access control and duplicate-booking prevention until revoked or expired.</span>
                                 </li>
                             </ul>
                         </div>

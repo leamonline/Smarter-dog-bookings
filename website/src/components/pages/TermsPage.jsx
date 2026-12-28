@@ -138,6 +138,15 @@ const TermsPage = ({ onBookClick }) => {
                 "By booking, you confirm that the information provided about your dog is accurate.",
                 "Owners remain responsible for their dog's behaviour, health, and wellbeing outside the grooming session."
             ]
+        },
+        {
+            title: "Optional AI Assistant Bookings",
+            items: [
+                "Using an AI assistant (such as ChatGPT or another compatible assistant) to check times or manage appointments is completely optional; our online booking portal at smarterdog.co.uk/book remains available at any time.",
+                "Reviewing a booking, reschedule, or cancellation with an AI assistant does not hold a time slot; an appointment or change only takes effect after your explicit confirmation.",
+                "All salon policies — including deposits, same-day cancellation and no-show rules, dog eligibility, and opening hours — apply identically to bookings made through an AI assistant.",
+                "You may disconnect an AI assistant at any time without affecting your existing appointments."
+            ]
         }
     ];
 

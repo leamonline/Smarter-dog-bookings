@@ -236,6 +236,10 @@ it("exposes OpenAI profile tool metadata, dogs, services/prices, and widget reso
   expect(availTool?.description).not.toContain("2–2–1");
   expect(availTool?.description).not.toContain("2-2-1");
 
+  const disconnectTool = tools.tools.find((t) => t.name === "disconnect_account");
+  expect(disconnectTool?.description).toContain("AI assistant");
+  expect(disconnectTool?.description).not.toMatch(/chatgpt/i);
+
   const profileRes = await client.callTool({ name: "get_profile", arguments: {} });
   expect(profileRes.structuredContent).toEqual({
     id: "cust_0123456789abcdef01234567",
@@ -364,6 +368,7 @@ it("enforces ownership, closures, two-step confirmation, idempotent replay, and 
   });
   expect(reschedPrep.isError).toBe(false);
   expect(reschedPrep.structuredContent).toMatchObject({ widgetState: "review_reschedule", date: "2099-06-15" });
+  expect(state.prepareCalls).toBe(2);
 
   state.bookings = [
     { id: BOOKING_1, dog_id: DOG_1, group_id: null, booking_date: londonTodayIso(), slot: "23:59", service: "full-groom", size: "small", status: "Booked", addons: [], payment: "Due at Pick-up" },
@@ -379,6 +384,8 @@ it("enforces ownership, closures, two-step confirmation, idempotent replay, and 
 
   // Disconnect revokes grant without calling /auth/v1/logout and blocks next read as disconnected
   const disconnect = await client.callTool({ name: "disconnect_account", arguments: {} });
+  expect(replyText(disconnect)).toContain("disconnected from this AI assistant");
+  expect(replyText(disconnect)).not.toMatch(/chatgpt/i);
   expect(disconnect.structuredContent).toEqual({
     widgetState: "disconnected",
     revokedGrants: 1,
@@ -388,6 +395,8 @@ it("enforces ownership, closures, two-step confirmation, idempotent replay, and 
   const afterDisconnect = await client.callTool({ name: "list_my_dogs", arguments: {} });
   expect(afterDisconnect.isError).toBe(true);
   expect(afterDisconnect.structuredContent).toMatchObject({ widgetState: "disconnected" });
+  expect(replyText(afterDisconnect)).toContain("in your AI assistant");
+  expect(replyText(afterDisconnect)).not.toMatch(/chatgpt/i);
 });
 
 it("refuses write preparation on read-only grant without hitting the write RPC", async () => {
@@ -398,8 +407,45 @@ it("refuses write preparation on read-only grant without hitting the write RPC",
     arguments: { date: "2099-06-01", drop_off_time: "08:30", dog_ids: [DOG_1] },
   });
   expect(prep.isError).toBe(true);
-  expect(prep.structuredContent).toMatchObject({ widgetState: "portal_fallback" });
+  expect(prep.structuredContent).toMatchObject({
+    widgetState: "portal_fallback",
+    message: "Read-only connection — reconnect with booking access to book through your AI assistant.",
+  });
+
+  const prepResched = await client.callTool({
+    name: "prepare_reschedule",
+    arguments: { booking_id: BOOKING_1, new_date: "2099-06-15", drop_off_time: "08:30" },
+  });
+  expect(prepResched.isError).toBe(true);
+  expect(prepResched.structuredContent).toMatchObject({
+    widgetState: "portal_fallback",
+    message: "Read-only connection — reconnect with booking access to reschedule through your AI assistant.",
+  });
+
+  const prepCancel = await client.callTool({
+    name: "prepare_cancel",
+    arguments: { booking_id: BOOKING_1 },
+  });
+  expect(prepCancel.isError).toBe(true);
+  expect(prepCancel.structuredContent).toMatchObject({
+    widgetState: "portal_fallback",
+    message: "Read-only connection — reconnect with booking access to cancel through your AI assistant.",
+  });
   expect(state.prepareCalls).toBe(0);
+});
+
+it("uses a platform-neutral default reschedule reason", async () => {
+  const state = makeDefaultState();
+  const { client, request } = await setupClient(state);
+  const reschedPrep = await client.callTool({
+    name: "prepare_reschedule",
+    arguments: { booking_id: BOOKING_1, new_date: "2099-06-15", drop_off_time: "08:30" },
+  });
+  expect(reschedPrep.isError).toBe(false);
+  const prepCall = request.mock.calls.find(([url]) => String(url).includes("/rpc/mcp_prepare_booking_action"));
+  expect(prepCall).toBeDefined();
+  const payload = JSON.parse(String(prepCall?.[1]?.body)) as { p_request_payload: { p_reason: string } };
+  expect(payload.p_request_payload.p_reason).toBe("Rescheduled via AI assistant");
 });
 
 it("falls back to Mon–Wed default open days when get_open_days has no override and preserves explicit overrides", async () => {
