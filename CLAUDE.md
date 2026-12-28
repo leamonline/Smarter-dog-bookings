@@ -1,5 +1,7 @@
 # CLAUDE.md — Smarter Dog Bookings
 
+@AGENTS.md
+
 > Onboarding for AI agents. Keep it lean; verify against code if anything here looks stale.
 > Real customer data flows through production — accuracy and care matter.
 >
