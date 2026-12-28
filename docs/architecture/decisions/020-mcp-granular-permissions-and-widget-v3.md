@@ -1,13 +1,13 @@
 # ADR 020: Granular MCP customer permissions, PII-free audit log, per-client revocation and interactive Widget v3
 
-**Status:** Proposed
+**Status:** Accepted (28 December 2026)
 **Date:** 2026-12-28
 **Issue:** [#1588](https://github.com/leamonline/Smarter-dog-bookings/issues/1588)
 **Depends on:** [ADR 019](019-chatgpt-mcp-customer-oauth-and-isolation.md) (Accepted)
 **Related ADRs:** [ADR 001](001-postgresql-capacity-authority.md), [ADR 006](006-manual-target-verified-database-rollout.md), [ADR 007](007-customer-capacity-read-disclosure.md), [ADR 008](008-customer-facing-refusal-wording.md), [ADR 015](015-same-day-cancellation-is-a-no-show.md)
 **Plan:** [Staging ChatGPT authenticated booking](../../plans/active/2026-12-22-staging-chatgpt-authenticated-booking.md)
 
-> **Proposal guard:** This ADR is `Proposed`. No schema change, Stage 2B migration, Widget v3 runtime deployment, or Staff MCP implementation is authorised until the owner explicitly accepts this record and Stage 1 MCP migrations have been applied to production (`nlzhllhkigmsvrzduefz`).
+> **Rollout gate:** Accepted by the owner on 28 December 2026. Stage 1's three MCP migrations are already applied and ledger-verified on production (`nlzhllhkigmsvrzduefz`, `production-apply-migrations` run `52114530832`, 27 December 2026). Stage 2B ships in its own follow-up PR with one consolidated append-only migration, full pgTAP + Widget v3 verification, and separate staging/production migration approval per [ADR 006](006-manual-target-verified-database-rollout.md). Staff MCP remains separate under **ADR 021**.
 
 ## Context
 
@@ -120,7 +120,7 @@ Introduce `ui://smarter-dog/booking-widget-v3.html` as the canonical interactive
 ## Consequences
 
 - **Consolidated single migration for Stage 2B:** All Stage 2B database changes (`permissions text[]` + backfill, `mcp_customer_audit_log`, `mcp_list_customer_grants`, `mcp_discard_pending_action`, updated `mcp_record_customer_consent` / `mcp_oauth_grant_active` / `mcp_prepare_booking_action` / `mcp_confirm_booking_action` / `mcp_guard_api_request`) ship together in **one** consolidated append-only migration in the Stage 2B PR, accompanied by pgTAP tests and regenerated `src/supabase/database.types.ts`.
-- **Production ordering dependency:** Per [ADR 006](006-manual-target-verified-database-rollout.md) and [`docs/migrations.md`](../../migrations.md), Stage 2B cannot apply to production until Stage 1's three MCP migrations (`20261222180000`, `20261223134500`, `20261223160000`) have been applied to `nlzhllhkigmsvrzduefz` under explicit owner approval.
+- **Production ordering dependency:** Per [ADR 006](006-manual-target-verified-database-rollout.md) and [`docs/migrations.md`](../../migrations.md), Stage 1's three MCP migrations (`20261222180000`, `20261223134500`, `20261223160000`) are already applied on production (`nlzhllhkigmsvrzduefz`, `production-apply-migrations` run `52114530832`, 27 December 2026), satisfying the prerequisite for the Stage 2B follow-up PR.
 - **Negative controls required before Stage 2B acceptance/merge:**
   - pgTAP suite proving: `create`-only grant blocks `update` and `cancel`; legacy `'write'` backfill still works during expand window; `mcp_list_customer_grants()` rejects any token with `client_id`; `mcp_discard_pending_action` blocks subsequent confirmation replay, fails closed on already-consumed confirmations, and denies cross-user/cross-client IDs; `mcp_customer_audit_log` rejects direct `anon`/`authenticated`/`service_role` access and records zero PII.
   - Vitest + DOM tests for `mcp/widget.ts` proving single-flight button locking, `ui/call-tool` dispatch for Confirm and Cancel (`discard_pending_action`), and chat fallback when `ui/call-tool` returns `-32601` or is absent, while keeping `connectDomains: []` and `resourceDomains: []`.

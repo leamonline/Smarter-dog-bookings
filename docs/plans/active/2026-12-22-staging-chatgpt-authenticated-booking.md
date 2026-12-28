@@ -5,9 +5,9 @@ Issue: #1588
 Base: origin/main at de8de6a2 (merged Stage 1 PR #1592 at 3b624669 and PR #1618 at 3c17d882)
 Last verified: 2026-12-28
 Owners: mcp/, api/, vercel.json, website/src/components/pages/, supabase/migrations/20261222180000_mcp_oauth_isolation_and_confirmations.sql, supabase/migrations/20261223134500_mcp_customer_context_unassigned_grant.sql, supabase/migrations/20261223160000_mcp_oauth_default_deny.sql, supabase/tests/294_mcp_oauth_isolation.test.sql, supabase/tests/297_mcp_oauth_default_deny.test.sql, supabase/migration-ledger-exceptions.json, docs/migrations.md, scripts/verify-mcp-concurrency.sh
-Dependencies: Stage 1 PR #1592 & PR #1618 (merged); Stage 1 production DB apply (pending owner approval); open PR #1626 (`savedDepositNotice` boundary in `mcp/customerTools.ts`)
+Dependencies: Stage 1 PR #1592 & PR #1618 (merged); Stage 1 production DB apply (applied 27 Dec 2026, run `52114530832`); open PR #1626 (`savedDepositNotice` boundary in `mcp/customerTools.ts`)
 Related requirements: FLOW-03
-Related ADRs: [ADR 001](../../architecture/decisions/001-postgresql-capacity-authority.md), [ADR 002](../../architecture/decisions/002-separate-visit-authority-from-policy-activation.md), [ADR 006](../../architecture/decisions/006-manual-target-verified-database-rollout.md), [ADR 007](../../architecture/decisions/007-customer-capacity-read-disclosure.md), [ADR 009](../../architecture/decisions/009-independent-applications-in-one-repository.md), [ADR 013](../../architecture/decisions/013-allow-late-cancellations-with-customer-history.md), [ADR 015](../../architecture/decisions/015-same-day-cancellation-is-a-no-show.md), [ADR 019](../../architecture/decisions/019-chatgpt-mcp-customer-oauth-and-isolation.md), [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) (Proposed)
+Related ADRs: [ADR 001](../../architecture/decisions/001-postgresql-capacity-authority.md), [ADR 002](../../architecture/decisions/002-separate-visit-authority-from-policy-activation.md), [ADR 006](../../architecture/decisions/006-manual-target-verified-database-rollout.md), [ADR 007](../../architecture/decisions/007-customer-capacity-read-disclosure.md), [ADR 009](../../architecture/decisions/009-independent-applications-in-one-repository.md), [ADR 013](../../architecture/decisions/013-allow-late-cancellations-with-customer-history.md), [ADR 015](../../architecture/decisions/015-same-day-cancellation-is-a-no-show.md), [ADR 019](../../architecture/decisions/019-chatgpt-mcp-customer-oauth-and-isolation.md), [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) (Accepted)
 
 ## Goal
 
@@ -55,10 +55,10 @@ Verified on 22 December 2026:
 - **Merged Stage 1 baseline:**
   - PR `#1592` (`3b624669`) merged the Stage 1 authenticated customer MCP server (`mcp/*`, `api/oauth-*.ts`, `vercel.json`, [ADR 019](../../architecture/decisions/019-chatgpt-mcp-customer-oauth-and-isolation.md), and the three MCP migrations).
   - PR `#1618` (`3c17d882`) landed the two Stage 1 UX fixes in `mcp/customerTools.ts` and `mcp/customerTools.test.ts`: `mapCustomerSafeError()` inspects `${error.code ?? ""} ${error.detail ?? ""}` so PostgreSQL `P0001` gate `DETAIL` codes map accurately (`"conflict"` vs `"portal_fallback"` vs `"unavailable"`) without leaking raw DB text, and `prepare_booking` / `confirm_booking` surface `depositNotice` in both plain-text `content` and `structuredContent` (reading back saved `bookings` rows via `savedDepositNotice(...)`).
-- **Unapplied production migrations:** The three Stage 1 MCP migrations (`20261222180000_mcp_oauth_isolation_and_confirmations.sql`, `20261223134500_mcp_customer_context_unassigned_grant.sql`, `20261223160000_mcp_oauth_default_deny.sql`) remain applied on **staging (`btjnxvgkpdbfrrqxvkfj`) only** and are **NOT yet applied on production (`nlzhllhkigmsvrzduefz`)**. No new migrations are added in Stage 2A so Stage 1 migrations can land on production first without increasing ledger drift.
+- **Stage 1 production migrations applied (`nlzhllhkigmsvrzduefz`):** All three Stage 1 MCP migrations (`20261222180000_mcp_oauth_isolation_and_confirmations.sql`, `20261223134500_mcp_customer_context_unassigned_grant.sql`, `20261223160000_mcp_oauth_default_deny.sql`) are applied and ledger-verified on both **staging (`btjnxvgkpdbfrrqxvkfj`)** and **production (`nlzhllhkigmsvrzduefz`)** (`production-apply-migrations` run `52114530832`, 27 December 2026 at `13:20:26Z`, from `ed6c1996a21838b24b8abe1450dac1a629c16e2f`; `Migration Drift` run `52247566274`, 28 December 2026; receipts recorded in [`docs/migrations.md`](../../migrations.md)). No new migrations are added in Stage 2A so PR `#1636` remains a zero-migration release.
 - **Open PR `#1626` boundary:** PR `#1626` modifies `savedDepositNotice` in `mcp/customerTools.ts`; Stage 2A leaves `savedDepositNotice` untouched to avoid merge conflicts.
-- **Stage 2A local implementation (on branch `feat/1588-mcp-stage-2a-adr-020`, zero DB migrations):** Delivers multi-client + guarded DCR OAuth policy (`mcp/oauth.ts`), `/.well-known/openai-apps-challenge` (`api/openai-apps-challenge.ts` + `vercel.json`), RFC 8252 loopback redirects & denied redirect host/client enforcement & static CSP hash preservation (`mcp/consentPage.ts`), platform-neutral UK English copy across consent/tools/widget (`mcp/consentPage.ts`, `mcp/customerTools.ts`, `mcp/widget.ts`), and UK GDPR `/privacy` & `/terms` updates (`website/src/components/pages/PrivacyPolicyPage.jsx`, `TermsPage.jsx`).
-- **Stage 2B design specification:** Specified in [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) (`Status: Proposed`, awaiting owner acceptance and Stage 1 production migration apply before any Stage 2B migration or code is implemented).
+- **Stage 2A local implementation (on branch `feat/1588-mcp-stage-2a-adr-020`, PR `#1636`, zero DB migrations):** Delivers multi-client + guarded DCR OAuth policy (`mcp/oauth.ts`), `/.well-known/openai-apps-challenge` (`api/openai-apps-challenge.ts` + `vercel.json`), RFC 8252 loopback redirects & denied redirect host/client enforcement & static CSP hash preservation (`mcp/consentPage.ts`), platform-neutral UK English copy across consent/tools/widget (`mcp/consentPage.ts`, `mcp/customerTools.ts`, `mcp/widget.ts`), and UK GDPR `/privacy` & `/terms` updates (`website/src/components/pages/PrivacyPolicyPage.jsx`, `TermsPage.jsx`).
+- **Stage 2B design specification:** Specified in [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) (`Status: Accepted`, 28 December 2026); implementation is scoped to a separate follow-up PR so PR `#1636` remains zero-migration Stage 2A.
 
 ## Desired behaviour
 
@@ -107,19 +107,19 @@ When `MCP_CUSTOMER_AUTH_ENABLED=true` on staging with verified `VITE_SUPABASE_UR
 | `OPENAI_APPS_CHALLENGE_TOKEN` | Unset/blank -> `404` | OpenAI Platform domain verification token (`/.well-known/openai-apps-challenge`) |
 | `VERCEL_ENV` / `VITE_FORCE_OFFLINE` | `"preview"` / `"1"` -> `404` | Blocks OAuth metadata, consent, and challenge endpoints on previews/offline builds |
 
-### Stage 2B (Design specification only — [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md), `Status: Proposed`)
+### Stage 2B (Design specification — [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md), `Status: Accepted`, follow-up PR)
 
 - Granular `read`/`create`/`update`/`cancel` capabilities (`permissions text[]`) with expand/contract compatibility for legacy `'write'` grants.
 - PII-free `smarter_dog_private.mcp_customer_audit_log` (RLS enabled, all privileges revoked, structural metadata only).
 - Direct-session-only `public.mcp_list_customer_grants()` + per-client revocation UI on `/oauth/consent` (linked from `/book`).
 - `public.mcp_discard_pending_action(p_confirmation_id uuid)` + named MCP wrapper tool `discard_pending_action` (allowlisted in `ALLOWED_TOOL_NAMES` in `mcp/booking.ts` and `mcp_guard_api_request()`).
 - Interactive Widget v3 (`ui://smarter-dog/booking-widget-v3.html`, retaining `v2` & `v1` aliases) with Confirm/Cancel actions via `ui/call-tool`, single-flight locking, chat fallback on `-32601`/unframed, and `csp: { connectDomains: [], resourceDomains: [] }`.
-- Consolidated into **one** append-only Stage 2B migration deferred until Stage 1 migrations land on production; Staff MCP (`/api/mcp/staff`) remains separate under **ADR 021**.
+- Consolidated into **one** append-only Stage 2B migration in a separate follow-up PR (Stage 1 migrations are already applied on production via run `52114530832`); Staff MCP (`/api/mcp/staff`) remains separate under **ADR 021**.
 
 ## Non-goals
 
-- Adding or altering database migrations, `src/supabase/database.types.ts`, `supabase/migration-ledger-exceptions.json`, or `docs/migrations.md` in Stage 2A.
-- Implementing Stage 2B runtime code or Staff MCP (`/api/mcp/staff`, ADR 021) prior to owner acceptance of [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) and Stage 1 production rollout.
+- Adding or altering database migrations, `src/supabase/database.types.ts`, or `supabase/migration-ledger-exceptions.json` in Stage 2A (PR `#1636` only records the already-completed Stage 1 production apply receipt `52114530832` in [`docs/migrations.md`](../../migrations.md)).
+- Implementing Stage 2B runtime code or Staff MCP (`/api/mcp/staff`, ADR 021) inside PR `#1636` (Stage 2B follows in its own PR now that [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) is accepted).
 - Touching production Vercel, DNS, apex domain, `smarter-dogs-smart-humans`, or production Supabase (`nlzhllhkigmsvrzduefz`).
 - Applying migrations or modifying auth settings on hosted staging (`btjnxvgkpdbfrrqxvkfj`) or production without separate explicit owner approval.
 - Merging any PR, pushing branches, or deploying to hosted environments without approval.
@@ -152,7 +152,7 @@ Three append-only migrations (receipts in [`docs/migrations.md`](../../migration
   - Adds `BEFORE INSERT OR UPDATE OR DELETE` trigger `aa_guard_oauth_write` calling `smarter_dog_private.guard_oauth_write()` on customer-writable tables.
 - `20261223134500_mcp_customer_context_unassigned_grant.sql` (23 December 2026): fixes `public.mcp_get_customer_context` for direct consent sessions before a grant row is created.
 - `20261223160000_mcp_oauth_default_deny.sql` (23 December 2026): review found that OAuth tokens kept owner authority and could call unlisted `SECURITY DEFINER` RPCs. It denies them by default; see [ADR 019](../../architecture/decisions/019-chatgpt-mcp-customer-oauth-and-isolation.md). Covered by pgTAP `supabase/tests/297_mcp_oauth_default_deny.test.sql`. Applied on staging; all three migrations must reach production together (after `#1537`'s Terminal migrations). It registers a pre-request function (`public.mcp_guard_api_request()`) that runs on every Data API request, so check the website, iPhone and staff sign-in straight after applying it. Rollback: `alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';`.
-- Verified locally via disposable Docker PostgreSQL (`pgTAP` + two-session concurrency) and hosted CI `db-tests`; staging rollout is complete and production requires separate explicit owner approval.
+- Verified locally via disposable Docker PostgreSQL (`pgTAP` + two-session concurrency) and hosted CI `db-tests`; staging rollout (`btjnxvgkpdbfrrqxvkfj`) and production rollout (`nlzhllhkigmsvrzduefz`, `production-apply-migrations` run `52114530832`, 27 December 2026; `Migration Drift` run `52247566274`, 28 December 2026) are complete and recorded in [`docs/migrations.md`](../../migrations.md).
 
 ## API changes
 
@@ -162,7 +162,7 @@ Three append-only migrations (receipts in [`docs/migrations.md`](../../migration
 - Stage 2A endpoint (fails closed with `404` when `OPENAI_APPS_CHALLENGE_TOKEN` is unset/blank, on `VERCEL_ENV === "preview"`, or when `VITE_FORCE_OFFLINE === "1"`, `405` outside `GET`/`HEAD`):
   - `GET /.well-known/openai-apps-challenge` -> `/api/openai-apps-challenge` (`text/plain; charset=utf-8` trimmed token)
 - Extended endpoint: `POST /api/mcp/customer` (preserves public-only behaviour when `MCP_CUSTOMER_AUTH_ENABLED !== "true"`; enforces OAuth 2.1 Bearer auth + exposes 12 customer tools + `ui://smarter-dog/booking-widget-v2.html`, retaining `ui://smarter-dog/booking-widget.html` as a backwards-compatible alias, when enabled).
-- Stage 2B planned additions ([ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md), `Proposed`): `public.mcp_list_customer_grants()` (direct website sessions only, excluded from `mcp_guard_api_request()`), `public.mcp_discard_pending_action(p_confirmation_id uuid)` (added to `mcp_guard_api_request()`), and named MCP wrapper tool `discard_pending_action` (allowlisted in `ALLOWED_TOOL_NAMES` in `mcp/booking.ts`).
+- Stage 2B planned additions ([ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md), `Accepted`): `public.mcp_list_customer_grants()` (direct website sessions only, excluded from `mcp_guard_api_request()`), `public.mcp_discard_pending_action(p_confirmation_id uuid)` (added to `mcp_guard_api_request()`), and named MCP wrapper tool `discard_pending_action` (allowlisted in `ALLOWED_TOOL_NAMES` in `mcp/booking.ts`).
 
 ## UI changes
 
@@ -215,7 +215,7 @@ Zero new npm dependencies (uses Node 24 built-in `node:crypto`, existing `@model
   - Focused Vitest suites: `mcp/oauth.test.ts`, `mcp/consentPage.test.ts`, `mcp/customerTools.test.ts`, `mcp/widget.test.ts`, `mcp/booking.test.ts`, `mcp/oauthAllowlist.test.ts`, `mcp/vercelRuntime.test.ts`, `mcp/availabilityParity.test.ts`, `src/test/vercelRouting.test.ts`.
   - Website checks (`ADR 009`): `npm run website:lint`, `npm run website:test`, `npm run website:build`, `npm run build:combined`.
   - Full repository bar: `npm run check:docs`, `npm run lint`, `npm run typecheck`, `npm run check:migrations`, `npm run test`, `npm run build`, `npm run build:combined`.
-- **Stage 2B planned verification (deferred until ADR 020 acceptance):**
+- **Stage 2B planned verification (follow-up PR):**
   - Consolidated pgTAP suite covering granular capabilities, PII-free `mcp_customer_audit_log`, `mcp_list_customer_grants()` direct-session lock, and `mcp_discard_pending_action(uuid)`.
   - Widget v3 DOM/protocol tests (`ui/call-tool` single-flight locking, `-32601`/unframed chat fallback, `connectDomains: []`) and `discard_pending_action` allowlist tests.
 
@@ -225,45 +225,42 @@ Structured safe status/error responses only; zero PII, tokens, OTPs or booking p
 
 ## Documentation updates
 
-[ADR 019](../../architecture/decisions/019-chatgpt-mcp-customer-oauth-and-isolation.md) (Accepted), [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) (Proposed), [ADR index](../../architecture/decisions/README.md), and this active plan. [`docs/migrations.md`](../../migrations.md) stays unchanged until production actually receives the Stage 1 MCP migrations under separate owner approval.
+[ADR 019](../../architecture/decisions/019-chatgpt-mcp-customer-oauth-and-isolation.md) (Accepted), [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) (Accepted, 28 December 2026), [ADR index](../../architecture/decisions/README.md), [`docs/migrations.md`](../../migrations.md) (recording Stage 1 production apply run `52114530832`), and this active plan.
 
 ## Definition of done
 
-- **Stage 1 local + staging milestone:** Completed and merged via `#1592` (`3b624669`) and `#1618` (`3c17d882`); three MCP migrations applied and verified on staging (`btjnxvgkpdbfrrqxvkfj`).
-- **Stage 2A local milestone + Stage 2B design spec:** All Stage 2A code, tests, website legal copy, [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) (`Proposed`), and plan updates pass `npm run check:docs`, `npm run lint`, `npm run typecheck`, `npm run check:migrations`, `npm run test`, `npm run build`, `npm run website:lint`, `npm run website:test`, `npm run website:build`, and `npm run build:combined` locally with zero DB migrations and zero fabricated production receipts.
-- **Hosted & production milestones (untested locally — require separate explicit owner approval):**
-  - **Production Stage 1 DB apply (`nlzhllhkigmsvrzduefz`):** Apply `20261222180000`, `20261223134500`, and `20261223160000` together after `#1537` Terminal migrations, verify website/iPhone/staff sign-in immediately under `pgrst.db_pre_request = 'public.mcp_guard_api_request'`, and record real receipts in [`docs/migrations.md`](../../migrations.md).
+- **Stage 1 local + staging + production DB milestone:** Completed and merged via `#1592` (`3b624669`) and `#1618` (`3c17d882`); three MCP migrations applied and verified on staging (`btjnxvgkpdbfrrqxvkfj`) and production (`nlzhllhkigmsvrzduefz`, run `52114530832`, 27 December 2026; `Migration Drift` run `52247566274`, 28 December 2026).
+- **Stage 2A local milestone + ADR 020 acceptance:** All Stage 2A code, tests, website legal copy, [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) (`Accepted`), ADR index, [`docs/migrations.md`](../../migrations.md), and plan updates pass local checks with zero new DB migrations and verified production receipts recorded.
+- **Hosted & follow-up milestones (untested locally — require separate explicit owner approval):**
   - **Hosted Stage 2A deployment & verification:** Deploy Stage 2A to staging (`https://staging.smarterdog.co.uk`) and production (dark behind `MCP_CUSTOMER_AUTH_ENABLED` until ready), verify `/.well-known/openai-apps-challenge` against OpenAI Platform domain verification, repeat Stage 1 `#1618` slot-conflict & deposit-required checks on live staging, and run live E2E against real OAuth clients (ChatGPT, Claude, and staging-only Meta Muse if desired; confirm Meta Muse blocked in production via `MCP_OAUTH_DENIED_REDIRECT_HOSTS=agent.meta.ai`).
-  - **Stage 2B implementation & rollout:** Owner accepts [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md), single consolidated Stage 2B migration passes pgTAP + concurrency + Widget v3 tests locally, applies to staging then production after Stage 1 is live, and passes live Widget v3 Confirm/Cancel E2E.
+  - **Stage 2B implementation & rollout (follow-up PR):** Single consolidated Stage 2B migration per accepted [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) passes pgTAP + concurrency + Widget v3 tests locally, applies to staging then production under separate approval, and passes live Widget v3 Confirm/Cancel E2E.
 
 ## Untested and hosted gates
 
 The following checks cannot run offline in the local worktree and remain explicitly **untested / pending**:
 
 1. **Staging and production deployments:** Deploying `feat/1588-mcp-stage-2a-adr-020` to `smarterdog-booking-staging` (`btjnxvgkpdbfrrqxvkfj`) or production Vercel.
-2. **Production migration apply (`nlzhllhkigmsvrzduefz`):** Applying `20261222180000`, `20261223134500`, and `20261223160000` (plus immediate website/iPhone/staff sign-in check under `pgrst.db_pre_request`).
-3. **Staging staff web & iPhone sign-in sanity check** under `pgrst.db_pre_request = 'public.mcp_guard_api_request'`.
-4. **Live HTTPS staging verification of `#1618` + Stage 2A:** Repeating slot-conflict and deposit-required checks on staging after deploying `#1618` + Stage 2A, verifying `/.well-known/openai-apps-challenge` with OpenAI Platform domain verification, and testing live multi-client / DCR / loopback OAuth flows with real ChatGPT, Claude, and staging-only Meta Muse clients (and verifying `agent.meta.ai` refusal with production config).
-5. **Stage 2B implementation and pgTAP / Widget v3 live verification:** Deferred until [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) is accepted and Stage 1 lands on production.
+2. **Post-apply website/iPhone/staff sign-in verification** on production and staging under `pgrst.db_pre_request = 'public.mcp_guard_api_request'`.
+3. **Live HTTPS staging verification of `#1618` + Stage 2A:** Repeating slot-conflict and deposit-required checks on staging after deploying `#1618` + Stage 2A, verifying `/.well-known/openai-apps-challenge` with OpenAI Platform domain verification, and testing live multi-client / DCR / loopback OAuth flows with real ChatGPT, Claude, and staging-only Meta Muse clients (and verifying `agent.meta.ai` refusal with production config).
+4. **Stage 2B implementation and pgTAP / Widget v3 live verification:** Scoped to a separate follow-up PR now that [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) is accepted.
 
 ## Open questions
 
 Resolved on staging (23–25 December 2026):
 
 - **Resolved:** ChatGPT staging callback URL registered on staging OAuth client `7a793efc-61af-4c6b-87e0-c3f3a8d05e05` (with Meta Muse callback URL also added for staging-only synthetic testing).
-- **Resolved:** All three MCP migrations (`20261222180000`, `20261223134500`, `20261223160000`) applied and ledger-verified on `btjnxvgkpdbfrrqxvkfj`; staging Auth Site URL and Redirect URLs configured.
+- **Resolved:** All three Stage 1 MCP migrations (`20261222180000`, `20261223134500`, `20261223160000`) applied and ledger-verified on both `btjnxvgkpdbfrrqxvkfj` (staging) and `nlzhllhkigmsvrzduefz` (production, run `52114530832`, 27 December 2026; `Migration Drift` run `52247566274`, 28 December 2026); receipts recorded in [`docs/migrations.md`](../../migrations.md).
 - **Resolved:** Synthetic Accounts A and B confirmed with outbound notification suppression and zero payment invocations verified via staging runtime/edge logs.
 - **Resolved:** Stage 1 synthetic edge-case and disconnect suite passed over live HTTPS on 25 December 2026; the two UX defects found were subsequently fixed in PR `#1618` (`3c17d882`).
-- **Resolved:** Owner formally accepted [ADR 019](../../architecture/decisions/019-chatgpt-mcp-customer-oauth-and-isolation.md) (`Status: Accepted`, 25 December 2026) and approved the phased universal MCP production launch plan.
+- **Resolved:** Owner formally accepted [ADR 019](../../architecture/decisions/019-chatgpt-mcp-customer-oauth-and-isolation.md) (`Status: Accepted`, 25 December 2026), approved the phased universal MCP production launch plan, and accepted [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) (`Status: Accepted`, 28 December 2026).
 
 Remaining gates and deferred follow-ups:
 
-- Owner approval for production migration apply on `nlzhllhkigmsvrzduefz` (after `#1537`'s Terminal migrations), staging/production Stage 2A deployment, and OpenAI Platform domain verification.
-- Owner acceptance of [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) (`Proposed`) before starting Stage 2B implementation.
+- Owner approval for staging/production Stage 2A deployment, OpenAI Platform domain verification, and Stage 2B staging/production migration rollout (when the follow-up PR is ready).
 - Separate later track (**ADR 021**): phased authenticated Staff MCP (`/api/mcp/staff`), starting read-only behind a separate staff OAuth client and grant ledger while preserving `is_staff() = false` for customer OAuth tokens.
 
 ## Checkpoint
 
-- **Revision and ownership:** Issue `#1588`, branch `feat/1588-mcp-stage-2a-adr-020` off `origin/main@de8de6a2` (includes merged `#1592` at `3b624669` and `#1618` at `3c17d882`), local worktree only.
-- **Evidence:** Stage 1 staging migrations ledger-verified on `btjnxvgkpdbfrrqxvkfj`; Stage 2A local implementation (Milestones M1–M4) and Stage 2B specification ([ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) `Proposed`, ADR index, this plan — Milestone M5) authored locally with zero DB migrations and zero `docs/migrations.md` edits.
-- **Next:** Complete full local verification bar across all milestones, report results in Mission Control, and await explicit owner approval for hosted staging/production deployment, `nlzhllhkigmsvrzduefz` Stage 1 migration apply, and [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) acceptance.
+- **Revision and ownership:** Issue `#1588`, PR `#1636`, branch `feat/1588-mcp-stage-2a-adr-020` off `origin/main@de8de6a2` (includes merged `#1592` at `3b624669` and `#1618` at `3c17d882`).
+- **Evidence:** Stage 1 migrations ledger-verified on staging (`btjnxvgkpdbfrrqxvkfj`) and production (`nlzhllhkigmsvrzduefz`, run `52114530832`, 27 December 2026; `Migration Drift` run `52247566274`, 28 December 2026) and recorded in [`docs/migrations.md`](../../migrations.md); Stage 2A code, tests, legal copy, and accepted [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md) ready on PR `#1636` with zero new DB migrations.
+- **Next:** Wait for hosted CI on PR `#1636`, obtain separate owner approval to deploy Stage 2A to staging/production and verify `/.well-known/openai-apps-challenge`, and start the Stage 2B follow-up PR implementing accepted [ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md).

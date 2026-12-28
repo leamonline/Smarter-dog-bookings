@@ -98,15 +98,17 @@ async function mountConsentDom(options: {
   });
 
   const query = options.query ?? "?authorization_id=test-auth";
-  const scriptMatch = /<script>([\s\S]*?)<\/script>/.exec(html);
-  if (!scriptMatch) throw new Error("Missing embedded script in rendered consent page");
-
-  const dom = new JSDOM(html.replace(/<script>[\s\S]*?<\/script>/, ""), {
+  const dom = new JSDOM(html, {
     url: `https://staging.smarterdog.co.uk/oauth/consent${query}`,
   });
   onTestFinished(() => {
     dom.window.close();
   });
+
+  const scriptEl = dom.window.document.querySelector("script");
+  const scriptCode = scriptEl?.textContent;
+  if (!scriptCode) throw new Error("Missing embedded script in rendered consent page");
+  scriptEl.remove();
 
   const locationStub = {
     href: `https://staging.smarterdog.co.uk/oauth/consent${query}`,
@@ -124,7 +126,7 @@ async function mountConsentDom(options: {
     },
   });
 
-  runInNewContext(scriptMatch[1], {
+  runInNewContext(scriptCode, {
     window: windowProxy,
     document: dom.window.document,
     fetch: mockFetch,
