@@ -44,7 +44,7 @@ const TermsPage = ({ onBookClick }) => {
             items: [
                 "Please arrive on time for your appointment. We work in 30-minute arrival windows to keep the day running smoothly.",
                 "Late arrivals may need to be rescheduled if they impact the next appointment.",
-                "Dogs must be collected promptly when notified. Late collections may incur a fee."
+                "Dogs must be collected promptly when notified."
             ]
         },
         {
@@ -123,8 +123,8 @@ const TermsPage = ({ onBookClick }) => {
         {
             title: "Photography & Social Media",
             items: [
-                "We may take photos of your dog for our social media or grooming portfolio.",
-                "If you would prefer no photos, please let us know at check-in."
+                "We'll only share photos of your dog on our social media or in our grooming portfolio if you've given us permission first.",
+                "If you would prefer us not to take photos at all, please let us know at check-in."
             ]
         },
         {
