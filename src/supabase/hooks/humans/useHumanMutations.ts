@@ -407,9 +407,11 @@ export function useHumanMutations({
         // Rollback on failure
         setHumans(prevHumans);
         setHumansById(prevHumansById);
+        // 23503 = something still references this human. Many tables can (visits,
+        // deposits, payments, pickup contact), so don't name a cause here.
         const friendly =
           err.code === "23503"
-            ? "This person can't be deleted — they're listed as the pickup contact on at least one booking. Reassign those bookings first."
+            ? "This person can't be deleted — they're still linked to other records, such as past bookings or payments. Archive them from the ⋯ menu instead."
             : err.message || "Failed to delete human";
         return { ok: false, error: friendly };
       }

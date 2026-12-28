@@ -433,7 +433,7 @@ describe("useHumanMutations deleteHuman", () => {
     expect(result.current.totalCount).toBe(0);
   });
 
-  it("rolls back and explains the FK failure when the human is a pickup contact", async () => {
+  it("rolls back and points to Archive, without guessing the cause, when linked records block the delete", async () => {
     const stub = makeStub((ctx) =>
       ctx.op === "delete"
         ? { error: { code: "23503", message: "violates foreign key" } }
@@ -447,7 +447,10 @@ describe("useHumanMutations deleteHuman", () => {
     });
 
     expect(outcome.ok).toBe(false);
-    expect(outcome.error).toMatch(/pickup contact/);
+    expect(outcome.error).toMatch(/linked to other records/);
+    expect(outcome.error).toMatch(/archive/i);
+    // 23503 covers visits, deposits and payments too, so never blame pickups.
+    expect(outcome.error).not.toMatch(/pickup/i);
     expect(result.current.humansById.h1.id).toBe("h1");
     expect(result.current.humans["Sarah Jones"].id).toBe("h1");
   });
