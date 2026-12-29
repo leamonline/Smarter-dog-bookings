@@ -1,7 +1,7 @@
 -- #1638. Synthetic receipts cross both a week boundary and midnight in London.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(26);
 \ir fixtures/ensure_local_vault_secrets.psql
 
 -- The server's calendar day is deliberately different from the salon's.
