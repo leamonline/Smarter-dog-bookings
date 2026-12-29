@@ -663,7 +663,7 @@ struct StaffDiaryView: View {
                     if let time { Text(time).font(.caption.weight(.semibold).monospacedDigit()) }
                     if case .blocked(.closed) = seat {
                         Text("Closed")
-                            .font(.custom("SnellRoundhand-Bold", size: 22))
+                            .font(.custom("Sacramento-Regular", size: 26))
                             .foregroundStyle(Color(hex: StaffDiaryPalette.closedInk))
                     } else {
                         Image(systemName: "lock.fill")
@@ -700,10 +700,12 @@ struct StaffDiaryView: View {
             daySheet = StaffDaySheet(control: .settings, date: day.date, time: time, reason: reason)
         } label: {
             Text("Closed")
-                .font(.custom("SnellRoundhand", size: 46))
+                .font(.custom("Sacramento-Regular", size: 51))
                 .foregroundStyle(Color(hex: StaffDiaryPalette.closedInk))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                // The face is finer than the design's pen, so the ink is laid down twice.
+                .shadow(color: Color(hex: StaffDiaryPalette.closedInk), radius: 0, x: 0.7, y: 0.2)
+                // Its swashes may run a little past the row, as handwriting does.
+                .fixedSize()
                 .rotationEffect(.degrees(-9))
                 .frame(maxWidth: .infinity, minHeight: tall, maxHeight: tall)
                 .contentShape(Rectangle())
