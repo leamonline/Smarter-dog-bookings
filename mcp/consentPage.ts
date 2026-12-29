@@ -480,7 +480,6 @@ export function renderConsentPage(env: NodeJS.ProcessEnv = process.env): {
   .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
   .btn { display: block; width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid transparent; font: inherit; font-weight: 600; cursor: pointer; }
   .btn-primary { background: #193f39; color: #fff; }
-  .btn-secondary { background: #f3eee4; color: #193f39; border-color: #193f39; }
   .btn-quiet { background: transparent; color: #4b635e; }
   .btn-danger { background: #9f2d2d; color: #fff; }
   .banner { padding: 10px 12px; border-radius: 8px; margin: 12px 0; font-size: 14px; }

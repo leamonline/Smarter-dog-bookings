@@ -347,7 +347,7 @@ describe("consentPageHandler & renderConsentPage", () => {
       ["http://localhost/cb", "Return to: localhost"],
       ["http://[::1]:9000/cb", "Return to: [::1]:9000"],
     ]) {
-      const { dom, signIn, redirects } = await mountConsentDom({
+      const { dom, signIn, fetchCalls, redirects } = await mountConsentDom({
         envOverrides: { MCP_OAUTH_ALLOW_DCR: "true" },
         authDetails: {
           client: { id: "cli-client", name: "Local CLI" },
@@ -367,6 +367,13 @@ describe("consentPageHandler & renderConsentPage", () => {
       ) as HTMLButtonElement;
       allowBtn.click();
       await flushMicrotasks();
+      const recordCall = fetchCalls.find((c) => c.url.includes("mcp_record_customer_consent"));
+      expect(recordCall).toBeDefined();
+      expect(JSON.parse(recordCall?.body ?? "{}")).toEqual({
+        p_client_id: "cli-client",
+        p_permission_level: "read",
+        p_ttl_seconds: 86400,
+      });
       expect(redirects).toEqual([url]);
     }
 

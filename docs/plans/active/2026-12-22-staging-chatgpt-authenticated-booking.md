@@ -2,8 +2,8 @@
 
 Status: Active
 Issue: #1588
-Base: origin/main at de8de6a2 (merged Stage 1 PR #1592 at 3b624669 and PR #1618 at 3c17d882)
-Last verified: 2026-12-28
+Base: origin/main at f73b7053 (merged Stage 1 PR #1592 at 3b624669, PR #1618 at 3c17d882, PR #1637 at cd7838df, and PR #1661 at f73b7053)
+Last verified: 2026-12-29
 Owners: mcp/, api/, vercel.json, website/src/components/pages/, supabase/migrations/20261222180000_mcp_oauth_isolation_and_confirmations.sql, supabase/migrations/20261223134500_mcp_customer_context_unassigned_grant.sql, supabase/migrations/20261223160000_mcp_oauth_default_deny.sql, supabase/tests/294_mcp_oauth_isolation.test.sql, supabase/tests/297_mcp_oauth_default_deny.test.sql, supabase/migration-ledger-exceptions.json, docs/migrations.md, scripts/verify-mcp-concurrency.sh
 Dependencies: Stage 1 PR #1592 & PR #1618 (merged); Stage 1 production DB apply (applied 27 Dec 2026, run `52114530832`); Owner Decision 10 on PR #1637 & Issue #1644 (read-only customer MCP release scope); open PR #1626 (`savedDepositNotice` boundary in `mcp/customerTools.ts`)
 Related requirements: FLOW-03
@@ -11,7 +11,7 @@ Related ADRs: [ADR 001](../../architecture/decisions/001-postgresql-capacity-aut
 
 ## Goal
 
-Deliver a secure, reviewable, end-to-end staging ChatGPT booking integration over HTTPS (`https://staging.smarterdog.co.uk`) where an authenticated synthetic customer can sign in, grant explicit read or write consent, list their dogs, inspect services and prices, check website-matching availability, confirm single- or multi-dog bookings, view upcoming appointments, reschedule or cancel visits, and disconnect their account without leaving ChatGPT.
+Historically, Stage 1 proved an end-to-end staging ChatGPT booking integration over HTTPS (`https://staging.smarterdog.co.uk`) with synthetic accounts. Under **Owner Decision 10** (28 December 2026, PR `#1637` / [Issue `#1644`](https://github.com/leamonline/Smarter-dog-bookings/issues/1644)), the current release scope is narrowed to **read-only** customer MCP access: public services, prices, opening hours, and availability, plus verified personal reads of a customer's own dogs and upcoming appointments — with no MCP bookings, reschedules, cancellations, payments, or profile edits.
 
 ## Why
 
@@ -66,9 +66,9 @@ Verified on 22 December 2026:
 When `MCP_CUSTOMER_AUTH_ENABLED=true` on staging with verified `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `MCP_PUBLIC_ORIGIN` and `MCP_OAUTH_CLIENT_ID`:
 
 - `/.well-known/oauth-protected-resource` publishes RFC 9728 metadata pointing at the staging Supabase OAuth server.
-- `/oauth/consent` serves a strict-CSP customer sign-in, consent (`read` vs `read + confirmed booking actions`) and disconnect page using Supabase Auth password login (no SMS OTP triggered).
-- `/api/mcp/customer` challenges unauthenticated requests with `401` + `WWW-Authenticate`, verifies ES256 JWKS + exact `client_id` + live session status, and exposes customer tools for profile identity, dogs, services/prices, availability parity, upcoming bookings, two-step booking/reschedule/cancel confirmations, account disconnect, and an interactive MCP Apps widget.
-- PostgreSQL enforces OAuth isolation through `is_staff()` hardening, `RESTRICTIVE` RLS policies, direct-write guard triggers and `mcp_pending_confirmations` delegating atomically to existing customer booking RPCs.
+- `/oauth/consent` serves a strict-CSP customer sign-in, read-only consent (`Allow read-only access` -> `p_permission_level: "read"` only), and disconnect page using Supabase Auth password login (no SMS OTP triggered).
+- `/api/mcp/customer` challenges unauthenticated requests with `401` + `WWW-Authenticate` and verifies ES256 JWKS + exact `client_id` + live session status. While Stage 1's 6 write tools (`prepare_*`/`confirm_*`) remain registered in `mcp/customerTools.ts` and `ALLOWED_TOOL_NAMES`, `MCP_CUSTOMER_AUTH_ENABLED` stays off; [Issue `#1644`](https://github.com/leamonline/Smarter-dog-bookings/issues/1644) must remove those write tools before activation.
+- PostgreSQL enforces OAuth isolation through `is_staff()` / `is_owner()` / `get_my_role()` hardening, `RESTRICTIVE` RLS policies, direct-write guard triggers, and `mcp_guard_api_request()`. Server-side `'write'` grant recording in `mcp_record_customer_consent()` and the PostgREST `/rpc/mcp_prepare_booking_action` + `/rpc/mcp_confirm_booking_action` allowlist entries must also be closed in [Issue `#1644`](https://github.com/leamonline/Smarter-dog-bookings/issues/1644) before enabling `MCP_CUSTOMER_AUTH_ENABLED`.
 
 ## Scope
 
@@ -160,7 +160,7 @@ Three append-only migrations (receipts in [`docs/migrations.md`](../../migration
   - `GET /oauth/consent`
 - Stage 2A endpoint (fails closed with `404` when `OPENAI_APPS_CHALLENGE_TOKEN` is unset/blank, on `VERCEL_ENV === "preview"`, or when `VITE_FORCE_OFFLINE === "1"`, `405` outside `GET`/`HEAD`):
   - `GET /.well-known/openai-apps-challenge` -> `/api/openai-apps-challenge` (`text/plain; charset=utf-8` trimmed token)
-- Extended endpoint: `POST /api/mcp/customer` (preserves public-only behaviour when `MCP_CUSTOMER_AUTH_ENABLED !== "true"`; enforces OAuth 2.1 Bearer auth + exposes 12 customer tools + `ui://smarter-dog/booking-widget-v2.html`, retaining `ui://smarter-dog/booking-widget.html` as a backwards-compatible alias, when enabled).
+- Extended endpoint: `POST /api/mcp/customer` (preserves public-only behaviour when `MCP_CUSTOMER_AUTH_ENABLED !== "true"`; enforces OAuth 2.1 Bearer auth + `ui://smarter-dog/booking-widget-v2.html`, retaining `ui://smarter-dog/booking-widget.html` as a backwards-compatible alias, when enabled; `mcp/customerTools.ts` currently still registers Stage 1's 12 tools — 6 read/disconnect + 6 write tools slated for removal in [Issue `#1644`](https://github.com/leamonline/Smarter-dog-bookings/issues/1644) alongside server-side DB tightening).
 - Stage 2B deferred items ([ADR 020](../../architecture/decisions/020-mcp-granular-permissions-and-widget-v3.md), `Deferred` under Decision 10 / `#1644`): write grants, `mcp_discard_pending_action`, `discard_pending_action`, and Widget v3 Confirm write buttons are out of scope for this release.
 
 ## UI changes
@@ -214,7 +214,10 @@ Zero new npm dependencies (uses Node 24 built-in `node:crypto`, existing `@model
   - Focused Vitest suites: `mcp/oauth.test.ts`, `mcp/consentPage.test.ts`, `mcp/customerTools.test.ts`, `mcp/widget.test.ts`, `mcp/booking.test.ts`, `mcp/oauthAllowlist.test.ts`, `mcp/vercelRuntime.test.ts`, `mcp/availabilityParity.test.ts`, `src/test/vercelRouting.test.ts`.
   - Website checks (`ADR 009`): `npm run website:lint`, `npm run website:test`, `npm run website:build`, `npm run build:combined`.
   - Full repository bar: `npm run check:docs`, `npm run lint`, `npm run typecheck`, `npm run check:migrations`, `npm run test`, `npm run build`, `npm run build:combined`.
-- **Stage 2B planned verification (follow-up PR):**
+- **Issue `#1644` required server-side read-only verification (before enabling `MCP_CUSTOMER_AUTH_ENABLED`):**
+  - MCP layer tests proving the 6 write tools are absent from `tools/list` and `ALLOWED_TOOL_NAMES` and rejected on direct call.
+  - Database pgTAP tests proving `mcp_record_customer_consent()` rejects `'write'`, `mcp_guard_api_request()` rejects `/rpc/mcp_prepare_booking_action` and `/rpc/mcp_confirm_booking_action`, pre-existing `'write'` tokens cannot mutate bookings, and rejected calls leave business data unchanged.
+- **Stage 2B deferred verification (out of scope under Decision 10 / `#1644`):**
   - Consolidated pgTAP suite covering granular capabilities, PII-free `mcp_customer_audit_log`, `mcp_list_customer_grants()` direct-session lock, and `mcp_discard_pending_action(uuid)`.
   - Widget v3 DOM/protocol tests (`ui/call-tool` single-flight locking, `-32601`/unframed chat fallback, `connectDomains: []`) and `discard_pending_action` allowlist tests.
 
