@@ -21,6 +21,7 @@ It does not duplicate those sources.
 | How do I pick up or hand over authorised work? | [Task intake and recovery](project-management.md#authorised-development-and-session-recovery) and the [skill registry](../prompts/README.md#repository-skills) |
 | Where do cloud development and verification run? | [Cloud development runbook](runbooks/cloud-development.md) |
 | How should a substantial change be planned? | [`../.agent/PLANS.md`](../.agent/PLANS.md) |
+| How do the apps, workflows and backend fit together at a verified revision? | [System reference and coverage ledger](reference/README.md) |
 | What does the product currently do? | [`product/`](product/) and [`architecture/overview.md`](architecture/overview.md) |
 | How is the booking app's `src/` laid out, and which areas may import which? | [`architecture/module-map.md`](architecture/module-map.md) and proposed [ADR 018](architecture/decisions/018-module-import-boundaries.md) |
 | How should server-side failures be observed? | [`architecture/server-observability.md`](architecture/server-observability.md) (proposal) |

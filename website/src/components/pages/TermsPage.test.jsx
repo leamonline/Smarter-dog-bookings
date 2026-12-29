@@ -73,6 +73,21 @@ describe('TermsPage grooming services', () => {
   });
 });
 
+describe('TermsPage late collection and photos', () => {
+  it('mentions no late collection fee and shares photos only with permission', () => {
+    render(
+      <MemoryRouter>
+        <TermsPage />
+      </MemoryRouter>,
+    );
+    const main = within(screen.getByRole('main'));
+    expect(main.getByText('Dogs must be collected promptly when notified.')).toBeInTheDocument();
+    expect(main.queryByText(/late collection/i)).toBeNull();
+    expect(main.getByText("We'll only share photos of your dog on our social media or in our grooming portfolio if you've given us permission first.")).toBeInTheDocument();
+    expect(main.queryByText(/We may take photos/)).toBeNull();
+  });
+});
+
 describe('TermsPage optional AI assistant access', () => {
   it('explains optionality, read-only boundaries, non-holding availability views, and safe disconnection', () => {
     render(
