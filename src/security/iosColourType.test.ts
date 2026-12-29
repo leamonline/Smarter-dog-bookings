@@ -233,6 +233,7 @@ describe("iPhone fonts", () => {
       "Montserrat-Medium.ttf",
       "Montserrat-SemiBold.ttf",
       "Montserrat-Bold.ttf",
+      "Sacramento-Regular.ttf",
     ]);
     expect(project).not.toContain("INFOPLIST_KEY_UIAppFonts");
     expect(read("ios/SmarterDog/AppFont.swift")).toContain("CTFontManagerRegisterFontsForURL");
@@ -240,6 +241,10 @@ describe("iPhone fonts", () => {
     expect(project).toContain("Poppins-Bold.ttf in Resources");
     expect(project).toContain("Poppins-SemiBold.ttf in Resources");
     expect(project).toContain("OFL.txt in Resources");
+    expect(project).toContain("Sacramento-Regular.ttf in Resources");
+    expect(project).toContain("OFL-Sacramento.txt in Resources");
+    expect(postScriptName("ios/SmarterDog/Fonts/Sacramento-Regular.ttf")).toBe("Sacramento-Regular");
+    expect(read("ios/SmarterDog/Fonts/OFL-Sacramento.txt")).toContain("SIL Open Font License");
     expect(project).not.toContain("Brand.swift");
   });
 

@@ -7,6 +7,8 @@ struct DogProfileView: View {
     var dogsClient: (any SalonDogsClient)?
     /// Sample text for a SwiftUI preview. The live screen stays hidden until the column exists.
     var preferenceSample: String? = nil
+    /// Reads the dogs again, so the list and a return to this page show the new photo.
+    var onPhotoChanged: () -> Void = {}
     var onEdit: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -23,7 +25,9 @@ struct DogProfileView: View {
             AdaptivePair(spacing: V2Space.section) {
                 VStack(alignment: .center, spacing: V2Space.section) {
                     polaroid
+                    // Read first, though the facts beside it sit higher on the screen.
                     PageTitle(text: item.name, centered: true)
+                        .accessibilitySortPriority(1)
                 }
                 .padding(.horizontal, V2Space.side)
             } second: {
@@ -50,6 +54,7 @@ struct DogProfileView: View {
                 Button("Edit", systemImage: "pencil", action: onEdit)
             }
         }
+        .onChange(of: item.photoPath) { _, path in photoPath = path }
         .onAppear {
             photoPath = item.photoPath
             preference = GroomPreferences.clipped(preferenceSample ?? item.groomPreference ?? "")
@@ -77,7 +82,11 @@ struct DogProfileView: View {
                 }
                 .onChange(of: picker) { _, item in
                     guard let item else { return }
-                    Task { await save(item) }
+                    Task {
+                        await save(item)
+                        // Cleared so the same photo can be chosen again after a failure.
+                        picker = nil
+                    }
                 }
             }
         }
@@ -92,6 +101,9 @@ struct DogProfileView: View {
                     .font(V2Font.metaSemi)
                     .foregroundStyle(V2Color.inkSoft)
             }
+            // One item: the chip and the line would otherwise say the size twice.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(item.spokenFacts(factLine))
             if let last = item.lastVisitText {
                 Text("Last visit \(last)")
                     .font(V2Font.metaSemi)
@@ -177,6 +189,7 @@ struct DogProfileView: View {
         case .success(let path):
             photoPath = path
             photoError = nil
+            onPhotoChanged()
         case .failure(let error):
             photoError = error.message
         }

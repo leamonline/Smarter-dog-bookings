@@ -37,6 +37,10 @@ struct StaffRootView: View {
                     Label("Today", systemImage: "list.bullet.rectangle.portrait")
                 }
             diary()
+                .environment(\.openStaffDay) { date in
+                    dateJump = StaffDateJump(date: date)
+                    selectedTab = .today
+                }
                 .tag(Tab.diary)
                 .tabItem {
                     Label("Diary", systemImage: "calendar")
@@ -95,69 +99,137 @@ struct StaffMoreView: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        PaperScreen(staffMark: true) {
-            VStack(alignment: .leading, spacing: AppSpace.half) {
-                Text("More")
-                    .appHeading(.largeTitle)
-                    .foregroundStyle(AppColor.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-                Text("These open the staff website in your browser.")
-                    .font(.subheadline)
-                    .foregroundStyle(AppColor.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            VStack(spacing: AppSpace.s1) {
-                ForEach(StaffLinks.more) { item in
-                    Link(destination: item.url) {
-                        HStack(spacing: AppSpace.s1_5) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.title)
-                                    .font(.body.weight(.semibold))
-                                    .foregroundStyle(AppColor.textPrimary)
-                                Text(item.detail)
-                                    .font(.subheadline)
-                                    .foregroundStyle(AppColor.textSecondary)
-                                    .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 0) {
+            StaffBrandBar()
+                .padding(.horizontal, AppSpace.s2)
+                .padding(.top, AppSpace.s1)
+            ReadingScroll {
+                // Half folded and upright, the heading and the signed-in person fill the top
+                // half and everything to tap stays below. Wide, links sit on one side and the
+                // person on the other. Otherwise one column.
+                UpperPaneReader { hasUpperPane in
+                    Group {
+                        if hasUpperPane {
+                            column {
+                                links
+                                notifications
+                                signOut
                             }
-                            Spacer(minLength: AppSpace.s1)
-                            Image(systemName: "arrow.up.right")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(AppColor.accentBlueDeep)
-                                .accessibilityHidden(true)
+                        } else {
+                            AdaptivePair(spacing: AppSpace.s3) {
+                                column {
+                                    header
+                                    links
+                                }
+                            } second: {
+                                column {
+                                    notifications
+                                    identity
+                                    signOut
+                                }
+                            }
                         }
-                        .frame(minHeight: 44)
-                        .cardSurface()
                     }
-                    .accessibilityHint("Opens the staff website")
+                    .padding(.vertical, AppSpace.s4)
+                    .frame(maxWidth: .infinity)
                 }
             }
-
-            if let pushDelegate {
-                notificationsSection(pushDelegate)
-            }
-
-            VStack(alignment: .leading, spacing: AppSpace.half) {
-                SectionLabel(text: "Signed in")
-                Text(account.name)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(AppColor.textPrimary)
-                Text(account.roleLabel)
-                    .font(.subheadline)
-                    .foregroundStyle(AppColor.textSecondary)
-            }
-
-            Button("Sign out") {
-                Task {
-                    await pushDelegate?.coordinator.disableOnSignOut(
-                        bundleId: AppPushDelegate.bundleIdentifier,
-                        environment: AppPushDelegate.currentEnvironment
-                    )
-                    await auth.signOut()
-                }
-            }
-            .buttonStyle(TextLinkButtonStyle())
+            .scrollBounceBehavior(.basedOnSize)
         }
+        .adaptiveScreen(paired: true) {
+            ReadingScroll {
+                column {
+                    header
+                    identity
+                }
+                .padding(.vertical, AppSpace.s4)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background(AppColor.surface.ignoresSafeArea())
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: AppSpace.half) {
+            Text("More")
+                .appHeading(.largeTitle)
+                .foregroundStyle(AppColor.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Text("These open the staff website in your browser.")
+                .font(.subheadline)
+                .foregroundStyle(AppColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var links: some View {
+        VStack(spacing: AppSpace.s1) {
+            ForEach(StaffLinks.more) { item in
+                Link(destination: item.url) {
+                    HStack(spacing: AppSpace.s1_5) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.title)
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(AppColor.textPrimary)
+                            Text(item.detail)
+                                .font(.subheadline)
+                                .foregroundStyle(AppColor.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: AppSpace.s1)
+                        Image(systemName: "arrow.up.right")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(AppColor.accentBlueDeep)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .multilineTextAlignment(.leading)
+                    .cardSurface()
+                }
+                .accessibilityHint("Opens the staff website")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var notifications: some View {
+        if let pushDelegate {
+            notificationsSection(pushDelegate)
+        }
+    }
+
+    private var identity: some View {
+        VStack(alignment: .leading, spacing: AppSpace.half) {
+            SectionLabel(text: "Signed in")
+            Text(account.name)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(AppColor.textPrimary)
+            Text(account.roleLabel)
+                .font(.subheadline)
+                .foregroundStyle(AppColor.textSecondary)
+        }
+    }
+
+    private var signOut: some View {
+        Button("Sign out") {
+            Task {
+                await pushDelegate?.coordinator.disableOnSignOut(
+                    bundleId: AppPushDelegate.bundleIdentifier,
+                    environment: AppPushDelegate.currentEnvironment
+                )
+                await auth.signOut()
+            }
+        }
+        .buttonStyle(TextLinkButtonStyle())
+    }
+
+    private func column<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: AppSpace.s3, content: content)
+            .padding(.horizontal, AppSpace.s2)
+            .frame(maxWidth: 480)
+            .frame(maxWidth: .infinity)
+            // Read one column, then the other.
+            .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder

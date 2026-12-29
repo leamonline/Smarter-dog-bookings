@@ -150,6 +150,8 @@ struct DateOption: Identifiable, Equatable, Sendable {
     var isSelectable: Bool { state == .open }
     /// For example "Tuesday 1 December".
     var title: String { HomeSelector.dateText(date) }
+    /// The day in full for a screen reader, with why it cannot be picked.
+    var spoken: String { state.label.map { "\(title), \($0)" } ?? title }
 }
 
 struct DateWeek: Identifiable, Equatable, Sendable {

@@ -45,13 +45,15 @@ struct StaffBookingRow: Decodable, Equatable, Sendable {
     var paid_amount: Double? = nil
     var price_override: Double? = nil
     var deposit_amount: Double? = nil
+    var deposit_required: Bool? = nil
+    var deposit_received_at: String? = nil
     var staff_revision: Int? = nil
     var notification_log: [StaffNotificationRow]?
 
     /// The columns to select, so the client and the tests agree.
     static let select = "id,booking_date,slot,service,status,cancel_reason,dog_id,checked_in_at,ready_at,completed_at,"
         + "reminder_confirmed_at,reminder_confirmed_source,confirmation_channel,notes,dog_name_snapshot,breed_snapshot,owner_name_snapshot,group_id,"
-        + "size,addons,payment,payment_method,paid_amount,price_override,deposit_amount,staff_revision,"
+        + "size,addons,payment,payment_method,paid_amount,price_override,deposit_amount,deposit_required,deposit_received_at,staff_revision,"
         + "notification_log(trigger_type,status,sent_at,created_at,human_id)"
 }
 
@@ -161,7 +163,9 @@ enum StaffDaySelector {
                 priceOverride: row.price_override,
                 depositAmount: row.deposit_amount,
                 customPrice: dog?.custom_price,
-                staffRevision: row.staff_revision
+                staffRevision: row.staff_revision,
+                depositRequired: row.deposit_required == true,
+                depositReceivedAt: row.deposit_received_at
             )
         }
     }
