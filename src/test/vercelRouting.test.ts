@@ -273,4 +273,17 @@ describe("vercel routing table", () => {
     expect(rule.has[0]).toEqual({ type: "host", value: "smarterdog.vercel.app" });
     expect(rule.headers[0].value).toMatch(/noindex/);
   });
+
+  it("rewrites well-known OAuth metadata and OpenAI challenge endpoints to their API handlers", () => {
+    expect(rewriteFor("/.well-known/oauth-protected-resource")?.destination).toBe(
+      "/api/oauth-protected-resource",
+    );
+    expect(rewriteFor("/.well-known/oauth-protected-resource/:path*")?.destination).toBe(
+      "/api/oauth-protected-resource",
+    );
+    expect(rewriteFor("/.well-known/openai-apps-challenge")?.destination).toBe(
+      "/api/openai-apps-challenge",
+    );
+    expect(rewriteFor("/oauth/consent")?.destination).toBe("/api/oauth-consent");
+  });
 });

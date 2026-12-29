@@ -38,7 +38,7 @@ describe('TermsPage contents', () => {
     );
     const main = screen.getByRole('main');
     const headings = within(main).getAllByRole('heading', { level: 2 });
-    expect(headings).toHaveLength(12);
+    expect(headings).toHaveLength(13);
     for (const nav of main.querySelectorAll('nav')) {
       const links = [...nav.querySelectorAll('a')];
       expect(links.map((link) => link.textContent)).toEqual(headings.map((heading) => heading.textContent));
@@ -87,5 +87,26 @@ describe('TermsPage late collection and photos', () => {
     expect(main.queryByText(/late collection/i)).toBeNull();
     expect(main.getByText("We'll only share photos of your dog on our social media or in our grooming portfolio if you've given us permission first.")).toBeInTheDocument();
     expect(main.queryByText(/We may take photos/)).toBeNull();
+  });
+});
+
+describe('TermsPage optional AI assistant access', () => {
+  it('explains optionality, read-only boundaries, non-holding availability views, and safe disconnection', () => {
+    render(
+      <MemoryRouter>
+        <TermsPage />
+      </MemoryRouter>,
+    );
+    const main = within(screen.getByRole('main'));
+    expect(main.getByRole('heading', { name: 'Optional AI Assistant Access' })).toBeInTheDocument();
+    expect(main.queryByRole('heading', { name: 'Optional AI Assistant Bookings' })).toBeNull();
+
+    const text = screen.getByRole('main').textContent;
+    expect(text).toContain('completely optional');
+    expect(text).toContain('smarterdog.co.uk/book');
+    expect(text).toContain('Customer AI assistant access is read-only');
+    expect(text).toContain('cannot book, reschedule, or cancel appointments, take payments, or edit your account details');
+    expect(text).toContain('does not hold a slot');
+    expect(text).toContain('disconnect an AI assistant at any time without affecting your existing appointments');
   });
 });
