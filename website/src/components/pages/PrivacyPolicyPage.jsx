@@ -211,7 +211,7 @@ const PrivacyPolicyPage = ({ onBookClick }) => {
                                 </li>
                                 <li className="body-font text-lg leading-relaxed flex gap-3" style={{ color: colors.inkMuted }}>
                                     <span style={{ color: colors.inkMuted }}>•</span>
-                                    <span><strong>Logs and grant retention:</strong> Technical server logs exclude customer names, phone numbers, email addresses, and dog details. Consent grants are kept only for access control until revoked or expired.</span>
+                                    <span><strong>Logs and grant records:</strong> Technical server logs exclude customer names, phone numbers, email addresses, and dog details. An AI assistant's access stops immediately when you disconnect it or when its 24-hour consent expires; the underlying consent record (which holds no chat prompts, messages, or groom notes) is marked revoked or expired and kept alongside your account record until your account is deleted or you ask us to remove it.</span>
                                 </li>
                             </ul>
                         </div>

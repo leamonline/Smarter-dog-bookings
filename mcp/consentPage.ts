@@ -233,11 +233,15 @@ const CONSENT_SCRIPT = `(function () {
           renderError("Unrecognised OAuth client. Access was refused.");
           return;
         }
-        if ((!authDetails || !authDetails.redirect_url) && !authClientId) {
-          renderError("Unrecognised OAuth client. Access was refused.");
+      }
+
+      var fallbackClientId = (!CFG.allowDcr && CFG.allowedClientIds.length === 1) ? CFG.allowedClientIds[0] : "";
+      var targetClient = authClientId || fallbackClientId;
+      if (!targetClient) {
+        if (authDetails && authDetails.redirect_url) {
+          renderError("We could not verify which AI assistant is reconnecting, so access was not renewed. Remove Smarter Dog in your AI assistant and reconnect to grant fresh read-only access.");
           return;
         }
-      } else if ((!authDetails || !authDetails.redirect_url) && !authClientId) {
         renderError("Unrecognised OAuth client. Access was refused.");
         return;
       }
@@ -308,11 +312,7 @@ const CONSENT_SCRIPT = `(function () {
       var fallbackClientId = (!CFG.allowDcr && CFG.allowedClientIds.length === 1) ? CFG.allowedClientIds[0] : "";
       var targetClient = authClientId || fallbackClientId;
       if (!targetClient) {
-        if (authDetails && authDetails.redirect_url) {
-          safeRedirect(authDetails.redirect_url);
-          return;
-        }
-        renderError("OAuth client is not configured. Access was refused.");
+        renderError("We could not verify which AI assistant is reconnecting, so access was not renewed. Remove Smarter Dog in your AI assistant and reconnect to grant fresh read-only access.");
         return;
       }
       var grantRes = await apiFetch("/rest/v1/rpc/mcp_record_customer_consent", {
