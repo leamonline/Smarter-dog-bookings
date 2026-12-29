@@ -112,6 +112,7 @@ describe("the Xcode project is the committed skeleton", () => {
       "Montserrat-Medium.ttf",
       "Montserrat-SemiBold.ttf",
       "Montserrat-Bold.ttf",
+      "Sacramento-Regular.ttf",
     ]);
     // Xcode ignores custom INFOPLIST_KEY_ entries, so the three connection keys
     // live in this plist as references to Config.xcconfig. Never literal values.
