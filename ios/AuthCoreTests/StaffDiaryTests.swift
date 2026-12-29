@@ -158,6 +158,29 @@ final class StaffDiaryTests: XCTestCase {
         XCTAssertEqual(StaffDiarySelector.summary(day), "No dogs booked · 20 free seats")
     }
 
+    func testTheDayControlsReadWhatIsSetOnTheChosenDay() {
+        let set = StaffDiaryDaySettingRow(
+            setting_date: "2026-12-16", is_open: true,
+            overrides: ["09:00": ["0": "blocked", "1": "blocked"], "10:00": ["1": "blocked"]],
+            extra_slots: ["13:30"])
+        let day = StaffDiarySelector.day(
+            week: week(bookings: [], settings: [set]), date: "2026-12-16", now: tuesdayMorning)
+        XCTAssertEqual(StaffDiarySelector.settingLines(day), [
+            "09:00 · 2 seats blocked", "10:00 · 1 seat blocked", "Extra times: 13:30",
+        ])
+        let open = StaffDiarySelector.openTimes(day)
+        XCTAssertFalse(open.contains { $0.hasPrefix("09:00") })
+        XCTAssertTrue(open.contains("10:00 · 1 seat free"))
+        XCTAssertTrue(open.contains("08:30 · 2 seats free"))
+    }
+
+    func testAShutDayOffersNoTimes() {
+        let shut = StaffDiaryDaySettingRow(setting_date: "2026-12-16", is_open: false)
+        let day = StaffDiarySelector.day(
+            week: week(bookings: [], settings: [shut]), date: "2026-12-16", now: tuesdayMorning)
+        XCTAssertEqual(StaffDiarySelector.openTimes(day), [])
+    }
+
     func testTwoDogsAtOneTimeFillTheSlot() throws {
         let day = StaffDiarySelector.day(
             week: week(bookings: [booking("a"), booking("b", size: "medium")]),
@@ -348,6 +371,189 @@ final class StaffDiaryTests: XCTestCase {
         XCTAssertEqual(strip[3].accessibilityLabel, "Thursday 17 December, closed")
     }
 
+    func testTheWideScreenShowsThreeDaysInARowHoldingTheChosenOne() {
+        let week = StaffDiarySelector.weekDates("2026-12-28")
+        let firstOfThree = [0, 0, 0, 1, 2, 3, 4]
+        for (day, first) in zip(week, firstOfThree) {
+            XCTAssertEqual(StaffDiarySelector.threeDays(selected: day), Array(week[first..<first + 3]), day)
+        }
+    }
+
+    func testALargeDogSpansBothSeatsOnlyWhereTheSeatingRulesGiveItBoth() {
+        let day = StaffDiarySelector.day(
+            week: week(bookings: [booking("big", slot: "13:00", size: "large"), booking("early", slot: "09:00", size: "large")]),
+            date: "2026-12-15", now: tuesdayMorning)
+        func cells(_ time: String) -> [StaffDiaryCell] {
+            StaffDiarySelector.cells(day.slots.first { $0.time == time }!.seats)
+        }
+        XCTAssertEqual(cells("13:00").map(\.width), [2])
+        XCTAssertEqual(cells("09:00").map(\.width), [1, 1], "one seat at 09:00, the other beside it")
+        XCTAssertEqual(cells("10:00").map(\.width), [1, 1], "two free seats sit side by side")
+    }
+
+    /// The sample Diary's first slot: a small dog and a large one, both at 08:30.
+    func testASmallAndALargeDogSharingHalfPastEightBothShow() {
+        let day = StaffDiarySelector.day(
+            week: week(bookings: [booking("small", slot: "08:30"), booking("big", slot: "08:30", size: "large")]),
+            date: "2026-12-15", now: tuesdayMorning)
+        let cells = StaffDiarySelector.cells(day.slots.first { $0.time == "08:30" }!.seats)
+        XCTAssertEqual(cells.map(\.width), [1, 1])
+        XCTAssertEqual(cells.map { StaffDiarySelector.seatText($0.seat) }, ["Dog small", "Dog big"])
+    }
+
+    func testSideBySideKeepsEveryDogAndEveryDifferentSeat() {
+        let dogs = StaffDiarySelector.day(
+            week: week(bookings: [booking("a", slot: "10:00"), booking("b", slot: "10:00"), booking("c", slot: "10:00")]),
+            date: "2026-12-15", now: tuesdayMorning)
+        let full = StaffDiarySelector.cells(dogs.slots.first { $0.time == "10:00" }!.seats)
+        XCTAssertEqual(full.map(\.width), [1, 1, 1], "an over-full slot hides nobody")
+        let shut = StaffDiarySeat.blocked(.closed("Vet run"))
+        XCTAssertEqual(StaffDiarySelector.cells([shut, shut]), [StaffDiaryCell(seat: shut, width: 2)])
+        XCTAssertEqual(StaffDiarySelector.cells([.blocked(.limit), shut]).map(\.width), [1, 1])
+        XCTAssertEqual(StaffDiarySelector.cells([.free(staffOpened: false), shut]).map(\.width), [1, 1])
+    }
+
+    func testTheDaysShareOneListOfTimes() {
+        let plain = StaffDiarySelector.day(week: week(bookings: []), date: "2026-12-14", now: tuesdayMorning)
+        let extra = StaffDiarySelector.day(
+            week: week(bookings: [], settings: [StaffDiaryDaySettingRow(setting_date: "2026-12-15", extra_slots: ["13:30"])]),
+            date: "2026-12-15", now: tuesdayMorning)
+        let times = StaffDiarySelector.sharedTimes([extra, plain])
+        XCTAssertEqual(times, extra.slots.map(\.time))
+        XCTAssertEqual(times.count, plain.slots.count + 1)
+    }
+
+    func testHistoryListsGoneHomeCancelledAndNoShowsWithoutTakingSeats() {
+        let past = StaffDiarySelector.day(
+            week: week(bookings: [
+                booking("home", slot: "08:30", status: "Completed"),
+                booking("off", slot: "09:00", status: "Cancelled"),
+                booking("missed", slot: "09:30", status: "No-show"),
+                booking("due", slot: "10:00"),
+            ]), date: "2026-12-15", now: tuesdayMorning)
+        let history = StaffDiarySelector.history(past)
+        XCTAssertEqual(history.map(\.title), ["Gone home", "Cancelled", "Didn't show"])
+        XCTAssertEqual(history.map { $0.rows.map(\.id) }, [["home"], ["off"], ["missed"]])
+        XCTAssertEqual(past.slots.first { $0.time == "09:00" }?.freeSeats, 2, "a cancellation frees its seat")
+        XCTAssertFalse(past.items.contains { $0.row.id == "off" || $0.row.id == "missed" })
+        let empty = StaffDiarySelector.day(week: week(bookings: []), date: "2026-12-16", now: tuesdayMorning)
+        XCTAssertTrue(StaffDiarySelector.history(empty).isEmpty)
+    }
+
+    func testLongValuesCutShortOnABoxAreWholeInTheDetailsAndSpokenLabel() {
+        let breed = "Cavalier King Charles Spaniel cross Staffordshire Bull Terrier"
+        let name = "Bartholomew-Montgomery the Third"
+        let booked = StaffBookingRow(
+            id: "long", booking_date: "2026-12-15", slot: "09:00", service: "full-groom", status: "Booked",
+            cancel_reason: nil, dog_id: "d", checked_in_at: nil, ready_at: nil, completed_at: nil,
+            reminder_confirmed_at: nil, confirmation_channel: nil, notes: nil,
+            dog_name_snapshot: name, breed_snapshot: breed, owner_name_snapshot: nil,
+            group_id: nil, size: nil, staff_revision: 1, notification_log: [])
+        let row = StaffDiarySelector.day(week: week(bookings: [booked]), date: "2026-12-15", now: tuesdayMorning)
+            .items[0].row
+        let facts = StaffDiarySelector.cardFacts(row)
+        XCTAssertEqual(facts.first { $0.label == "Breed" }?.value, breed)
+        XCTAssertEqual(facts.first { $0.label == "Groom" }?.value, "Full Groom")
+        let spoken = StaffDaySelector.accessibilityLabel(row)
+        for whole in [name, breed, "Full Groom"] {
+            XCTAssertTrue(spoken.contains(whole), whole)
+        }
+    }
+
+    func testABoxNamesTheDogWithTheOwnersSurname() {
+        XCTAssertEqual(StaffDiarySelector.surname(of: "Sam Jones"), "Jones")
+        XCTAssertNil(StaffDiarySelector.surname(of: "Sam"))
+        XCTAssertNil(StaffDiarySelector.surname(of: ""))
+    }
+
+    func testEachGroomHasItsOwnBadgeAndColour() {
+        let services = ["full-groom", "bath-and-brush", "bath-and-deshed", "puppy-groom", "something-old"]
+        let styles = services.map(StaffDiarySelector.cardStyle)
+        XCTAssertEqual(Set(styles.map(\.symbol)).count, services.count)
+        XCTAssertEqual(Set(styles.map(\.face)).count, services.count)
+        XCTAssertEqual(styles[0].symbol, "scissors")
+    }
+
+    func testTheShutDaySilhouetteSitsLowAndInsideItsColumn() {
+        let mark = StaffDiarySelector.shutDayMark
+        XCTAssertGreaterThan(mark.y, 0.5)
+        XCTAssertGreaterThanOrEqual(mark.x - mark.width / 2, 0)
+        XCTAssertLessThanOrEqual(mark.x + mark.width / 2, 1)
+    }
+
+    func testAClosedBoxSaysWhyAndLeavesTheTimeToItsPlace() {
+        let van = StaffDiaryClosure(id: "v", from: "13:00", to: "13:30", reason: "Van service")
+        XCTAssertEqual(StaffDiarySelector.closedBoxText(van), "Closed · Van service")
+        XCTAssertEqual(StaffDiarySelector.closureText(van), "Closed 13:00 to 13:30 · Van service", "said aloud in full")
+        let bare = StaffDiaryClosure(id: "b", from: "09:00", to: "09:30", reason: " ")
+        XCTAssertEqual(StaffDiarySelector.closedBoxText(bare), "Closed")
+        XCTAssertEqual(StaffDiarySelector.closedBoxText(nil), "Closed")
+    }
+
+    func testOnlyAKnownEmptyShutDayGetsTheClosedSign() {
+        let now = tuesdayMorning
+        func day(_ date: String, _ read: StaffDiaryWeekRead) -> StaffDiaryDay {
+            StaffDiarySelector.day(week: read, date: date, now: now)
+        }
+        XCTAssertTrue(StaffDiarySelector.isShut(day("2026-12-17", week(bookings: []))))
+        XCTAssertFalse(StaffDiarySelector.isShut(day("2026-12-15", week(bookings: []))), "an open day")
+        XCTAssertFalse(StaffDiarySelector.isShut(day("2026-12-14", week(bookings: []))), "a past, empty, open Monday")
+        XCTAssertFalse(StaffDiarySelector.isShut(day("2026-12-17", week(bookings: [booking("a", date: "2026-12-17")]))),
+                       "a shut day still holding a dog shows the dog")
+        XCTAssertTrue(StaffDiarySelector.isShut(day(
+            "2026-12-17", week(bookings: [booking("a", date: "2026-12-17", status: "Cancelled")]))),
+            "a cancellation is history, not a dog in")
+    }
+
+    func testTheDaysSheetFollowsTheFingerAndSettlesEitherWay() {
+        XCTAssertEqual(StaffDiarySelector.historyLift(open: false, drag: -120, height: 600), 120)
+        XCTAssertEqual(StaffDiarySelector.historyLift(open: false, drag: 40, height: 600), 0, "never below rest")
+        XCTAssertEqual(StaffDiarySelector.historyLift(open: false, drag: -900, height: 600), 600)
+        XCTAssertEqual(StaffDiarySelector.historyLift(open: true, drag: 100, height: 600), 500)
+        let up = CGSize(width: 5, height: -90), down = CGSize(width: 0, height: 90)
+        XCTAssertTrue(StaffDiarySelector.historyOpen(afterDrag: up, from: false))
+        XCTAssertFalse(StaffDiarySelector.historyOpen(afterDrag: down, from: true))
+        XCTAssertTrue(StaffDiarySelector.historyOpen(afterDrag: down, from: false) == false)
+        for small in [CGSize(width: 0, height: -30), CGSize(width: 200, height: -90)] {
+            XCTAssertFalse(StaffDiarySelector.historyOpen(afterDrag: small, from: false))
+            XCTAssertTrue(StaffDiarySelector.historyOpen(afterDrag: small, from: true))
+        }
+    }
+
+    func testEveryEmptyBoxCarriesItsTime() {
+        // Beside the time column the boxes leave the time out, and keep everything else.
+        XCTAssertEqual(StaffDiarySelector.seatText(.blocked(.limit)), "No seat (2-2-1)", "what the screen reader is told")
+        XCTAssertEqual(StaffDiarySelector.seatText(.free(staffOpened: false)), "Free", "what the screen reader is told")
+    }
+
+    func testTheWideDayRunsHalfEightToOneAndKeepsEveryLaterBooking() {
+        let settings = [StaffDiaryDaySettingRow(setting_date: "2026-12-15", extra_slots: ["13:30", "14:00"])]
+        let day = StaffDiarySelector.day(
+            week: week(bookings: [booking("late", slot: "14:00")], settings: settings), date: "2026-12-15", now: tuesdayMorning)
+        let times = StaffDiarySelector.gridTimes([day])
+        XCTAssertEqual(times.first, "08:30")
+        XCTAssertEqual(times.filter { $0 <= "13:00" }.last, "13:00")
+        XCTAssertFalse(times.contains("13:30"), "an empty extra time takes no row")
+        XCTAssertTrue(times.contains("14:00"), "a booked one is never left out")
+        XCTAssertEqual(StaffDiarySelector.unshownOpenTimes(day, shown: times), ["13:30"])
+    }
+
+    func testAClosureIsWrittenInItsFirstClosedSpaceOrElseUnderTheDate() {
+        let closures = [
+            StaffDiaryClosure(id: "on", from: "12:30", to: "13:30", reason: "Van service"),
+            StaffDiaryClosure(id: "off", from: "15:00", to: "16:00", reason: "Vet"),
+        ]
+        let both = ["0": "blocked", "1": "blocked"]
+        let day = StaffDiarySelector.day(
+            week: week(bookings: [], settings: [StaffDiaryDaySettingRow(
+                setting_date: "2026-12-15", overrides: ["12:30": both, "13:00": both], closures: closures)]),
+            date: "2026-12-15", now: tuesdayMorning)
+        let notes = StaffDiarySelector.closureNotes(day, times: StaffDiarySelector.gridTimes([day]))
+        XCTAssertEqual(notes.inGrid.keys.sorted(), ["12:30"])
+        XCTAssertEqual(notes.inGrid["12:30"]?.id, "on")
+        XCTAssertEqual(notes.elsewhere.map(\.id), ["off"])
+    }
+
     func testTheStripSaysNothingBeforeTheWeekIsRead() {
         let strip = StaffDiarySelector.strip(monday: "2026-12-14", week: nil, now: tuesdayMorning)
         XCTAssertTrue(strip.allSatisfy { $0.dogCount == nil && $0.countText.isEmpty })
@@ -428,6 +634,250 @@ final class StaffDiaryModelTests: XCTestCase {
         XCTAssertEqual(model.date, "2026-12-15")
         XCTAssertEqual(client.weeksAsked, ["2026-12-14", "2026-12-21", "2026-12-14"], "a cached week still refreshes behind the screen")
         XCTAssertEqual(loadedDay(model)?.items.map(\.id), ["a"])
+    }
+
+    private func rangeDates(_ model: StaffDiaryModel) -> [String]? {
+        if case .loaded(let days) = model.range { days.map(\.date) } else { nil }
+    }
+
+    private func until(_ condition: () -> Bool) async {
+        for _ in 0..<10_000 where !condition() { await Task.yield() }
+    }
+
+    func testEachPostureGivesTheDayAndCardTheirPlaces() {
+        // The menu bar takes room on the right, so the columns arrive uneven.
+        let fold = StaffDiaryFold(left: 460, right: 390, gap: 16)
+        let flat = StaffDiarySelector.panes(total: 900, fold: nil, cardOpen: false)
+        XCTAssertEqual(flat, StaffDiaryPanes(leading: 0, calendar: nil, days: 900, card: nil, spacing: 0))
+        XCTAssertEqual(StaffDiarySelector.panes(total: 900, fold: nil, cardOpen: true),
+                       StaffDiaryPanes(leading: 0, calendar: nil, days: 300, card: 600, spacing: 0),
+                       "the day takes the first column")
+        XCTAssertEqual(StaffDiarySelector.panes(total: 866, fold: fold, cardOpen: false),
+                       StaffDiaryPanes(leading: 70, calendar: 390, days: 390, card: nil, spacing: 16),
+                       "month and day the same width")
+        XCTAssertEqual(StaffDiarySelector.panes(total: 866, fold: fold, cardOpen: true),
+                       StaffDiaryPanes(leading: 70, calendar: nil, days: 390, card: 390, spacing: 16),
+                       "day and card the same width")
+        for sides in [(CGFloat(460), CGFloat(390)), (390, 460), (425, 425)] {
+            let fold = StaffDiaryFold(left: sides.0, right: sides.1, gap: 16)
+            for open in [false, true] {
+                let panes = StaffDiarySelector.panes(total: sides.0 + sides.1 + 16, fold: fold, cardOpen: open)
+                XCTAssertEqual(panes.calendar ?? panes.days, panes.card ?? panes.days)
+                XCTAssertEqual(panes.leading + (panes.calendar ?? panes.days), sides.0, "the fold stays in the gap")
+                XCTAssertLessThanOrEqual(panes.days, sides.1)
+            }
+        }
+    }
+
+    func testTheTimesColumnMirrorsTheRightMarginAndTheDayKeepsIt() {
+        XCTAssertEqual(StaffDiarySelector.timeColumnWidth(leadingSafeArea: 0), 76)
+        XCTAssertEqual(StaffDiarySelector.timeColumnWidth(leadingSafeArea: 60), 56)
+        XCTAssertEqual(StaffDiarySelector.panes(total: 901, fold: nil, cardOpen: true, timeColumn: 76),
+                       StaffDiaryPanes(leading: 0, calendar: nil, days: 351, card: 550, spacing: 0),
+                       "the times and one of three columns")
+        XCTAssertEqual(StaffDiarySelector.panes(total: 901, fold: nil, cardOpen: false, timeColumn: 76).days, 901)
+    }
+
+    func testTextSizeAndShapeChooseTheLayout() {
+        func layout(divided: Bool, large: Bool, width: CGFloat = 425) -> (Bool, Bool) {
+            let result = StaffDiarySelector.wideLayout(
+                left: width, right: width, gap: 16, divided: divided, accessibilityText: large)
+            return (result.fitsThree, result.fold != nil)
+        }
+        XCTAssertTrue(layout(divided: false, large: false) == (true, false))
+        XCTAssertTrue(layout(divided: true, large: false) == (false, true))
+        XCTAssertTrue(layout(divided: false, large: false, width: 340) == (false, false), "too narrow for three")
+        XCTAssertTrue(layout(divided: false, large: true) == (false, false))
+        XCTAssertTrue(layout(divided: true, large: true) == (false, false))
+        XCTAssertTrue(layout(divided: true, large: false, width: 0) == (false, false), "closed")
+    }
+
+    /// Folding and opening change only the layout; the date, booking and days must hold.
+    func testABookingOpenedHalfFoldedIsStillThereAcrossTheThreeDays() async {
+        let model = model(StubDiaryClient(bookings: [booking("a", date: "2027-01-05")]))
+        await model.load()
+        await model.show("2027-01-05")
+        model.holdDays()
+        XCTAssertNotNil(model.row(id: "a"))
+        await model.refreshQuietly()
+        XCTAssertEqual(model.date, "2027-01-05")
+        XCTAssertNotNil(model.row(id: "a"))
+        XCTAssertTrue(rangeDates(model)?.contains("2027-01-05") == true)
+    }
+
+    /// Seen in the sample: picking Friday 15 showed 12, 13 and 15, with Thursday missing.
+    func testPickingAClosedDayKeepsThreeDaysInARowWithTheirOwnBookings() async {
+        let model = model(StubDiaryClient(bookings: [
+            booking("wed", date: "2027-01-13"), booking("fri", date: "2027-01-15"),
+        ]))
+        await model.load()
+        await model.show("2027-01-15")
+        XCTAssertEqual(model.shownDates, ["2027-01-13", "2027-01-14", "2027-01-15"])
+        guard case .loaded(let days) = model.range else { return XCTFail("not read") }
+        XCTAssertEqual(days.map(\.date), model.shownDates)
+        XCTAssertEqual(days.map { $0.items.map(\.row.id) }, [["wed"], [], ["fri"]])
+    }
+
+    func testTheMonthRunsInWholeWeeksAcrossTheYear() {
+        let weeks = StaffDiarySelector.monthWeeks("2026-12-29")
+        XCTAssertEqual(weeks.count, 5)
+        XCTAssertEqual(weeks.first?.first, "2026-11-30")
+        XCTAssertEqual(weeks.last?.last, "2027-01-03")
+        XCTAssertTrue(weeks.allSatisfy { $0.count == 7 })
+        XCTAssertEqual(StaffDiarySelector.monthStart("2026-12-29", shiftedBy: 1), "2027-01-01")
+        XCTAssertEqual(StaffDiarySelector.monthStart("2027-01-15", shiftedBy: -1), "2026-12-01")
+        XCTAssertEqual(StaffDiarySelector.monthWeeks("2027-02-01").count, 4)
+    }
+
+    /// The half-open day column draws only `.loaded` for the chosen date.
+    func testQuickDatePicksShowOnlyTheLastOne() async {
+        let client = StubDiaryClient(bookings: [booking("jan", date: "2027-01-05")])
+        let model = model(client)
+        await model.load()
+        client.heldWeeks = ["2027-01-04"]
+        let late = Task { await model.show("2027-01-05") }
+        await until { client.waitingCount == 1 }
+        XCTAssertEqual(model.state, .loading)
+        await model.show("2026-12-16")
+        client.release()
+        await late.value
+        guard case .loaded(let day) = model.state else { return XCTFail("not loaded") }
+        XCTAssertEqual(day.date, "2026-12-16")
+        client.failingWeeks = ["2027-02-01"]
+        await model.show("2027-02-02")
+        XCTAssertEqual(model.state, .failed)
+    }
+
+    /// Four working days: without holding, opening Tuesday would move the three along.
+    func testOpeningABookingKeepsTheSameThreeDays() async {
+        let model = model(StubDiaryClient(bookings: [booking("sat", date: "2026-12-19")]))
+        await model.show("2026-12-19")
+        let shown = model.shownDates
+        model.holdDays()
+        for date in shown {
+            await model.show(date)
+            XCTAssertEqual(model.shownDates, shown, date)
+        }
+    }
+
+    func testTheCardListsWhatIsRecordedAndNothingElse() {
+        let read = StaffDiaryWeekRead(
+            monday: "2026-12-14", bookings: [booking("a", date: "2026-12-15")], dogs: [], humans: [], settings: [])
+        let day = StaffDiarySelector.day(week: read, date: "2026-12-15", now: tuesdayMorning)
+        let row = day.items[0].row
+        let facts = StaffDiarySelector.cardFacts(row)
+        XCTAssertEqual(facts.first { $0.label == "Time" }?.value, "09:00")
+        XCTAssertEqual(facts.first { $0.label == "Groom" }?.value, "Full Groom")
+        XCTAssertFalse(facts.contains { $0.value.isEmpty })
+        XCTAssertNil(facts.first { $0.label == "Add-ons" })
+        XCTAssertNil(facts.first { $0.label == "Breed" && row.booking.breed.isEmpty })
+    }
+
+    func testEachArrowMovesTheRangeOneDayAndTodayStaysWithItsDate() async {
+        let model = model(StubDiaryClient(bookings: []))
+        await model.load()
+        XCTAssertEqual(rangeDates(model), ["2026-12-14", "2026-12-15", "2026-12-16"])
+        await model.turnDays(forward: true)
+        XCTAssertEqual(rangeDates(model), ["2026-12-15", "2026-12-16", "2026-12-17"])
+        guard case .loaded(let days) = model.range else { return XCTFail("not loaded") }
+        XCTAssertEqual(days.map(\.isToday), [true, false, false])
+        await model.turnDays(forward: false)
+        await model.turnDays(forward: false)
+        XCTAssertEqual(rangeDates(model), ["2026-12-13", "2026-12-14", "2026-12-15"])
+        guard case .loaded(let earlier) = model.range else { return XCTFail("not loaded") }
+        XCTAssertEqual(earlier.map(\.isToday), [false, false, true])
+    }
+
+    /// 2 and 3 January 2027 end one week; 4 January starts the next.
+    func testARangeAcrossAWeekAndYearBoundaryKeepsEachDaysOwnFacts() async {
+        let client = StubDiaryClient(bookings: [booking("old", date: "2026-12-31"), booking("new", date: "2027-01-04")])
+        client.settings = [StaffDiaryDaySettingRow(
+            setting_date: "2027-01-04", overrides: ["13:00": ["0": "blocked", "1": "blocked"]],
+            closures: [StaffDiaryClosure(id: "c", from: "13:00", to: "13:30", reason: "Van")])]
+        let model = model(client)
+        await model.show("2026-12-31")
+        for _ in 0..<8 where model.shownDates.last != "2027-01-04" { await model.turnDays(forward: true) }
+        guard case .loaded(let days) = model.range else { return XCTFail("not loaded") }
+        XCTAssertEqual(days.map(\.date), ["2027-01-02", "2027-01-03", "2027-01-04"])
+        XCTAssertEqual(days.map { $0.items.map(\.row.id) }, [[], [], ["new"]])
+        XCTAssertEqual(days.map(\.closures.count), [0, 0, 1])
+        XCTAssertEqual(days[2].slots.first { $0.time == "13:00" }?.freeSeats, 0)
+        XCTAssertTrue(client.weeksAsked.contains("2026-12-28") && client.weeksAsked.contains("2027-01-04"))
+    }
+
+    func testAWeekThatFailsIsNeverShownAsFreeAndCanBeRetried() async {
+        let client = StubDiaryClient(bookings: [])
+        client.failingWeeks = ["2027-01-04"]
+        let model = model(client)
+        await model.show("2027-01-01")
+        for _ in 0..<8 where model.shownDates.last != "2027-01-04" { await model.turnDays(forward: true) }
+        XCTAssertEqual(model.range, .failed)
+        await model.turnDays(forward: false)
+        XCTAssertNotNil(rangeDates(model), "the days within one read week still show")
+        client.failingWeeks = []
+        await model.turnDays(forward: true)
+        XCTAssertEqual(rangeDates(model)?.last, "2027-01-04")
+    }
+
+    func testAnUnreadWeekShowsLoadingAndALateReplyNeverReplacesAnotherRange() async {
+        let client = StubDiaryClient(bookings: [])
+        let model = model(client)
+        await model.load()
+        await model.show("2027-01-01")
+        client.heldWeeks = ["2027-01-04"]
+        while model.shownDates.last != "2027-01-03" { await model.turnDays(forward: true) }
+        let late = Task { await model.turnDays(forward: true) }
+        await until { client.waitingCount == 1 }
+        XCTAssertEqual(model.range, .loading)
+        await model.show("2026-12-15")
+        client.release()
+        await late.value
+        XCTAssertEqual(rangeDates(model), ["2026-12-14", "2026-12-15", "2026-12-16"])
+    }
+
+    func testQuickPressesAddUp() async {
+        let client = StubDiaryClient(bookings: [])
+        let model = model(client)
+        await model.show("2027-01-01")
+        let start = model.shownDates[0]
+        client.heldWeeks = ["2027-01-04"]
+        let presses = (0..<6).map { _ in Task { await model.turnDays(forward: true) } }
+        await until { client.waitingCount > 0 && model.shownDates[0] == StaffDaySelector.shift(start, days: 6) }
+        client.release()
+        for press in presses { await press.value }
+        XCTAssertEqual(rangeDates(model)?.first, StaffDaySelector.shift(start, days: 6))
+    }
+
+    /// The arrows pass over nothing, and the calendar still reaches any date.
+    func testAPickedDateIsAlwaysAmongTheThreeShown() async {
+        let model = model(StubDiaryClient(bookings: []))
+        await model.turnDays(forward: true)
+        for date in StaffDiarySelector.weekDates("2026-12-14") + ["2027-03-07", "2026-01-01"] {
+            await model.show(date)
+            XCTAssertTrue(model.shownDates.contains(date), date)
+        }
+    }
+
+    func testTodayCanBeOpenedOnADateInAnotherYear() async {
+        let client = StubDiaryClient(bookings: [booking("new", date: "2027-01-04")])
+        let today = StaffTodayModel(client: client, clock: { Date(timeIntervalSince1970: 1_797_325_800) })
+        for date in ["2026-12-31", "2027-01-04"] {
+            await today.showDate(date)
+            XCTAssertEqual(today.date, date)
+        }
+    }
+
+    /// The screens aren't built here, so their wiring is read from the source.
+    func testADateHeaderSendsItsOwnDateToToday() throws {
+        let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("SmarterDog")
+        func source(_ name: String) throws -> String {
+            try String(contentsOf: app.appendingPathComponent(name), encoding: .utf8)
+        }
+        XCTAssertTrue(try source("StaffDiaryView.swift").contains("openStaffDay?(day.date)"))
+        let root = try source("StaffRootView.swift")
+        XCTAssertTrue(root.contains("dateJump = StaffDateJump(date: date)\n                    selectedTab = .today"))
+        XCTAssertTrue(try source("StaffTodayView.swift").contains("jump.id != handledJump"))
     }
 
     func testAFailedFirstReadIsAFailureNeverAnEmptyDay() async {
@@ -543,14 +993,33 @@ private final class StubDiaryClient: StaffDiaryClient, @unchecked Sendable {
 
     var supportsWrites: Bool { true }
 
+    var settings: [StaffDiaryDaySettingRow] = []
+    var failingWeeks: Set<String> = []
+    var heldWeeks: Set<String> = []
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    var waitingCount: Int { lock.withLock { waiting.count } }
+
+    func release() {
+        heldWeeks = []
+        let resumed = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+            defer { waiting = [] }
+            return waiting
+        }
+        resumed.forEach { $0.resume() }
+    }
+
     func loadWeek(_ monday: String) async throws -> StaffDiaryWeekRead {
+        if heldWeeks.contains(monday) {
+            await withCheckedContinuation { continuation in lock.withLock { waiting.append(continuation) } }
+        }
+        if failingWeeks.contains(monday) { throw StaffDayClientError.server("offline") }
         let (rows, fail) = lock.withLock { () -> ([StaffBookingRow], Bool) in
             _weeksAsked.append(monday)
             return (_bookings, _fail)
         }
         if fail { throw StaffDayClientError.server("offline") }
         let dates = Set(StaffDiarySelector.weekDates(monday))
-        return StaffDiaryWeekRead(monday: monday, bookings: rows.filter { dates.contains($0.booking_date) }, dogs: [], humans: [], settings: [])
+        return StaffDiaryWeekRead(monday: monday, bookings: rows.filter { dates.contains($0.booking_date) }, dogs: [], humans: [], settings: settings.filter { dates.contains($0.setting_date) })
     }
 
     func loadDay(_ date: String) async throws -> StaffDayRead {
