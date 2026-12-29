@@ -160,6 +160,14 @@ describe("day overview and closing checks", () => {
     expect(document.querySelector("[data-collected-summary] summary")).toHaveTextContent("Balances recorded £45");
   });
 
+  it("distinguishes a recorded balance from a missing legacy receipt after handover", () => {
+    day([{ ...collected, payment: "Paid in Full", depositAmount: null, paidAmount: null }]);
+    const row = document.querySelector("[data-collected-row]");
+    expect(row).toHaveTextContent("Payment not known");
+    expect(row).not.toHaveTextContent("£0");
+    expect(document.querySelector("[data-collected-summary] summary")).toHaveTextContent("Check payment");
+  });
+
   it("does not flag a fully covered booking as owing money", () => {
     day([{ ...collected, priceOverride: 60, depositAmount: 60 }]);
     expect(document.querySelector("[data-collected-row]")).toHaveTextContent("£0 balance · deposit covers price");

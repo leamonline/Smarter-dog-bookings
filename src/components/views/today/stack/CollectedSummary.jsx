@@ -79,7 +79,9 @@ export function CollectedSummary({ takings, rows = [], resolve }) {
                   <span className="min-w-0 text-brand-ink">{name}
                     {row.price != null && (
                       <span className="block text-caption text-ink-muted">
-                        Price {moneyLabel(row.price)} · Deposit {row.amount == null && !row.deposit ? "check" : moneyLabel(row.deposit)}
+                        Price {moneyLabel(row.price)}
+                        {row.deposit > 0 ? ` · Deposit ${moneyLabel(row.deposit)}`
+                          : row.booking.payment === "Deposit Paid" ? " · Check deposit" : " · No separate deposit recorded"}
                       </span>
                     )}
                   </span>
