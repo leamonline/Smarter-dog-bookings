@@ -644,7 +644,7 @@ final class StaffDiaryModelTests: XCTestCase {
         for _ in 0..<10_000 where !condition() { await Task.yield() }
     }
 
-    func testEachPostureGivesTheDayAndCardTheirPlaces() {
+    func testEachPostureGivesTheDayAndCardTheirPlaces() async {
         // The menu bar takes room on the right, so the columns arrive uneven.
         let fold = StaffDiaryFold(left: 460, right: 390, gap: 16)
         let flat = StaffDiarySelector.panes(total: 900, fold: nil, cardOpen: false)
@@ -669,7 +669,7 @@ final class StaffDiaryModelTests: XCTestCase {
         }
     }
 
-    func testTheTimesColumnMirrorsTheRightMarginAndTheDayKeepsIt() {
+    func testTheTimesColumnMirrorsTheRightMarginAndTheDayKeepsIt() async {
         XCTAssertEqual(StaffDiarySelector.timeColumnWidth(leadingSafeArea: 0), 76)
         XCTAssertEqual(StaffDiarySelector.timeColumnWidth(leadingSafeArea: 60), 56)
         XCTAssertEqual(StaffDiarySelector.panes(total: 901, fold: nil, cardOpen: true, timeColumn: 76),
@@ -678,7 +678,7 @@ final class StaffDiaryModelTests: XCTestCase {
         XCTAssertEqual(StaffDiarySelector.panes(total: 901, fold: nil, cardOpen: false, timeColumn: 76).days, 901)
     }
 
-    func testTextSizeAndShapeChooseTheLayout() {
+    func testTextSizeAndShapeChooseTheLayout() async {
         func layout(divided: Bool, large: Bool, width: CGFloat = 425) -> (Bool, Bool) {
             let result = StaffDiarySelector.wideLayout(
                 left: width, right: width, gap: 16, divided: divided, accessibilityText: large)
@@ -718,7 +718,7 @@ final class StaffDiaryModelTests: XCTestCase {
         XCTAssertEqual(days.map { $0.items.map(\.row.id) }, [["wed"], [], ["fri"]])
     }
 
-    func testTheMonthRunsInWholeWeeksAcrossTheYear() {
+    func testTheMonthRunsInWholeWeeksAcrossTheYear() async {
         let weeks = StaffDiarySelector.monthWeeks("2026-12-29")
         XCTAssertEqual(weeks.count, 5)
         XCTAssertEqual(weeks.first?.first, "2026-11-30")
@@ -760,7 +760,7 @@ final class StaffDiaryModelTests: XCTestCase {
         }
     }
 
-    func testTheCardListsWhatIsRecordedAndNothingElse() {
+    func testTheCardListsWhatIsRecordedAndNothingElse() async {
         let read = StaffDiaryWeekRead(
             monday: "2026-12-14", bookings: [booking("a", date: "2026-12-15")], dogs: [], humans: [], settings: [])
         let day = StaffDiarySelector.day(week: read, date: "2026-12-15", now: tuesdayMorning)
@@ -868,7 +868,7 @@ final class StaffDiaryModelTests: XCTestCase {
     }
 
     /// The screens aren't built here, so their wiring is read from the source.
-    func testADateHeaderSendsItsOwnDateToToday() throws {
+    func testADateHeaderSendsItsOwnDateToToday() async throws {
         let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("SmarterDog")
         func source(_ name: String) throws -> String {
