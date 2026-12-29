@@ -113,7 +113,7 @@ describe("BookingCard — awaiting deposit", () => {
     expect(screen.queryByText(/Please send/)).toBeNull();
   });
 
-  it("states the payment deadline and automatic-release consequence", async () => {
+  it("states the deadline and the separate reminder grace period", async () => {
     renderCard(awaiting);
     expect(await screen.findByText(/deposit needed to hold this booking/i)).toBeInTheDocument();
     expect(screen.getByText("SDG-7K3M")).toBeInTheDocument();
@@ -123,7 +123,7 @@ describe("BookingCard — awaiting deposit", () => {
       /please send the £10 deposit by .* using reference SDG-7K3M to hold this appointment/i,
     );
     expect(notice).toHaveTextContent(
-      /if we can.t match it by then, the appointment will be released automatically/i,
+      /if you receive an overdue reminder, please pay within six hours/i,
     );
     expect(screen.queryByText(/confirmed once your deposit arrives/i)).toBeNull();
     expect(notice).toHaveTextContent(

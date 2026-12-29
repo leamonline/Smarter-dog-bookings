@@ -1,3 +1,4 @@
+import { DepositReviewTodo } from "./DepositReviewTodo";
 import { useReschedulePrompt } from "../shared/useReschedulePrompt.jsx";
 import { useRef, useState } from "react";
 import { X } from "lucide-react";
@@ -348,6 +349,8 @@ export function TodoModal({ onClose, onOpenClosureVisit }) {
                     onOpened={onClose}
                     reportFailure={reportFailure}
                   />
+                ) : ["deposit_review", "deposit_bank_initial", "deposit_bank_final"].includes(todo.kind) ? (
+                  <DepositReviewTodo key={todo.kind} todo={todo} />
                 ) : todo.kind && todo.kind !== "general" ? (
                   <UnavailableTypedTodo todo={todo} />
                 ) : (

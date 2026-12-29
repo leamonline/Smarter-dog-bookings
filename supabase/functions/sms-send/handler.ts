@@ -247,7 +247,7 @@ function unknownOutcome(req: Request): Response {
   }, 502);
 }
 
-async function handleSend(
+export async function handleSend(
   req: Request,
   supabase: SupabaseClient,
   body: SendBody,

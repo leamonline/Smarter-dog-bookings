@@ -134,8 +134,8 @@ export function BookingRulesPanel({ human, onUpdateHuman }) {
           <div>
             <p className="text-xs font-bold text-slate-600">Deposit required</p>
             <p className="text-caption text-slate-400">
-              Every booking holds its slot awaiting a £10 bank transfer (unique
-              reference, 12-hour window) and is released if it doesn't arrive.
+              Check each £10 deposit against its reference. The payment deadline
+              alone does not release the appointment.
             </p>
             {depositRequired && human?.depositRequiredReason ? (
               <p className="text-caption text-slate-500 mt-1">{human.depositRequiredReason}</p>
