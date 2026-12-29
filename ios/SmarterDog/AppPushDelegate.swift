@@ -91,7 +91,7 @@ final class AppPushDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         customerPush.setSessionActive(true)
         let status = await Self.currentAuthorizationStatus()
         await customerPush.refresh(permission: Self.customerPermission(status)) {
-            UIApplication.shared.registerForRemoteNotifications()
+            Self.registerWithApple()
         }
     }
 
@@ -111,7 +111,9 @@ final class AppPushDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         return customerPermission(await currentAuthorizationStatus())
     }
 
+    /// The one place the app asks Apple for a push token.
     static func registerWithApple() {
+        guard !OfflineSample.isActive else { return }
         UIApplication.shared.registerForRemoteNotifications()
     }
 
@@ -171,7 +173,7 @@ final class AppPushDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         let mapped = Self.mapAuthorization(status)
         coordinator.updateAuthorizationState(mapped)
         if mapped == .authorized {
-            UIApplication.shared.registerForRemoteNotifications()
+            Self.registerWithApple()
         }
     }
 
@@ -182,7 +184,7 @@ final class AppPushDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         let mapped = Self.mapAuthorization(status)
         coordinator.updateAuthorizationState(mapped)
         if granted || mapped == .authorized {
-            UIApplication.shared.registerForRemoteNotifications()
+            Self.registerWithApple()
         }
     }
 

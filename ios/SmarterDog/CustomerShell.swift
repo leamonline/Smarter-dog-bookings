@@ -4,6 +4,7 @@ struct CustomerShell: View {
     let account: AccountCard
     var auth: AuthService
     var homeClient: SalonHomeClient? = SupabaseHomeClient.shared
+    var dogsClient: SalonDogsClient? = SupabaseDogsClient.shared
     var showsStripe = true
     /// Forces the confirm step on for previews and sample screens. The real app leaves it false and
     /// follows the server-side switch instead (`AppBookingSwitch`).
@@ -50,7 +51,7 @@ struct CustomerShell: View {
             .tag(Tab.bookings)
 
             NavigationStack {
-                DogsView()
+                DogsView(client: dogsClient)
             }
             .tabItem { Label("Dogs", systemImage: "pawprint.fill") }
             .tag(Tab.dogs)
@@ -194,47 +195,81 @@ private struct CustomerHomeLoader: View {
 
     @ViewBuilder private var bookings: some View {
         ReadingScroll {
-            VStack(alignment: .leading, spacing: V2Space.section) {
-                PageTitle(text: "Bookings")
-                switch model.state {
-                case .loading:
-                    ProgressView().tint(V2Color.ink)
-                case .failed:
-                    Text("We couldn't load your bookings.")
-                        .font(V2Font.body)
-                    V2PrimaryButton(title: "Try again") { Task { await model.load() } }
-                case .loaded(let snapshot):
-                    if snapshot.upcoming.isEmpty {
-                        Text("Nothing booked yet.")
-                            .font(V2Font.cardTitle)
-                            .foregroundStyle(V2Color.ink)
-                    } else {
-                        ForEach(snapshot.upcoming) { groom in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(groom.dogName).font(V2Font.cardTitle)
-                                Text("\(groom.service) · \(groom.dateText) · \(groom.slot)")
-                                    .font(V2Font.meta)
-                                    .foregroundStyle(V2Color.inkSoft)
+            ScreenPairReader { paired in
+                VStack(spacing: V2Space.section) {
+                    PageTitle(text: "Bookings")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, V2Space.side)
+                        .frame(maxWidth: paired ? V2Space.column * 2 + 16 : V2Space.column)
+                    AdaptivePair(spacing: V2Space.section, firstMovesUp: false) {
+                        VStack(alignment: .leading, spacing: V2Space.section) {
+                            comingUp
+                        }
+                        .padding(.horizontal, V2Space.side)
+                        .readingColumn(paired ? .trailing : .center)
+                    } second: {
+                        VStack(alignment: .leading, spacing: V2Space.section) {
+                            if case .loaded(let snapshot) = model.state, !snapshot.past.isEmpty {
+                                PastVisitsCard(visits: snapshot.past)
                             }
-                            .v2Card()
-                            if internalTools {
+                        }
+                        .padding(.horizontal, V2Space.side)
+                        .readingColumn(paired ? .leading : .center)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+            }
+        }
+        .adaptiveScreen(paired: true)
+        .background(V2Color.paper.ignoresSafeArea())
+    }
+
+    @ViewBuilder private var comingUp: some View {
+        switch model.state {
+        case .loading:
+            ProgressView().tint(V2Color.ink).accessibilityLabel("Loading your bookings")
+        case .failed:
+            Text("We couldn't load your bookings.")
+                .font(V2Font.body)
+            V2PrimaryButton(title: "Try again") { Task { await model.load() } }
+        case .loaded(let snapshot):
+            V2Label(text: "COMING UP")
+            if snapshot.upcoming.isEmpty {
+                Text("Nothing booked yet.")
+                    .font(V2Font.cardTitle)
+                    .foregroundStyle(V2Color.ink)
+            } else {
+                ForEach(snapshot.upcoming) { groom in
+                    VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("\(groom.dateText), \(groom.slot)")
+                                .font(V2Font.cardTitle)
+                                .foregroundStyle(V2Color.ink)
+                            Text("\(groom.dogName) · \(groom.service)")
+                                .font(V2Font.meta)
+                                .foregroundStyle(V2Color.inkSoft)
+                            StatusPill(word: groom.statusText, kind: StatusPill.kind(for: groom.statusText))
+                        }
+                        .accessibilityElement(children: .combine)
+                        if internalTools {
+                            HStack(spacing: 16) {
                                 if groom.rescheduleTarget() != nil {
                                     Button("Reschedule") { onReschedule(groom) }
+                                        .frame(minHeight: 44)
                                 }
                                 if let target = groom.cancelTarget {
                                     Button("Cancel groom", role: .destructive) { cancelling = target }
+                                        .frame(minHeight: 44)
                                 }
                             }
                         }
                     }
-                    V2PrimaryButton(title: "Book a groom", action: onBook)
+                    .v2Card()
                 }
             }
-            .padding(.horizontal, V2Space.side)
-            .padding(.vertical, 16)
+            V2PrimaryButton(title: "Book a groom", action: onBook)
         }
-        .adaptiveScreen()
-        .background(V2Color.paper.ignoresSafeArea())
     }
 }
 

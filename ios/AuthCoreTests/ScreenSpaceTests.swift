@@ -28,6 +28,25 @@ final class ScreenSpaceTests: XCTestCase {
         }
     }
 
+    /// At the largest text the column width grows past half a screen. That must not stop a
+    /// half-folded phone using both halves: each half scrolls, so it only needs enough height.
+    func testLargestTextStillUsesBothHalvesOfAFoldedScreen() {
+        let size = CGSize(width: 924, height: 1314)
+        let cut = CGRect(x: 0, y: 640, width: 924, height: 40)
+        let space = ScreenSpace(size: size, obstacles: [cut], canPair: true, minimumColumn: 900)
+        XCTAssertEqual(space.upper?.maxY, cut.minY)
+        XCTAssertEqual(space.bounds.minY, cut.maxY)
+        XCTAssertTrue(space.columns.isEmpty)
+    }
+
+    func testAShortSliverAboveTheFoldIsNotGivenItsOwnPane() {
+        let cut = CGRect(x: 0, y: 200, width: 924, height: 40)
+        let space = ScreenSpace(size: CGSize(width: 924, height: 900), obstacles: [cut],
+                                canPair: true, minimumColumn: 320)
+        XCTAssertNil(space.upper)
+        XCTAssertEqual(space.bounds.minY, cut.maxY)
+    }
+
     func testNarrowSplitViewDoesNotInventAHinge() {
         let window = CGSize(width: 410, height: 640)
         let space = ScreenSpace(size: window, obstacles: [fold], canPair: true, minimumColumn: 320)
@@ -50,5 +69,23 @@ final class ScreenSpaceTests: XCTestCase {
             XCTAssertEqual(space.columns.count, pair ? 2 : 0)
             XCTAssertEqual(space.bounds.size, size)
         }
+    }
+
+    func testActionBarStaysPinnedOnlyWhileItLeavesHalfTheHeight() {
+        XCTAssertTrue(ScreenSpace.pinsActionBar(barHeight: 110, available: 430))
+        XCTAssertTrue(ScreenSpace.pinsActionBar(barHeight: 215, available: 430))
+        XCTAssertFalse(ScreenSpace.pinsActionBar(barHeight: 260, available: 430))
+        XCTAssertTrue(ScreenSpace.pinsActionBar(barHeight: 260, available: 870))
+        // Before either has been measured the bar keeps its usual place.
+        XCTAssertTrue(ScreenSpace.pinsActionBar(barHeight: 0, available: 0))
+        XCTAssertTrue(ScreenSpace.pinsActionBar(barHeight: 110, available: 0))
+    }
+
+    func testHeadingLeadsOnlyWhenThePictureBlockDoesNotFit() {
+        XCTAssertFalse(ScreenSpace.leadsWithHeading(heroHeight: 290, available: 700))
+        XCTAssertFalse(ScreenSpace.leadsWithHeading(heroHeight: 290, available: 290))
+        XCTAssertTrue(ScreenSpace.leadsWithHeading(heroHeight: 290, available: 230))
+        // Before either has been measured the usual order stays.
+        XCTAssertFalse(ScreenSpace.leadsWithHeading(heroHeight: 290, available: 0))
     }
 }

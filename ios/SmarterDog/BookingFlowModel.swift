@@ -59,6 +59,10 @@ final class BookingFlowModel {
     }
 
     private(set) var dogsState: DogsState = .loading
+    /// Bumped on every read of the dogs so a slow answer to an earlier try is dropped.
+    private var dogsRequest = 0
+    /// A read of the dogs is on its way. `dogsState` keeps its last answer meanwhile.
+    private(set) var isLoadingDogs = false
     private(set) var wizard = BookingWizardState()
     private let client: SalonBookingDataClient?
     private let now: @Sendable () -> Date
@@ -188,8 +192,14 @@ final class BookingFlowModel {
             dogsState = .failed
             return
         }
+        dogsRequest += 1
+        let request = dogsRequest
+        isLoadingDogs = true
+        defer { if request == dogsRequest { isLoadingDogs = false } }
         do {
-            let loaded = BookingDogs.make(from: try await client.loadDogs())
+            let rows = try await client.loadDogs()
+            guard request == dogsRequest else { return }
+            let loaded = BookingDogs.make(from: rows)
             dogsState = .loaded(loaded)
             // A dog chosen earlier may have changed (now pregnant, or gone). Start again rather
             // than carry a choice the salon would now refuse.
@@ -198,6 +208,7 @@ final class BookingFlowModel {
                 wizard = BookingWizardState()
             }
         } catch {
+            guard request == dogsRequest else { return }
             dogsState = .failed
         }
     }
@@ -300,7 +311,9 @@ final class BookingFlowModel {
     /// This page's days grouped by week, for the whole group: a day is open only if every
     /// chosen dog fits it together, as on the website.
     var dateWeeks: [DateWeek] {
-        guard !group.isEmpty else { return [] }
+        // While a page is being read, `calendar` still holds the last one, so no day of the new
+        // page may be offered from it.
+        guard !group.isEmpty, calendarState != .loading else { return [] }
         let days = DatePlanner.page(windowDates, index: datePage)
         return DatePlanner.weeks(DatePlanner.options(for: days, dogs: group, calendar: calendar))
     }

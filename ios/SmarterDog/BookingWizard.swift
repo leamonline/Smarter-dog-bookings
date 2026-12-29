@@ -48,6 +48,22 @@ struct BookingDog: Identifiable, Equatable, Sendable {
     var isBookable: Bool { blocker == nil }
 }
 
+/// Words for a screen reader, where the tile alone leaves something out.
+enum BookingSpeech {
+    static func service(_ name: String, price: String, from: Bool, dogName: String?) -> String {
+        let named = dogName.map { "\(name) for \($0)" } ?? name
+        return from ? "\(named), from \(price)" : "\(named), \(price)"
+    }
+
+    static func unavailableDog(blocker: BookingDogBlocker?, atLimit: Bool) -> String? {
+        switch blocker {
+        case .pregnant: "Needs a quick chat first"
+        case .sizeUnconfirmed: "The salon needs to confirm their size"
+        case nil: atLimit ? "You have chosen as many dogs as one visit allows" : nil
+        }
+    }
+}
+
 /// A row of `dogs` with the pregnancy flag, as Row Level Security returns it for this customer.
 struct BookingDogRow: Decodable, Equatable, Sendable {
     var id: String

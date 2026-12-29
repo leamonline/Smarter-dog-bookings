@@ -20,6 +20,7 @@ enum SupabaseConfig {
 
     /// Public Turnstile site key. Nil when it is missing or is the test key.
     static var turnstileSiteKey: String? {
+        guard !OfflineSample.isActive else { return nil }
         let raw = ((Bundle.main.object(forInfoDictionaryKey: "TurnstileSiteKey") as? String) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty, !raw.contains("placeholder"), raw != turnstileTestKey else { return nil }

@@ -50,7 +50,8 @@ struct AddToCalendarLink: View {
     @State private var show = false
 
     var body: some View {
-        if let range = VisitTiming.interval(dateISO: dateISO, slot: slot, offsetMinutes: offsetMinutes) {
+        // The system sheet saves into the device's calendar, so sample screens have no way to it.
+        if !OfflineSample.isActive, let range = VisitTiming.interval(dateISO: dateISO, slot: slot, offsetMinutes: offsetMinutes) {
             V2TextLink(title: title) { show = true }
                 .sheet(isPresented: $show) {
                     CalendarAddSheet(
