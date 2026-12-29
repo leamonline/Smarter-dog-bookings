@@ -168,7 +168,7 @@ describe("paymentState (G4 mapping)", () => {
   });
 
   it("maps Deposit Paid to the balance after the £10 deposit", () => {
-    const p = paymentState(bk({ ...base, payment: "Deposit Paid" }));
+    const p = paymentState(bk({ ...base, payment: "Deposit Paid", depositAmount: 10 }));
     expect(p.kind).toBe("deposit");
     expect(p.depositPaid).toBe(10);
     expect(p.amountDue).toBe(32);
@@ -497,7 +497,7 @@ describe("buildPaymentsList", () => {
   it("lists outstanding, non-cancelled bookings by amount due", () => {
     const list = buildPaymentsList([
       bk({ status: "Arrived", payment: "Due at Pick-up", service: "full-groom", size: "small" }), // 42
-      bk({ status: "Ready for collection", payment: "Deposit Paid", service: "full-groom", size: "small" }), // 32
+      bk({ status: "Ready for collection", payment: "Deposit Paid", depositAmount: 10, service: "full-groom", size: "small" }), // 32
       bk({ status: "Completed", payment: "Paid in Full", service: "full-groom", size: "small" }), // excluded
       bk({ status: "Cancelled", payment: "Due at Pick-up" }), // excluded
     ]);
@@ -881,17 +881,17 @@ describe("liveFocusContext", () => {
 });
 
 describe("buildTakingsByMethod (improvement #3 — till view)", () => {
-  it("sums recorded takings by method, falling back to the total when amount is unrecorded", () => {
+  it("sums recorded balances by method and excludes missing amounts", () => {
     const t = buildTakingsByMethod([
       bk({ payment: "Paid in Full", paymentMethod: "card", paidAmount: 42, service: "full-groom", size: "small", status: "Completed" }),
       bk({ payment: "Paid in Full", paymentMethod: "cash", paidAmount: 38, service: "bath-and-brush", size: "small", status: "Completed" }),
-      bk({ payment: "Paid in Full", paymentMethod: "card", paidAmount: null, service: "full-groom", size: "small", status: "Completed" }), // fallback £42
+      bk({ payment: "Paid in Full", paymentMethod: "card", paidAmount: null, service: "full-groom", size: "small", status: "Completed" }), // unknown
       bk({ payment: "Paid in Full", paymentMethod: null, paidAmount: 60, service: "full-groom", size: "large", status: "Completed" }), // method not recorded
       bk({ payment: "Due at Pick-up", service: "full-groom", size: "small", status: "Arrived" }), // not paid — excluded
     ]);
-    expect(t.count).toBe(4); // paid bookings
-    expect(t.total).toBe(182); // 42 + 38 + 42 + 60
-    expect(t.byMethod.find((m) => m.method === "card")).toMatchObject({ amount: 84, count: 2 });
+    expect(t.count).toBe(3); // known balances
+    expect(t.total).toBe(140); // 42 + 38 + 60
+    expect(t.byMethod.find((m) => m.method === "card")).toMatchObject({ amount: 42, count: 1 });
     expect(t.byMethod.find((m) => m.method === "cash")).toMatchObject({ amount: 38, count: 1 });
     expect(t.byMethod.find((m) => m.method === "unrecorded")).toMatchObject({ amount: 60, count: 1 });
   });
@@ -1239,33 +1239,22 @@ describe("buildTakingsByMethod rows", () => {
     expect(takings.total).toBe(42);
   });
 
-  // #874, related: a legacy paid row with no recorded amount fell back to the
-  // hard-coded price table, ignoring the dog's agreed price and the Settings
-  // prices. The fallback now uses the same precedence as every other figure.
-  it("prices a legacy row with no recorded amount at the dog's agreed price", () => {
-    const dogs = { d1: { id: "d1", name: "Bella", customPrice: 55 } } as never;
-    const takings = buildTakingsByMethod([paid({ id: "a", _dogId: "d1" })], dogs);
-    expect(takings.total).toBe(55);
-    expect(takings.bookings[0].amount).toBe(55);
+  it("keeps a missing legacy amount out even with a guide price and an override", () => {
+    const result = buildTakingsByMethod([paid({ id: "a", _dogId: "d1", priceOverride: 55 })]);
+    expect(result.total).toBe(0);
+    expect(result.bookings).toEqual([]);
   });
 
-  it("prices a legacy row with no recorded amount at the Settings price", () => {
-    const takings = buildTakingsByMethod(
-      [paid({ id: "a" })],
-      null,
-      { "full-groom": { small: 4400 } },
-    );
-    expect(takings.total).toBe(44);
+  it("keeps the appointment price, deposit and balance distinct after collection", () => {
+    const b = paid({ id: "a", priceOverride: 60, depositAmount: 15, paidAmount: 45 });
+    expect(paymentState(b)).toMatchObject({ subtotal: 60, depositPaid: 15, amountDue: 0 });
+    expect(buildTakingsByMethod([b]).total).toBe(45);
   });
 
-  it("still prefers a recorded amount over any computed price", () => {
-    const dogs = { d1: { id: "d1", name: "Bella", customPrice: 55 } } as never;
-    const takings = buildTakingsByMethod(
-      [paid({ id: "a", _dogId: "d1", paidAmount: 32 })],
-      dogs,
-      { "full-groom": { small: 4400 } },
-    );
-    expect(takings.total).toBe(32);
+  it("requires review before taking a balance on an unknown deposit", () => {
+    expect(paymentState(bk({ payment: "Deposit Paid", depositAmount: null }))).toMatchObject({
+      kind: "other", amountDue: null, label: "Check deposit",
+    });
   });
 
   it("puts the most recently collected dog first", () => {

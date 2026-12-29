@@ -5,6 +5,7 @@ import Observation
 /// (`SupabaseStaffDayClient`); tests and Debug sample mode use stand-ins.
 protocol StaffDayClient: Sendable {
     func loadDay(_ date: String) async throws -> StaffDayRead
+    func loadReceipts(_ date: String) async -> [StaffCheckoutReceipt]?
     /// Whether status moves are enabled on this client.
     var supportsWrites: Bool { get }
     /// Whether live collection-notice messaging (`whatsapp-send` / `sms-send`) is enabled.
@@ -32,6 +33,8 @@ enum StaffDayClientError: LocalizedError, Equatable, Sendable {
 }
 
 extension StaffDayClient {
+    func loadReceipts(_ date: String) async -> [StaffCheckoutReceipt]? { nil }
+
     var supportsWrites: Bool { false }
     var supportsMessaging: Bool { false }
 
@@ -212,7 +215,9 @@ final class StaffTodayModel {
             if !quiet { state = .loading }
         }
         do {
-            let read = try await client.loadDay(wanted)
+            async let receipts = client.loadReceipts(wanted)
+            var read = try await client.loadDay(wanted)
+            read.receipts = await receipts
             guard mine == generation, wanted == date else { return }
             lastRead = (wanted, read)
             state = .loaded(StaffDaySelector.snapshot(read: read, date: wanted, now: clock()))
@@ -290,6 +295,11 @@ final class StaffTodayModel {
         let bookingId = booking.id
         guard !busyBookingIDs.contains(bookingId) else { return false }
 
+        guard !booking.needsDepositReview,
+              method == nil || (row.amountDue > 0 && StaffCheckout.isTakeable(amountTaken)) else {
+            showError("Check the payment record before collecting.", retry: nil)
+            return false
+        }
         let plan = StaffCheckout.checkoutPlan(for: booking, method: method, amountTaken: amountTaken)
         busyBookingIDs.insert(bookingId)
         defer { busyBookingIDs.remove(bookingId) }
@@ -298,7 +308,7 @@ final class StaffTodayModel {
             let outcome = try await client.updateBooking(plan.request)
             switch outcome {
             case .updated(let persisted):
-                applyPersistedRow(persisted)
+                applyPersistedRow(persisted, invalidateReceipts: plan.takingPayment)
                 let undo = StaffCheckout.undoAction(
                     before: booking,
                     persisted: persisted,
@@ -306,6 +316,7 @@ final class StaffTodayModel {
                 )
                 banner = StaffBanner(message: plan.successMessage, tone: .success, undo: undo)
                 lastFeedback = StaffFeedbackEvent(kind: .success, announcement: plan.successMessage)
+                if plan.takingPayment { await reloadReceipts() }
                 return true
 
             case .notMatched:
@@ -391,7 +402,7 @@ final class StaffTodayModel {
         guard let terminal, usesTerminal else { return }
         let bookingId = row.booking.id
         guard !busyBookingIDs.contains(bookingId), terminalAttempts[bookingId]?.isOpen != true else { return }
-        guard StaffCheckout.isTakeable(amount) else { return }
+        guard !row.booking.needsDepositReview, row.amountDue > 0, StaffCheckout.isTakeable(amount) else { return }
 
         busyBookingIDs.insert(bookingId)
         terminalAttempts[bookingId] = StaffTerminalAttempt(
@@ -559,9 +570,11 @@ final class StaffTodayModel {
             let outcome = try await client.updateBooking(undo.request)
             switch outcome {
             case .updated(let persisted):
-                applyPersistedRow(persisted)
+                let paymentChanged = undo.request.patch.payment.isChanged
+                applyPersistedRow(persisted, invalidateReceipts: paymentChanged)
                 banner = StaffBanner(message: undo.successMessage, tone: .success)
                 lastFeedback = StaffFeedbackEvent(kind: .success, announcement: undo.successMessage)
+                if paymentChanged { await reloadReceipts() }
                 return true
             case .notMatched:
                 let message = undo.notMatchedMessage ?? undo.failureMessage
@@ -624,9 +637,26 @@ final class StaffTodayModel {
         lastFeedback = StaffFeedbackEvent(kind: .error, announcement: message)
     }
 
-    private func applyPersistedRow(_ persisted: StaffBookingRow) {
+    /// The appointment patch cannot tell us the new daily total. Keep the
+    /// saved appointment and show receipts as unavailable if the RPC fails.
+    private func reloadReceipts() async {
+        let wanted = date
+        let mine = generation
+        guard lastRead?.date == wanted else { return }
+        let receipts = await client?.loadReceipts(wanted)
+        guard generation == mine, date == wanted, lastRead?.date == wanted else { return }
+        lastRead?.read.receipts = receipts
+        tick()
+    }
+
+    private func applyPersistedRow(_ persisted: StaffBookingRow, invalidateReceipts: Bool = false) {
         onPersisted?(persisted)
         guard var current = lastRead else { return }
+        if invalidateReceipts && current.date == date {
+            // Discard any slower pre-payment load, but never cancel navigation to another day.
+            generation += 1
+            current.read.receipts = nil
+        }
         var updated = persisted
         if let index = current.read.bookings.firstIndex(where: { $0.id == persisted.id }) {
             // Preserve the embedded notification log when a minimal update response omits it.

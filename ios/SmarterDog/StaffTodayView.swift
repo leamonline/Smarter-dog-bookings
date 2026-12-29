@@ -286,7 +286,7 @@ struct StaffTodayView: View {
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { calendarRowHeight = $0 }
 
-            if case .loaded(let snapshot) = model.state, snapshot.dogCount > 0 {
+            if case .loaded(let snapshot) = model.state {
                 if !snapshot.isOpen {
                     Text("Salon closed")
                         .font(.subheadline.weight(.semibold))
@@ -296,6 +296,12 @@ struct StaffTodayView: View {
                         .background(AppColor.separator.opacity(0.5), in: Capsule())
                 }
                 summaryCards(snapshot)
+                if let breakdown = snapshot.takings?.breakdown, !breakdown.isEmpty {
+                    Text(breakdown)
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(AppColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .sheet(isPresented: $showingCalendar) {
@@ -355,12 +361,11 @@ struct StaffTodayView: View {
             : [GridItem(.flexible(), spacing: AppSpace.s1), GridItem(.flexible(), spacing: AppSpace.s1)]
         let arrived = StaffStatusPalette.tones["arrived"]?.meta ?? ""
         let ready = StaffStatusPalette.tones["ready"]?.meta ?? ""
-        let taken = summary.goneHome > 0 ? "Taken · \(summary.goneHome) gone home" : "Taken"
         return LazyVGrid(columns: columns, alignment: .leading, spacing: AppSpace.s1) {
-            StaffSummaryCard(label: "Dogs today", value: "\(summary.dogs)", tint: AppColor.textSecondary)
+            StaffSummaryCard(label: summary.goneHome > 0 ? "Dogs · \(summary.goneHome) gone home" : "Dogs booked", value: "\(summary.dogs)", tint: AppColor.textSecondary)
             StaffSummaryCard(label: "In the salon", value: "\(summary.inSalon)", tint: Color(hex: arrived))
             StaffSummaryCard(label: "Ready to collect", value: "\(summary.ready)", tint: Color(hex: ready))
-            StaffSummaryCard(label: taken, value: StaffCheckout.money(summary.takings), tint: AppColor.textSecondary)
+            StaffSummaryCard(label: "Receipts · London day", value: summary.takingsText, tint: AppColor.textSecondary)
         }
     }
 
@@ -396,7 +401,7 @@ struct StaffTodayView: View {
             }
             if !snapshot.collectedRows.isEmpty {
                 // Finished work: the same rows, ticked and quieter. A tap opens a receipt.
-                StaffListSection(title: "Collected", trailing: nil, quiet: true) {
+                StaffListSection(title: "Collected", trailing: "By appointment", quiet: true) {
                     ForEach(Array(snapshot.collectedRows.enumerated()), id: \.element.id) { index, item in
                         if index > 0 { StaffListDivider() }
                         Button {
@@ -917,8 +922,8 @@ struct StaffDayRowView: View {
                             .font(.headline)
                             .foregroundStyle(Color(hex: tone.ink))
                             .fixedSize(horizontal: false, vertical: true)
-                        if row.stage == .ready && row.amountDue > 0 {
-                            Text("\(StaffCheckout.money(row.amountDue)) due")
+                        if let balance = row.balanceText {
+                            Text(balance)
                                 .font(.caption.weight(.bold).monospacedDigit())
                                 .foregroundStyle(Color(hex: tone.ink))
                                 .fixedSize()
@@ -937,8 +942,8 @@ struct StaffDayRowView: View {
                             .foregroundStyle(Color(hex: tone.ink))
                             .lineLimit(1)
                         Spacer(minLength: AppSpace.s1)
-                        if row.stage == .ready && row.amountDue > 0 {
-                            Text("\(StaffCheckout.money(row.amountDue)) due")
+                        if let balance = row.balanceText {
+                            Text(balance)
                                 .font(.caption.weight(.bold).monospacedDigit())
                                 .foregroundStyle(Color(hex: tone.ink))
                                 .fixedSize()
@@ -1307,6 +1312,17 @@ struct StaffRowDetail: View {
 
                     actionsSection
 
+                    if row.stage == .collected {
+                        VStack(alignment: .leading, spacing: AppSpace.half) {
+                            SectionLabel(text: "Appointment · \(row.booking.date)")
+                            ForEach(StaffDiarySelector.paymentFacts(row), id: \.label) { fact in
+                                Text("\(fact.label) · \(fact.value)")
+                                    .font(.subheadline.monospacedDigit())
+                                    .foregroundStyle(AppColor.textPrimary)
+                            }
+                        }
+                    }
+
                     if !row.booking.ownerName.isEmpty {
                         VStack(alignment: .leading, spacing: AppSpace.half) {
                             SectionLabel(text: "Owner")
@@ -1384,7 +1400,7 @@ struct StaffRowDetail: View {
     private var checkoutSection: some View {
         // An unreadable figure is passed as NaN so the buttons disable rather than
         // silently fall back to the usual price.
-        let buttons = StaffCheckout.chain(
+        let buttons = row.booking.needsDepositReview ? [] : StaffCheckout.chain(
             step: checkoutStep,
             amountDue: row.amountDue,
             amount: checkoutStep == .adjust ? (editedAmount ?? .nan) : nil
@@ -1399,12 +1415,28 @@ struct StaffRowDetail: View {
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(AppColor.textSecondary)
             }
-            if row.amountDue > 0 {
+            if row.depositPaid > 0 {
+                Text(StaffCheckout.recordedDetails(method: row.booking.depositMethod, timestamp: row.booking.depositReceivedAt))
+                    .font(.footnote)
+                    .foregroundStyle(AppColor.textSecondary)
+            }
+            if row.booking.payment == StaffCheckout.paidInFull {
+                Text("Balance payment · \(row.booking.paidAmount.map(StaffCheckout.money) ?? "Amount not recorded")")
+                    .font(.subheadline.monospacedDigit())
+                Text(StaffCheckout.recordedDetails(method: row.booking.paymentMethod, timestamp: row.booking.paidAt))
+                    .font(.footnote)
+                    .foregroundStyle(AppColor.textSecondary)
+            }
+            if row.booking.needsDepositReview {
+                Text("Check deposit on the website before taking payment. The amount is missing or invalid.")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColor.warning)
+            } else if row.amountDue > 0 {
                 Text("\(StaffCheckout.money(row.amountDue)) to pay")
                     .font(.title3.weight(.semibold).monospacedDigit())
                     .foregroundStyle(AppColor.textPrimary)
             } else {
-                Text("Paid in full")
+                Text("£0 to pay")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppColor.success)
             }
@@ -1417,7 +1449,7 @@ struct StaffRowDetail: View {
                     onPayAnotherWay: { model.dismissTerminal(bookingId: row.id) }
                 )
             }
-            if terminalAttempt?.isOpen != true, checkoutStep == .adjust {
+            if terminalAttempt?.isOpen != true, checkoutStep == .adjust, row.amountDue > 0 {
                 StaffCheckoutAmountEditor(
                     text: $amountText,
                     amountDue: row.amountDue,
@@ -1846,21 +1878,24 @@ private struct StaffCollectedRowView: View {
                             .foregroundStyle(AppColor.textSecondary)
                             .lineLimit(1)
                     }
+                    if let price = StaffCheckout.priceSummary(usualPrice: item.price, depositPaid: item.deposit) {
+                        Text(price)
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(AppColor.textSecondary)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(item.settled
-                        ? "\(StaffCheckout.money(item.amount)) · \(item.label)"
-                        : "\(StaffCheckout.money(item.amount)) \(item.label)")
+                    Text(item.summary)
                         .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(item.settled ? AppColor.textPrimary : AppColor.warning)
+                        .foregroundStyle(item.settled && item.amount != nil ? AppColor.textPrimary : AppColor.warning)
                     if let time = StaffDaySelector.timeText(item.booking.slot) {
                         Text(time)
                             .font(.footnote.monospacedDigit())
                             .foregroundStyle(AppColor.textSecondary)
                     }
                 }
-                .fixedSize()
+                .fixedSize(horizontal: false, vertical: true)
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(AppColor.textSecondary.opacity(0.7))
@@ -1920,12 +1955,25 @@ private struct StaffCollectedDetail: View {
                 }
 
                 VStack(alignment: .leading, spacing: AppSpace.half) {
-                    SectionLabel(text: item.settled ? "Taken" : "Still owed")
-                    Text(item.settled
-                        ? "\(StaffCheckout.money(item.amount)) · \(item.label)"
-                        : "\(StaffCheckout.money(item.amount)) owed")
+                    SectionLabel(text: "Appointment · \(item.booking.date)")
+                    Text(item.price > 0 ? "Price \(StaffCheckout.money(item.price))" : "Price unavailable")
+                        .font(.headline.monospacedDigit())
+                    if item.deposit > 0 {
+                        Text("Deposit \(StaffCheckout.money(item.deposit))")
+                            .font(.headline.monospacedDigit())
+                        Text(StaffCheckout.recordedDetails(method: item.booking.depositMethod, timestamp: item.booking.depositReceivedAt))
+                            .font(.footnote)
+                            .foregroundStyle(AppColor.textSecondary)
+                    }
+                    SectionLabel(text: item.settled ? "Recorded balance payment" : "Still owed")
+                    Text(item.booking.payment == StaffCheckout.paidInFull ? item.amount.map(StaffCheckout.money) ?? item.label : item.summary)
                         .font(.title3.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(item.settled ? AppColor.textPrimary : AppColor.warning)
+                        .foregroundStyle(item.settled && item.amount != nil ? AppColor.textPrimary : AppColor.warning)
+                    if item.booking.payment == StaffCheckout.paidInFull {
+                        Text(StaffCheckout.recordedDetails(method: item.booking.paymentMethod, timestamp: item.booking.paidAt))
+                            .font(.footnote)
+                            .foregroundStyle(AppColor.textSecondary)
+                    }
                 }
 
                 if !item.booking.ownerName.isEmpty {

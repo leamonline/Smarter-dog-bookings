@@ -484,9 +484,7 @@ export function buildCollectedRows(
 /**
  * What a collected-but-unpaid booking still owes.
  *
- * Reached by the same route `buildTakingsByMethod` uses for a row with no
- * recorded amount, so the figure staff chase is the figure the invoice would
- * have shown. A deposit already taken is netted off by `computeBookingPricing`
+ * A deposit already taken is netted off by `computeBookingPricing`
  * via the booking's `payment`, so this is the balance rather than the gross.
  */
 function outstandingOn(booking: Booking): number {
@@ -496,6 +494,7 @@ function outstandingOn(booking: Booking): number {
     bookingDate: booking._bookingDate,
     addons: booking.addons ?? null,
     payment: booking.payment ?? null,
+    depositAmount: booking.depositAmount,
     priceOverride: booking.priceOverride ?? null,
   }).amountDue;
 }

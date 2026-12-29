@@ -1,23 +1,5 @@
-// What has gone home, and what it took.
-//
-// Collected dogs leave the stack — the list above is the work still in front of
-// you, and a finished dog sitting in it is just something to read past. They
-// land here instead, closed by default, with the running total on the closed
-// row so the one number anybody wants mid-shift needs no tap at all.
-//
-// Cash and card are separated because that is the question the till actually
-// asks at the end of the day. The settled figures come from `buildTakingsByMethod`,
-// including the per-dog rows, so the list and the total it sits under cannot
-// disagree — computing the rows here would reach the pricing chain by a
-// different route and produce a list that visibly fails to add up.
-//
-// The LIST, though, is every collected dog, not only the paying ones. Those are
-// two different questions and this summary answers both: the total is what is
-// in the drawer, and the list is who has left. Deriving the list from the
-// takings meant a dog handed back without paying appeared nowhere on the screen
-// at all — not in the stack, which it had left, and not here (#878). That is
-// the one case that actually costs the salon money, so it is also the one case
-// that is stated on the closed row, where nobody has to go looking for it.
+// List every handover. The total here covers recorded balances on these
+// appointments, including advance payments. See Receipts for the till.
 import { ChevronDown } from "lucide-react";
 import { titleCase } from "../../../../utils/text";
 
@@ -56,7 +38,7 @@ export function CollectedSummary({ takings, rows = [], resolve }) {
             </span>
           ) : null}
           <span className="font-medium tabular-nums text-brand-ink">
-            {moneyLabel(total)} · {dogLabel(rows.length)}
+            Balances recorded {moneyLabel(total)} · {dogLabel(rows.length)}
           </span>
         </span>
         <ChevronDown size={16} aria-hidden="true" className="shrink-0 motion-safe:transition-transform group-open/collected:rotate-180" />
@@ -94,9 +76,15 @@ export function CollectedSummary({ takings, rows = [], resolve }) {
                   data-settled={row.settled ? "true" : "false"}
                   className="flex items-center justify-between gap-3 border-t border-brand-paper-line py-2 text-sm text-ink-muted"
                 >
-                  <span className="truncate text-brand-ink">{name}</span>
+                  <span className="min-w-0 text-brand-ink">{name}
+                    {row.price != null && (
+                      <span className="block text-caption text-ink-muted">
+                        Price {moneyLabel(row.price)} · Deposit {row.amount == null && !row.deposit ? "check" : moneyLabel(row.deposit)}
+                      </span>
+                    )}
+                  </span>
                   <span
-                    className={`whitespace-nowrap tabular-nums ${row.settled ? "" : "font-medium text-rose-700"}`}
+                    className={`text-right tabular-nums ${row.settled ? "" : "font-medium text-rose-700"}`}
                   >
                     {row.amount == null ? "Payment not known" : moneyLabel(row.amount)}{" "}
                     {/*

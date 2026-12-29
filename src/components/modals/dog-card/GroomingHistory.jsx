@@ -46,6 +46,8 @@ export function GroomingHistory({ history, loading, error, handleRetry, onOpenBo
               const tone = resolveDayStatus(b.status, b.cancelReason);
               const formattedDate = formatBookingDate(b.date || b._bookingDate);
               const paid = b.paidAmount > 0 ? formatGBP(poundsToPence(b.paidAmount)) : "";
+              const deposit = (b.payment === "Deposit Paid" || b.payment === "Paid in Full") && b.depositAmount > 0
+                ? formatGBP(poundsToPence(b.depositAmount)) : "";
               const canOpen = Boolean(onOpenBooking && b.id);
               const content = (
                 <>
@@ -56,7 +58,11 @@ export function GroomingHistory({ history, loading, error, handleRetry, onOpenBo
                     <span className="text-ink-muted block">
                       {serviceName(b.service)}
                     </span>
-                    {paid && <span className="font-medium tabular-nums sm:mr-2"><span aria-hidden="true" className="sm:hidden">· </span>Paid {paid}</span>}
+                    {deposit ? (
+                      <span className="font-medium tabular-nums sm:mr-2">
+                        Deposit {deposit}{paid ? ` · Balance recorded ${paid}` : ""}
+                      </span>
+                    ) : paid && <span className="font-medium tabular-nums sm:mr-2"><span aria-hidden="true" className="sm:hidden">· </span>Paid {paid}</span>}
                   </div>
                   <span
                     className="font-semibold text-body shrink-0 text-center sm:min-w-24 rounded-full px-2 py-1"

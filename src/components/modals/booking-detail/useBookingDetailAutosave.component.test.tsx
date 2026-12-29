@@ -39,7 +39,7 @@ const baseEdit: EditData = {
   payment: "Due at Pick-up",
   paymentMethod: null,
   paidAmount: null,
-  depositAmount: 10,
+  depositAmount: null,
   groomNotes: "",
   alerts: [],
   addons: [],
@@ -110,6 +110,21 @@ describe("useBookingDetailAutosave", () => {
       depositAmount: null,
     });
     expect(result.current.autosaveStatus).toBe("saved");
+  });
+
+  it("retains the earlier deposit when the debounce settles a balance", async () => {
+    const initial = { ...baseEdit, payment: "Deposit Paid", depositAmount: 15, depositMethod: "bank_transfer" };
+    const row = { ...booking, payment: "Deposit Paid", depositAmount: 15, depositMethod: "bank_transfer" };
+    const { rerender } = renderAutosave(initial, {
+      booking: { ...row },
+      subtotal: 60,
+      onUpdate: async (next) => Object.assign(row, next),
+    });
+    rerender({ editData: { ...initial, payment: "Paid in Full", paymentMethod: "cash", paidAmount: 45 } });
+    await settle();
+    expect(row).toMatchObject({
+      depositAmount: 15, depositMethod: "bank_transfer", payment: "Paid in Full", paymentMethod: "cash", paidAmount: 45,
+    });
   });
 
   it("carries the ledger fields only for the payment state they belong to", async () => {

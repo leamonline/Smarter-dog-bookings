@@ -93,6 +93,7 @@ export interface DbBookingRow {
   addons: string[] | null;
   payment: string | null;
   deposit_amount?: number | null;
+  deposit_method?: string | null;
   deposit_required?: boolean | null;
   deposit_reference?: string | null;
   deposit_due_by?: string | null;
@@ -429,6 +430,7 @@ export function dbBookingsToArray(
       pickupBy: (pickupHuman as { fullName?: string } | null)?.fullName || ownerHuman?.fullName || ownerSnapshot || "",
       payment: row.payment || "Due at Pick-up",
       depositAmount: row.deposit_amount ?? null,
+      depositMethod: row.deposit_method ?? null,
       // Deposit-required workflow (migration 20260714120000). DB-stamped;
       // the app reads these, never writes them.
       depositRequired: row.deposit_required === true,

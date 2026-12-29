@@ -1,31 +1,24 @@
 import { Section } from "./ReportWidgets.jsx";
-
-// Improvement #3 — "What have we actually taken, and how?"
-// Recorded takings (Paid in Full bookings) over the period, split by method.
-// Method + paid time only accrue from when the feature went live, so this fills
-// out over time; "Not recorded" is a paid booking with no method captured.
-function money(n) {
-  return `£${Math.round(n)}`;
-}
+import { money } from "../../../engine/dayStack";
 
 export function CollectedByMethodReport({ collectedByMethod }) {
   const { total, count, byMethod } = collectedByMethod;
 
   if (count === 0) {
     return (
-      <Section title="Collected by method" accent="var(--color-brand-yellow)">
+      <Section title="Balances by appointment date" accent="var(--color-brand-yellow)">
         <div className="text-caption text-ink-muted font-medium">
-          Nothing recorded as paid in this period yet. Marking bookings paid (with a method) fills this in.
+          No balances with a recorded amount for these appointments.
         </div>
       </Section>
     );
   }
 
   const max = Math.max(...byMethod.map((m) => m.amount), 1);
-  const insight = `${money(total)} recorded as taken across ${count} paid booking${count !== 1 ? "s" : ""}.`;
+  const insight = `${money(total)} in recorded balances across ${count} paid booking${count !== 1 ? "s" : ""}.`;
 
   return (
-    <Section title="Collected by method" accent="var(--color-brand-yellow)" insight={insight}>
+    <Section title="Balances by appointment date" accent="var(--color-brand-yellow)" insight={insight}>
       <div className="flex flex-col gap-2">
         {byMethod.map((m) => (
           <div key={m.method} className="flex items-center gap-2">
@@ -43,7 +36,7 @@ export function CollectedByMethodReport({ collectedByMethod }) {
         ))}
       </div>
       <div className="mt-3 pt-3 border-t border-slate-100 text-micro text-ink-muted font-medium">
-        Recorded takings only — method + paid time build up from when the feature went live.
+        Excludes deposits and missing amounts. See Weekly Cash-Up for receipts by payment date.
       </div>
     </Section>
   );

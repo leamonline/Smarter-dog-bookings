@@ -812,7 +812,7 @@ export function useReportsData(days: number, source?: SalonReportSource) {
       serviceValue: computeServiceValue(reportSource.bookings, reportSource.dogMap, days, today, isOpen),
       outcomes: computeOutcomes(reportSource.bookings, bookingEvents, days, today, isOpen),
       sourceMix: computeSourceMix(reportSource.bookings, reportSource.dogMap, days, today, isOpen),
-      collectedByMethod: computeCollectedByMethod(reportSource.bookings, reportSource.dogMap, days, today, isOpen),
+      collectedByMethod: computeCollectedByMethod(reportSource.bookings, days, today, isOpen),
     };
   }, [reportSource, bookingEvents, daySettingsLevers, days, isOpen]);
 

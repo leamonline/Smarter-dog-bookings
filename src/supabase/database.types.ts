@@ -2184,6 +2184,7 @@ export type Database = {
           created_by_role: string | null
           deposit_amount: number | null
           deposit_due_by: string | null
+          deposit_method: string | null
           deposit_received_at: string | null
           deposit_reference: string | null
           deposit_required: boolean
@@ -2236,6 +2237,7 @@ export type Database = {
           created_by_role?: string | null
           deposit_amount?: number | null
           deposit_due_by?: string | null
+          deposit_method?: string | null
           deposit_received_at?: string | null
           deposit_reference?: string | null
           deposit_required?: boolean
@@ -2288,6 +2290,7 @@ export type Database = {
           created_by_role?: string | null
           deposit_amount?: number | null
           deposit_due_by?: string | null
+          deposit_method?: string | null
           deposit_received_at?: string | null
           deposit_reference?: string | null
           deposit_required?: boolean
@@ -2694,6 +2697,7 @@ export type Database = {
           booking_id: string
           carried_from_booking_id: string | null
           carry_txid: number | null
+          charge_confirmed_at: string | null
           created_at: string
           currency: string
           deferred_at: string | null
@@ -2718,6 +2722,7 @@ export type Database = {
           booking_id: string
           carried_from_booking_id?: string | null
           carry_txid?: number | null
+          charge_confirmed_at?: string | null
           created_at?: string
           currency?: string
           deferred_at?: string | null
@@ -2742,6 +2747,7 @@ export type Database = {
           booking_id?: string
           carried_from_booking_id?: string | null
           carry_txid?: number | null
+          charge_confirmed_at?: string | null
           created_at?: string
           currency?: string
           deferred_at?: string | null
@@ -5158,6 +5164,7 @@ export type Database = {
           created_by_role: string | null
           deposit_amount: number | null
           deposit_due_by: string | null
+          deposit_method: string | null
           deposit_received_at: string | null
           deposit_reference: string | null
           deposit_required: boolean
@@ -6128,6 +6135,10 @@ export type Database = {
         Args: { p_closure_id: string; p_visit_ids?: string[] }
         Returns: Json
       }
+      staff_checkout_receipts: {
+        Args: { p_end: string; p_start: string }
+        Returns: Json
+      }
       staff_customer_cancellation_history: {
         Args: { p_human_id: string }
         Returns: Json
@@ -6293,6 +6304,7 @@ export type Database = {
           created_by_role: string | null
           deposit_amount: number | null
           deposit_due_by: string | null
+          deposit_method: string | null
           deposit_received_at: string | null
           deposit_reference: string | null
           deposit_required: boolean

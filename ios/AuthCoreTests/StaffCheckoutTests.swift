@@ -111,19 +111,160 @@ final class StaffCheckoutTests: XCTestCase {
             makeBooking(id: "c-unpaid", slot: "09:30", status: StaffDayStack.completed, service: "full-groom", size: "small", completedAt: "2026-11-24T12:15:00.000Z", payment: "Due at Pick-up"),
             makeBooking(id: "c-cancelled-paid", slot: "10:00", status: StaffDayStack.cancelled, service: "full-groom", size: "small", payment: "Paid in Full", paymentMethod: "card", paidAmount: 42),
         ]
-        let takings = StaffCheckout.buildTakings(bookings: collectedBookings)
+        let receipts = [
+            StaffCheckoutReceipt(bookingId: "c-paid-card", day: day, kind: .balance, amount: 46, method: "card", evidence: .recorded),
+            StaffCheckoutReceipt(bookingId: "c-paid-cash", day: day, kind: .balance, amount: 38, method: "cash", evidence: .recorded),
+        ]
+        let takings = StaffCheckout.buildTakings(receipts: receipts, date: day)
         XCTAssertEqual(takings.total, checkout.takingsTotal, accuracy: 0.001)
         let collectedRows = StaffCheckout.collectedRows(bookings: collectedBookings, date: day)
         XCTAssertEqual(collectedRows.count, checkout.collectedRows.count)
         for (got, want) in zip(collectedRows, checkout.collectedRows) {
             XCTAssertEqual(got.id, want.id)
-            XCTAssertEqual(got.amount, want.amount, accuracy: 0.001)
+            XCTAssertEqual(try XCTUnwrap(got.amount), want.amount, accuracy: 0.001)
             XCTAssertEqual(got.label, want.label)
             XCTAssertEqual(got.settled, want.settled)
         }
     }
 
     // MARK: - Single-write checkout & Undo (asserting persisted row)
+
+    func testBalanceOnlyCheckoutPreservesDepositThroughCollectionAndUndo() async throws {
+        for method in StaffPaymentMethod.allCases {
+            var initial = makeRow(id: "visit", status: StaffDayStack.ready, payment: "Deposit Paid")
+            initial.price_override = 60
+            initial.deposit_amount = 15
+            initial.deposit_method = "bank_transfer"
+            initial.deposit_received_at = "2026-11-20T16:00:00Z"
+            let client = FakeCheckoutClient(rows: [initial])
+            let model = StaffTodayModel(client: client, clock: clock)
+            await model.load()
+            let row = try XCTUnwrap(model.row(id: "visit"))
+            XCTAssertEqual(row.usualPrice, 60)
+            XCTAssertEqual(row.depositPaid, 15)
+            XCTAssertEqual(row.amountDue, 45)
+            let taken = StaffCheckout.takeAmount(amountDue: row.amountDue, amount: nil)
+            let saved = await model.performCheckout(on: row, method: method, amountTaken: taken)
+            XCTAssertTrue(saved)
+            let persisted = try XCTUnwrap(client.row(id: "visit"))
+            XCTAssertEqual(persisted.paid_amount, 45)
+            XCTAssertEqual(persisted.payment_method, method.rawValue)
+            XCTAssertEqual(persisted.deposit_amount, 15)
+            XCTAssertEqual(persisted.deposit_method, "bank_transfer")
+            XCTAssertEqual(persisted.deposit_received_at, initial.deposit_received_at)
+            guard case .loaded(let snapshot) = model.state else { return XCTFail("Expected loaded") }
+            XCTAssertEqual(snapshot.takingsTotal, 45)
+            let collected = try XCTUnwrap(snapshot.collectedRows.first)
+            XCTAssertEqual(collected.price, 60)
+            XCTAssertEqual(collected.deposit, 15)
+            XCTAssertEqual(collected.amount, 45)
+            XCTAssertEqual(collected.booking.paidAt, persisted.paid_at)
+            let week = StaffDiaryWeekRead(monday: "2026-11-23", bookings: [persisted], dogs: [], humans: [], settings: [])
+            let diary = StaffDiarySelector.day(week: week, date: day, now: clock())
+            let diaryRow = try XCTUnwrap(diary.items.first?.row)
+            let facts = Dictionary(uniqueKeysWithValues: StaffDiarySelector.cardFacts(diaryRow).map { ($0.label, $0.value) })
+            XCTAssertEqual(facts["Price"], "£60")
+            XCTAssertEqual(facts["Deposit taken"], "£15")
+            XCTAssertEqual(facts["Deposit record"], "Bank transfer · 2026-11-20")
+            XCTAssertEqual(facts["Balance payment"], "£45")
+            XCTAssertEqual(facts["Payment record"], "\(method.label) · 2026-11-24")
+            XCTAssertEqual(facts["Still to pay"], "£0")
+            let undo = try XCTUnwrap(model.banner?.undo)
+            let undone = await model.performUndo(undo)
+            XCTAssertTrue(undone)
+            let reverted = try XCTUnwrap(client.row(id: "visit"))
+            XCTAssertEqual(reverted.payment, "Deposit Paid")
+            XCTAssertEqual(reverted.deposit_amount, 15)
+            XCTAssertEqual(reverted.deposit_method, "bank_transfer")
+            XCTAssertNil(reverted.paid_amount)
+            guard case .loaded(let afterUndo) = model.state else { return XCTFail("Expected loaded") }
+            XCTAssertEqual(afterUndo.takingsTotal, 0)
+            XCTAssertEqual(afterUndo.rows.first?.amountDue, 45)
+        }
+    }
+
+    func testDepositCoversWholeVisitWithoutAnotherReceiptOrTender() async throws {
+        var initial = makeRow(id: "covered", status: StaffDayStack.ready, payment: "Deposit Paid")
+        initial.price_override = 60
+        initial.deposit_amount = 60
+        initial.deposit_received_at = "2026-11-20T11:00:00Z"
+        let client = FakeCheckoutClient(rows: [initial])
+        let model = StaffTodayModel(client: client, clock: clock)
+        await model.load()
+        let row = try XCTUnwrap(model.row(id: "covered"))
+        XCTAssertEqual(row.amountDue, 0)
+        XCTAssertEqual(StaffCheckout.chain(step: .pay, amountDue: row.amountDue).map(\.id), [.collect])
+        let charge = await model.performCheckout(on: row, method: .cash, amountTaken: 60)
+        XCTAssertFalse(charge)
+        let collected = await model.performCheckout(on: row, method: nil, amountTaken: nil)
+        XCTAssertTrue(collected)
+        let persisted = try XCTUnwrap(client.row(id: "covered"))
+        XCTAssertEqual(persisted.status, StaffDayStack.completed)
+        XCTAssertEqual(persisted.deposit_amount, 60)
+        XCTAssertNil(persisted.paid_amount)
+        XCTAssertNil(persisted.payment_method)
+        XCTAssertEqual(client.lastEncodedPatchKeys, ["status"])
+        guard case .loaded(let snapshot) = model.state else { return XCTFail("Expected loaded") }
+        XCTAssertEqual(snapshot.takingsTotal, 0)
+        XCTAssertEqual(snapshot.collectedRows.first?.summary, "£0 · Covered by deposit")
+        XCTAssertEqual(snapshot.collectedRows.first?.settled, true)
+    }
+
+    func testMissingDepositRequiresReviewAndNeverFallsBackToTheGuideDeposit() async throws {
+        let initial = makeRow(id: "unknown", status: StaffDayStack.ready, payment: "Deposit Paid")
+        let client = FakeCheckoutClient(rows: [initial])
+        let model = StaffTodayModel(client: client, clock: clock)
+        await model.load()
+        let row = try XCTUnwrap(model.row(id: "unknown"))
+        XCTAssertEqual(row.balanceText, "Check deposit")
+        XCTAssertTrue(StaffDaySelector.accessibilityLabel(row).contains("Check deposit"))
+        let saved = await model.performCheckout(on: row, method: .cash, amountTaken: 32)
+        XCTAssertFalse(saved)
+        XCTAssertEqual(client.writeCount, 0)
+    }
+
+    func testLegacySettlementAndUnavailableReceiptsKeepCollectedAppointment() async throws {
+        var legacy = makeRow(id: "legacy", status: StaffDayStack.completed, payment: "Paid in Full")
+        // A transition directly to Paid in Full can stamp both dates.
+        legacy.deposit_received_at = "2026-11-22T14:20:00Z"
+        let read = StaffDayRead(bookings: [legacy], dogs: [], humans: [], setting: nil)
+        let snapshot = StaffDaySelector.snapshot(read: read, date: day, now: clock())
+        let item = try XCTUnwrap(snapshot.collectedRows.first)
+        XCTAssertNil(item.amount)
+        XCTAssertTrue(item.settled)
+        XCTAssertEqual(item.summary, "Amount not recorded")
+        XCTAssertEqual(item.deposit, 0)
+        XCTAssertNil(snapshot.takingsTotal)
+        XCTAssertEqual(StaffTodayLayout.summary(snapshot).takingsText, "Unavailable")
+    }
+
+    func testReceiptsUseTheirLondonDayAndTenderEvenOnAClosedDay() async throws {
+        let json = """
+        [
+          {"bookingId":"later","day":"2026-11-24","kind":"deposit","amount":15,"method":"bank_transfer","evidence":"recorded"},
+          {"bookingId":"later","day":"2026-11-25","kind":"balance","amount":45,"method":"cash","evidence":"recorded"},
+          {"bookingId":"other","day":"2026-11-24","kind":"balance","amount":45,"method":"card","evidence":"verified"},
+          {"bookingId":"unknown","day":"2026-11-24","kind":"balance","amount":5,"method":null,"evidence":"recorded"},
+          {"bookingId":"conflict","day":"2026-11-24","kind":"balance","amount":60,"method":"card","evidence":"review"},
+          {"bookingId":"undated","day":null,"kind":"deposit","amount":10,"method":"cash","evidence":"review"},
+          {"bookingId":"missing","day":"2026-11-24","kind":"balance","amount":null,"method":null,"evidence":"review"}
+        ]
+        """
+        let receipts = try JSONDecoder().decode([StaffCheckoutReceipt].self, from: Data(json.utf8))
+        let read = StaffDayRead(bookings: [], dogs: [], humans: [],
+                                setting: StaffDaySettingRow(setting_date: day, is_open: false), receipts: receipts)
+        let snapshot = StaffDaySelector.snapshot(read: read, date: day, now: clock())
+        XCTAssertFalse(snapshot.isOpen)
+        XCTAssertTrue(snapshot.collectedRows.isEmpty)
+        let summary = try XCTUnwrap(snapshot.takings)
+        XCTAssertEqual(summary.total, 65)
+        XCTAssertEqual(summary.reviewCount, 3)
+        XCTAssertEqual(summary.byMethod, ["bank_transfer": 15, "card": 45, "unrecorded": 5])
+        XCTAssertEqual(summary.breakdown, "Card £45 · Bank transfer £15 · Not recorded £5 · 3 for review (excluded)")
+        XCTAssertEqual(StaffCheckout.recordedDetails(method: "cash", timestamp: "2026-07-02T23:30:00Z"), "Cash · 2026-07-03")
+        XCTAssertEqual(StaffCheckout.recordedDetails(method: "card", timestamp: "2026-11-02T23:30:00Z"), "Card · 2026-11-02")
+        XCTAssertEqual(StaffCheckout.recordedDetails(method: nil, timestamp: nil), "Method not recorded · Date not recorded")
+    }
 
     func testPaidCheckoutWritesOneAtomicPatchAndUndoRevertsPaymentAndStatus() async throws {
         let initial = makeRow(id: "b1", status: StaffDayStack.ready, payment: "Due at Pick-up", revision: 3)
@@ -336,6 +477,17 @@ private final class FakeCheckoutClient: StaffDayClient, @unchecked Sendable {
         return StaffDayRead(bookings: snapshot, dogs: [], humans: [], setting: StaffDaySettingRow(setting_date: date, is_open: true))
     }
 
+    func loadReceipts(_ date: String) async -> [StaffCheckoutReceipt]? {
+        lock.withLock {
+            rows.compactMap { row in
+                guard let stamp = row.paid_at.flatMap(StaffDayStack.parseTimestamp),
+                      StaffDayStack.londonDate(stamp) == date else { return nil }
+                return StaffCheckoutReceipt(bookingId: row.id, day: date, kind: .balance,
+                                            amount: row.paid_amount, method: row.payment_method, evidence: .recorded)
+            }
+        }
+    }
+
     func updateBooking(_ request: StaffBookingWriteRequest) async throws -> StaffBookingWriteOutcome {
         let encodedData = try JSONEncoder().encode(request.patch)
         let jsonObject = (try JSONSerialization.jsonObject(with: encodedData) as? [String: Any]) ?? [:]
@@ -367,6 +519,9 @@ private final class FakeCheckoutClient: StaffDayClient, @unchecked Sendable {
             case .unchanged: break
             case .null: current.paid_amount = nil
             case .value(let v): current.paid_amount = v
+            }
+            if request.patch.payment.isChanged {
+                current.paid_at = current.payment == "Paid in Full" ? "2026-11-24T14:00:00Z" : nil
             }
             current.staff_revision = (current.staff_revision ?? 0) + 1
             rows[idx] = current

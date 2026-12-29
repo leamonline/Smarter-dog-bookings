@@ -80,6 +80,11 @@ export interface BookingPricing {
   isDepositPaid: boolean;
 }
 
+/** Work in pence so a decimal deposit cannot leave a fractional penny due. */
+export function balanceAfterDeposit(subtotal: number, deposit: number): number {
+  return Math.max(0, Math.round(subtotal * 100) - Math.round(deposit * 100)) / 100;
+}
+
 export function computeBookingPricing(input: BookingPricingInput): BookingPricing {
   // Price precedence (confirmed with the owner, 2026-07-10):
   //   1. this booking's one-off agreed price (price_override)
@@ -112,7 +117,7 @@ export function computeBookingPricing(input: BookingPricingInput): BookingPricin
 
   let amountDue: number;
   if (isPaidInFull) amountDue = 0;
-  else if (isDepositPaid) amountDue = Math.max(0, subtotal - depositAmount);
+  else if (isDepositPaid) amountDue = balanceAfterDeposit(subtotal, depositAmount);
   else amountDue = subtotal;
 
   return {
@@ -142,6 +147,47 @@ export function validateDepositAmount(
   return null;
 }
 
+/** The guide deposit is an estimate for quoting, never proof of receipt. */
+export function hasUnknownDeposit(input: Pick<BookingPricingInput, "payment" | "depositAmount">): boolean {
+  return input.payment === "Deposit Paid" &&
+    (!Number.isFinite(input.depositAmount) || Number(input.depositAmount) <= 0);
+}
+
+interface PaymentEdit {
+  payment: string;
+  paidAmount: number | null;
+  paymentMethod: string | null;
+  depositAmount: number | null;
+  depositMethod?: string | null;
+}
+
+export function validatePaymentEdit(booking: Booking, edit: PaymentEdit, subtotal: number): string | null {
+  // Unrelated edits must leave even an incomplete historic receipt intact.
+  if (booking.payment === "Deposit Paid" && edit.payment === "Deposit Paid" &&
+      (booking.depositAmount ?? null) === edit.depositAmount &&
+      (booking.depositMethod ?? null) === (edit.depositMethod ?? null)) return null;
+  if (edit.payment === "Paid in Full" && booking.payment === "Deposit Paid") {
+    if (hasUnknownDeposit({ payment: booking.payment, depositAmount: edit.depositAmount })) {
+      return "Check the deposit amount before recording a payment";
+    }
+    if (Number(edit.depositAmount) >= subtotal) return "No balance to collect";
+  }
+  return validateDepositAmount(edit.payment, edit.depositAmount, subtotal);
+}
+
+/** Both save buttons and autosave keep the original deposit on settlement. */
+export function paymentFieldsForEdit(edit: PaymentEdit) {
+  const paid = edit.payment === "Paid in Full";
+  const keepDeposit = paid || edit.payment === "Deposit Paid";
+  return {
+    payment: edit.payment,
+    paymentMethod: paid ? edit.paymentMethod : null,
+    paidAmount: paid ? edit.paidAmount : null,
+    depositAmount: keepDeposit ? edit.depositAmount : null,
+    depositMethod: keepDeposit ? edit.depositMethod ?? null : null,
+  };
+}
+
 export interface MarkPaidPatch {
   payment: "Paid in Full";
   paymentMethod: string | null;
@@ -151,20 +197,19 @@ export interface MarkPaidPatch {
 /**
  * The one shape every "Mark paid" surface (Today feed, calendar card, booking
  * detail modal) writes: payment flips to Paid in Full, the method is recorded,
- * and the amount defaults to the appointment's full value — where the dog's
- * customPrice beats the pricing table (computeBookingPricing). paid_at is
- * stamped by the DB trigger, never client-set. An explicit amountOverride
- * (staff correcting the figure) wins over the computed subtotal.
+ * and only the balance taken at checkout is recorded. An explicit correction
+ * wins over the computed balance. The database stamps paid_at.
  */
 export function buildMarkPaidPatch(
   input: BookingPricingInput,
   method: string | null,
   amountOverride?: number | null,
 ): MarkPaidPatch {
+  if (hasUnknownDeposit(input)) throw new Error("Check the deposit amount before taking payment");
   const amount =
-    amountOverride != null && !isNaN(Number(amountOverride))
+    amountOverride != null && Number.isFinite(Number(amountOverride))
       ? Number(amountOverride)
-      : computeBookingPricing(input).subtotal;
+      : computeBookingPricing(input).amountDue;
   return {
     payment: "Paid in Full",
     paymentMethod: method ?? null,

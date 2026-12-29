@@ -116,6 +116,26 @@ final class StaffTerminalTests: XCTestCase {
         XCTAssertEqual(day.writeCount, 0)
     }
 
+    func testTerminalOnlyReceivesTheOutstandingBalanceAndNeverAnUnknownOrCoveredDeposit() async throws {
+        for deposit in [15.0, 60.0, nil] {
+            var booking = makeRow()
+            booking.price_override = 60
+            booking.payment = "Deposit Paid"
+            booking.deposit_amount = deposit
+            let day = FakeDayClient(row: booking)
+            let terminal = FakeTerminal(script: ["IN_PROGRESS", "COMPLETED"])
+            let model = StaffTodayModel(client: day, terminal: terminal, clock: clock, sleep: noSleep)
+            await model.load()
+            await model.checkTerminal()
+            let row = try XCTUnwrap(model.row(id: "b1"))
+            let amount = StaffCheckout.takeAmount(amountDue: row.amountDue, amount: nil)
+            // Even a stale positive amount must be refused if the row has no tender available.
+            await model.sendToTerminal(row, amount: amount ?? 60)
+            XCTAssertEqual(terminal.started, deposit == 15 ? [4500] : [])
+            XCTAssertEqual(day.writeCount, 0)
+        }
+    }
+
     func testSwitchedOffTerminalLeavesCardAsAManualRecord() async throws {
         let day = FakeDayClient(row: makeRow())
         let terminal = FakeTerminal(script: [], enabled: false)

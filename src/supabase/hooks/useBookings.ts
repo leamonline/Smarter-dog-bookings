@@ -66,6 +66,7 @@ const FIELD_COLUMNS: Record<string, string> = {
   _pickupById: "pickup_by_id",
   payment: "payment",
   depositAmount: "deposit_amount",
+  depositMethod: "deposit_method",
   paymentMethod: "payment_method",
   paidAmount: "paid_amount",
   priceOverride: "price_override",
@@ -665,6 +666,9 @@ export function useBookings(
         pickup_by_id: pickupHumanId || null,
         payment: updatedBooking.payment || "Due at Pick-up",
         deposit_amount: updatedBooking.depositAmount ?? null,
+        ...(updatedBooking.depositMethod !== undefined
+          ? { deposit_method: updatedBooking.depositMethod }
+          : {}),
         // Payment ledger (improvement #3): round-trip method + amount; paid_at is
         // trigger-stamped/cleared on the payment transition. Mark-paid sets these
         // on the in-memory booking; normal edits write back the current values.

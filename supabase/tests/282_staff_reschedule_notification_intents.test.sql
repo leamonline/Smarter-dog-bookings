@@ -191,9 +191,9 @@ select is(public.staff_reschedule_delivery('28200000-0000-4000-8000-000000000047
 
 -- Existing diary/edit callers can change the slot and booking fields in one write.
 select public.staff_reschedule_notification('28200000-0000-4000-8000-000000000048', 'edit',
-  '{"bookingId":"28200000-0000-4000-8000-000000000031","revision":11,"patch":{"slot":"11:30","price_override":55}}');
-select results_eq($$select slot, price_override from public.bookings where id = '28200000-0000-4000-8000-000000000031'$$,
-  $$values ('11:30'::text, 55::numeric)$$, 'ordinary edit saves the time and the edited price together');
+  '{"bookingId":"28200000-0000-4000-8000-000000000031","revision":11,"patch":{"slot":"11:30","price_override":55,"payment":"Deposit Paid","deposit_amount":15,"deposit_method":"bank_transfer"}}');
+select results_eq($$select slot, price_override, deposit_method, deposit_amount from public.bookings where id = '28200000-0000-4000-8000-000000000031'$$,
+  $$values ('11:30'::text, 55::numeric, 'bank_transfer'::text, 15::numeric)$$, 'ordinary edit saves the time, edited price and deposit together');
 select is((select moved_slot from smarter_dog_private.staff_reschedule_operations
   where id = '28200000-0000-4000-8000-000000000048'), '11:30', 'ordinary edit queues the persisted slot');
 select is((select count(*) from smarter_dog_private.staff_reschedule_intents

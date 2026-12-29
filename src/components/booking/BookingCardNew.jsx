@@ -11,6 +11,7 @@ import {
   getDogByIdOrName,
   computeBookingPricing,
   buildMarkPaidPatch,
+  hasUnknownDeposit,
   resolveBookingDisplay,
 } from "../../engine/bookingRules";
 import { PAYMENT_METHODS } from "../../constants/salon";
@@ -235,14 +236,16 @@ export function BookingCardNew({ booking, requestNewBooking, onClick, searchDimm
     configPricing,
   });
 
+  const checkDeposit = hasUnknownDeposit(booking);
   const needsPayment =
+    !checkDeposit &&
     (booking.status === BOOKING_STATUS.READY_FOR_COLLECTION ||
       booking.status === BOOKING_STATUS.COMPLETED) &&
     !pricing.isPaidInFull &&
     pricing.amountDue > 0;
 
   const markPaid = (methodId) => {
-    if (!onUpdate) return;
+    if (!onUpdate || !needsPayment) return;
     onUpdate(
       {
         ...booking,
@@ -252,6 +255,8 @@ export function BookingCardNew({ booking, requestNewBooking, onClick, searchDimm
             size: booking.size,
             bookingDate: booking._bookingDate || currentDateStr,
             addons: booking.addons,
+            payment: booking.payment,
+            depositAmount: booking.depositAmount,
             priceOverride: booking.priceOverride,
             customPrice: dogRecord?.customPrice,
             configPricing,
@@ -364,6 +369,8 @@ export function BookingCardNew({ booking, requestNewBooking, onClick, searchDimm
                 <span className="text-micro font-bold text-feedback-warning-ink bg-feedback-warning-tint border border-brand-mustard-tint px-1.5 py-0.5 rounded leading-none">
                   Awaiting deposit
                 </span>
+              ) : checkDeposit ? (
+                <span className="text-micro font-bold text-feedback-warning-ink">Check deposit</span>
               ) : needsPayment ? (
                 <span className="text-micro font-bold text-feedback-warning-ink bg-feedback-warning-tint border border-brand-mustard-tint px-1.5 py-0.5 rounded leading-none">
                   £{pricing.amountDue} due

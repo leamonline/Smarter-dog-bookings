@@ -45,6 +45,8 @@ vi.mock("../transforms.js", async () => {
         staffRevision: row.staff_revision,
         paymentMethod: row.payment_method,
         paidAmount: row.paid_amount,
+        depositAmount: row.deposit_amount,
+        depositMethod: row.deposit_method,
         slot: row.slot,
         size: row.size,
         service: row.service,
@@ -728,7 +730,31 @@ describe("useBookings", () => {
       paid_amount: null,
       deposit_amount: null,
     };
-    const PAYMENT_COLUMNS = ["payment", "payment_method", "paid_amount", "deposit_amount"];
+    const PAYMENT_COLUMNS = ["payment", "payment_method", "paid_amount", "deposit_amount", "deposit_method"];
+
+    it("retains the original deposit when the balance is recorded and status changes", async () => {
+      const store = [{ ...unpaidRow, staff_revision: 1, price_override: 60 }];
+      setSupabase(makeSupabaseStub({ store }));
+      const { result } = renderHook(() => useBookings(weekStart, dogsById, humansById));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      const date = unpaidRow.booking_date;
+      async function save(fields) {
+        await act(async () => {
+          await result.current.updateBooking({
+            ...result.current.bookingsByDate[date][0],
+            ...fields, _changedFields: Object.keys(fields),
+          }, date, date);
+        });
+      }
+      await save({ payment: "Deposit Paid", depositAmount: 15, depositMethod: "bank_transfer" });
+      expect(store[0]).toMatchObject({ deposit_amount: 15, deposit_method: "bank_transfer", paid_amount: null });
+      await save({ payment: "Paid in Full", paidAmount: 45, paymentMethod: "cash" });
+      await save({ status: "Completed" });
+      expect(store[0]).toMatchObject({
+        price_override: 60, deposit_amount: 15, deposit_method: "bank_transfer",
+        paid_amount: 45, payment_method: "cash", status: "Completed",
+      });
+    });
     const PAID_ELSEWHERE = {
       ...unpaidRow,
       payment: "Paid in Full",
@@ -1098,6 +1124,10 @@ describe("useBookings", () => {
       makeSupabaseStub({
         selectResult: { data: [initialRow], error: null },
         updateResult: { data: null, error: { message: "update denied" } },
+        rpcImpl: (name) => {
+          if (name !== "staff_checkout_receipts") throw new Error("Unexpected RPC");
+          return { abortSignal: () => Promise.resolve({ data: [], error: null }) };
+        },
       }),
     );
 

@@ -17,6 +17,38 @@ The six captured fields are `payment`, `paid_amount`, `payment_method`,
 existing pound units and precision. Price overrides, services, notes, names,
 contacts and bank references are excluded. Reports keep reading bookings.
 
+## Balances and cash-up in the #1638 candidate
+
+**Release status**. These instructions require the [checkout changes](plans/active/2026-12-29-checkout-reconciliation.md) and the corresponding migration. They describe the candidate for review. Installation and live configuration are unverified.
+
+1. Check the appointment price and any deposit before taking payment. Record a transfer only after checking the bank. In Booking Detail, use **Deposit received** for the transfer shown. When entering another deposit, choose its actual method and save it when received. If the method is unknown, leave it unknown.
+2. For a £60 groom with a £15 deposit, take £45. Confirm the amount on the button and the method actually used. A £60 deposit leaves £0 to collect. Complete the handover without a second tender. With no deposit the balance is £60. A missing amount on **Deposit Paid** needs investigation before taking money.
+3. Use **Today** or **Weekly Cash-Up** for receipts by London date. Check each method against independent evidence. A transfer received last Monday belongs to last Monday. A £45 cash balance taken today belongs to today. Expand **Deposits and balances** to see individual entries, including payments for appointments outside this week. Refresh after a correction or a payment made on another device.
+4. A missing receipt report means reconciliation is incomplete. Retry the read. Never repeat the charge to make the figures match. Refer discrepancies to Sam or Leam and check refunds separately.
+
+| Display | Meaning |
+|---|---|
+| Expected appointment value | Current service calculation including overrides and extras. Weekly estimates use open days. Prices can change. |
+| Balances recorded | Final amounts on the selected appointments. Deposits are separate. A recorded payment can include a tip or adjustment. |
+| Staff record | Booking amount and receipt time recorded. Verify physically or against the bank. Unknown final tenders have a separate bucket. |
+| Square matched | Stored provider confirmation matches the recorded amount. For Terminal the requested amount, captured amount, booking and settlement must agree. This does not check a live account. |
+| For review | Missing amounts, undated payments, ambiguous historical split payments, conflicting confirmations or a missing deposit method. Excluded from receipt totals. Undated items appear for review by appointment date only. |
+
+### How to trace a difference
+
+The staff-only `staff_checkout_receipts` read accepts one to seven inclusive London dates. It reads current records in one database snapshot. It never prices a receipt from the tariff or assumes the appointment date was the payment date. The date is when the receipt was recorded or the charge was confirmed in this system. A delayed confirmation can differ from the bank posting date.
+
+- Check `bookings.deposit_amount`, `deposit_received_at` and `deposit_method` against the original receipt. A required booking paid directly in full may have a deposit timestamp without a separate payment. Entering a historical deposit during final settlement cannot recover the original date.
+- Compare `paid_amount`, `paid_at` and `payment_method` with the balance receipt. Existing values are preserved. A legacy entry may contain the full appointment value. Check before correcting it. The six-field audit has no past deposit method or agreed service price. Restoring a different deposit clears the unproven tender.
+- For card deposits, a new `deposit_payments.charge_confirmed_at` remains fixed through carry and replay. Older carried payments need a matching original booking. The stored payment identity moves with the credit. A copied emergency replacement is not a second receipt. Unrecorded, deleted or refunded booking history cannot be reconstructed from this report.
+- The existing internal notification payload includes the new tender category. The send functions do not use it to decide whom to contact or what to say. Combined staff moves keep the same revision guard and notification command.
+
+### Pending card review
+
+[Draft #1683](https://github.com/leamonline/Smarter-dog-bookings/pull/1683) owns the overdue booking hold in #1652. It is a separate release dependency. Its **review threshold** is the first overdue check at or after the original deposit deadline. The proposed job runs every minute. Staff check the original attempt, keep the slot and avoid a second charge. Time alone never establishes failure or expiry.
+
+Only a confirmed outcome changes payment status. After a definitive failure, re-evaluate the unpaid policy. A provider expiry needs definitive evidence of non-payment. Unrecognised replies remain unresolved. The six-hour period in that draft starts on confirmed reminder delivery for a definitely unpaid booking. It is independent of card review. An earlier appointment or unconfirmed reminder requires immediate referral to Sam or Leam. Reconcile #1626 with #1683 and re-run both sets of tests together before release.
+
 ## Inspect and recover in booking details
 
 Authenticated staff can open a booking, expand **Payment history** under

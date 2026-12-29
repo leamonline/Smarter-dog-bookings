@@ -184,7 +184,7 @@ export function BookingDetailModal({
 
   const activeDepositAmount = isEditing
     ? editData.depositAmount
-    : booking.depositAmount ?? 10;
+    : booking.depositAmount;
 
   const pricing = computeBookingPricing({
     bookingDate: bookingPricingDate(booking, currentDateStr, isEditing ? editData.date : null),
@@ -385,17 +385,15 @@ export function BookingDetailModal({
             missingHumanMessage="Link an owner to manage trusted humans."
           />
 
-          {/* Awaiting-deposit strip: reference + copy line + one-tap
-              received. "Received" just sets the Deposit Paid payment state —
-              deposit_received_at is stamped by the DB trigger. */}
+          {/* Record the bank receipt for the amount shown to staff. */}
           {!isEditing && (
             <DepositSection
               booking={booking}
               onMarkReceived={
                 onUpdate
-                  ? async () => {
+                  ? async (receipt) => {
                       const result = await onUpdate(
-                        { ...booking, payment: "Deposit Paid" },
+                        { ...booking, ...receipt },
                         currentDateStr,
                         currentDateStr,
                       );

@@ -152,6 +152,20 @@ describe("day overview and closing checks", () => {
     payment: "Deposit Paid", depositAmount: 10,
   };
 
+  it("separates appointment, deposit and final payment in collected details", () => {
+    day([{ ...collected, payment: "Paid in Full", priceOverride: 60, depositAmount: 15, paidAmount: 45, paymentMethod: "cash" }]);
+    const row = document.querySelector("[data-collected-row]");
+    expect(row).toHaveTextContent("Price £60 · Deposit £15");
+    expect(row).toHaveTextContent("£45 cash");
+    expect(document.querySelector("[data-collected-summary] summary")).toHaveTextContent("Balances recorded £45");
+  });
+
+  it("does not flag a fully covered booking as owing money", () => {
+    day([{ ...collected, priceOverride: 60, depositAmount: 60 }]);
+    expect(document.querySelector("[data-collected-row]")).toHaveTextContent("£0 balance · deposit covers price");
+    expect(document.querySelector("[data-collected-owed]")).toBeNull();
+  });
+
   it("matches each total to its dogs, retaining the collected balance and excluding no-shows", () => {
     day([
       collected,
@@ -742,7 +756,7 @@ describe("the day stack page — selected-date operations", () => {
     // One financial voice per surface: the strip says what is due right now,
     // the end-of-day facts carry the day total, the card wears its own balance.
     expect(screen.getByRole("button", { name: /Highlight £50 due/ })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "End of day" })).toHaveTextContent("Taken £0 of £50");
+    expect(screen.getByRole("group", { name: "End of day" })).toHaveTextContent("Expected appointment value £50");
     expect(within(card()).getByText("£50 due")).toBeInTheDocument();
 
     openDog();
@@ -941,7 +955,9 @@ describe("the day stack page — selected-date operations", () => {
 
     const endOfDay = screen.getByRole("group", { name: "End of day" });
     expect(endOfDay).toHaveTextContent("Capacity 2/14");
-    expect(endOfDay).toHaveTextContent("Taken £42");
+    expect(endOfDay).toHaveTextContent("Expected appointment value");
+    expect(endOfDay).not.toHaveTextContent("Taken £42");
+    expect(screen.getByText(/no receipt feed/)).toBeInTheDocument();
 
     openDog(`awaiting-${dateStr}`);
     expect(action("Check in", "Lucy")).toBeInTheDocument();

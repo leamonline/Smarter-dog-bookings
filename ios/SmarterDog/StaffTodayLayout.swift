@@ -15,8 +15,9 @@ enum StaffTodayLayout {
         let ready: Int
         /// Collected and gone home.
         let goneHome: Int
-        /// Recorded takings, £.
-        let takings: Double
+        /// Receipts for this London date, including deposits for other appointments.
+        let takings: StaffTakingsSummary?
+        var takingsText: String { takings.map { StaffCheckout.money($0.total) } ?? "Unavailable" }
     }
 
     static func summary(_ snapshot: StaffDaySnapshot) -> Summary {
@@ -25,7 +26,7 @@ enum StaffTodayLayout {
             inSalon: snapshot.rows.filter { $0.stage == .inSalon }.count,
             ready: snapshot.rows.filter { $0.stage == .ready }.count,
             goneHome: snapshot.goneHome,
-            takings: snapshot.takingsTotal
+            takings: snapshot.takings
         )
     }
 
@@ -104,9 +105,7 @@ enum StaffTodayLayout {
     static func statusLine(_ row: StaffDayRow) -> String? {
         var parts: [String] = []
         if let timing = row.timing, !timing.isEmpty { parts.append(timing) }
-        if row.stage == .ready && row.amountDue > 0 {
-            parts.append("\(StaffCheckout.money(row.amountDue)) due")
-        }
+        if let balance = row.balanceText { parts.append(balance) }
         guard !parts.isEmpty else { return nil }
         let line = parts.joined(separator: " · ")
         return line.prefix(1).uppercased() + line.dropFirst()
