@@ -117,8 +117,9 @@ export function DepositHoldInstructions({
         </p>
       )}
       <p style={paragraphStyle}>
-        Deposits are non-refundable and can&apos;t be transferred to another
-        date if you don&apos;t show.
+        If you cancel at least 24 hours before your appointment, you can choose
+        a full refund of your deposit or credit on your account. With less
+        notice, or if you don&apos;t show, we&apos;ll normally keep it.
       </p>
     </>
   );

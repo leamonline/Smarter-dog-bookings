@@ -62,6 +62,8 @@
 		A10000000000000000000093 /* Poppins-Black.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000083 /* Poppins-Black.ttf */; };
 		A10000000000000000000094 /* Caveat-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000084 /* Caveat-Bold.ttf */; };
 		A10000000000000000000095 /* OFL-Caveat.txt in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000085 /* OFL-Caveat.txt */; };
+		F00000000000000000000001 /* Sacramento-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000003 /* Sacramento-Regular.ttf */; };
+		F00000000000000000000002 /* OFL-Sacramento.txt in Resources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000004 /* OFL-Sacramento.txt */; };
 		A10000000000000000000096 /* BookingModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000086 /* BookingModels.swift */; };
 		A10000000000000000000097 /* CapacityEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000087 /* CapacityEngine.swift */; };
 		A10000000000000000000098 /* BookingWizard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000088 /* BookingWizard.swift */; };
@@ -161,6 +163,8 @@
 		A10000000000000000000083 /* Poppins-Black.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Poppins-Black.ttf"; sourceTree = "<group>"; };
 		A10000000000000000000084 /* Caveat-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Caveat-Bold.ttf"; sourceTree = "<group>"; };
 		A10000000000000000000085 /* OFL-Caveat.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-Caveat.txt"; sourceTree = "<group>"; };
+		F00000000000000000000003 /* Sacramento-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Sacramento-Regular.ttf"; sourceTree = "<group>"; };
+		F00000000000000000000004 /* OFL-Sacramento.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-Sacramento.txt"; sourceTree = "<group>"; };
 		A10000000000000000000086 /* BookingModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingModels.swift; sourceTree = "<group>"; };
 		A10000000000000000000087 /* CapacityEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapacityEngine.swift; sourceTree = "<group>"; };
 		A10000000000000000000088 /* BookingWizard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingWizard.swift; sourceTree = "<group>"; };
@@ -344,6 +348,8 @@
 				A10000000000000000000084 /* Caveat-Bold.ttf */,
 				A10000000000000000000066 /* OFL.txt */,
 				A10000000000000000000085 /* OFL-Caveat.txt */,
+				F00000000000000000000003 /* Sacramento-Regular.ttf */,
+				F00000000000000000000004 /* OFL-Sacramento.txt */,
 			);
 			path = Fonts;
 			sourceTree = "<group>";
@@ -426,6 +432,8 @@
 				A10000000000000000000094 /* Caveat-Bold.ttf in Resources */,
 				A10000000000000000000056 /* OFL.txt in Resources */,
 				A10000000000000000000095 /* OFL-Caveat.txt in Resources */,
+				F00000000000000000000001 /* Sacramento-Regular.ttf in Resources */,
+				F00000000000000000000002 /* OFL-Sacramento.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

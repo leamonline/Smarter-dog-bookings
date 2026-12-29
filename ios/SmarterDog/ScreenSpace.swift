@@ -9,15 +9,31 @@ struct ScreenSpace {
     var bounds: CGRect
     var columns: [CGRect]
     var upper: CGRect?
+    /// A vertical fold or cut runs down the screen, so content must not cross it.
+    var divided = false
 
-    init(size: CGSize, obstacles: [CGRect], canPair: Bool, minimumColumn: CGFloat) {
+    /// A bar pinned under scrolling content may take at most half the height. Taller than
+    /// that (large text, a small or folded screen) it belongs at the end of the scroll, so
+    /// the choices above it can still be reached.
+    static func pinsActionBar(barHeight: CGFloat, available: CGFloat) -> Bool {
+        available <= 0 || barHeight <= available / 2
+    }
+
+    /// When the block holding a picture and its heading is taller than the space it scrolls
+    /// in, the heading goes first, so it is not left under the fold of the page.
+    static func leadsWithHeading(heroHeight: CGFloat, available: CGFloat) -> Bool {
+        available > 0 && heroHeight > available
+    }
+
+    init(size: CGSize, obstacles: [CGRect], canPair: Bool, minimumColumn: CGFloat,
+         minimumPane: CGFloat = 320) {
         var area = CGRect(origin: .zero, size: size)
         var divider: CGRect?
         for obstacle in obstacles {
             let cut = area.intersection(obstacle)
             guard !cut.isEmpty else { continue }
-            if cut.width == area.width, cut.minY - area.minY >= minimumColumn,
-               area.maxY - cut.maxY >= minimumColumn {
+            if cut.width == area.width, cut.minY - area.minY >= minimumPane,
+               area.maxY - cut.maxY >= minimumPane {
                 upper = CGRect(x: area.minX, y: area.minY, width: area.width, height: cut.minY - area.minY)
                 area = CGRect(x: area.minX, y: cut.maxY, width: area.width, height: area.maxY - cut.maxY)
                 continue
@@ -38,6 +54,7 @@ struct ScreenSpace {
                 area = best
             }
         }
+        divided = divider != nil
         let gap = divider ?? CGRect(x: area.midX - 8, y: area.minY, width: 16, height: area.height)
         let left = CGRect(x: area.minX, y: area.minY, width: max(0, gap.minX - area.minX), height: area.height)
         let right = CGRect(x: gap.maxX, y: area.minY, width: max(0, area.maxX - gap.maxX), height: area.height)

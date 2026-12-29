@@ -49,6 +49,28 @@ struct SignupState: Equatable, Sendable {
     var claimsExisting: Bool
 }
 
+/// Debug sample screens must never reach anything live: not the salon's backend, Apple's push
+/// service, the security check, nor a web page. Any launch argument starting `-sample` counts,
+/// so a mistyped one stays offline too. A Debug build whose bundle identifier ends `.offline` is
+/// offline however it is opened, a tap on its icon included. Release builds are never affected.
+enum OfflineSample {
+    static func requested(by arguments: [String]) -> Bool {
+        arguments.contains { $0.hasPrefix("-sample") }
+    }
+
+    static func isolatedBuild(_ bundleIdentifier: String?) -> Bool {
+        bundleIdentifier?.hasSuffix(".offline") == true
+    }
+
+    static var isActive: Bool {
+        #if DEBUG
+        requested(by: CommandLine.arguments) || isolatedBuild(Bundle.main.bundleIdentifier)
+        #else
+        false
+        #endif
+    }
+}
+
 enum SalonClientError: Error, Equatable {
     case invalidCredentials
     case captchaFailed

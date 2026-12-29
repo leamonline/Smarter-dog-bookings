@@ -28,12 +28,21 @@ final class StaffDiaryModel {
     private(set) var state: State = .loading
     /// The browsed London date, `yyyy-MM-dd`.
     private(set) var date: String
+    /// Bumped whenever the cached week is redrawn, so a view showing other days of it redraws.
+    private(set) var revision = 0
     /// The week strip for the browsed date's week.
     private(set) var strip: [StaffDiaryStripDay] = []
     /// A refresh failed while an older read is on screen, so it may be out of date.
     private(set) var isStale = false
     /// When the week on screen was read.
     private(set) var readAt: Date?
+
+    /// The three days held on the wide screen, once an arrow or a booking has set them.
+    private(set) var heldDays: [String]?
+    /// Weeks whose read failed with nothing older to show.
+    private var failedWeeks: Set<String> = []
+    /// Weeks whose refresh failed, so what is shown of them may be out of date.
+    private var staleWeeks: Set<String> = []
 
     let client: StaffDiaryClient?
     let actions: StaffTodayModel
@@ -70,6 +79,56 @@ final class StaffDiaryModel {
         return day.items.first(where: { $0.id == id })?.row ?? day.released.first(where: { $0.id == id })
     }
 
+    /// Any day whose week has been read. Nil until then, never an empty day.
+    func day(on date: String) -> StaffDiaryDay? {
+        _ = revision
+        return weeks[StaffDiarySelector.monday(of: date)].map {
+            StaffDiarySelector.day(week: $0, date: date, now: clock())
+        }
+    }
+
+    // MARK: - The three days
+
+    enum Range: Equatable {
+        case loading
+        case loaded([StaffDiaryDay])
+        /// Part of the range is unknown, so none of it is offered as free.
+        case failed
+    }
+
+    /// The days the wide screen shows. They are held once set; choosing a date outside
+    /// them shows the three days in a row around it.
+    var shownDates: [String] {
+        if let heldDays, heldDays.contains(date) { return heldDays }
+        return StaffDiarySelector.threeDays(selected: date)
+    }
+
+    /// Keep these days where they are, so opening a booking on one can't move the others.
+    func holdDays() {
+        heldDays = shownDates
+    }
+
+    var range: Range {
+        let dates = shownDates
+        let days = dates.compactMap { day(on: $0) }
+        if days.count == dates.count { return .loaded(days) }
+        let failed = dates.contains { day(on: $0) == nil && failedWeeks.contains(StaffDiarySelector.monday(of: $0)) }
+        return failed ? .failed : .loading
+    }
+
+    var isRangeStale: Bool {
+        shownDates.contains { staleWeeks.contains(StaffDiarySelector.monday(of: $0)) }
+    }
+
+    /// The browsed week first, then any other week the three days reach into.
+    private var wantedMondays: [String] {
+        var mondays = [monday]
+        for other in shownDates.map({ StaffDiarySelector.monday(of: $0) }) where !mondays.contains(other) {
+            mondays.append(other)
+        }
+        return mondays
+    }
+
     /// Ready the shared actions for a booking on the browsed day, from the week already
     /// read. Call before showing its sheet.
     func prepareActions() {
@@ -94,27 +153,35 @@ final class StaffDiaryModel {
     private func performLoad(quiet: Bool) async {
         generation += 1
         let mine = generation
-        let wantedMonday = monday
+        // Draw first: which days show, and so which weeks, follows the browsed week's strip.
         render()
+        let wanted = wantedMondays
+        failedWeeks.subtract(wanted)
         guard let client else {
-            if weeks[wantedMonday] == nil { state = .failed }
+            failedWeeks.formUnion(wanted.filter { weeks[$0] == nil })
+            if weeks[monday] == nil { state = .failed }
             return
         }
-        if weeks[wantedMonday] == nil {
+        if weeks[monday] == nil {
             state = .loading
         }
-        do {
-            let week = try await client.loadWeek(wantedMonday)
-            guard mine == generation else { return }
-            store(week, at: clock())
-            isStale = false
-            render()
-        } catch {
-            guard mine == generation, wantedMonday == monday else { return }
-            if weeks[wantedMonday] == nil {
-                state = .failed
-            } else {
-                isStale = true
+        for wantedMonday in wanted {
+            do {
+                let week = try await client.loadWeek(wantedMonday)
+                guard mine == generation else { return }
+                store(week, at: clock())
+                staleWeeks.remove(wantedMonday)
+                if wantedMonday == monday { isStale = false }
+                render()
+            } catch {
+                guard mine == generation else { return }
+                if weeks[wantedMonday] == nil {
+                    failedWeeks.insert(wantedMonday)
+                    if wantedMonday == monday { state = .failed }
+                } else {
+                    staleWeeks.insert(wantedMonday)
+                    if wantedMonday == monday { isStale = true }
+                }
             }
         }
     }
@@ -131,6 +198,23 @@ final class StaffDiaryModel {
     func showPreviousWeek() async { await show(StaffDaySelector.shift(date, days: -7)) }
     func showNextWeek() async { await show(StaffDaySelector.shift(date, days: 7)) }
     func showToday() async { await show(today) }
+    /// The wide screen's arrows move the three days along by one day. The move is made
+    /// before anything is read, so quick presses add up.
+    func turnDays(forward: Bool) async {
+        let before = shownDates
+        guard let first = before.first else { return }
+        let start = StaffDaySelector.shift(first, days: forward ? 1 : -1)
+        let weeksBefore = Set(before.map { StaffDiarySelector.monday(of: $0) })
+        heldDays = (0..<3).map { StaffDaySelector.shift(start, days: $0) }
+        date = start
+        isStale = staleWeeks.contains(monday)
+        let weeksNow = Set(shownDates.map { StaffDiarySelector.monday(of: $0) })
+        if weeksNow == weeksBefore && weeksNow.allSatisfy({ weeks[$0] != nil }) {
+            render()
+        } else {
+            await load()
+        }
+    }
 
     /// Jump to a date (`yyyy-MM-dd`). The same week needs no read.
     func show(_ newDate: String) async {
@@ -228,6 +312,7 @@ final class StaffDiaryModel {
         strip = StaffDiarySelector.strip(monday: monday, week: week, now: clock())
         readAt = readTimes[monday]
         if let week {
+            revision += 1
             state = .loaded(StaffDiarySelector.day(week: week, date: date, now: clock()))
         }
     }

@@ -30,6 +30,10 @@ struct CancelSheet: View {
         .adaptiveScreen()
         .background(AppColor.surface.ignoresSafeArea())
         .presentationDragIndicator(.visible)
+        .onChange(of: model.message) { _, message in
+            guard let message else { return }
+            AccessibilityNotification.Announcement(message).post()
+        }
         // A request may be on its way: the sheet stays until it is settled.
         .interactiveDismissDisabled(model.isSending)
     }
@@ -40,6 +44,7 @@ struct CancelSheet: View {
                 .appHeading(.title3)
                 .foregroundStyle(AppColor.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
             Text(model.target.whenText)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(AppColor.textPrimary)

@@ -151,7 +151,7 @@ export function renderBookingWidgetHtml(): string {
 <main id="app" class="card" aria-live="polite">
   <p class="eyebrow">Smarter Dog Grooming</p>
   <h1>Loading appointment details…</h1>
-  <p class="meta">Waiting for structured booking details from ChatGPT.</p>
+  <p class="meta">Waiting for structured booking details from your AI assistant.</p>
 </main>
 </div>
 <script>
@@ -359,7 +359,7 @@ export function renderBookingWidgetHtml(): string {
       }
       html += fallbackLink(s.portalUrl, "Book another appointment");
     } else if (state === "disconnected") {
-      html += "<h1>Account disconnected</h1><p>" + esc(s.message || "ChatGPT access to your Smarter Dog account has been revoked immediately.") + "</p>";
+      html += "<h1>Account disconnected</h1><p>" + esc(s.message || "AI assistant access to your Smarter Dog account has been revoked immediately.") + "</p>";
       html += fallbackLink(s.portalUrl, "Open booking portal");
     } else if (state === "portal_fallback") {
       html += "<h1>Continue in the booking portal</h1><p>" + esc(s.message || "Please complete this action on the Smarter Dog website.") + "</p>";
@@ -440,7 +440,7 @@ export function renderBookingWidgetHtml(): string {
       app.innerHTML =
         '<p class="eyebrow">Smarter Dog Grooming</p>' +
         "<h1>Loading appointment details…</h1>" +
-        '<p class="meta">Waiting for structured booking details from ChatGPT.</p>';
+        '<p class="meta">Waiting for structured booking details from your AI assistant.</p>';
     }
     if (!initializedNotified) {
       initializedNotified = true;

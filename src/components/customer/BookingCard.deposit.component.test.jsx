@@ -126,7 +126,11 @@ describe("BookingCard — awaiting deposit", () => {
       /if we can.t find it by then, we.ll check with you/i,
     );
     expect(screen.queryByText(/confirmed once your deposit arrives/i)).toBeNull();
-    expect(screen.getByText(/non-refundable/i)).toBeInTheDocument();
+    expect(notice).toHaveTextContent(
+      /cancel at least 24 hours before your appointment, you can choose a full refund of your deposit or credit on your account/i,
+    );
+    expect(notice).toHaveTextContent(/with less notice, or if you don.t show, we.ll normally keep it/i);
+    expect(notice).not.toHaveTextContent(/non-refundable/i);
   });
 
   it("shows nothing deposit-related for a normal booking", () => {

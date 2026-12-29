@@ -66,6 +66,8 @@ enum V2Font {
 enum V2Space {
     static let side: CGFloat = 20
     static let section: CGFloat = 18
+    /// The widest a column of cards reads well.
+    static let column: CGFloat = 460
 }
 
 struct FlyerStripe: View {
@@ -180,8 +182,12 @@ struct V2PrimaryButton: View {
             Text(title)
                 .font(V2Font.button)
                 .foregroundStyle(V2Color.ink)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, minHeight: 54)
-                .background(enabled ? V2Color.actionYellow : V2Color.actionYellow.opacity(0.45), in: Capsule())
+                .fixedSize(horizontal: false, vertical: true)
+                .background(enabled ? V2Color.actionYellow : V2Color.actionYellow.opacity(0.45), in: V2ButtonShape())
         }
         .buttonStyle(YellowPressStyle())
         .disabled(!enabled || busy)
@@ -190,10 +196,18 @@ struct V2PrimaryButton: View {
     }
 }
 
+/// Looks like a capsule at the usual height. Taller, for large text, its corners stay
+/// small enough not to cut into the label.
+private struct V2ButtonShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        RoundedRectangle(cornerRadius: 27, style: .continuous).path(in: rect)
+    }
+}
+
 private struct YellowPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(configuration.isPressed ? V2Color.actionYellowPressed : Color.clear, in: Capsule())
+            .background(configuration.isPressed ? V2Color.actionYellowPressed : Color.clear, in: V2ButtonShape())
     }
 }
 
@@ -311,6 +325,8 @@ struct StepTitle: View {
             }
             .padding(.bottom, 4)
             .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(text)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -351,13 +367,15 @@ struct BrandLogo: View {
 
 struct V2SizeChip: View {
     let letter: String?
+    /// The circle grows with the text size, so the letter stays inside it.
+    @ScaledMetric(relativeTo: .footnote) private var side: CGFloat = 24
 
     var body: some View {
         let isLarge = letter == "L"
         Text(letter ?? "–")
             .font(V2Font.pill)
             .foregroundStyle(isLarge ? V2Color.card : V2Color.ink)
-            .frame(width: 24, height: 24)
+            .frame(width: side, height: side)
             .background(isLarge ? V2Color.navy : V2Color.card, in: Circle())
             .overlay(Circle().strokeBorder(isLarge ? V2Color.navy : V2Color.ink, lineWidth: 2))
             .accessibilityLabel(words)
@@ -444,6 +462,8 @@ struct DogChip: View {
     var initial: String
     var photo: Image? = nil
     var selected: Bool
+    /// Why this dog cannot be picked, for a screen reader.
+    var unavailableReason: String? = nil
     let action: () -> Void
 
     var body: some View {
@@ -463,6 +483,7 @@ struct DogChip: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name)
+        .accessibilityValue(unavailableReason ?? "")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -488,6 +509,8 @@ struct ServiceTile: View {
     /// Full-width add-on row. Nothing in the app sets this: nails are walk-in only.
     var compact = false
     var detail: String? = nil
+    /// Named in speech when a visit has a row of services for each dog.
+    var spokenDogName: String? = nil
     let action: () -> Void
 
     var body: some View {
@@ -512,7 +535,7 @@ struct ServiceTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(from ? "\(name), from \(price)" : "\(name), \(price)")
+        .accessibilityLabel(BookingSpeech.service(name, price: price, from: from, dogName: spokenDogName))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -570,6 +593,7 @@ struct DateTile: View {
     let day: String
     var selected: Bool
     var enabled: Bool
+    var spoken: String
     let action: () -> Void
 
     var body: some View {
@@ -581,8 +605,12 @@ struct DateTile: View {
                 Text(day)
                     .font(V2Font.dayNumber)
             }
+            .lineLimit(1)
             .foregroundStyle(selected ? V2Color.brandBlue : (enabled ? V2Color.ink : V2Color.muted))
-            .frame(width: 62, height: 62)
+            // 62 points at the usual text size, and larger text takes the room it needs.
+            .padding(6)
+            .frame(minWidth: 62, minHeight: 62)
+            .fixedSize()
             .background(selected ? V2Color.sky : V2Color.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -591,7 +619,7 @@ struct DateTile: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .accessibilityLabel("\(weekday) \(day)")
+        .accessibilityLabel(spoken)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

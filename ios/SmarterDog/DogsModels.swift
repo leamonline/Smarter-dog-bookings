@@ -160,6 +160,13 @@ struct DogListItem: Identifiable, Equatable, Sendable {
     let groomPreference: String?
     /// "11 November", when `last_groomed_date` is set.
     let lastVisitText: String?
+
+    /// The profile's size and breed line for a screen reader. An unsized dog's line holds only
+    /// the breed, so the missing size is said first, as the size chip would.
+    func spokenFacts(_ line: String) -> String {
+        guard sizeLetter == nil else { return line }
+        return line.isEmpty ? "Size not confirmed" : "Size not confirmed, \(line)"
+    }
 }
 
 enum DogsSelector {

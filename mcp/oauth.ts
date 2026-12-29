@@ -5,8 +5,105 @@ const DEFAULT_PUBLIC_ORIGIN = "https://smarterdog.co.uk";
 const JWKS_CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_TOKEN_LIFETIME_SECONDS = 7200;
 const CLOCK_SKEW_SECONDS = 60;
+const MAX_CLIENT_ID_LENGTH = 256;
+const MAX_CLIENT_LABEL_LENGTH = 80;
+const DEFAULT_CLIENT_LABEL = "Connected AI assistant";
 const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
 const SUPPORTED_SCOPES = ["openid", "profile", "email"] as const;
+const FORBIDDEN_LABEL_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+export interface OAuthClientPolicy {
+  allowedClientIds: string[];
+  deniedClientIds: string[];
+  deniedRedirectHosts: string[];
+  allowDcr: boolean;
+  clientLabels: Record<string, string>;
+}
+
+function parseCsvList(raw: string | undefined, lowercase = false): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const part of raw.split(",")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const normalized = lowercase ? trimmed.toLowerCase() : trimmed;
+    if (!seen.has(normalized)) {
+      seen.add(normalized);
+      result.push(normalized);
+    }
+  }
+  return result;
+}
+
+function parseClientLabels(raw: string | undefined): Record<string, string> {
+  const dict = Object.create(null) as Record<string, string>;
+  const trimmed = raw?.trim();
+  if (!trimmed) return dict;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return dict;
+    }
+    for (const [rawKey, rawValue] of Object.entries(parsed)) {
+      const key = rawKey.trim();
+      if (!key || FORBIDDEN_LABEL_KEYS.has(rawKey) || FORBIDDEN_LABEL_KEYS.has(key)) {
+        continue;
+      }
+      if (typeof rawValue !== "string") continue;
+      const value = rawValue.trim();
+      if (!value || value.length > MAX_CLIENT_LABEL_LENGTH) continue;
+      dict[key] = value;
+    }
+    return dict;
+  } catch {
+    return dict;
+  }
+}
+
+export function resolveOAuthPolicy(env: NodeJS.ProcessEnv = process.env): OAuthClientPolicy {
+  const primaryClientId = env.MCP_OAUTH_CLIENT_ID?.trim();
+  const extraClientIds = parseCsvList(env.MCP_OAUTH_CLIENT_IDS);
+  const seenAllowed = new Set<string>();
+  const allowedClientIds: string[] = [];
+  for (const id of [primaryClientId, ...extraClientIds]) {
+    if (!id || seenAllowed.has(id)) continue;
+    seenAllowed.add(id);
+    allowedClientIds.push(id);
+  }
+
+  return {
+    allowedClientIds,
+    deniedClientIds: parseCsvList(env.MCP_OAUTH_DENIED_CLIENT_IDS),
+    deniedRedirectHosts: parseCsvList(env.MCP_OAUTH_DENIED_REDIRECT_HOSTS, true),
+    allowDcr: env.MCP_OAUTH_ALLOW_DCR === "true",
+    clientLabels: parseClientLabels(env.MCP_OAUTH_CLIENT_LABELS),
+  };
+}
+
+export function resolveClientLabel(
+  clientId: string | null | undefined,
+  supabaseClientName?: string | null,
+  policy: OAuthClientPolicy = resolveOAuthPolicy(),
+): string {
+  const normalizedClientId = typeof clientId === "string" ? clientId.trim() : "";
+  if (
+    normalizedClientId &&
+    policy?.clientLabels &&
+    typeof policy.clientLabels === "object" &&
+    Object.hasOwn(policy.clientLabels, normalizedClientId)
+  ) {
+    const configured = policy.clientLabels[normalizedClientId];
+    if (typeof configured === "string" && configured.trim().length > 0) {
+      return configured.trim();
+    }
+  }
+  const normalizedSupabaseName = typeof supabaseClientName === "string" ? supabaseClientName.trim() : "";
+  if (normalizedSupabaseName.length > 0) {
+    return normalizedSupabaseName;
+  }
+  return DEFAULT_CLIENT_LABEL;
+}
 
 export interface VerifiedOAuthToken {
   token: string;
@@ -116,6 +213,39 @@ export function protectedResourceHandler(env: NodeJS.ProcessEnv = process.env) {
   };
 }
 
+export function openAiAppsChallengeHandler(
+  env: NodeJS.ProcessEnv = process.env,
+): (req: IncomingMessage, res: ServerResponse) => Promise<void> | void {
+  return (req: IncomingMessage, res: ServerResponse) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+
+    const token = env.OPENAI_APPS_CHALLENGE_TOKEN?.trim();
+    if (
+      env.VERCEL_ENV === "preview" ||
+      env.VITE_FORCE_OFFLINE === "1" ||
+      !token
+    ) {
+      res.writeHead(404).end();
+      return;
+    }
+
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      res.writeHead(405, { Allow: "GET, HEAD" }).end();
+      return;
+    }
+
+    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
+    res.end(token);
+  };
+}
+
 function decodeBase64UrlJson(segment: string): Record<string, unknown> {
   if (!BASE64URL_RE.test(segment)) throw new Error("Invalid base64url segment");
   const parsed: unknown = JSON.parse(Buffer.from(segment, "base64url").toString("utf8"));
@@ -191,8 +321,8 @@ export async function verifyOAuthBearerToken(
     return { ok: false, reason: "malformed_jwt" };
   }
 
-  const expectedClientId = env.MCP_OAUTH_CLIENT_ID?.trim();
-  if (!expectedClientId) {
+  const policy = resolveOAuthPolicy(env);
+  if (!policy.allowDcr && policy.allowedClientIds.length === 0) {
     return { ok: false, reason: "oauth_client_not_configured" };
   }
 
@@ -229,8 +359,26 @@ export async function verifyOAuthBearerToken(
     if (payload.iss !== issuer) return { ok: false, reason: "invalid_issuer" };
     if (!audienceMatches(payload.aud)) return { ok: false, reason: "invalid_audience" };
     if (payload.role !== "authenticated") return { ok: false, reason: "invalid_role" };
-    if (typeof payload.client_id !== "string" || payload.client_id !== expectedClientId) {
+
+    const clientId = payload.client_id;
+    if (
+      typeof clientId !== "string" ||
+      clientId.length === 0 ||
+      clientId.length > MAX_CLIENT_ID_LENGTH ||
+      /\s/.test(clientId)
+    ) {
       return { ok: false, reason: "invalid_client_id" };
+    }
+    if (policy.deniedClientIds.includes(clientId)) {
+      return { ok: false, reason: "denied_client_id" };
+    }
+    if (!policy.allowDcr) {
+      if (policy.allowedClientIds.length === 0) {
+        return { ok: false, reason: "oauth_client_not_configured" };
+      }
+      if (!policy.allowedClientIds.includes(clientId)) {
+        return { ok: false, reason: "invalid_client_id" };
+      }
     }
     if (typeof payload.sub !== "string" || payload.sub.trim().length === 0) {
       return { ok: false, reason: "missing_subject" };
@@ -276,7 +424,7 @@ export async function verifyOAuthBearerToken(
         token,
         userId: payload.sub,
         sessionId: payload.session_id,
-        clientId: payload.client_id,
+        clientId,
         issuer,
         expiresAt: exp,
         issuedAt: iat,

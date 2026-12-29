@@ -99,6 +99,39 @@ struct StaffDiaryDaySettingRow: Decodable, Equatable, Sendable {
     }
 }
 
+/// How urgent a dog's recorded warnings are.
+enum StaffDiaryWarning: Equatable, Sendable {
+    case caution, critical
+}
+
+/// The approved design's colours, in one place. All fixed, the same in light and dark.
+enum StaffDiaryPalette {
+    static let fullGroom = "#FEF2CB"
+    static let bathBrush = "#FEE2E5"
+    static let deShed = "#D6EAFC"
+    static let puppy = "#E1F7E0"
+    static let otherGroom = "#EDEDEF"
+    static let ink = "#111111"
+    static let softInk = "#2B2B2B"
+    static let headerBlue = "#D4DFEA"
+    static let circleBlue = "#9EC3F6"
+    static let headerYellow = "#FDEFCB"
+    static let circleYellow = "#FFD463"
+    static let todayPill = "#A66F00"
+    static let todayRule = "#FFCB0C"
+    static let footBlue = "#0B78F4"
+    static let footYellow = "#FBB80A"
+    static let openSeat = "#E0F7E0"
+    static let plus = "#375C45"
+    static let lockedSeat = "#E7E2DD"
+    static let lock = "#3E3E3D"
+    static let depositBadge = "#EDAB06"
+    static let cautionSign = "#FAA503"
+    static let criticalSign = "#D50B0E"
+    static let tick = "#2E9E12"
+    static let closedInk = "#E00000"
+}
+
 /// Everything one week of the Diary needs, as read: Monday to Sunday.
 struct StaffDiaryWeekRead: Equatable, Sendable {
     /// The Monday, `yyyy-MM-dd`.
@@ -225,6 +258,35 @@ struct StaffDiaryDay: Equatable, Sendable {
     var nowSlot: String? { slots.first(where: \.isNow)?.time }
 }
 
+/// A seat as drawn side by side: a dog taking both seats, or both seats shut the same way,
+/// is one cell two seats wide.
+/// The two sides of a half-open screen and the fold between them.
+struct StaffDiaryFold: Equatable, Sendable {
+    let left: CGFloat
+    let right: CGFloat
+    let gap: CGFloat
+}
+
+struct StaffDiaryPanes: Equatable, Sendable {
+    /// Space before the first pane, so that the fold stays between the two.
+    let leading: CGFloat
+    let calendar: CGFloat?
+    let days: CGFloat
+    let card: CGFloat?
+    let spacing: CGFloat
+}
+
+/// A finger part way through sliding one day's sheet.
+struct StaffDiaryPull: Equatable, Sendable {
+    let date: String
+    let offset: CGFloat
+}
+
+struct StaffDiaryCell: Equatable, Sendable {
+    let seat: StaffDiarySeat
+    let width: Int
+}
+
 /// One day on the week strip.
 struct StaffDiaryStripDay: Identifiable, Equatable, Sendable {
     let date: String
@@ -308,6 +370,248 @@ enum StaffDiarySelector {
                 ),
                 dogCount: usable.map { _ in bookings.filter { $0.date == date && StaffDayStack.isCountable($0) }.count }
             )
+        }
+    }
+
+    /// Three days in a row holding the chosen one, so no date is ever stepped over, closed
+    /// or not. Monday to Wednesday share a view; a later day in the week comes last of three.
+    static func threeDays(selected: String) -> [String] {
+        let monday = monday(of: selected)
+        let offset = weekDates(monday).firstIndex(of: selected) ?? 0
+        let start = StaffDaySelector.shift(monday, days: max(0, offset - 2))
+        return (0..<3).map { StaffDaySelector.shift(start, days: $0) }
+    }
+
+    // MARK: - Sharing the wide screen
+
+    /// Which wide layout the screen's two columns can carry: three days across a flat screen,
+    /// one thing each side of a fold, or neither (the list view), as at the largest text.
+    static func wideLayout(
+        left: CGFloat, right: CGFloat, gap: CGFloat, divided: Bool, accessibilityText: Bool
+    ) -> (fitsThree: Bool, fold: StaffDiaryFold?) {
+        guard !accessibilityText, left > 0, right > 0 else { return (false, nil) }
+        if divided { return (false, StaffDiaryFold(left: left, right: right, gap: gap)) }
+        return (left + gap + right >= 780, nil)
+    }
+
+    /// How wide the calendar, the day or days and the card are. Flat, the days have it all
+    /// until a card takes two thirds. Half open, the two sides are the same width, the
+    /// narrower side's, and meet at the fold: month and day, or day and card.
+    static func panes(
+        total: CGFloat, fold: StaffDiaryFold?, cardOpen: Bool, timeColumn: CGFloat = 0
+    ) -> StaffDiaryPanes {
+        if let fold {
+            let side = min(fold.left, fold.right)
+            return StaffDiaryPanes(
+                leading: fold.left - side, calendar: cardOpen ? nil : side, days: side,
+                card: cardOpen ? side : nil, spacing: fold.gap)
+        }
+        guard cardOpen else { return StaffDiaryPanes(leading: 0, calendar: nil, days: total, card: nil, spacing: 0) }
+        // The day keeps the times beside it, so it takes them and a third of the rest.
+        let third = timeColumn + ((total - timeColumn) / 3).rounded()
+        return StaffDiaryPanes(leading: 0, calendar: nil, days: third, card: total - third, spacing: 0)
+    }
+
+    /// Shut all day with nobody on it, and known to be. A part closure, a day still holding
+    /// bookings, or one whose settings couldn't be read is not this.
+    static func isShut(_ day: StaffDiaryDay) -> Bool {
+        !day.isOpen && !day.hasBookings && !day.settingsUnreadable
+    }
+
+    // MARK: - The silhouette in a shut day's column
+
+    /// Where it sits, as shares of the column: how wide, and where its middle is.
+    static let shutDayMark: (width: Double, x: Double, y: Double) = (0.9, 0.45, 0.74)
+
+    // MARK: - Sliding a day up off its history
+
+    /// How far up the day's sheet sits: following the finger, never past the top or below rest.
+    static func historyLift(open: Bool, drag: CGFloat, height: CGFloat) -> CGFloat {
+        min(max((open ? height : 0) - drag, 0), height)
+    }
+
+    /// Where the sheet settles when let go. A short or sideways movement changes nothing.
+    static func historyOpen(afterDrag drag: CGSize, from open: Bool) -> Bool {
+        guard abs(drag.height) > abs(drag.width) * 1.5, abs(drag.height) > 60 else { return open }
+        return drag.height < 0
+    }
+
+    // MARK: - A day's history
+
+    /// What has already happened to a day's bookings: dogs gone home, cancellations and
+    /// no-shows. Only the gone-home dogs still hold their seats on the grid.
+    static func history(_ day: StaffDiaryDay) -> [(title: String, rows: [StaffDayRow])] {
+        let sections: [(String, [StaffDayRow])] = [
+            ("Gone home", day.items.map(\.row).filter { $0.stage == .collected }),
+            ("Cancelled", day.released.filter { $0.stage != .noShow }),
+            ("Didn't show", day.released.filter { $0.stage == .noShow }),
+        ]
+        return sections.filter { !$0.1.isEmpty }.map { (title: $0.0, rows: $0.1) }
+    }
+
+    // MARK: - The times down the left
+
+    /// The room the clock and menu pills keep at the right of a wide screen, mirrored on
+    /// the left for the times. Never narrower than a time needs.
+    static func timeColumnWidth(leadingSafeArea: CGFloat) -> CGFloat {
+        max(56, 76 - leadingSafeArea)
+    }
+
+    // MARK: - The month beside the day
+
+    /// The first of the month `months` away from the month holding `iso`.
+    static func monthStart(_ iso: String, shiftedBy months: Int = 0) -> String {
+        let parts = iso.split(separator: "-").compactMap { Int($0) }
+        guard parts.count >= 2 else { return iso }
+        let index = parts[0] * 12 + parts[1] - 1 + months
+        return String(format: "%04d-%02d-01", index / 12, index % 12 + 1)
+    }
+
+    /// Every week, Monday to Sunday, that holds a day of the month holding `iso`.
+    static func monthWeeks(_ iso: String) -> [[String]] {
+        let first = monthStart(iso)
+        let next = monthStart(iso, shiftedBy: 1)
+        var start = monday(of: first)
+        var weeks: [[String]] = []
+        while start < next && weeks.count < 6 {
+            weeks.append(weekDates(start))
+            start = StaffDaySelector.shift(start, days: 7)
+        }
+        return weeks
+    }
+
+    // MARK: - The dog's card
+
+    /// The labelled facts on the wide screen's card. Anything not recorded is left off.
+    static func cardFacts(_ row: StaffDayRow) -> [(label: String, value: String)] {
+        let booking = row.booking
+        let service = StaffDayStack.serviceLabel(booking.service)
+        var facts: [(String, String?)] = [
+            ("Date", StaffDaySelector.dateText(booking.date)),
+            ("Time", StaffDaySelector.timeText(row.time)),
+            ("Breed", booking.breed),
+            ("Size", booking.size.prefix(1).uppercased() + booking.size.dropFirst()),
+            ("Groom", service.isEmpty ? booking.service : service),
+            ("Add-ons", booking.addons.joined(separator: ", ")),
+            ("Timing", row.timing.map { $0.prefix(1).uppercased() + $0.dropFirst() }),
+            ("Price", row.usualPrice > 0 ? StaffCheckout.money(row.usualPrice) : nil),
+            ("Deposit taken", row.depositPaid > 0 ? StaffCheckout.money(row.depositPaid) : nil),
+            ("Still to pay", row.amountDue > 0 ? StaffCheckout.money(row.amountDue) : nil),
+            ("Payment", booking.payment),
+            ("Paid by", booking.paymentMethod),
+        ]
+        if row.stage == .noShow { facts.append(("Cancelled because", booking.cancelReason)) }
+        return facts.compactMap { label, value in
+            guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+            return (label, value)
+        }
+    }
+
+    // MARK: - The wide grid's day
+
+    /// The badge and card colour a booking box takes from its groom. Fixed hex values from
+    /// the approved design, the same in light and dark. An unrecognised service is grey.
+    static func cardStyle(service: String) -> (symbol: String, badge: String, face: String) {
+        switch StaffDayStack.serviceLabel(service) {
+        case "Full Groom": return ("scissors", "#FFAE00", StaffDiaryPalette.fullGroom)
+        case "Bath & Brush": return ("bubbles.and.sparkles", "#FD2D3A", StaffDiaryPalette.bathBrush)
+        case "Bath & De-shed": return ("wind", "#0977FB", StaffDiaryPalette.deShed)
+        case "Puppy Groom": return ("pawprint.fill", "#129646", StaffDiaryPalette.puppy)
+        default: return ("questionmark", "#76767C", StaffDiaryPalette.otherGroom)
+        }
+    }
+
+    /// Red for the alerts the website lists as behaviour (`ALERT_OPTIONS`), amber for any
+    /// other recorded warning, nothing where none is recorded. Breed never counts.
+    static func warningLevel(_ facts: [String]) -> StaffDiaryWarning? {
+        guard !facts.isEmpty else { return nil }
+        let behaviour = ["Bites / Nips", "Reactive to dogs", "Kennel aggressive"]
+        return facts.contains(where: behaviour.contains) ? .critical : .caution
+    }
+
+    /// The owner's surname, where a first name and a surname are both known.
+    static func surname(of owner: String) -> String? {
+        let words = owner.split(separator: " ")
+        return words.count > 1 ? words.last.map(String.init) : nil
+    }
+
+    /// A half hour with nobody in it and every seat shut by a closure.
+    static func isClosedRow(_ day: StaffDiaryDay, time: String) -> Bool {
+        guard day.isOpen || day.hasBookings, let slot = day.slots.first(where: { $0.time == time }),
+              !slot.seats.isEmpty else { return false }
+        return slot.seats.allSatisfy { if case .blocked(.closed) = $0 { true } else { false } }
+    }
+
+    /// How many closed half hours run on from `time`, so one word covers them all. Nil
+    /// where `time` is not the first of a run.
+    static func closedRun(_ day: StaffDiaryDay, times: [String], from time: String) -> Int? {
+        guard let start = times.firstIndex(of: time), isClosedRow(day, time: time) else { return nil }
+        if start > 0 && isClosedRow(day, time: times[start - 1]) { return nil }
+        return times[start...].prefix { isClosedRow(day, time: $0) }.count
+    }
+
+    /// Whether a free seat may be offered for booking. PostgreSQL still decides.
+    static func offersBooking(_ day: StaffDiaryDay, slot: StaffDiarySlot) -> Bool {
+        day.isOpen && !slot.isPast && !day.settingsUnreadable
+    }
+
+    /// The wide screen's rows: the salon's own day, 08:30 to 13:00, plus any other time that
+    /// has a booking on one of the days showing, so no booking is ever left out.
+    static func gridTimes(_ days: [StaffDiaryDay]) -> [String] {
+        let booked = Set(days.flatMap { $0.slots.filter { !$0.items.isEmpty }.map(\.time) })
+        return sharedTimes(days).filter { BookingSlots.canonical.contains($0) || booked.contains($0) }
+    }
+
+    /// Times staff added to a day that have room but no row, so the heading can name them.
+    static func unshownOpenTimes(_ day: StaffDiaryDay, shown: [String]) -> [String] {
+        day.isOpen ? day.slots.filter { !shown.contains($0.time) && $0.freeSeats > 0 && !$0.isPast }.map(\.time) : []
+    }
+
+    /// Where each closure's details are written: in its first closed seat on the grid. One
+    /// with no closed seat showing is returned apart, to be written under the date instead.
+    static func closureNotes(
+        _ day: StaffDiaryDay, times: [String]
+    ) -> (inGrid: [String: StaffDiaryClosure], elsewhere: [StaffDiaryClosure]) {
+        var inGrid: [String: StaffDiaryClosure] = [:]
+        var elsewhere: [StaffDiaryClosure] = []
+        for closure in day.closures {
+            let first = times.first { time in
+                guard day.isOpen || day.hasBookings, closure.covers(time),
+                      let slot = day.slots.first(where: { $0.time == time }) else { return false }
+                return slot.seats.contains { if case .blocked(.closed) = $0 { true } else { false } }
+            }
+            if let first { inGrid[first] = closure } else { elsewhere.append(closure) }
+        }
+        return (inGrid, elsewhere)
+    }
+
+    // MARK: - Side by side
+
+    /// A slot's seats as cells, joined only where the seating rules already say one thing
+    /// fills both. No seat is ever dropped, so an over-full slot keeps every dog.
+    static func cells(_ seats: [StaffDiarySeat]) -> [StaffDiaryCell] {
+        var cells: [StaffDiaryCell] = []
+        for seat in seats {
+            if let last = cells.last, last.width == 1 {
+                let joins = switch (last.seat, seat) {
+                case (.booking(let item), .reserved(let id, _)): item.id == id
+                case (.blocked(let first), .blocked(let second)): first == second
+                default: false
+                }
+                if joins {
+                    cells[cells.count - 1] = StaffDiaryCell(seat: last.seat, width: 2)
+                    continue
+                }
+            }
+            cells.append(StaffDiaryCell(seat: seat, width: 1))
+        }
+        return cells
+    }
+
+    /// Every time on any of the days, so one row means one time all the way across.
+    static func sharedTimes(_ days: [StaffDiaryDay]) -> [String] {
+        Set(days.flatMap { $0.slots.map(\.time) }).sorted {
+            (StaffDayStack.slotMinutes($0) ?? Int.max) < (StaffDayStack.slotMinutes($1) ?? Int.max)
         }
     }
 
@@ -444,6 +748,35 @@ enum StaffDiarySelector {
         let base = "Closed \(from) to \(to)"
         guard let reason = nonEmpty(closure.reason) else { return base }
         return "\(base) · \(reason)"
+    }
+
+    // MARK: - The selected day's controls
+
+    /// What staff have set for one day, as lines to read. Empty when nothing is set.
+    static func settingLines(_ day: StaffDiaryDay) -> [String] {
+        var lines = day.closures.map(closureText)
+        for slot in day.slots {
+            let blocked = slot.seats.filter { $0 == .blocked(.staff) && slot.closure == nil }.count
+            if blocked > 0 { lines.append("\(slot.time) · \(blocked == 1 ? "1 seat" : "\(blocked) seats") blocked") }
+        }
+        let extra = day.slots.filter(\.isExtra).map(\.time)
+        if !extra.isEmpty { lines.append("Extra times: \(extra.joined(separator: ", "))") }
+        return lines
+    }
+
+    /// The times still to come that have a free seat. None on a shut day.
+    static func openTimes(_ day: StaffDiaryDay) -> [String] {
+        guard day.isOpen else { return [] }
+        return day.slots.filter { !$0.isPast && $0.freeSeats > 0 }.map {
+            "\($0.time) · \($0.freeSeats == 1 ? "1 seat" : "\($0.freeSeats) seats") free"
+        }
+    }
+
+    /// What a closed box says: that it is closed and why. When is where it sits on the grid,
+    /// and `closureText` says it aloud.
+    static func closedBoxText(_ closure: StaffDiaryClosure?) -> String {
+        guard let reason = closure.flatMap({ nonEmpty($0.reason) }) else { return "Closed" }
+        return "Closed · \(reason)"
     }
 
     /// The words for a seat that holds no dog.

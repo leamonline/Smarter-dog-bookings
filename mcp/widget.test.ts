@@ -92,9 +92,11 @@ it("renders all booking widget states safely without script injection", () => {
   const html = renderBookingWidgetHtml();
   expect(html).not.toMatch(/https?:\/\//);
   expect(html).not.toMatch(/localStorage|sessionStorage|document\.cookie|indexedDB|fetch\(|XMLHttpRequest/);
+  expect(html).not.toMatch(/chatgpt/i);
 
   const dom = new JSDOM(html, { runScripts: "dangerously" });
   const win = dom.window;
+  expect(win.document.body.textContent).toContain("Waiting for structured booking details from your AI assistant.");
 
   const pushState = (payload: Record<string, unknown>) => {
     win.dispatchEvent(new win.MessageEvent("message", {
@@ -155,9 +157,13 @@ it("renders all booking widget states safely without script injection", () => {
   pushState({ widgetState: "cancelled", message: "Visit cancelled." });
   expect(win.document.body.textContent).toContain("Appointment cancelled");
 
-  pushState({ widgetState: "disconnected", message: "Reconnect in ChatGPT." });
+  pushState({ widgetState: "disconnected" });
   expect(win.document.body.textContent).toContain("Account disconnected");
-  expect(win.document.body.textContent).toContain("Reconnect in ChatGPT.");
+  expect(win.document.body.textContent).toContain("AI assistant access to your Smarter Dog account has been revoked immediately.");
+
+  pushState({ widgetState: "disconnected", message: "Reconnect in your AI assistant." });
+  expect(win.document.body.textContent).toContain("Account disconnected");
+  expect(win.document.body.textContent).toContain("Reconnect in your AI assistant.");
 
   win.close();
 });
@@ -406,7 +412,7 @@ it("shows a calm UK English fallback when retries exhaust and recovers cleanly o
       id: lastInitId,
       result: { protocolVersion: "2026-01-26", hostContext: { theme: "dark" } },
     });
-    expect(appText()).toContain("Loading appointment details");
+    expect(appText()).toContain("Waiting for structured booking details from your AI assistant.");
     expect(win.document.documentElement.dataset.theme).toBe("dark");
     expect(posted.filter((m) => m.method === "ui/notifications/initialized")).toHaveLength(1);
 

@@ -12,6 +12,7 @@ enum AppFont {
     static let bundledFileNames = [
         "Poppins-Bold.ttf", "Poppins-SemiBold.ttf", "Poppins-Black.ttf", "Caveat-Bold.ttf",
         "Montserrat-Medium.ttf", "Montserrat-SemiBold.ttf", "Montserrat-Bold.ttf",
+        "Sacramento-Regular.ttf",
     ]
 
     /// Makes Poppins available before the first heading draws. `Info.plist`

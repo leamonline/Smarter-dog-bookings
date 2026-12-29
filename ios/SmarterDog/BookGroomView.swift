@@ -6,6 +6,8 @@ struct BookGroomView: View {
     @State private var model: BookingFlowModel
     @State private var moveNote: String?
     @State private var checkedAgain = false
+    @State private var flowHeight: CGFloat = 0
+    @State private var barHeight: CGFloat = 0
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     var pickupOffsetMinutes: Int?
@@ -44,6 +46,7 @@ struct BookGroomView: View {
                 ReadingScroll {
                     VStack(spacing: 20) {
                         Text("We couldn't confirm your booking").font(.headline)
+                            .accessibilityAddTraits(.isHeader)
                         Text("Check your appointments before booking again. If you're unsure, contact the salon.")
                         if checkedAgain && !model.checkingOutcome {
                             Text("We still couldn't verify the whole appointment.")
@@ -74,36 +77,28 @@ struct BookGroomView: View {
                 .padding(.bottom, 8)
             ScrollViewReader { proxy in
                 ReadingScroll {
-                    AdaptivePair(spacing: V2Space.section) {
-                        VStack(alignment: .leading, spacing: V2Space.section) {
-                            header
-                            if reschedule == nil {
-                                dogs
-                                services
-                            } else if let reschedule {
-                                Text("Moving \(reschedule.dogName)'s \(reschedule.service.rawValue).")
-                                    .font(V2Font.body)
-                                    .foregroundStyle(V2Color.inkSoft)
+                    VStack(spacing: 0) {
+                        AdaptivePair(spacing: V2Space.section) {
+                            choices
+                        } second: {
+                            VStack(alignment: .leading, spacing: V2Space.section) {
+                                dates
+                                    .id("dates")
+                                times
+                                    .id("times")
+                                if let banner = takenBanner {
+                                    Text(banner)
+                                        .font(V2Font.meta)
+                                        .foregroundStyle(V2Color.ink)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                             }
+                            .padding(.horizontal, V2Space.side)
+                            .accessibilityElement(children: .contain)
                         }
-                        .padding(.horizontal, V2Space.side)
-                    } second: {
-                        VStack(alignment: .leading, spacing: V2Space.section) {
-                            dates
-                                .id("dates")
-                            times
-                                .id("times")
-                            if let banner = takenBanner {
-                                Text(banner)
-                                    .font(V2Font.meta)
-                                    .foregroundStyle(V2Color.ink)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        .padding(.horizontal, V2Space.side)
+                        .padding(.bottom, 24)
+                        if !pinsBar { actionBar }
                     }
-
-                    .padding(.bottom, 24)
                 }
                 #if DEBUG
                 .onChange(of: scrollTarget) { _, target in
@@ -113,16 +108,22 @@ struct BookGroomView: View {
                 }
                 #endif
             }
-            ActionPane { bar }
+            if pinsBar { actionBar }
         }
-        .adaptiveScreen(paired: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { flowHeight = $0 }
+        // Half folded, the dog and service sit in the upper half, with the date, time and
+        // button below. The choices live in the model, so folding keeps them.
+        .adaptiveScreen(paired: true) {
+            ReadingScroll { choices.padding(.vertical, 16) }
+        }
         .background(V2Color.paper.ignoresSafeArea())
+        // A refusal or a note appears away from where the screen reader is, so say it.
+        .onChange(of: takenBanner ?? moveNote) { _, note in
+            guard let note else { return }
+            AccessibilityNotification.Announcement(note).post()
+        }
         .task {
-            await model.loadDogs()
-            if let reschedule, let dog = model.dogs.first(where: { $0.id == reschedule.dogId }) {
-                model.select(dog: dog)
-                model.select(service: reschedule.service)
-            }
+            await loadDogsStep()
             await model.loadDateStep()
             #if DEBUG
             if let preset {
@@ -148,6 +149,64 @@ struct BookGroomView: View {
         }
     }
 
+    private func loadDogsStep() async {
+        await model.loadDogs()
+        if let reschedule, let dog = model.dogs.first(where: { $0.id == reschedule.dogId }) {
+            model.select(dog: dog)
+            model.select(service: reschedule.service)
+            if model.selectedDate != nil { await model.loadTimes() }
+        }
+    }
+
+    /// A failed read, said plainly, with a way to ask again.
+    private func retry(_ message: String, _ again: @escaping () async -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(message)
+                .font(V2Font.meta)
+                .foregroundStyle(V2Color.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Try again") { Task { await again() } }
+                .font(V2Font.link)
+                .foregroundStyle(V2Color.brandBlue)
+                .frame(minHeight: 44)
+        }
+    }
+
+    /// Who and what: the first column, or the upper half when the phone is half folded.
+    private var choices: some View {
+        VStack(alignment: .leading, spacing: V2Space.section) {
+            header
+            if model.dogsState == .failed {
+                retry("We couldn't load your dogs. Check your connection and try again.") {
+                    await loadDogsStep()
+                }
+            }
+            if reschedule == nil {
+                if model.dogsState != .failed {
+                    dogs
+                    services
+                }
+            } else if let reschedule {
+                Text("Moving \(reschedule.dogName)'s \(reschedule.service.rawValue).")
+                    .font(V2Font.body)
+                    .foregroundStyle(V2Color.inkSoft)
+            }
+        }
+        .padding(.horizontal, V2Space.side)
+        // Read this column, then the date and time, so a service stays with its dog's heading.
+        .accessibilityElement(children: .contain)
+    }
+
+    private var pinsBar: Bool {
+        ScreenSpace.pinsActionBar(barHeight: barHeight, available: flowHeight)
+    }
+
+    private var actionBar: some View {
+        ActionPane {
+            bar.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
+        }
+    }
+
     private var header: some View {
         HStack(alignment: .top) {
             StepTitle(text: reschedule == nil ? "Book a groom" : "Move this groom")
@@ -159,6 +218,14 @@ struct BookGroomView: View {
     private var dogs: some View {
         VStack(alignment: .leading, spacing: 10) {
             V2Label(text: "WHO'S COMING?")
+            if model.dogsState == .loading {
+                ProgressView().tint(V2Color.ink).accessibilityLabel("Loading your dogs")
+            } else if model.dogs.isEmpty {
+                Text("You haven't added a dog yet. Add one in the Dogs tab, then come back to book.")
+                    .font(V2Font.body)
+                    .foregroundStyle(V2Color.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(model.dogs) { dog in
@@ -169,7 +236,9 @@ struct BookGroomView: View {
                         DogChip(
                             name: dog.name,
                             initial: String(dog.name.prefix(1)).uppercased(),
-                            selected: selected
+                            selected: selected,
+                            unavailableReason: enabled ? nil : BookingSpeech.unavailableDog(
+                                blocker: dog.blocker, atLimit: several && !selected && !model.canAddDog)
                         ) {
                             guard enabled else { return }
                             if several { model.toggle(dog: dog) } else { model.select(dog: dog) }
@@ -241,7 +310,8 @@ struct BookGroomView: View {
                         price: price.amount,
                         from: price.from,
                         selected: dog.map { model.selectedService(for: $0.id) == service } ?? false,
-                        compact: false
+                        compact: false,
+                        spokenDogName: model.selectedDogs.count > 1 ? dog?.name : nil
                     ) {
                         guard let dog else { return }
                         model.select(service: service, for: dog.id)
@@ -258,6 +328,11 @@ struct BookGroomView: View {
             if model.calendarState == .loading && days.isEmpty {
                 ProgressView().tint(V2Color.ink).accessibilityLabel("Loading days")
             } else {
+                if model.calendarIsIncomplete {
+                    retry("We couldn't check every day, so one may turn out to be full when you pick a time.") {
+                        await model.showDatePage(model.datePage)
+                    }
+                }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(days) { day in
@@ -266,12 +341,26 @@ struct BookGroomView: View {
                                 weekday: parts.weekday,
                                 day: parts.number,
                                 selected: model.selectedDate == day.date,
-                                enabled: day.isSelectable
+                                enabled: day.isSelectable,
+                                spoken: day.spoken
                             ) {
                                 model.select(date: day.date)
                             }
                         }
                     }
+                }
+                if model.canShowEarlierDates || model.canShowLaterDates {
+                    HStack(spacing: 16) {
+                        if model.canShowEarlierDates {
+                            Button("Earlier dates") { Task { await model.showDatePage(model.datePage - 1) } }
+                        }
+                        if model.canShowLaterDates {
+                            Button("Later dates") { Task { await model.showDatePage(model.datePage + 1) } }
+                        }
+                    }
+                    .font(V2Font.link)
+                    .foregroundStyle(V2Color.brandBlue)
+                    .frame(minHeight: 44)
                 }
             }
         }
@@ -289,9 +378,9 @@ struct BookGroomView: View {
                 if model.timesState == .loading {
                     ProgressView().tint(V2Color.ink).accessibilityLabel("Loading times")
                 } else if model.timesState == .failed {
-                    Text("We couldn't load the times. Check your connection and try again.")
-                        .font(V2Font.meta)
-                        .foregroundStyle(V2Color.inkSoft)
+                    retry("We couldn't load the times. Check your connection and try again.") {
+                        await model.loadTimes()
+                    }
                 } else if model.timesState == .closed {
                     Text("The salon is closed that day. Pick another date.")
                         .font(V2Font.meta)
@@ -318,12 +407,17 @@ struct BookGroomView: View {
     private var bar: some View {
         VStack(spacing: 8) {
             if let summary = model.summary {
+                // The button names only the weekday, and two weeks can be on screen.
+                Text(summary.whenText)
+                    .font(V2Font.metaSemi)
+                    .foregroundStyle(V2Color.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Text(summaryLine(summary))
                     .font(V2Font.metaSemi)
                     .foregroundStyle(V2Color.inkSoft)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            // In the bar, not under the times, so it is always on screen when a split time is picked.
+            // In the bar, not under the times, so it stays by the button when a split time is picked.
             if let split = model.splitNote {
                 Text("Drop-off times: \(split).")
                     .font(V2Font.meta)
@@ -355,6 +449,9 @@ struct BookGroomView: View {
                     .frame(minHeight: 44, alignment: .leading)
             }
         }
+        // Never squeezed: text is not truncated, and the height the pin rule reads is the real
+        // one, so a bar too tall to stay pinned joins the page instead.
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, V2Space.side)
         .padding(.top, 12)
         .padding(.bottom, 28)

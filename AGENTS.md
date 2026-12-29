@@ -120,3 +120,36 @@ is ambiguous, ask which pull request to merge.
 ## Stop and escalate
 
 Stop rather than infer permission when work would require a production write, customer-data access, credential use, policy decision, external account change, destructive migration, bypass of a release control or an expansion beyond the issue's accepted scope.
+
+## Mission Control handovers
+
+Codex, Claude Code and Antigravity follow this file. Start at the repository
+root. These instructions do not synchronise sessions or grant permissions.
+
+1. **Start or resume.** Read the task, latest handover and relevant decisions.
+   Check the branch, base, HEAD, working tree and overlapping issues or PRs.
+   Verify inherited claims against current evidence. Repeat affected checks
+   after drift. If ownership conflicts, leave the disputed files untouched.
+2. **Work.** Identify the writer by tool and session, with one writer per
+   overlapping change. Keep review read-only unless ownership transfers.
+   Preserve unrelated edits. Record failed and skipped checks as well as passes.
+3. **Hand over.** Use the fields below in the existing task record when
+   authorised, otherwise return them to the requester. Keep one current
+   checkpoint. Never infer approval from a claim, passing test or deployment.
+
+- **Scope** — task, tool/session, branch, base and candidate revision, paths
+  changed and any uncommitted work.
+- **Outcome** — what changed, what was only reported and what remains open.
+- **Evidence** — date, environment, checks, results and safe references.
+  Separate implementation, testing, deployment, real-world verification and
+  owner acceptance. Mark missing evidence as unknown or untested.
+- **Next** — blocker, decision or approval needed, one concrete next step
+  and who holds or receives the work. A proposed recipient must confirm
+  ownership before editing.
+
+Use the [work claim and release procedure](docs/project-management.md#work-claims)
+before writing and when stopping. Put the fields above in the existing
+[checkpoint](.agent/PLANS.md#checkpoint-and-recovery), then release or hand
+over the claim. If you cannot claim, stay read-only. Keep customer details
+and credentials out of reports. Record deployment and customer enablement
+separately. A synthetic booking test cannot establish live availability.

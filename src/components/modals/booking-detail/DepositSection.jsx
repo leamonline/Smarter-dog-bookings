@@ -39,7 +39,7 @@ export function DepositSection({ booking, onMarkReceived }) {
     ]
       .filter(Boolean)
       .join(" ") +
-    ". Deposits are non-refundable and can't be transferred if you don't show.";
+    ". If you cancel at least 24 hours before your appointment, you can choose a full refund of your deposit or credit on your account. With less notice, or if you don't show, we'll normally keep it.";
 
   const copyLine = async () => {
     try {

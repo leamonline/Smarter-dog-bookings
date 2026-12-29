@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { resolveSupabaseConfig } from "./oauth.js";
+import { resolveOAuthPolicy, resolveSupabaseConfig } from "./oauth.js";
 
 function escapeHtml(value: string): string {
   return value
@@ -13,10 +13,40 @@ function escapeHtml(value: string): string {
 
 const CONSENT_SCRIPT = `(function () {
   var app = document.getElementById("app");
+
+  function parseJsonArray(raw) {
+    try {
+      var parsed = JSON.parse(raw || "[]");
+      return Array.isArray(parsed) ? parsed.filter(function (item) { return typeof item === "string"; }) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function parseJsonDict(raw) {
+    var out = Object.create(null);
+    try {
+      var parsed = JSON.parse(raw || "{}");
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return out;
+      Object.keys(parsed).forEach(function (k) {
+        if (k === "__proto__" || k === "constructor" || k === "prototype") return;
+        if (typeof parsed[k] === "string") out[k] = parsed[k];
+      });
+    } catch (_) {}
+    return out;
+  }
+
   var CFG = {
     supabaseUrl: app.getAttribute("data-supabase-url") || "",
     publishableKey: app.getAttribute("data-publishable-key") || "",
-    clientId: app.getAttribute("data-client-id") || ""
+    clientId: app.getAttribute("data-client-id") || "",
+    allowedClientIds: parseJsonArray(app.getAttribute("data-allowed-client-ids")),
+    deniedClientIds: parseJsonArray(app.getAttribute("data-denied-client-ids")),
+    deniedRedirectHosts: parseJsonArray(app.getAttribute("data-denied-redirect-hosts")).map(function (h) {
+      return h.toLowerCase();
+    }),
+    allowDcr: app.getAttribute("data-allow-dcr") === "true",
+    clientLabels: parseJsonDict(app.getAttribute("data-client-labels"))
   };
   var params = new URLSearchParams(window.location.search);
   var authorizationId = params.get("authorization_id") || "";
@@ -65,10 +95,59 @@ const CONSENT_SCRIPT = `(function () {
     return fetch(CFG.supabaseUrl + path, Object.assign({}, opts, { headers: headers }));
   }
 
+  function isDeniedRedirectHost(hostname) {
+    var host = String(hostname || "").toLowerCase().replace(/\\.+$/, "");
+    if (!host) return false;
+    for (var i = 0; i < CFG.deniedRedirectHosts.length; i += 1) {
+      var denied = CFG.deniedRedirectHosts[i];
+      if (!denied) continue;
+      if (host === denied || host.endsWith("." + denied)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function validateRedirectUrl(urlStr) {
+    var parsed = new URL(String(urlStr || ""));
+    if (parsed.username || parsed.password) {
+      throw new Error("Unsafe redirect");
+    }
+    var host = parsed.hostname.toLowerCase();
+    var isHttps = parsed.protocol === "https:";
+    var isLoopbackHttp =
+      parsed.protocol === "http:" &&
+      (host === "127.0.0.1" || host === "localhost" || host === "[::1]" || host === "::1");
+    if (!isHttps && !isLoopbackHttp) {
+      throw new Error("Unsafe redirect");
+    }
+    if (isDeniedRedirectHost(host)) {
+      throw new Error("Unsafe redirect");
+    }
+    return parsed;
+  }
+
+  function safeRedirect(urlStr) {
+    var parsed = validateRedirectUrl(urlStr);
+    window.location.assign(parsed.href);
+  }
+
+  function resolveClientLabel(authClientId, details) {
+    if (authClientId && Object.hasOwn(CFG.clientLabels, authClientId)) {
+      var configured = String(CFG.clientLabels[authClientId] || "").trim();
+      if (configured) return configured;
+    }
+    var detailsName = details && details.client && typeof details.client.name === "string"
+      ? details.client.name.trim()
+      : "";
+    if (detailsName) return detailsName;
+    return "Connected AI assistant";
+  }
+
   function renderSignIn(errorText) {
     clear();
-    app.appendChild(el("h1", { text: authorizationId ? "Sign in to connect ChatGPT" : "Manage ChatGPT connection" }));
-    app.appendChild(el("p", { text: "Sign in with your Smarter Dog mobile number (or staging email) and password. No SMS codes are sent." }));
+    app.appendChild(el("h1", { text: authorizationId ? "Sign in to connect your AI assistant" : "Manage AI assistant connection" }));
+    app.appendChild(el("p", { text: "Sign in with your Smarter Dog mobile number (or email) and password. No SMS codes are sent." }));
     if (errorText) app.appendChild(showBanner(errorText, "error"));
 
     var form = el("form");
@@ -119,7 +198,7 @@ const CONSENT_SCRIPT = `(function () {
         body: "{}"
       });
       if (!ctxRes.ok) {
-        renderError("Only approved customer accounts may connect ChatGPT. Staff and unapproved accounts are blocked.");
+        renderError("Only approved customer accounts may connect an AI assistant. Staff and unapproved accounts are blocked.");
         return;
       }
       var ctx = await ctxRes.json();
@@ -131,15 +210,50 @@ const CONSENT_SCRIPT = `(function () {
         method: "GET"
       });
       if (!authRes.ok) {
-        renderError("This authorisation request is invalid or expired. Close this page and retry from ChatGPT.");
+        renderError("This authorisation request is invalid or expired. Close this page and retry from your AI assistant.");
         return;
       }
       authDetails = await authRes.json();
-      var authClientId = (authDetails && authDetails.client && authDetails.client.id) || (authDetails && authDetails.client_id) || "";
-      if (!authDetails.redirect_url && CFG.clientId && authClientId !== CFG.clientId) {
+      var authClientId = String(
+        (authDetails && authDetails.client && authDetails.client.id) ||
+        (authDetails && authDetails.client_id) ||
+        ""
+      ).trim();
+
+      if (authClientId && CFG.deniedClientIds.indexOf(authClientId) !== -1) {
+        renderError("This client is not permitted. Access was refused.");
+        return;
+      }
+      if (!CFG.allowDcr) {
+        if (CFG.allowedClientIds.length === 0) {
+          renderError("OAuth client is not configured. Access was refused.");
+          return;
+        }
+        if (authClientId && CFG.allowedClientIds.indexOf(authClientId) === -1) {
+          renderError("Unrecognised OAuth client. Access was refused.");
+          return;
+        }
+        if ((!authDetails || !authDetails.redirect_url) && !authClientId) {
+          renderError("Unrecognised OAuth client. Access was refused.");
+          return;
+        }
+      } else if ((!authDetails || !authDetails.redirect_url) && !authClientId) {
         renderError("Unrecognised OAuth client. Access was refused.");
         return;
       }
+
+      try {
+        if (authDetails && authDetails.redirect_uri) {
+          validateRedirectUrl(authDetails.redirect_uri);
+        }
+        if (authDetails && authDetails.redirect_url) {
+          validateRedirectUrl(authDetails.redirect_url);
+        }
+      } catch (_) {
+        renderError("This client redirect host is not permitted.");
+        return;
+      }
+
       renderConsent(ctx, authDetails, authClientId);
     } catch (_) {
       renderError("Could not verify your account or authorisation request.");
@@ -148,46 +262,56 @@ const CONSENT_SCRIPT = `(function () {
 
   function renderConsent(ctx, details, authClientId) {
     clear();
-    app.appendChild(el("h1", { text: "Connect Smarter Dog to ChatGPT?" }));
+    var clientLabel = resolveClientLabel(authClientId, details);
+    app.appendChild(el("h1", { text: "Connect Smarter Dog to " + clientLabel + "?" }));
     app.appendChild(el("p", { text: "Signed in as " + (ctx.first_name || "Customer") + " · " + (Array.isArray(ctx.dogs) ? ctx.dogs.length : 0) + " registered dog(s)." }));
-    var clientLabel = (details.client && details.client.name) ? details.client.name : "ChatGPT staging client";
     var boxChildren = [
       el("strong", { text: clientLabel }),
-      el("p", { className: "meta", text: "Choose what ChatGPT may access. Ordinary website permissions are blocked at the database layer." })
+      el("p", { className: "meta", text: "Read-only access: " + clientLabel + " may view salon services, prices, opening hours, availability, your dogs, and your upcoming appointments. It cannot book, reschedule, cancel, take payments, or edit your details — use smarterdog.co.uk/book for bookings and changes. Ordinary website permissions are blocked at the database layer." })
     ];
-    if (details.redirect_uri) {
+    if (details && details.redirect_uri) {
       try {
-        var retUrl = new URL(String(details.redirect_uri));
-        if (retUrl.protocol === "https:") {
-          boxChildren.push(el("p", { className: "meta", text: "Return to: " + retUrl.hostname }));
-        }
+        var retUrl = validateRedirectUrl(details.redirect_uri);
+        boxChildren.push(el("p", { className: "meta", text: "Return to: " + (retUrl.port ? retUrl.host : retUrl.hostname) }));
       } catch (_) {}
     }
     app.appendChild(el("div", { className: "box" }, boxChildren));
 
-    var allowRead = el("button", { type: "button", className: "btn btn-secondary", text: "Allow read access only" });
-    var allowWrite = el("button", { type: "button", className: "btn btn-primary", text: "Allow reading & confirmed bookings" });
+    var allowRead = el("button", { type: "button", className: "btn btn-primary", text: "Allow read-only access" });
     var denyBtn = el("button", { type: "button", className: "btn btn-quiet", text: "Decline" });
 
-    allowRead.addEventListener("click", function () { approve("read", authClientId); });
-    allowWrite.addEventListener("click", function () { approve("write", authClientId); });
+    allowRead.addEventListener("click", function () { approve(authClientId); });
     denyBtn.addEventListener("click", deny);
 
-    app.appendChild(el("div", { className: "actions" }, [allowWrite, allowRead, denyBtn]));
+    app.appendChild(el("div", { className: "actions" }, [allowRead, denyBtn]));
   }
 
-  function safeRedirect(urlStr) {
-    var parsed = new URL(String(urlStr || ""));
-    if (parsed.protocol !== "https:") throw new Error("Unsafe redirect");
-    window.location.assign(parsed.href);
-  }
-
-  async function approve(level, authClientId) {
+  async function approve(authClientId) {
     clear();
     app.appendChild(el("h1", { text: "Saving consent…" }));
     try {
-      var targetClient = authClientId || CFG.clientId;
+      if (authClientId && CFG.deniedClientIds.indexOf(authClientId) !== -1) {
+        renderError("This client is not permitted. Access was refused.");
+        return;
+      }
+      if (!CFG.allowDcr) {
+        if (CFG.allowedClientIds.length === 0) {
+          renderError("OAuth client is not configured. Access was refused.");
+          return;
+        }
+        if (authClientId && CFG.allowedClientIds.indexOf(authClientId) === -1) {
+          renderError("Unrecognised OAuth client. Access was refused.");
+          return;
+        }
+      }
+
+      var fallbackClientId = (!CFG.allowDcr && CFG.allowedClientIds.length === 1) ? CFG.allowedClientIds[0] : "";
+      var targetClient = authClientId || fallbackClientId;
       if (!targetClient) {
+        if (authDetails && authDetails.redirect_url) {
+          safeRedirect(authDetails.redirect_url);
+          return;
+        }
         renderError("OAuth client is not configured. Access was refused.");
         return;
       }
@@ -196,7 +320,7 @@ const CONSENT_SCRIPT = `(function () {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           p_client_id: targetClient,
-          p_permission_level: level,
+          p_permission_level: "read",
           p_ttl_seconds: 86400
         })
       });
@@ -232,7 +356,7 @@ const CONSENT_SCRIPT = `(function () {
   async function deny() {
     clear();
     if (authDetails && authDetails.redirect_url) {
-      renderError("Access declined. Close this window to return to ChatGPT.");
+      renderError("Access declined. Close this window to return to your AI assistant.");
       return;
     }
     app.appendChild(el("h1", { text: "Declining access…" }));
@@ -250,26 +374,37 @@ const CONSENT_SCRIPT = `(function () {
         }
       }
     } catch (_) {}
-    renderError("Access declined. Close this window to return to ChatGPT.");
+    renderError("Access declined. Close this window to return to your AI assistant.");
   }
 
   function renderDisconnect(ctx) {
     clear();
-    app.appendChild(el("h1", { text: "ChatGPT connection" }));
-    app.appendChild(el("p", { text: "Signed in as " + (ctx.first_name || "Customer") + ". Disconnect to revoke ChatGPT access immediately." }));
-    var btn = el("button", { type: "button", className: "btn btn-danger", text: "Disconnect ChatGPT" });
+    app.appendChild(el("h1", { text: "AI assistant connection" }));
+    app.appendChild(el("p", { text: "Signed in as " + (ctx.first_name || "Customer") + ". Disconnect to revoke AI assistant access immediately." }));
+    var btn = el("button", { type: "button", className: "btn btn-danger", text: "Disconnect AI assistant" });
     btn.addEventListener("click", async function () {
       btn.disabled = true;
-      await apiFetch("/rest/v1/rpc/mcp_revoke_customer_grant", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ p_client_id: CFG.clientId || null })
-      });
-      await apiFetch("/auth/v1/logout?scope=local", { method: "POST" });
+      try {
+        var revokeRes = await apiFetch("/rest/v1/rpc/mcp_revoke_customer_grant", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ p_client_id: null })
+        });
+        if (!revokeRes.ok) {
+          renderError("Could not revoke AI assistant access. Please try again.");
+          return;
+        }
+      } catch (_) {
+        renderError("Could not revoke AI assistant access. Please try again.");
+        return;
+      }
+      try {
+        await apiFetch("/auth/v1/logout?scope=local", { method: "POST" });
+      } catch (_) {}
       session = null;
       clear();
       app.appendChild(el("h1", { text: "Disconnected" }));
-      app.appendChild(el("p", { text: "ChatGPT access to your Smarter Dog account has been revoked." }));
+      app.appendChild(el("p", { text: "AI assistant access to your Smarter Dog account has been revoked." }));
     });
     app.appendChild(btn);
   }
@@ -290,7 +425,8 @@ export function renderConsentPage(env: NodeJS.ProcessEnv = process.env): {
   csp: string;
 } {
   const { supabaseUrl, publishableKey } = resolveSupabaseConfig(env);
-  const clientId = env.MCP_OAUTH_CLIENT_ID?.trim() ?? "";
+  const policy = resolveOAuthPolicy(env);
+  const clientId = policy.allowedClientIds[0] ?? "";
   const csp = [
     "default-src 'none'",
     `script-src 'sha256-${CONSENT_SCRIPT_HASH}'`,
@@ -301,10 +437,15 @@ export function renderConsentPage(env: NodeJS.ProcessEnv = process.env): {
     "form-action 'none'",
   ].join("; ");
 
-  const title = escapeHtml("Smarter Dog · Connect ChatGPT");
+  const title = escapeHtml("Smarter Dog · Connect AI assistant");
   const escapedSupabaseUrl = escapeHtml(supabaseUrl);
   const escapedPublishableKey = escapeHtml(publishableKey);
   const escapedClientId = escapeHtml(clientId);
+  const escapedAllowedClientIds = escapeHtml(JSON.stringify(policy.allowedClientIds));
+  const escapedDeniedClientIds = escapeHtml(JSON.stringify(policy.deniedClientIds));
+  const escapedDeniedRedirectHosts = escapeHtml(JSON.stringify(policy.deniedRedirectHosts));
+  const escapedAllowDcr = escapeHtml(policy.allowDcr ? "true" : "false");
+  const escapedClientLabels = escapeHtml(JSON.stringify(policy.clientLabels));
   const html = `<!doctype html>
 <html lang="en-GB">
 <head>
@@ -339,7 +480,6 @@ export function renderConsentPage(env: NodeJS.ProcessEnv = process.env): {
   .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
   .btn { display: block; width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid transparent; font: inherit; font-weight: 600; cursor: pointer; }
   .btn-primary { background: #193f39; color: #fff; }
-  .btn-secondary { background: #f3eee4; color: #193f39; border-color: #193f39; }
   .btn-quiet { background: transparent; color: #4b635e; }
   .btn-danger { background: #9f2d2d; color: #fff; }
   .banner { padding: 10px 12px; border-radius: 8px; margin: 12px 0; font-size: 14px; }
@@ -349,7 +489,7 @@ export function renderConsentPage(env: NodeJS.ProcessEnv = process.env): {
 <body>
 <main>
   <div class="brand">Smarter Dog Grooming</div>
-  <div id="app" aria-live="polite" data-supabase-url="${escapedSupabaseUrl}" data-publishable-key="${escapedPublishableKey}" data-client-id="${escapedClientId}"><h1>Loading…</h1></div>
+  <div id="app" aria-live="polite" data-supabase-url="${escapedSupabaseUrl}" data-publishable-key="${escapedPublishableKey}" data-client-id="${escapedClientId}" data-allowed-client-ids="${escapedAllowedClientIds}" data-denied-client-ids="${escapedDeniedClientIds}" data-denied-redirect-hosts="${escapedDeniedRedirectHosts}" data-allow-dcr="${escapedAllowDcr}" data-client-labels="${escapedClientLabels}"><h1>Loading…</h1></div>
 </main>
 <script>${CONSENT_SCRIPT}</script>
 </body>
