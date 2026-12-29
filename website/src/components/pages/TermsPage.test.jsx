@@ -16,12 +16,14 @@ describe('TermsPage cancellations', () => {
       "We know life doesn't always go to plan! If you need to cancel your dog's appointment, we'd really appreciate as much notice as possible.",
       'You can cancel online any time before the day of your appointment.',
       'Cancellations on the day and missed appointments both count as no-shows.',
-      'Two no-shows in 12 months means a £10 non-refundable deposit to secure future bookings. This will be taken off the cost of the groom.',
+      'Two no-shows in 12 months means a £10 deposit to secure future bookings. This will be taken off the cost of the groom.',
+      "If you've paid a deposit and cancel at least 24 hours before your appointment, you can choose a full refund or credit on your account. With less notice, we'll normally keep the deposit. This doesn't affect your legal rights.",
       'Giving us a little notice means we can offer your appointment to another dog who might be waiting for a pamper.',
       'Thank you for your understanding and for supporting our little salon.',
     ]) {
       expect(main.getByText(line)).toBeInTheDocument();
     }
+    expect(main.queryByText(/non-refundable/)).toBeNull();
     expect(main.queryByText(/24 hours' notice/)).toBeNull();
     expect(main.queryByText(/case-by-case basis and must be paid/)).toBeNull();
   });

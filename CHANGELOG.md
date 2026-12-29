@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — website terms: deposit refunds
+
+- The public Terms no longer call the £10 deposit non-refundable. Cancelling at least 24 hours ahead gives a choice of a full refund or account credit. With less notice the deposit is normally kept (#1640).
+
 ## Unreleased — website terms: late collection and photos
 
 - The public Terms no longer say a late collection may incur a fee, and say we only share photos of a dog with the owner's permission. Before, photos could be used unless the owner objected at check-in.
