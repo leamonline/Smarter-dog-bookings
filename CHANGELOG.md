@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — booking app: deposit refund wording
+
+- The customer's deposit instructions and the WhatsApp message staff copy no longer call the £10 deposit non-refundable. Both now match the public Terms: at least 24 hours' notice gives a choice of a full refund or account credit, and with less notice the deposit is normally kept. How the app handles refunds has not changed (#1658, #1640).
+
 ## Unreleased — website terms: deposit refunds
 
 - The public Terms no longer call the £10 deposit non-refundable. Cancelling at least 24 hours ahead gives a choice of a full refund or account credit. With less notice the deposit is normally kept (#1640).
