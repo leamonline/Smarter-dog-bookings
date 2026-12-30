@@ -80,6 +80,10 @@ Draft only. Reconcile the dependency order and historical exceptions before stag
 
 Run the repository bar, Edge tests, Swift package tests, pgTAP and two-session scenarios. Cover £46, £47 and £48, paid and waived controls, conflicting and repeated callbacks, both tender orderings, access refusal, concurrent reviewers and a lost response.
 
+### Validation change after the first run
+
+The [first coverage run](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/52643488593/job/162910818532) failed only two horizon tests. The same failures reproduce on #1684 when every remaining day of the month is closed. DateSelection legitimately opens on the following month. Give the horizon suite a fixed mid-month date so it can exercise manual paging and policy retry. Run it alongside the existing automatic advance test in BookingWizard.smoothSteps. Keep the production calendar unchanged.
+
 ## Observability
 
 Compare the staff case with both London-dated receipt legs, payment history, reviewer and outcome. A missing or failed read is a stop signal. Keep provider details out of logs.

@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -69,7 +69,14 @@ function arrangeRpc() {
 }
 
 describe("BookingWizard customer booking horizon", () => {
+  // These tests need two distinct pages and an open first month. An entirely
+  // closed first page advances automatically (covered by smoothSteps).
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-15T12:00:00Z") });
+  });
+
   afterEach(() => {
+    vi.useRealTimers();
     mocks.rpc.mockReset();
     mocks.listForHuman.mockReset();
   });
