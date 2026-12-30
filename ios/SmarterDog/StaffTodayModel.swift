@@ -6,6 +6,10 @@ import Observation
 protocol StaffDayClient: Sendable {
     func loadDay(_ date: String) async throws -> StaffDayRead
     func loadReceipts(_ date: String) async -> [StaffCheckoutReceipt]?
+    /// Recovery remains available on Diary and when automatic starts are disabled.
+    var terminalRecovery: StaffTerminalClient? { get }
+    func terminalExceptions(bookingId: String?) async -> [StaffTerminalException]?
+    func resolveTerminal(_ item: StaffTerminalException, reason: String) async -> StaffTerminalException?
     /// Whether status moves are enabled on this client.
     var supportsWrites: Bool { get }
     /// Whether live collection-notice messaging (`whatsapp-send` / `sms-send`) is enabled.
@@ -33,6 +37,9 @@ enum StaffDayClientError: LocalizedError, Equatable, Sendable {
 }
 
 extension StaffDayClient {
+    var terminalRecovery: StaffTerminalClient? { nil }
+    func terminalExceptions(bookingId: String?) async -> [StaffTerminalException]? { [] }
+    func resolveTerminal(_ item: StaffTerminalException, reason: String) async -> StaffTerminalException? { nil }
     func loadReceipts(_ date: String) async -> [StaffCheckoutReceipt]? { nil }
 
     var supportsWrites: Bool { false }
@@ -136,10 +143,17 @@ final class StaffTodayModel {
     private(set) var lastFeedback: StaffFeedbackEvent?
 
     let client: StaffDayClient?
-    /// The counter card Terminal, when this screen may use it. Nil keeps "Card" a manual record.
+    /// Recovery alone must never switch a manual Card button into a charge.
+    private let permitsTerminalStarts: Bool
     let terminal: StaffTerminalClient?
     /// True once the server says the Terminal is switched on and paired.
     private(set) var terminalEnabled = false
+    private(set) var pendingReviews: [StaffTerminalException] = []
+    private(set) var reviewListUnavailable = false
+    private(set) var terminalHistory: [String: [StaffTerminalException]] = [:]
+    private(set) var historyUnavailable: Set<String> = []
+    private var historyReads: [String: UUID] = [:]
+    @ObservationIgnored private var reviewRead = UUID()
     /// Card payments sent to the Terminal, by booking id.
     private(set) var terminalAttempts: [String: StaffTerminalAttempt] = [:]
     /// Starts still waiting for their answer, and attempts already being polled.
@@ -166,7 +180,8 @@ final class StaffTodayModel {
         sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
         self.client = client
-        self.terminal = terminal
+        self.permitsTerminalStarts = terminal != nil
+        self.terminal = terminal ?? client?.terminalRecovery
         self.clock = clock
         self.sleep = sleep
         self.date = StaffDayStack.londonDate(clock())
@@ -215,9 +230,11 @@ final class StaffTodayModel {
             if !quiet { state = .loading }
         }
         do {
+            async let reviews: Void = refreshReviews()
             async let receipts = client.loadReceipts(wanted)
             var read = try await client.loadDay(wanted)
             read.receipts = await receipts
+            await reviews
             guard mine == generation, wanted == date else { return }
             lastRead = (wanted, read)
             state = .loaded(StaffDaySelector.snapshot(read: read, date: wanted, now: clock()))
@@ -296,13 +313,14 @@ final class StaffTodayModel {
         guard !busyBookingIDs.contains(bookingId) else { return false }
 
         guard !booking.needsDepositReview,
-              method == nil || (row.amountDue > 0 && StaffCheckout.isTakeable(amountTaken)) else {
+              method == nil ? row.amountDue == 0 : (row.amountDue > 0 && StaffCheckout.isTakeable(amountTaken)) else {
             showError("Check the payment record before collecting.", retry: nil)
             return false
         }
         let plan = StaffCheckout.checkoutPlan(for: booking, method: method, amountTaken: amountTaken)
         busyBookingIDs.insert(bookingId)
         defer { busyBookingIDs.remove(bookingId) }
+        guard await checkoutAllowed(bookingId, takingPayment: plan.takingPayment) else { return false }
 
         do {
             let outcome = try await client.updateBooking(plan.request)
@@ -330,7 +348,10 @@ final class StaffTodayModel {
             showError(friendly, retry: nil)
             // The database refuses a second payment while the card is on the Terminal.
             // Another screen may have sent it, so look, and show the wait here too.
-            if plan.takingPayment { await refreshTerminal() }
+            if plan.takingPayment {
+                await refreshTerminal()
+                await refreshReviews()
+            }
             return false
         }
     }
@@ -379,6 +400,132 @@ final class StaffTodayModel {
 
     // MARK: - Card Terminal
 
+    /// A late charge may arrive after a visit has left the active day list.
+    /// Keep known cases visible on read failure. A stale read cannot undo a resolution.
+    func refreshReviews() async {
+        guard let client, canWrite else { return }
+        let token = UUID()
+        reviewRead = token
+        let cases = await client.terminalExceptions(bookingId: nil)
+        guard reviewRead == token else { return }
+        reviewListUnavailable = cases == nil
+        guard let cases else { return }
+        let previous = pendingReviews
+        pendingReviews = cases.filter { !$0.reviewed }
+        for item in pendingReviews { updateHistory(item) }
+        guard previous != pendingReviews else { return }
+        // A late card may not touch the booking or emit a bookings update.
+        let remaining = Set(pendingReviews.map(\.id))
+        for item in previous where !remaining.contains(item.id) {
+            await readTerminalHistory(item.bookingId, checkAttempt: false)
+        }
+        await reloadReceipts()
+    }
+
+    private func updateHistory(_ item: StaffTerminalException) {
+        var rows = terminalHistory[item.bookingId] ?? []
+        rows.removeAll { $0.id == item.id }
+        terminalHistory[item.bookingId] = [item] + rows
+    }
+
+    /// Both Diary and Today use this before showing or saving a tender, even
+    /// with automatic starts off. Never auto-start a payment to recover its ID.
+    @discardableResult
+    func readTerminalHistory(_ id: String, checkAttempt: Bool) async -> Bool {
+        guard let client, canWrite else { return false }
+        let token = UUID()
+        historyReads[id] = token
+        defer { if historyReads[id] == token { historyReads[id] = nil } }
+        let rows = await client.terminalExceptions(bookingId: id)
+        guard token == historyReads[id] else { return false }
+        guard let rows, rows.allSatisfy({ $0.bookingId == id }) else {
+            historyUnavailable.insert(id)
+            return false
+        }
+        terminalHistory[id] = rows
+        pendingReviews.removeAll { $0.bookingId == id }
+        pendingReviews.append(contentsOf: rows.filter { !$0.reviewed })
+        if rows.isEmpty, checkAttempt, let recovery = client.terminalRecovery {
+            let lookup = await recovery.find(bookingId: id)
+            guard token == historyReads[id] else { return false }
+            switch lookup {
+            case .unknown:
+                historyUnavailable.insert(id)
+                return false
+            case .found(let reply):
+                let previous = terminalAttempts[id] ?? StaffTerminalAttempt(
+                    checkoutId: nil, bookingId: id, amount: 0, phase: .unknown, taken: nil
+                )
+                let attempt = StaffTerminal.apply(reply, to: previous, now: clock())
+                terminalAttempts[id] = attempt
+                if attempt.phase == .waiting || attempt.phase == .cancelling {
+                    Task { [weak self] in await self?.pollTerminal(id) }
+                }
+            case .neverSent: break
+            }
+        }
+        historyUnavailable.remove(id)
+        historyReads[id] = nil
+        return canOfferPayment(id)
+    }
+
+    /// The staff list and its VoiceOver label must not suggest collecting a
+    /// second tender while the receipt in the detail pane needs review.
+    func displayRow(_ row: StaffDayRow) -> StaffDayRow {
+        var copy = row
+        if let item = pendingReviews.first(where: { $0.bookingId == row.id }) {
+            copy.terminalNotice = item.kind == .alreadyPaid ? "Urgent · Two payments" : "Review card · \(item.taken) taken"
+        } else if row.stage == .ready && (reviewListUnavailable || historyUnavailable.contains(row.id)
+                   || terminalAttempts[row.id]?.preventsPayment == true) {
+            copy.terminalNotice = "Check Terminal"
+        }
+        return copy
+    }
+
+    func handoverAllowed(_ id: String) -> Bool {
+        historyReads[id] == nil && !historyUnavailable.contains(id)
+            && terminalHistory[id]?.allSatisfy(\.reviewed) == true
+    }
+
+    func canOfferPayment(_ id: String) -> Bool {
+        handoverAllowed(id) && terminalHistory[id]?.isEmpty == true
+            && terminalAttempts[id]?.preventsPayment != true
+    }
+
+    private func checkoutAllowed(_ id: String, takingPayment: Bool) async -> Bool {
+        let allowed = await readTerminalHistory(id, checkAttempt: takingPayment)
+        if allowed { return true }
+        // A handover without payment cannot erase a completed charge.
+        if !takingPayment, handoverAllowed(id) { return true }
+        showError("Check the Terminal payment before checkout. Do not take another payment.", retry: nil)
+        return false
+    }
+
+    @discardableResult
+    func resolveReview(_ item: StaffTerminalException, note: String) async -> Bool {
+        guard let client, canWrite, !item.reviewed, let reason = StaffTerminalException.validNote(note),
+              busyBookingIDs.insert(item.bookingId).inserted else { return false }
+        defer { busyBookingIDs.remove(item.bookingId) }
+        let result = await client.resolveTerminal(item, reason: reason)
+        reviewRead = UUID()
+        historyReads[item.bookingId] = nil
+        if let result, result.id == item.id, result.bookingId == item.bookingId,
+           result.reviewed, result.outcome == item.resolution {
+            updateHistory(result)
+            pendingReviews.removeAll { $0.id == result.id }
+            terminalAttempts[item.bookingId] = nil
+            banner = StaffBanner(message: "Terminal review recorded.", tone: .success)
+            await refreshQuietly()
+            return true
+        }
+        // Network loss and a competing reviewer both require a fresh read.
+        // Never infer a failure to charge, refund, or replay the tender.
+        await readTerminalHistory(item.bookingId, checkAttempt: false)
+        await refreshQuietly()
+        showError("Could not confirm your review. Check the saved receipt before trying again.", retry: nil)
+        return false
+    }
+
     /// Whether "Card" sends the amount to the counter Terminal on this screen.
     var usesTerminal: Bool { canWrite && terminal != nil && terminalEnabled }
 
@@ -392,8 +539,8 @@ final class StaffTodayModel {
             terminalEnabled = false
             return
         }
-        terminalEnabled = await terminal.isEnabled()
-        if terminalEnabled { await refreshTerminal() }
+        if permitsTerminalStarts { terminalEnabled = await terminal.isEnabled() }
+        await refreshTerminal()
     }
 
     /// Send `amount` to the Terminal for this ready dog, then wait for the card.
@@ -401,10 +548,14 @@ final class StaffTodayModel {
     func sendToTerminal(_ row: StaffDayRow, amount: Double) async {
         guard let terminal, usesTerminal else { return }
         let bookingId = row.booking.id
-        guard !busyBookingIDs.contains(bookingId), terminalAttempts[bookingId]?.isOpen != true else { return }
+        guard !busyBookingIDs.contains(bookingId), terminalAttempts[bookingId]?.preventsPayment != true else { return }
         guard !row.booking.needsDepositReview, row.amountDue > 0, StaffCheckout.isTakeable(amount) else { return }
 
         busyBookingIDs.insert(bookingId)
+        guard await checkoutAllowed(bookingId, takingPayment: true) else {
+            busyBookingIDs.remove(bookingId)
+            return
+        }
         terminalAttempts[bookingId] = StaffTerminalAttempt(
             checkoutId: nil, bookingId: bookingId, amount: amount, phase: .waiting, taken: nil
         )
@@ -430,7 +581,8 @@ final class StaffTodayModel {
     private func lookUpTerminal(_ bookingId: String, with terminal: StaffTerminalClient) async -> StaffTerminalReply {
         switch await terminal.find(bookingId: bookingId) {
         case .found(let reply): reply
-        case .neverSent: .refused(StaffTerminal.neverSentText)
+        // An empty lookup after a lost start may race a late server write.
+        case .neverSent: .unknown
         case .unknown: .unknown
         }
     }
@@ -503,11 +655,10 @@ final class StaffTodayModel {
         }
     }
 
-    /// Clear an attempt that is no longer on the Terminal (finished, or unknown after
-    /// staff have looked at the Terminal) so the pay buttons show again.
+    /// Dismissing an error must never clear an uncertain payment.
     func dismissTerminal(bookingId: String) {
-        let phase = terminalAttempts[bookingId]?.phase
-        guard phase != .waiting, phase != .cancelling else { return }
+        guard let attempt = terminalAttempts[bookingId],
+              !attempt.preventsPayment || attempt.phase == .paid else { return }
         terminalAttempts[bookingId] = nil
     }
 
@@ -543,8 +694,9 @@ final class StaffTodayModel {
             banner = StaffBanner(message: next.headline, tone: .success)
             lastFeedback = StaffFeedbackEvent(kind: .success, announcement: next.headline)
             await refreshQuietly()
-        case .paidTwice:
+        case .paidTwice, .amountMismatch:
             showError(next.headline, retry: nil)
+            await readTerminalHistory(bookingId, checkAttempt: false)
             await refreshQuietly()
         case .timedOut:
             lastFeedback = StaffFeedbackEvent(kind: .warning, announcement: next.headline)
@@ -565,6 +717,9 @@ final class StaffTodayModel {
 
         busyBookingIDs.insert(undo.bookingId)
         defer { busyBookingIDs.remove(undo.bookingId) }
+
+        if undo.request.patch.payment.isChanged,
+           !(await checkoutAllowed(undo.bookingId, takingPayment: true)) { return false }
 
         do {
             let outcome = try await client.updateBooking(undo.request)

@@ -17,6 +17,30 @@ final class SupabaseStaffDayClient: StaffDayClient, Sendable {
 
     static let shared: SupabaseStaffDayClient? = SalonClient.shared.map { SupabaseStaffDayClient(supabase: $0) }
 
+    var terminalRecovery: StaffTerminalClient? { SupabaseTerminalClient(supabase: supabase) }
+
+    private struct ExceptionQuery: Encodable {
+        let p_booking_id: String?
+    }
+
+    func terminalExceptions(bookingId: String?) async -> [StaffTerminalException]? {
+        try? await supabase
+            .rpc("staff_terminal_exceptions", params: ExceptionQuery(p_booking_id: bookingId))
+            .execute()
+            .value
+    }
+
+    func resolveTerminal(_ item: StaffTerminalException, reason: String) async -> StaffTerminalException? {
+        try? await supabase
+            .rpc("resolve_terminal_exception", params: [
+                "p_checkout_id": item.checkoutId,
+                "p_outcome": item.resolution.rawValue,
+                "p_reason": reason
+            ])
+            .execute()
+            .value
+    }
+
     func loadReceipts(_ date: String) async -> [StaffCheckoutReceipt]? {
         try? await supabase
             .rpc("staff_checkout_receipts", params: ["p_start": date, "p_end": date])

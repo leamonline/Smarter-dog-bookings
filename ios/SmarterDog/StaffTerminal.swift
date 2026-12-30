@@ -5,9 +5,8 @@ import Foundation
 // When the Terminal is switched on, "Card £47" sends £47 to the Terminal via
 // the `square-terminal` Edge Function instead of writing the booking from the
 // phone. The server settles the booking (Paid in Full, card, the figure Square
-// took, Ready -> Completed) in ONE write once Square says the card went
-// through, whichever of the phone's status read or Square's webhook arrives
-// first. The phone only shows the wait and reads the result.
+// took, Ready -> Completed) only for an exact verified receipt. Discrepancies
+// require a recorded staff review before the server may finalise checkout.
 //
 // Pure Foundation so Linux CI tests every state; the Supabase call lives in
 // SupabaseStaffDayClient.swift.
@@ -23,6 +22,8 @@ struct StaffTerminalAttempt: Equatable, Sendable {
         case paid
         /// Square took the money, but the booking had already been paid another way.
         case paidTwice
+        /// A verified charge differs from the requested figure. Never take a second tender.
+        case amountMismatch
         /// Timed out, or no answer for ten minutes; may still complete. Staff check the Terminal and confirm.
         case timedOut(holdExpiresAt: String?, expired: Bool)
         /// Not taken (cancelled, declined or refused). The pay buttons return.
@@ -42,8 +43,14 @@ struct StaffTerminalAttempt: Equatable, Sendable {
     var isOpen: Bool {
         switch phase {
         case .waiting, .cancelling, .timedOut, .unknown: true
-        case .paid, .paidTwice, .notTaken: false
+        case .paid, .paidTwice, .amountMismatch, .notTaken: false
         }
+    }
+
+    /// A completed charge still prevents another payment, even when polling has stopped.
+    var preventsPayment: Bool {
+        if case .notTaken = phase { return false }
+        return true
     }
 
     /// The one line under the dog's name while this attempt is on screen.
@@ -53,7 +60,9 @@ struct StaffTerminalAttempt: Equatable, Sendable {
         case .cancelling: "Taking it off the Terminal…"
         case .paid: "Paid \(StaffCheckout.money(taken ?? amount)) by card on the Terminal"
         case .paidTwice:
-            "The Terminal took \(StaffCheckout.money(taken ?? amount)), but this booking was already paid. Refund one of them in Square."
+            "Urgent · Terminal card \(StaffCheckout.money(taken ?? amount)) on an already paid booking. Check both receipts."
+        case .amountMismatch:
+            "Requested \(StaffCheckout.money(amount)) · Card \(StaffCheckout.money(taken ?? amount)). Review before checkout."
         case .timedOut(_, let expired):
             expired
                 ? "We still don't know if the card went through. Check the Terminal."
@@ -61,6 +70,54 @@ struct StaffTerminalAttempt: Equatable, Sendable {
         case .notTaken(let reason): reason
         case .unknown: "We can't tell whether the Terminal took the card. Check the Terminal, then check again."
         }
+    }
+}
+
+/// Staff-only receipt evidence. Money values here are integer pence.
+struct StaffTerminalException: Decodable, Equatable, Identifiable, Sendable {
+    enum Kind: String, Decodable, Sendable {
+        case amountMismatch = "amount_mismatch"
+        case alreadyPaid = "already_paid"
+    }
+    enum Outcome: String, Decodable, Sendable {
+        case acceptedActual = "accepted_actual"
+        case reconciled
+    }
+
+    let checkoutId: String
+    let bookingId: String
+    let bookingDate: String
+    let slot: String
+    let kind: Kind
+    let requestedPence: Int
+    let takenPence: Int
+    let receivedAt: String
+    let otherPence: Int?
+    let otherMethod: String?
+    let reviewedAt: String?
+    let reviewedBy: String?
+    let reviewedByName: String?
+    let outcome: Outcome?
+    let reason: String?
+
+    var id: String { checkoutId }
+    var resolution: Outcome { kind == .amountMismatch ? .acceptedActual : .reconciled }
+    var reviewed: Bool {
+        reviewedAt != nil && reviewedBy != nil && outcome == resolution
+    }
+    var requested: String { StaffCheckout.money(Double(requestedPence) / 100) }
+    var taken: String { StaffCheckout.money(Double(takenPence) / 100) }
+    var other: String {
+        let amount = otherPence.map { StaffCheckout.money(Double($0) / 100) } ?? "Amount unknown"
+        return "\(StaffPaymentMethod.displayLabel(for: otherMethod)) · \(amount)"
+    }
+    var action: String {
+        kind == .amountMismatch ? "Accept \(taken) as final payment" : "Record both receipts as reconciled"
+    }
+
+    static func validNote(_ text: String) -> String? {
+        let note = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (1...500).contains(note.unicodeScalars.count) ? note : nil
     }
 }
 
@@ -88,7 +145,7 @@ enum StaffTerminalReply: Equatable, Sendable {
 /// What the server holds for one booking, when this phone does not know.
 enum StaffTerminalLookup: Equatable, Sendable {
     case found(StaffTerminalReply)
-    /// The server never opened a payment, so nothing can have been taken.
+    /// No current attempt was found. A start may still be travelling to the server.
     case neverSent
     case unknown
 }
@@ -131,12 +188,13 @@ enum StaffTerminal {
     /// Square times a Terminal checkout out after five minutes; stop asking a little after.
     static let maxPolls = 160
 
-    static let neverSentText = "It didn't reach the Terminal. Nothing was taken."
     static let checkedText = "Terminal checked. You can take the payment now."
     private static let alreadyWaiting = "this booking is already waiting on the Terminal"
 
     private struct Reply: Decodable {
         let ok: Bool?
+        let code: String?
+        let paid: Bool?
         let checkoutId: String?
         let bookingId: String?
         let status: String?
@@ -149,7 +207,10 @@ enum StaffTerminal {
         let reason: String?
 
         var attempt: StaffTerminalReply? {
-            guard let checkoutId, let status else { return nil }
+            guard let checkoutId, !checkoutId.isEmpty, let status else { return nil }
+            if status == "COMPLETED", outcome == "settled", paid == false, amountPence == takenPence {
+                return .unknown
+            }
             let trimmedReason = cancelReason?.trimmingCharacters(in: .whitespacesAndNewlines)
             let normalisedReason = trimmedReason.flatMap { $0.isEmpty ? nil : $0.uppercased() }
             return .attempt(
@@ -201,7 +262,7 @@ enum StaffTerminal {
     /// Whether staff can now confirm they checked the Terminal (ten minutes after it was sent).
     static func canConfirmChecked(holdExpiresAt: String?, expired: Bool, now: Date = Date()) -> Bool {
         if expired { return true }
-        guard let date = parseISO8601(holdExpiresAt) else { return true }
+        guard let date = parseISO8601(holdExpiresAt) else { return false }
         return now >= date
     }
 
@@ -215,7 +276,12 @@ enum StaffTerminal {
         let decoded = try? JSONDecoder().decode(Reply.self, from: body)
         // 200, or 502 when Square refused: either way the server recorded it.
         if let attempt = decoded?.attempt { return attempt }
-        if status == 409, decoded?.reason == alreadyWaiting { return .inProgress }
+        if status == 409, decoded?.reason == alreadyWaiting || decoded?.code == "terminal_review_required" {
+            return .inProgress
+        }
+        if status == 409, decoded?.code == "terminal_already_paid" || decoded?.code == "terminal_not_ready" {
+            return .unknown
+        }
         switch status {
         case 400, 401, 403, 404, 409, 503:
             return .refused(refusalText(decoded?.reason, status: status))
@@ -316,7 +382,17 @@ enum StaffTerminal {
             )
             switch status {
             case "COMPLETED":
-                next.phase = outcome == "already_paid" ? .paidTwice : .paid
+                guard let requested = amountPence, requested > 0,
+                      let taken = takenPence, taken > 0 else {
+                    next.phase = .unknown
+                    break
+                }
+                switch outcome {
+                case "already_paid": next.phase = .paidTwice
+                case "amount_mismatch": next.phase = .amountMismatch
+                case "settled": next.phase = requested == taken ? .paid : .amountMismatch
+                default: next.phase = .unknown
+                }
             case "CANCELED":
                 if cancelReason?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "TIMED_OUT" {
                     next.phase = .timedOut(holdExpiresAt: holdExpiresAt, expired: false)

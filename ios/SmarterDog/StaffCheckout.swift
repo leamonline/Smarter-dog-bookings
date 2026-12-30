@@ -134,7 +134,7 @@ struct StaffCollectedRow: Identifiable, Equatable, Sendable {
 
 /// A receipt can belong to an appointment on a different date or outside the diary week.
 struct StaffCheckoutReceipt: Decodable, Equatable, Sendable {
-    enum Kind: String, Decodable, Sendable { case deposit, balance }
+    enum Kind: String, Decodable, Sendable { case deposit, balance, terminal }
     enum Evidence: String, Decodable, Sendable { case recorded, verified, review }
     let bookingId: String
     let day: String?
@@ -142,6 +142,7 @@ struct StaffCheckoutReceipt: Decodable, Equatable, Sendable {
     let amount: Double?
     let method: String?
     let evidence: Evidence
+    var checkoutId: String? = nil
 }
 
 struct StaffTakingsSummary: Equatable, Sendable {
@@ -391,8 +392,17 @@ enum StaffCheckout {
     static func buildTakings(receipts: [StaffCheckoutReceipt], date: String) -> StaffTakingsSummary {
         var totals: [String: Double] = [:]
         var reviewCount = 0
+        var verifiedCards = Set<String>()
         for receipt in receipts {
             guard receipt.day == nil || receipt.day == date else { continue }
+            if receipt.kind == .terminal {
+                guard let id = receipt.checkoutId, !id.isEmpty, receipt.evidence == .verified,
+                      receipt.method == "card", receipt.day != nil, (receipt.amount ?? 0) > 0 else {
+                    reviewCount += 1
+                    continue
+                }
+                guard verifiedCards.insert(id).inserted else { continue }
+            }
             guard receipt.day != nil, receipt.evidence != .review,
                   let amount = receipt.amount, amount.isFinite, amount >= 0 else {
                 reviewCount += 1

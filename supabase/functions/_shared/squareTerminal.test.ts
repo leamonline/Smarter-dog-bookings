@@ -72,3 +72,15 @@ Deno.test("cancel_reason is normalised and helpers recognise TIMED_OUT and expir
   assertEquals(isExpiredAttempt({ status: "FAILED", error: "declined" }), false);
   assertEquals(isExpiredAttempt({ status: "COMPLETED", error: "expired: hold exceeded 10 minutes" }), false);
 });
+
+Deno.test("a stale cancellation with a linked payment can never prove non-payment", async () => {
+  const cancelled = { ...checkout, status: "CANCELED", cancel_reason: "TIMED_OUT" };
+  const read = (status: string) => getTerminalCheckout("sq", (url) =>
+    Promise.resolve(Response.json(String(url).endsWith("/payments/pay")
+      ? { payment: { ...payment, status } }
+      : { checkout: cancelled })));
+  const pending = await read("APPROVED");
+  assertEquals([pending.status, pending.error], [null, "payment_unverified"]);
+  const paid = await read("COMPLETED");
+  assertEquals([paid.status, paid.amountPence, paid.paymentId], ["COMPLETED", 4650, "pay"]);
+});

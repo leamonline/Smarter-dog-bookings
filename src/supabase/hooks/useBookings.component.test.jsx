@@ -1125,7 +1125,7 @@ describe("useBookings", () => {
         selectResult: { data: [initialRow], error: null },
         updateResult: { data: null, error: { message: "update denied" } },
         rpcImpl: (name) => {
-          if (name !== "staff_checkout_receipts") throw new Error("Unexpected RPC");
+          if (!["staff_checkout_receipts", "staff_terminal_exceptions"].includes(name)) throw new Error("Unexpected RPC");
           return { abortSignal: () => Promise.resolve({ data: [], error: null }) };
         },
       }),

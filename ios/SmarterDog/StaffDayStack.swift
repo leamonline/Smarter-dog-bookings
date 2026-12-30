@@ -110,7 +110,11 @@ struct StaffDayRow: Identifiable, Equatable, Sendable {
     /// Recorded deposit (£), including one retained after settlement.
     var depositPaid: Double = 0
 
+    /// Display-only warning. Never change the amount used for a checkout calculation.
+    var terminalNotice: String? = nil
+
     var balanceText: String? {
+        if let terminalNotice { return terminalNotice }
         guard stage == .ready else { return nil }
         if booking.needsDepositReview { return "Check deposit" }
         return amountDue > 0 ? "\(StaffCheckout.money(amountDue)) due" : nil

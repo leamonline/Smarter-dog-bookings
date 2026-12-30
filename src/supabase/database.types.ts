@@ -5970,6 +5970,10 @@ export type Database = {
           actor_role: string
         }[]
       }
+      resolve_terminal_exception: {
+        Args: { p_checkout_id: string; p_outcome: string; p_reason: string }
+        Returns: Json
+      }
       resolve_visit_deposit_money: {
         Args: {
           p_expected_visit_revision: number
@@ -6205,6 +6209,10 @@ export type Database = {
       }
       staff_retry_or_reconcile_emergency_notification: {
         Args: { p_action: string; p_input?: Json; p_notification_id: string }
+        Returns: Json
+      }
+      staff_terminal_exceptions: {
+        Args: { p_booking_id?: string }
         Returns: Json
       }
       staff_waive_booking_deposit: {

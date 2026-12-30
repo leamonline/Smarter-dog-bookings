@@ -5,12 +5,12 @@
 //
 // It also hears terminal.checkout.updated for a staff card payment on the
 // counter Terminal (square-terminal). The checkout's reference_id is our own
-// attempt id, and record_square_terminal_checkout settles the booking once,
+// attempt id, and record_square_terminal_checkout records settlement or review,
 // whether this or the phone's status read arrives first. It runs whatever
 // SQUARE_TERMINAL_ENABLED says, for the same reason.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { formatCancelError, verifiedTerminalPayment } from "../_shared/squareTerminal.ts";
+import { formatCancelError, needsTerminalPaymentCheck, verifiedTerminalPayment } from "../_shared/squareTerminal.ts";
 import { isValidSquareSignature } from "../_shared/squareSignature.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -144,18 +144,17 @@ export function createSquareDepositWebhookHandler(deps: WebhookDeps = defaultDep
       if (!UUID.test(attemptId)) return json({ ok: true, ignored: true });
       const id = typeof checkout?.id === "string" ? checkout.id : "";
       const status = typeof checkout?.status === "string" ? checkout.status.toUpperCase() : "";
-      const paid = status === "COMPLETED"
-        ? await verifiedTerminalPayment(id, checkout?.payment_ids, deps.fetchImpl)
-        : null;
-      // Ask Square to retry if the Payment is not yet available.
-      if (status === "COMPLETED" && !paid) return json({ ok: false, reason: "payment unverified" }, 503);
+      const needsPayment = needsTerminalPaymentCheck(status, checkout?.payment_ids);
+      const paid = needsPayment ? await verifiedTerminalPayment(id, checkout?.payment_ids, deps.fetchImpl) : null;
+      // A stale cancellation must not release a hold when payment is uncertain.
+      if (!id || (needsPayment && !paid)) return json({ ok: false, reason: "payment unverified" }, 503);
       const recorded = await admin.rpc("record_square_terminal_checkout", {
         p_checkout_id: attemptId,
         p_square_checkout_id: id,
-        p_status: status,
+        p_status: paid ? "COMPLETED" : status,
         p_square_payment_id: paid?.paymentId ?? "",
         p_taken_pence: paid?.amountPence ?? null,
-        p_error: formatCancelError(checkout?.cancel_reason) ?? "",
+        p_error: paid ? "" : formatCancelError(checkout?.cancel_reason) ?? "",
       });
       if (recorded.error) return json({ ok: false, reason: "could not record the card payment" }, 500);
       if (!recorded.data?.found) return json({ ok: true, ignored: true });

@@ -1,3 +1,5 @@
+import { useTerminalReviews } from "../../../supabase/hooks/useTerminalReviews";
+import { TerminalReviewList } from "../../views/TerminalReviews";
 import { Scissors } from "lucide-react";
 import { PanelShell } from "../shell/index.js";
 import { PaymentStateSection } from "./PaymentStateSection.jsx";
@@ -19,6 +21,8 @@ export function ServicesPaymentCard({
   currentDateStr,
   onPaymentRestored,
 }) {
+  const reviews = useTerminalReviews(booking.id || "");
+  const protectedReceipt = reviews.rows?.length !== 0;
   return (
     <PanelShell
       eyebrow="Services & payment"
@@ -50,17 +54,18 @@ export function ServicesPaymentCard({
           </span>
         </div>
       )}
-      <PaymentStateSection
+      <TerminalReviewList feed={reviews} onReviewed={() => onPaymentRestored?.()} />
+      {(!protectedReceipt || booking.payment === "Paid in Full") && <PaymentStateSection
         booking={booking}
-        isEditing={isEditing}
+        isEditing={isEditing && !protectedReceipt}
         editData={editData}
         setEditData={setEditData}
         pricing={pricing}
-        onUpdate={onUpdate}
+        onUpdate={protectedReceipt ? undefined : onUpdate}
         currentDateStr={currentDateStr}
-      />
+      />}
       {!isEditing && booking.id && (
-        <PaymentHistoryPanel bookingId={booking.id} currentPrice={pricing.subtotal} onRestored={onPaymentRestored} />
+        <PaymentHistoryPanel protectedReceipt={protectedReceipt} bookingId={booking.id} currentPrice={pricing.subtotal} onRestored={onPaymentRestored} />
       )}
     </PanelShell>
   );

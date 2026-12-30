@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { readReceipts, type CheckoutReceipt } from "../../engine/checkoutReceipts";
 import { supabase } from "../client";
+import { listenForTerminalChanges } from "./useTerminalReviews";
 import { registerResume } from "../refreshOnResume";
 
 type Result = { start: string; end: string; revision: number; changes: unknown; rows: CheckoutReceipt[] | null };
@@ -11,6 +12,7 @@ export function useCheckoutReceipts(start: string, end: string, changes: unknown
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision(v => v + 1), []);
   useEffect(() => registerResume(refresh), [refresh]);
+  useEffect(() => listenForTerminalChanges(refresh), [refresh]);
   useEffect(() => {
     const client = supabase;
     if (!client) return;

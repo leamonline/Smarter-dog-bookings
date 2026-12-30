@@ -49,6 +49,24 @@ describe("Staff receipt report", () => {
     expect(screen.getByText(/£77 · Card · Check receipt/)).toBeVisible();
   });
 
+  it("counts the actual card independently of cash and rejects a replay of the same receipt", async () => {
+    const cash = { ...balance, day: start, amount: 47, method: "cash", evidence: "recorded" };
+    const card = { ...balance, kind: "terminal", checkoutId: "card-1", day: start, amount: 46 };
+    reply([cash, card]);
+    reply([cash, card, card]);
+    reply([card, { ...card, checkoutId: "card-2" }]);
+    render(<ReceiptSummary start={start} />);
+    expect(await screen.findByText("Received on this date · £93")).toBeVisible();
+    expect(screen.getByText("Card £46")).toBeVisible();
+    expect(screen.getByText("Cash £47")).toBeVisible();
+    fireEvent.click(screen.getByText(/Deposits and balances/));
+    expect(screen.getByText(/Terminal receipt/)).toBeVisible();
+    fireEvent.click(screen.getByText("Refresh receipts"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Receipts unavailable");
+    fireEvent.click(screen.getByText("Retry receipts"));
+    expect(await screen.findByText("Received on this date · £92")).toBeVisible();
+  });
+
   it("rejects duplicate, malformed and out-of-window data, and offers a fresh read after failure", async () => {
     reply(null, { message: "denied" });
     reply([deposit, deposit]);

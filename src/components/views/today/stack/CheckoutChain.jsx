@@ -18,6 +18,7 @@
 // The rules live in engine/dayStack.ts; this renders them and remembers
 // whether the editor is open and what is in it.
 import { useState, useCallback, useEffect, useId, useRef } from "react";
+import { terminalAmounts } from "../../TerminalReviews";
 import { Input } from "../../../ui/Input.jsx";
 import { Button } from "../../../ui/Button.jsx";
 import {
@@ -76,11 +77,15 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
   const terminal = useSquareTerminalContext();
   const viaTerminal = !!terminal?.enabled && !!bookingId;
   const attempt = terminal && bookingId ? terminal.attemptFor(bookingId) : null;
-  const onTerminal = isTerminalAttemptOpen(attempt);
+  const review = terminal?.reviews?.rows?.find(row => row.bookingId === bookingId);
+  const unchecked = terminal?.reviews && !terminal.reviews.rows;
+  const onTerminal = isTerminalAttemptOpen(attempt) || !!review ||
+    ["amountMismatch", "reviewRequired", "paidTwice"].includes(attempt?.phase.kind);
   const attemptKind = attempt?.phase.kind ?? null;
   // Paid on the Terminal: the card leaves for Collected as soon as the
   // booking update arrives, so no pay buttons in the meantime.
-  const hideButtons = onTerminal || attemptKind === "paid" || attemptKind === "paidTwice";
+  const pendingLookup = terminal?.holdCheck === "loading" || terminal?.holdCheck === "failed";
+  const hideButtons = unchecked || pendingLookup || onTerminal || attemptKind === "paid";
 
   // Say when the card is on the Terminal, and when the Terminal is done with it:
   // the price must not move under a payment that is being taken.
@@ -167,7 +172,11 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
 
   return (
     <div data-checkout-chain data-checkout-step={onTerminal ? "terminal" : step ?? "pay"} className="mt-3.5">
-      {attempt ? (
+      {unchecked ? (
+        <p role="status">Check the Terminal review list before taking payment.</p>
+      ) : review ? (
+        <p role="alert">{terminalAmounts(review)}. Open the booking to review. Do not take another payment.</p>
+      ) : attempt && !(pendingLookup && attemptKind === "notTaken") ? (
         <div data-terminal-panel={attemptKind} className="mb-2 rounded-md bg-white/55 px-3 py-2.5">
           <p role="status"
             className={`m-0 text-[15px] font-semibold tabular-nums${attemptKind === "paidTwice" ? " text-brand-coral-text" : ""}`}
@@ -188,8 +197,8 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
           {attemptKind === "waiting" || attemptKind === "unknown" || attemptKind === "timedOut" ? (
             <div className="mt-2 flex flex-wrap gap-2">
               {attemptKind === "unknown" || attemptKind === "timedOut" ? (
-                <Button variant="ghost" className="min-h-11" disabled={checking} aria-label={`Check again — ${dogName}`}
-                  onClick={(e) => { e.stopPropagation(); void checkAgain(); }}>
+                <Button variant="ghost" className="min-h-11" aria-label={`Check again — ${dogName}`}
+                  disabled={checking || confirming} onClick={(e) => { e.stopPropagation(); void checkAgain(); }}>
                   Check again
                 </Button>
               ) : null}
@@ -200,15 +209,9 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
                 </Button>
               ) : null}
               {canConfirm ? (
-                <Button variant="ghost" className="min-h-11" disabled={confirming} aria-label={`Not paid on the Terminal — ${dogName}`}
+                <Button variant="ghost" className="min-h-11" disabled={confirming || checking} aria-label={`Not paid on the Terminal — ${dogName}`}
                   onClick={(e) => { e.stopPropagation(); void confirmNotPaid(); }}>
                   Not paid on the Terminal
-                </Button>
-              ) : null}
-              {attemptKind === "unknown" ? (
-                <Button variant="ghost" className="min-h-11" aria-label={`Take payment another way — ${dogName}`}
-                  onClick={(e) => { e.stopPropagation(); terminal.dismiss(bookingId); }}>
-                  Take payment another way
                 </Button>
               ) : null}
             </div>
@@ -218,6 +221,13 @@ export function CheckoutChain({ bookingId, amountDue, tone, dogName, busy = fals
               That wasn't saved. Try again.
             </p>
           ) : null}
+        </div>
+      ) : pendingLookup ? (
+        <div role="status">
+          {terminal.holdCheck === "loading" ? "Checking for an earlier card payment…" : <>
+            Couldn’t check for an earlier card payment. Do not take another payment.{" "}
+            <Button variant="link" onClick={terminal.refresh}>Check again</Button>
+          </>}
         </div>
       ) : null}
       {hideButtons ? null : (<>

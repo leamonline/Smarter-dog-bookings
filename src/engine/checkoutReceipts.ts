@@ -3,7 +3,8 @@ import { paymentMethodLabel } from "../constants/salon";
 export interface CheckoutReceipt {
   bookingId: string;
   day: string | null;
-  kind: "deposit" | "balance";
+  kind: "deposit" | "balance" | "terminal";
+  checkoutId?: string;
   amount: number | null;
   method: string | null;
   evidence: "recorded" | "verified" | "review";
@@ -14,9 +15,12 @@ export function readReceipts(data: unknown, start: string, end: string): Checkou
   if (!Array.isArray(data)) throw new Error("Missing receipt report");
   const seen = new Set<string>();
   return data.map((item) => {
-    const key = item && [item.bookingId, item.kind].join("/");
+    const terminal = item?.kind === "terminal";
+    const key = terminal ? "terminal/" + item.checkoutId : item && [item.bookingId, item.kind].join("/");
     if (!item || typeof item.bookingId !== "string" || !item.bookingId || seen.has(key)
-      || !["balance", "deposit"].includes(item.kind)
+      || !["balance", "deposit", "terminal"].includes(item.kind)
+      || (terminal && (item.method !== "card" || item.evidence !== "verified"
+        || typeof item.checkoutId !== "string" || !item.checkoutId))
       || !["verified", "recorded", "review"].includes(item.evidence)
       || (item.method !== null && !paymentMethodLabel(item.method))
       || (item.day !== null && (typeof item.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(item.day)

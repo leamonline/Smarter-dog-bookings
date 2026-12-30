@@ -17,6 +17,7 @@ cleanup() {
   concurrency_terminate_named_backends sd_deposit_pay sd_deposit_check >/dev/null 2>&1 || true
   concurrency_cleanup_tracked_psql_sessions || true
   sql "begin;
+    delete from public.notification_log where booking_id='$booking';
     delete from public.deposit_payments where booking_id='$booking';
     delete from public.bookings where id='$booking';
     delete from public.booking_visits where human_id='$human';
@@ -39,14 +40,19 @@ sql "begin;
     values('$booking',current_date+14,'10:00','$dog','small','full-groom','Booked','Due at Pick-up',
       true,'SDG-TEST',now()-interval '1 day',
       public.find_or_create_legacy_visit('$human',current_date+14,'deposit-concurrency'));
+  insert into public.notification_log(booking_id,human_id,channel,trigger_type,status,sent_at)
+    values('$booking','$human','whatsapp','reminder','sent',now()-interval '1 hour');
   set local session_replication_role=origin;
   select smarter_dog_private.advance_deposit('$booking','tick');
   commit;" >/dev/null
 trap cleanup EXIT
 
-# A winner holds the booking lock and opens a real pending Square attempt.
-concurrency_start_psql_session sd_deposit_pay "$WORK_DIR/pay" \
-  "begin; select public.prepare_square_deposit_charge('$booking','$customer');
+# Hold the fixture lock until the contender really waits on this transaction.
+race_deposit_deadline() {
+  local winner_sql=$1 contender_sql=$2 name=$3
+  local pay_pid check_pid attempt
+  concurrency_start_psql_session sd_deposit_pay "$WORK_DIR/pay" \
+  "begin; $winner_sql
    do \$barrier\$
    begin
      for attempt in 1..150 loop
@@ -57,36 +63,65 @@ concurrency_start_psql_session sd_deposit_pay "$WORK_DIR/pay" \
        end if;
        perform pg_sleep(0.05);
      end loop;
-     raise exception 'final check never blocked on the payment transaction';
+     raise exception 'deadline contender never blocked on the winner';
    end
    \$barrier\$;
    commit;"
-pay_pid=$CONCURRENCY_SESSION_PID
-for attempt in $(seq 1 100); do
-  if [[ "$(sql "select exists(select from public.bookings where id='$booking' for update skip locked)")" == f ]]; then
-    break
-  fi
-  sleep 0.03
-done
-[[ "$(sql "select exists(select from public.bookings where id='$booking' for update skip locked)")" == f ]] ||
-  concurrency_fail "payment did not acquire the fixture lock"
-# The sweep must skip the locked row. A direct final check must wait for
-# the winner then see its newly inserted payment. Roll back test controls.
-concurrency_start_psql_session sd_deposit_check "$WORK_DIR/check" \
-  "begin;
-   update smarter_dog_private.deposit_reminder_control set enabled=true;
-   update smarter_dog_private.deposit_reminders
-      set state='grace',provider_sid='test-deposit-race',delivered_at=now()-interval '7 hours',
-          bank_required=false where booking_id='$booking';
-   select public.run_legacy_deposit_auto_release();
-   select smarter_dog_private.advance_deposit('$booking','tick');
-   select 'result='||b.status||':'||c.state||':'||p.status
-     from public.bookings b join smarter_dog_private.deposit_reminders c on c.booking_id=b.id
-     join public.deposit_payments p on p.booking_id=b.id where b.id='$booking';
-   rollback;"
-check_pid=$CONCURRENCY_SESSION_PID
-concurrency_reap_psql_session "$pay_pid" 15 "prepare payment"
-concurrency_reap_psql_session "$check_pid" 15 "check overdue deposit"
+  pay_pid=$CONCURRENCY_SESSION_PID
+  for attempt in $(seq 1 100); do
+    if [[ "$(sql "select exists(select from public.bookings where id='$booking' for update skip locked)")" == f ]]; then
+      break
+    fi
+    sleep 0.03
+  done
+  [[ "$(sql "select exists(select from public.bookings where id='$booking' for update skip locked)")" == f ]] ||
+    concurrency_fail "winner did not acquire the fixture lock"
+  # The scheduled sweep skips a locked row. Direct checks and callbacks
+  # must wait for its latest state. Always roll back the simulated deadline.
+  concurrency_start_psql_session sd_deposit_check "$WORK_DIR/check" \
+    "begin;
+     update smarter_dog_private.deposit_reminder_control set enabled=true;
+     update smarter_dog_private.deposit_reminders
+        set state='grace',provider_sid='test-deposit-race',delivered_at=now()-interval '7 hours',
+            bank_required=false where booking_id='$booking';
+     select public.run_legacy_deposit_auto_release();
+     $contender_sql
+     select 'result='||b.status||':'||c.state||':'||p.status
+       from public.bookings b join smarter_dog_private.deposit_reminders c on c.booking_id=b.id
+       join public.deposit_payments p on p.booking_id=b.id where b.id='$booking';
+     rollback;"
+  check_pid=$CONCURRENCY_SESSION_PID
+  concurrency_reap_psql_session "$pay_pid" 15 "$name winner"
+  concurrency_reap_psql_session "$check_pid" 15 "$name contender"
+}
+
+race_deposit_deadline \
+  "select public.prepare_square_deposit_charge('$booking','$customer');" \
+  "select smarter_dog_private.advance_deposit('$booking','tick');" \
+  "payment preparation versus deadline"
 grep -qx 'result=Booked:card_wait:pending' "$WORK_DIR/check" ||
   concurrency_fail "overdue release did not protect a racing card attempt"
+# Re-use the persisted pending attempt. The actual attendance RPC holds
+# the booking while cron skips it and the verified callback waits. A replay
+# of either operation must leave one receipt, with the same due time.
+race_deposit_deadline \
+  "select public.mark_reminder_confirmed('$human');" \
+  "select public.settle_square_deposit_charge(id,'test-verified','COMPLETED',1000,'GBP',null)
+     from public.deposit_payments where booking_id='$booking';
+   select public.mark_reminder_confirmed('$human');
+   select public.settle_square_deposit_charge(id,'test-verified','COMPLETED',1000,'GBP',null)
+     from public.deposit_payments where booking_id='$booking';
+   select public.run_legacy_deposit_auto_release();
+   select 'receipts='||count(*) from public.booking_payment_history h
+     join public.bookings b on b.id=h.booking_id
+     join public.deposit_payments p on p.booking_id=b.id
+     join smarter_dog_private.deposit_reminders c on c.booking_id=b.id
+    where b.id='$booking' and h.operation='UPDATE' and h.after_values->>'payment'='Deposit Paid'
+      and b.payment='Deposit Paid' and b.deposit_amount=10 and b.deposit_received_at is not null
+      and p.charge_confirmed_at is not null and p.square_payment_id='test-verified'
+      and extract(epoch from b.deposit_due_by)=(c.obligation->>'due')::numeric;" \
+  "WhatsApp reply versus deadline and callback"
+grep -qx 'result=Reconfirmed:closed:completed' "$WORK_DIR/check" &&
+  grep -qx 'receipts=1' "$WORK_DIR/check" ||
+  concurrency_fail "a racing reply, deadline or callback altered the payment outcome"
 echo "Overdue deposit concurrency passed"

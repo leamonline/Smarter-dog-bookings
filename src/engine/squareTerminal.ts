@@ -5,7 +5,8 @@
 // the `square-terminal` Edge Function instead of writing the booking from the
 // browser. The server settles the booking (Paid in Full, card, the figure
 // Square took, Ready -> Completed) in ONE write once Square says the card went
-// through, whichever of the browser's status read or Square's webhook arrives
+// through for exactly the requested amount. A discrepancy or additional
+// receipt stays on hold for staff review, whichever callback arrives
 // first. The browser only shows the wait and reads the result; Realtime then
 // moves the card to Collected.
 //
@@ -21,6 +22,8 @@ export type TerminalPhase =
   | { kind: "paid" }
   /** Square took the money, but the booking had already been paid another way. */
   | { kind: "paidTwice" }
+  | { kind: "amountMismatch" }
+  | { kind: "reviewRequired" }
   /** Timed out, or no answer for ten minutes; may still complete. Staff check the Terminal and confirm. */
   | { kind: "timedOut"; holdExpiresAt: string | null; expired: boolean }
   /** Not taken (cancelled, declined or refused). The pay buttons return. */
@@ -55,6 +58,7 @@ export type TerminalReply =
     }
   /** Another screen (or this page before a reload) already sent this booking. */
   | { kind: "inProgress" }
+  | { kind: "reviewRequired" }
   /** Refused before anything reached the Terminal (switched off, not ready, already paid…). */
   | { kind: "refused"; message: string }
   /** Offline, timed out or the server failed: the Terminal may or may not have it. */
@@ -65,7 +69,7 @@ type AttemptReply = Extract<TerminalReply, { kind: "attempt" }>;
 /** What the server holds for one booking, when this page does not know. */
 export type TerminalLookup =
   | { kind: "found"; reply: AttemptReply }
-  /** The server never opened a payment, so nothing can have been taken. */
+  /** No record yet. A lost request may still be in flight. */
   | { kind: "none" }
   | { kind: "unknown" };
 
@@ -117,7 +121,11 @@ export function terminalHeadline(attempt: TerminalAttempt): string {
     case "paid":
       return `Paid ${money(attempt.taken ?? attempt.amount)} by card on the Terminal`;
     case "paidTwice":
-      return `The Terminal took ${money(attempt.taken ?? attempt.amount)}, but this booking was already paid. Refund one of them in Square.`;
+      return `The Terminal took ${money(attempt.taken ?? attempt.amount)}, but this booking was already paid. Check both receipts in Needs Attention.`;
+    case "amountMismatch":
+      return `Requested ${money(attempt.amount)} · Card taken ${money(attempt.taken!)}. Review before checkout.`;
+    case "reviewRequired":
+      return "Check the recorded payment in Booking Detail before proceeding.";
     case "timedOut":
       return phase.expired
         ? "We still don't know if the card went through. Check the Terminal."
@@ -144,7 +152,10 @@ export function terminalStripNote(
     case "unknown":
       return { text: "Check the Terminal", check: true };
     case "paidTwice":
-      return { text: "Paid twice: refund one", check: true };
+      return { text: "Check both receipts", check: true };
+    case "amountMismatch":
+    case "reviewRequired":
+      return { text: "Review payment", check: true };
     default:
       return null;
   }
@@ -174,7 +185,7 @@ function stringOrNull(value: unknown): string | null {
 }
 
 function intOrNull(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? Math.round(value) : null;
+  return typeof value === "number" && Number.isSafeInteger(value) ? value : null;
 }
 
 /**
@@ -186,6 +197,8 @@ export function readTerminalReply(status: number | null, body: unknown): Termina
   const checkoutId = stringOrNull(record?.checkoutId);
   const state = stringOrNull(record?.status);
   if (checkoutId && state) {
+    if (state === "COMPLETED" && (status !== 200 || record?.ok !== true ||
+      (record.outcome === "settled" && record.paid === false))) return { kind: "unknown" };
     const rawCancelReason = stringOrNull(record?.cancelReason)?.trim();
     // 200, or 502 when Square refused: either way the server recorded it.
     return {
@@ -199,6 +212,10 @@ export function readTerminalReply(status: number | null, body: unknown): Termina
       expired: record?.expired === true,
       holdExpiresAt: stringOrNull(record?.holdExpiresAt),
     };
+  }
+  if (status === 409 && (record?.code === "terminal_review_required" ||
+    record?.code === "terminal_already_paid" || record?.reason === "this booking is already paid")) {
+    return { kind: "reviewRequired" };
   }
   if (status === 409 && record?.reason === ALREADY_WAITING) return { kind: "inProgress" };
   if (status != null && REFUSAL_STATUSES.has(status)) {
@@ -233,7 +250,7 @@ export function readOpenTerminalAttempts(
 /** What the server made of "Not paid on the Terminal". */
 export type TerminalCheck =
   /** Saved: the pay buttons can come back on every screen. */
-  | { kind: "cleared" }
+  | { kind: "cleared"; checkoutId: string }
   /** Square answered after all, so its answer is shown instead. */
   | { kind: "answered"; reply: AttemptReply }
   /** Not saved, so the database still holds the booking. */
@@ -242,14 +259,14 @@ export type TerminalCheck =
 export function readTerminalCheck(status: number | null, body: unknown): TerminalCheck {
   const record = body && typeof body === "object" ? (body as Record<string, unknown>) : null;
   if (status !== 200 || record?.ok !== true) return { kind: "failed" };
-  if (record.cleared === true) return { kind: "cleared" };
+  if (record.cleared === true && record.status !== "COMPLETED" && typeof record.checkoutId === "string") {
+    return { kind: "cleared", checkoutId: record.checkoutId };
+  }
   const reply = readTerminalReply(200, record);
   return reply.kind === "attempt" ? { kind: "answered", reply } : { kind: "failed" };
 }
 
 export const TERMINAL_CHECKED = "Terminal checked. You can take the payment now.";
-
-export const NEVER_SENT = "It didn't reach the Terminal. Nothing was taken.";
 
 /**
  * A refusal to read or cancel a payment that was already sent says nothing
@@ -279,7 +296,10 @@ export function applyTerminalReply(
   reply: TerminalReply,
   nowMs: number = Date.now(),
 ): TerminalAttempt {
+  if (["paid", "paidTwice", "amountMismatch", "reviewRequired"].includes(attempt.phase.kind)) return attempt;
   switch (reply.kind) {
+    case "reviewRequired":
+      return { ...attempt, phase: { kind: "reviewRequired" } };
     case "refused":
       return { ...attempt, phase: { kind: "notTaken", reason: reply.message } };
     case "inProgress":
@@ -298,7 +318,12 @@ export function applyTerminalReply(
       const holdExpiresAt = reply.holdExpiresAt ?? null;
       switch (reply.status) {
         case "COMPLETED":
-          return { ...next, phase: { kind: reply.outcome === "already_paid" ? "paidTwice" : "paid" } };
+          if (!reply.takenPence || reply.takenPence < 0) return { ...next, phase: { kind: "unknown" } };
+          if (reply.outcome === "already_paid") return { ...next, phase: { kind: "paidTwice" } };
+          if (reply.outcome === "amount_mismatch" || reply.takenPence !== toPence(next.amount)) {
+            return { ...next, phase: { kind: "amountMismatch" } };
+          }
+          return { ...next, phase: { kind: reply.outcome === "settled" ? "paid" : "unknown" } };
         case "CANCELED":
           if ((reply.cancelReason ?? "").trim().toUpperCase() === "TIMED_OUT") {
             return { ...next, phase: { kind: "timedOut", holdExpiresAt, expired: false } };

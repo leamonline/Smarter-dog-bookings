@@ -135,7 +135,7 @@ Deno.test("a refund Square completes for less than the deposit is passed on with
   assertEquals(sentAmount, 400);
 });
 
-Deno.test("a signed terminal.checkout.updated settles the staff card payment by its reference", async () => {
+Deno.test("a signed Terminal event and its retry send the verified amount for staff review", async () => {
   const attempt = "22222222-2222-4222-8222-222222222222";
   const body = JSON.stringify({
     type: "terminal.checkout.updated",
@@ -162,7 +162,7 @@ Deno.test("a signed terminal.checkout.updated settles the staff card payment by 
       rpc: (fn, args) => {
         if (fn === "record_square_terminal_checkout") {
           seen.push(args);
-          return Promise.resolve({ data: { found: true, status: "COMPLETED", outcome: "settled" }, error: null });
+          return Promise.resolve({ data: { found: true, status: "COMPLETED", outcome: "amount_mismatch" }, error: null });
         }
         return Promise.resolve({ data: null, error: { message: "unexpected" } });
       },
@@ -181,6 +181,20 @@ Deno.test("a signed terminal.checkout.updated settles the staff card payment by 
   assertEquals(seen[0].p_status, "COMPLETED");
   assertEquals(seen[0].p_square_payment_id, "pay_1");
   assertEquals(seen[0].p_taken_pence, 4610);
+  const replay = await createSquareDepositWebhookHandler(deps)(post(body, signature));
+  assertEquals(replay.status, 200);
+  assertEquals(seen, [seen[0], seen[0]]);
+  // The same linked Payment wins over a delayed cancellation with a payment ID.
+  const stale = body.replace("COMPLETED", "CANCELED");
+  const staleSignature = await computeSquareSignature(KEY, URL, stale);
+  const unverified = await createSquareDepositWebhookHandler({
+    ...deps, fetchImpl: () => Promise.resolve(new Response(null, { status: 503 })),
+  })(post(stale, staleSignature));
+  assertEquals(unverified.status, 503);
+  assertEquals(seen.length, 2);
+  const delayed = await createSquareDepositWebhookHandler(deps)(post(stale, staleSignature));
+  assertEquals(delayed.status, 200);
+  assertEquals(seen[2], seen[0]);
 });
 
 Deno.test("a terminal checkout that is not ours is acknowledged and ignored", async () => {

@@ -32,9 +32,9 @@ export function ReceiptSummary({ start, end = start, bookingsByDate, nameFor }) 
           {rows.map((row) => {
             const booking = bookings.get(row.bookingId);
             return (
-              <li className="flex flex-wrap justify-between gap-2 py-2" key={row.bookingId + row.kind}>
-                <span>{row.day ?? "Date unknown"} · {booking && nameFor ? nameFor(booking) : "Booking " + row.bookingId.slice(0, 8)} · {row.kind}</span>
-                <span className="tabular-nums">{row.amount == null ? "Amount unknown" : money(row.amount)} · {paymentMethodLabel(row.method) || "Method unknown"} · {row.evidence === "verified" ? "Square matched" : row.evidence === "review" ? "Check receipt" : "Staff record"}</span>
+              <li className="flex flex-wrap justify-between gap-2 py-2" key={row.kind === "terminal" ? row.checkoutId : row.bookingId + row.kind}>
+                <span>{row.day ?? "Date unknown"} · {booking && nameFor ? nameFor(booking) : "Booking " + row.bookingId.slice(0, 8)} · {row.kind === "terminal" ? "Terminal receipt" : row.kind}</span>
+                <span className="tabular-nums">{row.amount == null ? "Amount unknown" : money(row.amount)} · {paymentMethodLabel(row.method) || "Method unknown"} · {row.kind === "terminal" ? "Square confirmed · check payment history" : row.evidence === "verified" ? "Square matched" : row.evidence === "review" ? "Check receipt" : "Staff record"}</span>
               </li>
             );
           })}

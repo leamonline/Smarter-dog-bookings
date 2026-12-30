@@ -43,11 +43,22 @@ The staff-only `staff_checkout_receipts` read accepts one to seven inclusive Lon
 - For card deposits, a new `deposit_payments.charge_confirmed_at` remains fixed through carry and replay. Older carried payments need a matching original booking. The stored payment identity moves with the credit. A copied emergency replacement is not a second receipt. Unrecorded, deleted or refunded booking history cannot be reconstructed from this report.
 - The existing internal notification payload includes the new tender category. The send functions do not use it to decide whom to contact or what to say. Combined staff moves keep the same revision guard and notification command.
 
+### Terminal reviews in the #1645 candidate
+
+See [the staff procedure](square-terminal.md#when-a-receipt-needs-review) and [implementation plan](plans/active/2026-12-29-terminal-exceptions.md). The ordinary matched balance and ambiguous historical rows above are distinct from a verified exception.
+
+- A verified exception carries its own `checkoutId` and `kind = terminal`. Use the actual card amount and the date first recorded by the server. The report does not add the requested amount. A decision made tomorrow cannot re-date today's payment.
+- £47 cash followed by £47 on the reader means £94 gross, with £47 under each method. It creates one urgent staff case. Keep refunded amounts and evidence separate. A review never issues or implies a refund.
+- £46 taken against £47 counts as £46 gross before and after review. Accepting £46 writes the booking payment once. ADR 011 records this state change. The staff review history records the receipt and decision even when the booking itself has not changed.
+- The all-appointments query shows unresolved cases first, with two-payment cases prioritised. A booking-specific lookup also returns resolved decisions. A failed lookup must not be interpreted as an empty queue.
+
+For [#1642](https://github.com/leamonline/Smarter-dog-bookings/issues/1642), the receipt and ADR 011 snapshots are accounting evidence. The staff note in `smarter_dog_private.terminal_exceptions` sits beside the decision and the receipt reference. Treat the row as mixed evidence requiring review. `reviewed_at` is the decision time. It cannot establish that a subsequently reopened dispute is closed. This change schedules no deletion and applies no blanket expiry to financial records.
+
 ### Pending card review
 
 [Draft #1683](https://github.com/leamonline/Smarter-dog-bookings/pull/1683) owns the overdue booking hold in #1652. It is a separate release dependency. Its **review threshold** is the first overdue check at or after the original deposit deadline. The proposed job runs every minute. Staff check the original attempt, keep the slot and avoid a second charge. Time alone never establishes failure or expiry.
 
-Only a confirmed outcome changes payment status. After a definitive failure, re-evaluate the unpaid policy. A provider expiry needs definitive evidence of non-payment. Unrecognised replies remain unresolved. The six-hour period in that draft starts on confirmed reminder delivery for a definitely unpaid booking. It is independent of card review. An earlier appointment or unconfirmed reminder requires immediate referral to Sam or Leam. Reconcile #1626 with #1683 and re-run both sets of tests together before release.
+A WhatsApp attendance reply may move Booked to Reconfirmed. Both retain the same deposit requirement and deadline. A repeated reply cannot create a receipt or waiver. Only a confirmed payment outcome changes payment status. After a definitive failure, re-evaluate the unpaid policy. A provider expiry needs definitive evidence of non-payment. Unrecognised replies remain unresolved. The six-hour period in that draft starts on confirmed reminder delivery for a definitely unpaid booking. It is independent of card review. An earlier appointment or unconfirmed reminder requires immediate referral to Sam or Leam. Reconcile #1626 with #1683 and re-run both sets of tests together before release.
 
 ## Inspect and recover in booking details
 

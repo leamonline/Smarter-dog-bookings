@@ -130,7 +130,7 @@ struct StaffTodayView: View {
             if case .loaded(let snapshot) = model.state,
                let id = selectedCollectedID,
                let item = snapshot.collectedRows.first(where: { $0.id == id }) {
-                StaffCollectedDetail(item: item, detentHeight: sheetDetentHeight) {
+                StaffCollectedDetail(item: item, model: model, detentHeight: sheetDetentHeight) {
                     selectedCollectedID = nil
                 }
             }
@@ -173,14 +173,17 @@ struct StaffTodayView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task { await model.load() }
-                if model.usesTerminal { Task { await model.refreshTerminal() } }
+                Task { await model.refreshTerminal() }
             }
         }
-        // The timing lines move on with the clock without another read.
+        // A late card or mismatch may leave the booking untouched. A bookings
+        // subscription alone cannot surface those changes.
         .task(id: model.date) {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
+                guard !Task.isCancelled else { return }
                 model.tick()
+                if scenePhase == .active { await model.refreshReviews() }
             }
         }
         // Present the collection prompt immediately when no detail sheet is up;
@@ -373,6 +376,15 @@ struct StaffTodayView: View {
 
     @ViewBuilder
     private var content: some View {
+        if model.reviewListUnavailable {
+            ErrorNote(message: "Terminal reviews unavailable. Refresh before taking payment.")
+        }
+        if !model.pendingReviews.isEmpty {
+            SectionLabel(text: "Needs attention · All dates")
+            ForEach(model.pendingReviews) { item in
+                StaffReviewCard(item: item, model: model)
+            }
+        }
         switch model.state {
         case .loading:
             ProgressView()
@@ -395,7 +407,7 @@ struct StaffTodayView: View {
                 StaffListSection(title: "Dogs", trailing: toGoText(snapshot)) {
                     ForEach(Array(snapshot.rows.enumerated()), id: \.element.id) { index, row in
                         if index > 0 { StaffListDivider() }
-                        dogRow(row)
+                        dogRow(model.displayRow(row))
                     }
                 }
             }
@@ -1380,8 +1392,15 @@ struct StaffRowDetail: View {
 
     @ViewBuilder
     private var actionsSection: some View {
+        if model.canWrite && (row.stage == .ready || row.stage == .collected) {
+            StaffTerminalHistory(bookingId: row.id, checkAttempt: showsCheckout && row.amountDue > 0, model: model)
+        }
         if showsCheckout {
-            checkoutSection
+            if model.canOfferPayment(row.id) || (row.amountDue == 0 && model.handoverAllowed(row.id)) {
+                checkoutSection
+            } else if let attempt = terminalAttempt, model.terminalHistory[row.id]?.isEmpty == true {
+                terminalPanel(attempt)
+            }
         } else if !actions.isEmpty {
             VStack(alignment: .leading, spacing: AppSpace.s1) {
                 SectionLabel(text: "Next step")
@@ -1395,6 +1414,15 @@ struct StaffRowDetail: View {
                 .foregroundStyle(AppColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private func terminalPanel(_ attempt: StaffTerminalAttempt) -> some View {
+        StaffTerminalPanel(
+            attempt: attempt,
+            onCancel: { Task { await model.cancelTerminal(bookingId: row.id) } },
+            onCheckAgain: { Task { await model.checkTerminalAgain(bookingId: row.id) } },
+            onConfirmNotPaid: { Task { await model.confirmTerminalChecked(bookingId: row.id) } }
+        )
     }
 
     private var checkoutSection: some View {
@@ -1440,15 +1468,7 @@ struct StaffRowDetail: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppColor.success)
             }
-            if let attempt = terminalAttempt {
-                StaffTerminalPanel(
-                    attempt: attempt,
-                    onCancel: { Task { await model.cancelTerminal(bookingId: row.id) } },
-                    onCheckAgain: { Task { await model.checkTerminalAgain(bookingId: row.id) } },
-                    onConfirmNotPaid: { Task { await model.confirmTerminalChecked(bookingId: row.id) } },
-                    onPayAnotherWay: { model.dismissTerminal(bookingId: row.id) }
-                )
-            }
+            if let attempt = terminalAttempt { terminalPanel(attempt) }
             if terminalAttempt?.isOpen != true, checkoutStep == .adjust, row.amountDue > 0 {
                 StaffCheckoutAmountEditor(
                     text: $amountText,
@@ -1650,19 +1670,110 @@ struct StaffRowDetail: View {
     }
 }
 
+/// The detail pane is shared by Today and Diary. Require a fresh read when
+/// opening a booking, including a collected visit or a cached Diary week.
+private struct StaffTerminalHistory: View {
+    let bookingId: String
+    let checkAttempt: Bool
+    let model: StaffTodayModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpace.s1) {
+            if model.historyUnavailable.contains(bookingId) {
+                ErrorNote(message: "Cannot check the Terminal. Do not take another payment.")
+                Button("Check again") {
+                    Task { await model.readTerminalHistory(bookingId, checkAttempt: checkAttempt) }
+                }
+            } else if model.terminalHistory[bookingId] == nil {
+                ProgressView("Checking Terminal receipts…")
+            }
+            ForEach(model.terminalHistory[bookingId] ?? []) { item in
+                StaffReviewCard(item: item, model: model)
+            }
+        }
+        .task(id: bookingId) {
+            await model.readTerminalHistory(bookingId, checkAttempt: checkAttempt)
+        }
+    }
+}
+
+private struct StaffReviewCard: View {
+    let item: StaffTerminalException
+    let model: StaffTodayModel
+    @State private var note = ""
+    @State private var confirming = false
+    @State private var unconfirmed = false
+
+    private var title: String {
+        if item.reviewed { return item.kind == .alreadyPaid ? "Receipts reconciled" : "Actual amount accepted" }
+        return item.kind == .alreadyPaid ? "Urgent · Two payments" : "Review card payment"
+    }
+
+    private func londonTime(_ value: String) -> String {
+        guard let date = StaffTerminal.parseISO8601(value) else { return "Time unknown" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.timeZone = StaffDayStack.london
+        formatter.dateFormat = "d MMM yyyy, HH:mm"
+        return formatter.string(from: date)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpace.s1) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(item.reviewed ? AppColor.textPrimary : AppColor.destructive)
+            Text("Appointment · \(item.bookingDate) · \(item.slot) · \(item.bookingId.prefix(8))")
+                .font(.footnote)
+            Text("Requested \(item.requested) · Card taken \(item.taken)")
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+            Text("Terminal · \(londonTime(item.receivedAt))").font(.footnote)
+            if item.kind == .alreadyPaid {
+                Text("Other receipt · \(item.other)").font(.subheadline.monospacedDigit())
+            }
+            if let reviewedAt = item.reviewedAt, item.reviewed {
+                Text("\(item.reviewedByName ?? "Staff") · \(londonTime(reviewedAt))").font(.footnote)
+                if let reason = item.reason { Text(reason).font(.subheadline) }
+            } else {
+                Text(item.kind == .alreadyPaid
+                     ? "Check both receipts and agree the outcome with Sam or Leam. No refund is issued here."
+                     : "Check Square and agree the difference before accepting this amount. Do not charge again.")
+                    .font(.subheadline)
+                TextField("What did you check? Omit personal and card details.", text: $note, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                if unconfirmed { ErrorNote(message: "Review unconfirmed. Check the receipt before trying again.") }
+                Button(item.action) { confirming = true }
+                    .disabled(StaffTerminalException.validNote(note) == nil || model.isBusy(item.bookingId))
+                    .frame(minHeight: 44)
+                    .confirmationDialog(item.action, isPresented: $confirming, titleVisibility: .visible) {
+                        Button("Confirm review") {
+                            Task {
+                                unconfirmed = !(await model.resolveReview(item, note: note))
+                            }
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("This records your decision and note. No charge or refund will be made.")
+                    }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface()
+    }
+}
+
 /// What staff see while a card payment is on the counter Terminal, and how it ended.
 private struct StaffTerminalPanel: View {
     let attempt: StaffTerminalAttempt
     let onCancel: () -> Void
     let onCheckAgain: () -> Void
     let onConfirmNotPaid: () -> Void
-    let onPayAnotherWay: () -> Void
     @State private var elapsedFor: String?
 
     private var tint: Color {
         switch attempt.phase {
         case .paid: AppColor.success
-        case .paidTwice: AppColor.destructive
+        case .paidTwice, .amountMismatch: AppColor.destructive
         default: AppColor.textPrimary
         }
     }
@@ -1715,7 +1826,6 @@ private struct StaffTerminalPanel: View {
             case .unknown:
                 quietButton("Check again", action: onCheckAgain)
                 quietButton("Cancel card payment", action: onCancel)
-                quietButton("Take payment another way", action: onPayAnotherWay)
             default:
                 EmptyView()
             }
@@ -1915,6 +2025,7 @@ private struct StaffCollectedRowView: View {
 /// or reopening a visit happens on the website.
 private struct StaffCollectedDetail: View {
     let item: StaffCollectedRow
+    let model: StaffTodayModel
     let detentHeight: CGFloat?
     let onClose: () -> Void
 
@@ -1974,6 +2085,10 @@ private struct StaffCollectedDetail: View {
                             .font(.footnote)
                             .foregroundStyle(AppColor.textSecondary)
                     }
+                }
+
+                if model.canWrite {
+                    StaffTerminalHistory(bookingId: item.id, checkAttempt: false, model: model)
                 }
 
                 if !item.booking.ownerName.isEmpty {

@@ -44,7 +44,7 @@ function actorLabel(event) {
   return event.actor_role === "service_role" ? "System service" : "Database action";
 }
 
-export function PaymentHistoryPanel({ bookingId, currentPrice, onRestored }) {
+export function PaymentHistoryPanel({ bookingId, currentPrice, onRestored, protectedReceipt = false }) {
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [reason, setReason] = useState("");
@@ -60,7 +60,7 @@ export function PaymentHistoryPanel({ bookingId, currentPrice, onRestored }) {
 
   const submitRestore = async (event) => {
     event.preventDefault();
-    if (!selected || latestId == null || !reason.trim()) return;
+    if (protectedReceipt || !selected || latestId == null || !reason.trim()) return;
     setRestoring(true);
     setRestoreError(null);
     try {
@@ -96,6 +96,7 @@ export function PaymentHistoryPanel({ bookingId, currentPrice, onRestored }) {
             <p className="mb-1 text-xs font-semibold text-slate-700">Current appointment price £{currentPrice}</p>
           )}
           <p className="mb-3 text-caption leading-4 text-slate-500">
+            {protectedReceipt && "Terminal receipts are listed above. Saved booking values below are snapshots, not additional payments. "}
             History shows saved values. Earlier payments may include
             the deposit. Check the receipts before adding amounts. Price and deposit method
             are outside the history and cannot be restored here.
@@ -116,7 +117,7 @@ export function PaymentHistoryPanel({ bookingId, currentPrice, onRestored }) {
               {history.events.map((item) => {
                 const changes = changesFor(item);
                 const snapshot = item.after_values ?? item.before_values;
-                const canRestore = item.operation === "UPDATE" && item.before_values;
+                const canRestore = !protectedReceipt && item.operation === "UPDATE" && item.before_values;
                 return (
                   <li key={item.id} className="rounded-tile border border-slate-200 bg-white p-3 text-xs">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -148,7 +149,7 @@ export function PaymentHistoryPanel({ bookingId, currentPrice, onRestored }) {
                       </dl>
                     )}
                     {item.reason && <p className="mt-2 rounded-lg bg-sky-50 px-2 py-1.5 text-sky-900"><span className="font-bold">Reason:</span> {item.reason}</p>}
-                    {selectedId === item.id && (
+                    {canRestore && selectedId === item.id && (
                       <form onSubmit={submitRestore} className="mt-3 rounded-lg bg-feedback-warning-tint p-3">
                         <p className="font-bold text-feedback-warning-ink">Restore the values from before this change?</p>
                         <p className="mt-1 leading-4 text-feedback-warning-ink">This corrects the booking record. It does not charge or refund anyone.</p>

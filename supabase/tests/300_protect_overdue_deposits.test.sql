@@ -35,7 +35,7 @@ insert into public.staff_profiles(user_id,role,display_name) values(pg_temp.fixt
 insert into public.humans(id,name,surname,phone,customer_user_id,sms_opted_out)
 values(pg_temp.fixture(50),'Synthetic','Deposit','07700'||'900300',pg_temp.fixture(71),false);
 insert into public.dogs(id,human_id,name,size)
-select pg_temp.fixture(100+n),pg_temp.fixture(50),'Synthetic '||n,'small' from generate_series(1,17) n;
+select pg_temp.fixture(100+n),pg_temp.fixture(50),'Synthetic '||n,'small' from generate_series(1,28) n;
 -- One real legacy visit per obligation except the paid sibling in row 2.
 insert into public.bookings(id,booking_date,slot,dog_id,size,service,status,payment,deposit_required,
                           deposit_reference,deposit_due_by,visit_id)
@@ -184,9 +184,97 @@ select ok((select initial_checked_by=pg_temp.fixture(72) and final_checked_by=pg
 select is((select count(*)::int from public.salon_todos where id=pg_temp.case_id(16)),0,
   'a resolved task is removed');
 
+update public.salon_config set settings=settings-'depositBank';
+
+-- #1645 R1. The WhatsApp reply RPC stamps all of this customer's eligible
+-- reminders. Pair an eligible booking with a control on the same day for
+-- each of unpaid, paid, waived and no deposit. Use real legacy visits.
+set local session_replication_role=replica;
+insert into public.bookings(id,booking_date,slot,dog_id,size,service,status,payment,
+                          deposit_required,deposit_reference,deposit_due_by,deposit_amount,deposit_received_at,visit_id)
+select pg_temp.fixture(n),day,'09:00',pg_temp.fixture(100+n),'small','full-groom','Booked',
+       case when n in (20,21) then 'Deposit Paid' else 'Due at Pick-up' end,
+       n not in (24,25),
+       case when n not in (24,25) then 'SDG-TEST' end,
+       case when n not in (24,25) then now()-interval '1 day' end,
+       case when n not in (24,25) then 10 end,
+       case when n in (20,21) then now()-interval '2 days' end,
+       public.find_or_create_legacy_visit(pg_temp.fixture(50),day,'reply-'||n)
+from generate_series(18,28) n
+cross join lateral (select date_trunc('week',current_date)::date+140+7*((n-18)/2) as day) dates;
+insert into public.deposit_payments(booking_id,original_booking_id,human_id,amount_pence,currency,status,idempotency_key)
+select pg_temp.fixture(n),pg_temp.fixture(n),pg_temp.fixture(50),1000,'GBP','waived','reply-waiver-'||n
+from generate_series(22,23) n;
+insert into public.notification_log(booking_id,human_id,channel,trigger_type,status,sent_at)
+select pg_temp.fixture(n),pg_temp.fixture(50),'whatsapp','reminder','sent',now()-interval '1 hour'
+from unnest(array[18,20,22,24,26]) n;
+set local session_replication_role=origin;
+
+create temp table reply_controls as
+select n,b.id,b.deposit_required,b.deposit_due_by,b.deposit_reference,public.booking_payment_snapshot(b) as snapshot
+from generate_series(18,25) n join public.bookings b on b.id=pg_temp.fixture(n);
+select is((select count(*)::int from public.mark_reminder_confirmed(pg_temp.fixture(50))),5,
+  'the WhatsApp attendance RPC stamps only sent reminders');
+select is((select count(*)::int from public.mark_reminder_confirmed(pg_temp.fixture(50))),0,
+  'the same reply is inert when replayed');
+select is((select count(*)::int from reply_controls c join public.bookings b on b.id=c.id
+  where b.status=case when c.n%2=0 then 'Reconfirmed' else 'Booked' end
+    and (b.deposit_required,b.deposit_due_by,b.deposit_reference,public.booking_payment_snapshot(b))
+      is not distinct from (c.deposit_required,c.deposit_due_by,c.deposit_reference,c.snapshot)),8,
+  'replies preserve all eight obligations, due times and receipt snapshots');
+select is((select count(*)::int from public.booking_payment_history h join reply_controls c on c.id=h.booking_id),
+  0,'an attendance reply creates no payment history');
+select is((select array_agg(c.n order by c.n) from public.deposit_payments p join reply_controls c on c.id=p.booking_id
+           where p.status='waived'),array[22,23],'only the original waivers exist');
+select is((select count(*)::int from public.deposit_payments p join reply_controls c on c.id=p.booking_id),2,
+  'no charge was opened by the reply');
+select public.run_legacy_deposit_auto_release();
+select ok(pg_temp.state(18)='queued' and pg_temp.state(19)='queued',
+  'both unpaid rows enter the same overdue path');
+select is((select count(*)::int from generate_series(20,25) n where pg_temp.case_id(n) is not null),0,
+  'paid, waived and no-deposit controls stay exempt with or without a reply');
+
+-- Reply before the deadline, after the deadline and after the callback.
+select pg_temp.deliver(n) from unnest(array[18,19,26,27,28]) n;
+select public.prepare_square_deposit_charge(pg_temp.fixture(n),pg_temp.fixture(71)) from generate_series(26,28) n;
+update smarter_dog_private.deposit_reminders set delivered_at=now()-interval '7 hours'
+  where booking_id in (select pg_temp.fixture(n) from unnest(array[18,19,26,27,28]) n);
+select public.run_legacy_deposit_auto_release();
+select is((select count(*)::int from public.bookings where id in (pg_temp.fixture(18),pg_temp.fixture(19))
+  and status='Cancelled' and cancellation_cause='system' and deposit_received_at is null),2,
+  'the same verified grace deadline releases both unpaid bookings');
+select is((select count(*)::int from public.bookings b join public.deposit_payments p on p.booking_id=b.id
+  join smarter_dog_private.deposit_reminders c on c.booking_id=b.id
+  where b.id in (pg_temp.fixture(26),pg_temp.fixture(27),pg_temp.fixture(28))
+    and b.status in ('Booked','Reconfirmed') and p.status='pending' and c.state='card_wait'),3,
+  'expiry protects every pending attempt regardless of attendance');
+select public.settle_square_deposit_charge(id,'reply-'||booking_id,'COMPLETED',1000,'GBP',null)
+  from public.deposit_payments where booking_id in (pg_temp.fixture(26),pg_temp.fixture(27));
+insert into public.notification_log(booking_id,human_id,channel,trigger_type,status,sent_at)
+select pg_temp.fixture(n),pg_temp.fixture(50),'whatsapp','reminder','sent',now()-interval '1 hour'
+  from unnest(array[19,27,28]) n;
+select is((select count(*)::int from public.mark_reminder_confirmed(pg_temp.fixture(50))),2,
+  'late replies stamp paid and pending rows without reviving a released slot');
+select public.settle_square_deposit_charge(id,'reply-'||booking_id,'COMPLETED',1000,'GBP',null)
+  from public.deposit_payments where booking_id in (pg_temp.fixture(26),pg_temp.fixture(27));
+select public.settle_square_deposit_charge(id,null,'FAILED',null,null,'declined')
+  from public.deposit_payments where booking_id=pg_temp.fixture(28);
+select public.run_legacy_deposit_auto_release();
+select is((select count(*)::int from public.bookings b join public.deposit_payments p on p.booking_id=b.id
+  where b.id in (pg_temp.fixture(26),pg_temp.fixture(27))
+    and b.status='Reconfirmed' and b.payment='Deposit Paid' and b.deposit_amount=10
+    and b.deposit_received_at is not null and p.status='completed' and p.charge_confirmed_at is not null
+    and (select count(*) from public.booking_payment_history h where h.booking_id=b.id)=1),2,
+  'both callback orders, including replay, leave one payment and one recorded transition per booking');
+select is(pg_temp.state(28),'grace','a definitive failure restores the original grace clock');
+select public.run_legacy_deposit_auto_release();
+select ok((select status='Cancelled' and cancellation_cause='system' from public.bookings where id=pg_temp.fixture(28))
+  and pg_temp.state(28)='released','the final recheck releases only the definitely unpaid reconfirmed slot');
+select is((select status from public.bookings where id=pg_temp.fixture(19)),'Cancelled',
+  'the late reply cannot undo an earlier release');
+
 -- Make both cases independently actionable BEFORE the simulated cut-over.
 -- A failed precondition must not accidentally make this test green.
-update public.salon_config set settings=settings-'depositBank';
 select ok(pg_temp.event(15,'preview') ? 'phone','otherwise eligible action is available before activation');
 select pg_temp.deliver(17);
 update smarter_dog_private.deposit_reminders set delivered_at=clock_timestamp()-interval '7 hours'

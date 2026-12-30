@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(44);
+select plan(61);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -53,6 +53,9 @@ reset role;
 select throws_ok($$select public.begin_square_terminal_checkout(
   '29600000-0000-4000-8000-000000000032', 4200, 'dev', null)$$, 'P0001', null,
   'and so is sending the card again');
+select is(public.confirm_square_terminal_checked((select id from old_attempt), '29600000-0000-4000-8000-000000000001'),
+  'unverified', 'an old pending attempt without a provider ID cannot be cleared');
+select public.record_square_terminal_checkout((select id from old_attempt), 'sq_old_att', 'CANCELED', '', null, 'cancelled: TIMED_OUT');
 select is(public.confirm_square_terminal_checked((select id from old_attempt), '29600000-0000-4000-8000-000000000001'),
   'checked', 'staff confirm it was not paid on the Terminal');
 select is(public.confirm_square_terminal_checked((select id from old_attempt), null),
@@ -165,7 +168,9 @@ update public.square_terminal_checkouts set created_at = now() - interval '11 mi
   where id = (select id from timed_out_old);
 select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000034')$$, 'P0001', null,
   'cash is refused after a TIMED_OUT attempt passes ten minutes unconfirmed');
-select is(public.confirm_square_terminal_checked((select id from timed_out_old), null), 'checked', 'staff confirm the timed-out one');
+select is(public.confirm_square_terminal_checked((select id from timed_out_old), null), 'unverified',
+  'a timeout needs a staff actor');
+select is(public.confirm_square_terminal_checked((select id from timed_out_old), '29600000-0000-4000-8000-000000000001'), 'checked', 'staff confirm the timed-out one');
 select lives_ok($$execute take_cash('29600000-0000-4000-8000-000000000034')$$,
   'cash succeeds once staff confirm a TIMED_OUT attempt');
 select is((public.record_square_terminal_checkout(
@@ -176,6 +181,56 @@ select results_eq(
   $$values ('Paid in Full'::text, 'cash'::text, 47::numeric, 'Completed'::text)$$,
   'booking row keeps the cash payment');
 
+-- Reverse order. An older cash screen cannot win after the card succeeded,
+-- even when it writes the same paid flag or tries to undo the handover.
+select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000033')$$,'P0001',null,
+  'card first blocks the stale same-status cash write');
+select throws_ok($$update public.bookings set payment='Due at Pick-up', paid_amount=null,
+  payment_method=null,status='Ready for collection' where id='29600000-0000-4000-8000-000000000033'$$,
+  'P0001',null,'Undo cannot hide a verified payment');
+select results_eq(
+  $$select payment_method,paid_amount from public.bookings where id='29600000-0000-4000-8000-000000000033'$$,
+  $$values ('card'::text,48::numeric)$$,'the verified card receipt survives both stale writes');
+select is(public.record_square_terminal_checkout(
+  (select id from timed_out_old),'sq_to_old','COMPLETED','pay_to_old',4700,'')->>'outcome',
+  'already_paid','duplicate late webhook preserves both payments');
+select is(public.record_square_terminal_checkout(
+  (select id from timed_out_old),'sq_to_old','CANCELED','',null,'cancelled: TIMED_OUT')->>'status',
+  'COMPLETED','a stale poll cannot reverse money received');
+grant select on timed_out_old to authenticated;
+set local role authenticated;
+select is((select count(*) from jsonb_array_elements(public.staff_terminal_exceptions()) x
+  where x->>'checkoutId'=(select id::text from timed_out_old) and x->>'kind'='already_paid'
+    and x->>'bookingId'='29600000-0000-4000-8000-000000000034'
+    and x->>'bookingDate'=current_date::text and x->>'slot'='11:00'
+    and (x->>'otherPence')::int=4700 and x->>'otherMethod'='cash' and (x->>'takenPence')::int=4700
+    and x->>'reviewedAt' is null),1::bigint,'one urgent appointment survives reload with both tenders');
+create temp view duplicate_receipts as select x from jsonb_array_elements(public.staff_checkout_receipts(
+  (now() at time zone 'Europe/London')::date,(now() at time zone 'Europe/London')::date)) x
+  where x->>'bookingId'='29600000-0000-4000-8000-000000000034';
+select results_eq($$select x->>'kind',x->>'method',(x->>'amount')::numeric,x->>'evidence'
+  from duplicate_receipts order by x->>'kind'$$,
+  $$values ('balance'::text,'cash'::text,47::numeric,'recorded'::text),('terminal','card',47,'verified')$$,
+  'cash and card both reach the till exactly once while the case is open');
+select throws_ok($$select public.resolve_terminal_exception((select id from timed_out_old),
+  'accepted_actual','Incorrect decision')$$,'22023',null,'another charge cannot replace cash');
+create temp table decision as select public.resolve_terminal_exception((select id from timed_out_old),
+  'reconciled','Checked both receipts and recorded the outcome') as result;
+select is(public.resolve_terminal_exception((select id from timed_out_old),'reconciled',
+  'Checked both receipts and recorded the outcome'),(select result from decision),
+  'a lost acknowledgement is safely repeatable');
+select is((select count(*) from jsonb_array_elements(public.staff_terminal_exceptions()) x
+  where x->>'checkoutId'=(select id::text from timed_out_old)),0::bigint,'only an explicit resolution closes the case');
+select ok((select x->>'outcome'='reconciled' and x->>'reviewedAt' is not null
+  and x->>'reviewedBy'='29600000-0000-4000-8000-000000000001'
+  from jsonb_array_elements(public.staff_terminal_exceptions('29600000-0000-4000-8000-000000000034')) x),
+  'the resolved case is retained against the booking');
+select is((select sum((x->>'amount')::numeric) from duplicate_receipts),94::numeric,
+  'recording a resolution neither refunds nor recharges');
+select is((select count(*) from public.booking_payment_history where booking_id='29600000-0000-4000-8000-000000000034'
+  and operation='UPDATE'),1::bigint,'cash is still the only write to the booking payment');
+reset role;
+
 -- Aged IN_PROGRESS (>10 min) auto-expires to FAILED with expired: prefix on next begin,
 -- preserving any prior diagnostic error and resisting non-COMPLETED downgrades.
 create temp table aged_with_error as
@@ -185,7 +240,10 @@ select public.record_square_terminal_checkout(
   (select id from aged_with_error), 'sq_age_err', 'IN_PROGRESS', '', null, 'square_unreachable');
 update public.square_terminal_checkouts set created_at = now() - interval '11 minutes'
   where id = (select id from aged_with_error);
-select public.confirm_square_terminal_checked((select id from aged_with_error), null);
+select is(public.confirm_square_terminal_checked((select id from aged_with_error), '29600000-0000-4000-8000-000000000001'),
+  'unverified', 'time alone cannot release an in-progress Terminal payment (aged_with_error)');
+-- Simulate a historical staff check to retain coverage of late receipts on legacy rows.
+update public.square_terminal_checkouts set staff_checked_at = now() where id = (select id from aged_with_error);
 select public.begin_square_terminal_checkout('29600000-0000-4000-8000-000000000035', 4600, 'dev', null);
 
 create temp table aged_empty_error as
@@ -195,7 +253,10 @@ select public.record_square_terminal_checkout(
   (select id from aged_empty_error), 'sq_age_empty', 'IN_PROGRESS', '', null, '');
 update public.square_terminal_checkouts set created_at = now() - interval '11 minutes'
   where id = (select id from aged_empty_error);
-select public.confirm_square_terminal_checked((select id from aged_empty_error), null);
+select is(public.confirm_square_terminal_checked((select id from aged_empty_error), '29600000-0000-4000-8000-000000000001'),
+  'unverified', 'time alone cannot release an in-progress Terminal payment (aged_empty_error)');
+-- Simulate a historical staff check to retain coverage of late receipts on legacy rows.
+update public.square_terminal_checkouts set staff_checked_at = now() where id = (select id from aged_empty_error);
 select public.begin_square_terminal_checkout('29600000-0000-4000-8000-000000000036', 4500, 'dev', null);
 
 select results_eq(
@@ -239,15 +300,14 @@ select results_eq(
 select is(public.confirm_square_terminal_checked((select id from aged_with_error), null),
   'resolved', 'a payment Square has settled cannot be confirmed as unpaid');
 
--- Today only offers the check for a dog that is ready to go home, so an
--- unconfirmed attempt must not lock the payment of a booking in any other state.
+-- A change of status cannot provide evidence that the payment failed.
 update public.bookings set status='Ready for collection', payment='Due at Pick-up' where id='29600000-0000-4000-8000-000000000031';
 create temp table left_ready as
   select public.begin_square_terminal_checkout('29600000-0000-4000-8000-000000000031', 4700, 'dev', null) as id;
 update public.square_terminal_checkouts set created_at = now() - interval '11 minutes' where id = (select id from left_ready);
 update public.bookings set status='Completed' where id='29600000-0000-4000-8000-000000000031';
-select lives_ok($$execute take_cash('29600000-0000-4000-8000-000000000031')$$,
-  'an old unconfirmed attempt never locks a booking that has left Ready for collection');
+select throws_ok($$execute take_cash('29600000-0000-4000-8000-000000000031')$$, 'P0001', null,
+  'an unconfirmed attempt still protects a booking after a no-money handover');
 
 select ok(not has_function_privilege('authenticated','public.confirm_square_terminal_checked(uuid,uuid)','execute'),
   'staff confirm through the Edge Function only');

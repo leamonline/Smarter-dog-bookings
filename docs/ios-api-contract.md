@@ -110,7 +110,8 @@ embedded `notification_log(trigger_type,status,sent_at,created_at,human_id)` (th
 | Sign in | Auth email + password, then `staff_profiles` | `is_staff()` on anything sensitive |
 | Today | read `bookings`, `dogs`, `humans`, `day_settings` for the London date | Status changes are updates to `bookings`. Legal moves are the same set the website uses |
 | Daily receipts | `staff_checkout_receipts(p_start, p_end)` | Staff only. Pass the same London date for each argument. Includes payments for appointments on other days |
-| Card on the counter Terminal | `POST /functions/v1/square-terminal` | Body `{ action: config | open }`, `{ action: find, bookingId }`, `{ action: start, bookingId, amountPence }`, `{ action: status | cancel | checked, checkoutId }`. Staff JWT. The server, not the app, settles the booking once Square confirms. Switched off until `SQUARE_TERMINAL_ENABLED=true`; sandbox unless `SQUARE_ENVIRONMENT=production`. See [square-terminal.md](square-terminal.md) |
+| Staff Terminal reviews | `staff_terminal_exceptions`, `resolve_terminal_exception` | Staff only. Open cases across dates, receipt history for a booking and an explicit, recorded decision |
+| Card on the counter Terminal | `POST /functions/v1/square-terminal` | Body `{ action: config | open }`, `{ action: find, bookingId }`, `{ action: start, bookingId, amountPence }`, `{ action: status | cancel | checked, checkoutId }`. Staff JWT. The server settles an exact verified payment. A discrepancy needs review. Switched off until `SQUARE_TERMINAL_ENABLED=true`; sandbox unless `SQUARE_ENVIRONMENT=production`. See [square-terminal.md](square-terminal.md) |
 | Diary | read `bookings`, `dogs`, `humans`, `day_settings`, `salon_config` for one Monday-to-Sunday week | Read only, apart from the Today moves in its appointment sheet. Seat layout is the website's `getSeatStatesForSlot`; the database stays the authority |
 | Bookings calendar | `bookings`, `day_settings`, `get_open_days`, `get_slot_occupancy`, `get_blocked_seats` | Extra slots live on `day_settings.extra_slots`. Closures are written with the seat blocks in one update |
 | New booking | `create_staff_booking_group` where the website uses it; some staff saves still insert `bookings` directly | Do not add a third write path |
@@ -130,7 +131,15 @@ The #1638 client requires the [receipt migration](../supabase/migrations/2026122
 1. Today and Diary read the appointment price, recorded deposit and outstanding balance. For a £60 visit with a £15 deposit, the cash and card buttons offer £45. An edited amount changes the sum taken. A booking marked `Deposit Paid` without a usable amount needs a staff check on the website before payment.
 2. A manual checkout saves the amount actually taken in `paid_amount` in pounds alongside `payment_method`, `payment` and `status`, guarded by `staff_revision`. The database supplies `paid_at`. The Terminal receives 4,500 pence for the same example and the server settles the payment. A deposit covering the full price leaves only the handover action. Handover and its undo omit payment fields.
 3. Collected lists completed visits by appointment date, including unpaid ones. It shows the current calculated price separately from the recorded deposit and balance payment. Missing evidence stays unknown. The appointment record uses `deposit_method`, `deposit_received_at`, `payment_method` and `paid_at` where available. A timestamp alone cannot establish a deposit.
-4. Today reads daily takings independently of the diary, including days with no appointments. The RPC returns `bookingId`, `day`, `kind` (deposit or balance), `amount` in pounds, `method` and `evidence`. The app totals dated `recorded` and `verified` entries by method, including a separate bucket for an unknown method. It shows a count of excluded items needing review. A missing or failed receipt read shows **Unavailable** and keeps the appointment list. Payment and undo refresh the receipts.
+4. Today reads daily takings independently of the diary, including days with no appointments. The RPC returns `bookingId`, `day`, `kind` (deposit, balance or Terminal), `amount` in pounds, `method` and `evidence`. The app totals dated `recorded` and `verified` entries by method, including a separate bucket for an unknown method. It shows a count of excluded items needing review. A missing or failed receipt read shows **Unavailable** and keeps the appointment list. Payment and undo refresh the receipts.
+
+### Staff Terminal discrepancies
+
+The [Terminal review migration](../supabase/migrations/20261229235000_terminal_exception_review.sql) and compatible `square-terminal` handler are required before releasing this client. This does not enable automatic Terminal payments.
+
+1. Today reads unresolved cases across all appointment dates, including completed visits. Today and Diary both ask for the full booking history with `p_booking_id`. A failed check, uncertain attempt or verified exception prevents another tender. A checked timeout can still become a verified payment.
+2. For a £47 request, £47 can settle automatically. A £46 or £48 result shows both amounts. After checking the receipt, staff enter a note and explicitly confirm `accepted_actual` to accept the amount taken. For a late card following cash, the urgent case shows both receipts. Staff record `reconciled` after resolving the difference. Neither action charges or refunds money.
+3. The phone submits the checkout ID, outcome and reason. The server records the signed-in reviewer and time. A lost response causes a fresh read. The appointment history retains the decision. A `terminal` receipt in daily takings is a verified card amount in pounds, counted once per `checkoutId` on the original London receipt date. The original cash receipt remains separate. Requested amounts are never additional receipts.
 
 ## Row Level Security
 
@@ -312,10 +321,12 @@ filters or writes. An embedded `notification_log(...)` select is written
 | `link_customer_to_human` | `ios/SmarterDog/SupabaseSessionClient.swift` | — |
 | `mark_app_messages_read` | `ios/SmarterDog/MessengerClient.swift` | `p_conversation_id` |
 | `reschedule_customer_booking` | `ios/SmarterDog/SupabaseBookingClient.swift` | `p_booking_date`, `p_booking_id`, `p_bookings`, `p_reason` |
+| `resolve_terminal_exception` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `p_checkout_id`, `p_outcome`, `p_reason` |
 | `send_app_message` | `ios/SmarterDog/MessengerClient.swift` | `p_body` |
 | `set_customer_dog_groom_preferences` | `ios/SmarterDog/SupabaseDogsClient.swift` | `p_dog_id`, `p_text` |
 | `set_customer_dog_photo` | `ios/SmarterDog/DogPhotoClient.swift` | `p_dog_id`, `p_photo_path` |
 | `staff_checkout_receipts` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `p_end`, `p_start` |
+| `staff_terminal_exceptions` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `p_booking_id` |
 | `update_customer_dog` | `ios/SmarterDog/SupabaseDogsClient.swift` | `p_breed`, `p_dob`, `p_dog_id`, `p_name`, `p_size` |
 
 ### Tables

@@ -606,6 +606,7 @@ struct StaffDiaryView: View {
     ) -> some View {
         let spoken = slot.isNow ? "\(spoken), now" : spoken
         if case .booking(let item) = cell.seat {
+            let item = displayItem(item)
             bookingButton(item, spoken: "\(spoken). \(cell.width == 2 ? "Takes both seats. " : "")") {
                 StaffDiarySeatCard(
                     item: item, time: slot.time, isNow: slot.isNow,
@@ -1039,11 +1040,14 @@ struct StaffDiaryView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.refreshQuietly() } }
         }
-        // The now line, past slots and timings move on with the clock without another read.
+        // A card can arrive after cash without changing the appointment row.
         .task(id: model.date) {
+            await model.actions.refreshReviews()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
+                guard !Task.isCancelled else { return }
                 model.tick()
+                if scenePhase == .active { await model.actions.refreshReviews() }
             }
         }
         .onChange(of: model.actions.collectionPrompt) { _, _ in
@@ -1437,8 +1441,13 @@ struct StaffDiaryView: View {
         }
     }
 
+    private func displayItem(_ item: StaffDiaryItem) -> StaffDiaryItem {
+        StaffDiaryItem(row: model.actions.displayRow(item.row), groupSize: item.groupSize, groupPosition: item.groupPosition)
+    }
+
     private func card(_ item: StaffDiaryItem) -> some View {
-        bookingButton(item) {
+        let item = displayItem(item)
+        return bookingButton(item) {
             StaffDiaryCard(item: item, busy: model.actions.isBusy(item.row.id))
         }
     }
@@ -1662,6 +1671,7 @@ struct StaffDiaryCard: View {
     /// The timing line on today, else money: owed when ready, unpaid once gone home.
     static func trailingFact(_ item: StaffDiaryItem) -> String? {
         let row = item.row
+        if let notice = row.terminalNotice { return notice }
         if let timing = row.timing { return timing }
         if row.amountDue > 0 {
             if row.stage == .ready { return "\(StaffCheckout.money(row.amountDue)) due" }
@@ -1677,7 +1687,7 @@ struct StaffDiaryCard: View {
         }
         if item.row.booking.awaitingDeposit { parts.append("Deposit due") }
         if let size = sizeText(item.row.booking.size) { parts.append("\(size) dog") }
-        if item.row.stage == .collected && item.row.amountDue > 0 {
+        if item.row.terminalNotice == nil && item.row.stage == .collected && item.row.amountDue > 0 {
             parts.append("\(StaffCheckout.money(item.row.amountDue)) unpaid")
         }
         if let group = StaffDiarySelector.groupText(item) { parts.append("Dog \(group) in this visit") }
