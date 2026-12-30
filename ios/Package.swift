@@ -57,6 +57,7 @@ let package = Package(
                 "StaffDiaryView.swift",
                 "StaffCameraFrame.swift",
                 "StaffMessagesView.swift",
+                "SupabaseStaffMessagesClient.swift",
                 "StaffDaySummaryPane.swift",
                 "StaffDiarySummaryPane.swift",
                 "SupabaseStaffDiaryClient.swift",
@@ -101,6 +102,9 @@ let package = Package(
                 "StaffTodayLayout.swift",
                 "StaffDiary.swift",
                 "StaffDiaryModel.swift",
+                "StaffMessages.swift",
+                "StaffMessagesModel.swift",
+                "SampleStaffMessagesClient.swift",
                 "DepositPayment.swift",
             ]
         ),

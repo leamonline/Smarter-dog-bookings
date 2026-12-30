@@ -31,9 +31,8 @@ struct StaffRootView: View {
     var today: () -> StaffTodayView = { StaffTodayView(terminal: SupabaseTerminalClient.shared) }
     /// Builds the Diary tab, the same way.
     var diary: () -> StaffDiaryView = { StaffDiaryView() }
-    /// The Messages tab. Only Debug sample mode has one so far, with made-up messages; with
-    /// none given there is no tab.
-    var messages: (() -> StaffMessagesView)? = nil
+    /// Builds the Messages tab, the same way. With none given there is no tab.
+    var messages: (() -> StaffMessagesView)? = { StaffMessagesView() }
     /// Debug sample mode opens on the Diary.
     var startOnDiary = false
 
@@ -117,6 +116,9 @@ struct StaffRootView: View {
         case .today(let date):
             selectedTab = .today
             dateJump = StaffDateJump(date: date)
+        case .webLink(StaffLinks.inbox) where messages != nil:
+            // A message alert opens the app's own Messages page.
+            selectedTab = .messages
         case .webLink(let url):
             openURL(url)
         }

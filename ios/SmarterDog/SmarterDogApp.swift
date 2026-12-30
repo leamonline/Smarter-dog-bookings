@@ -80,7 +80,11 @@ struct SmarterDogApp: App {
                     auth: AuthService(previewPhase: .staff(account)),
                     today: { StaffTodayView(client: sample, clock: SampleStaffDayClient.clock) },
                     diary: { StaffDiaryView(client: sample, clock: SampleStaffDayClient.clock) },
-                    messages: { StaffMessagesView(threads: StaffMessageThread.samples) }
+                    messages: {
+                        StaffMessagesView(
+                            client: SampleStaffMessagesClient(clock: SampleStaffDayClient.clock),
+                            clock: SampleStaffDayClient.clock)
+                    }
                 )
             } else if OfflineSample.opensStaffDiary(
                 CommandLine.arguments, bundleIdentifier: Bundle.main.bundleIdentifier) {
@@ -93,7 +97,11 @@ struct SmarterDogApp: App {
                     auth: AuthService(previewPhase: .staff(account)),
                     today: { StaffTodayView(client: sample, clock: SampleStaffDayClient.clock) },
                     diary: { StaffDiaryView(client: sample, clock: SampleStaffDayClient.clock) },
-                    messages: { StaffMessagesView(threads: StaffMessageThread.samples) },
+                    messages: {
+                        StaffMessagesView(
+                            client: SampleStaffMessagesClient(clock: SampleStaffDayClient.clock),
+                            clock: SampleStaffDayClient.clock)
+                    },
                     startOnDiary: true
                 )
             } else if CommandLine.arguments.contains("-liveStaffToday") {

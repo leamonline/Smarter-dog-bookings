@@ -22,6 +22,29 @@ With the switch on:
 - A WhatsApp number that is not linked to a customer stays its own WhatsApp thread.
 - Closing a conversation is still the WhatsApp action. An app-only row is not closed from that button.
 
+## The iPhone staff app
+
+The staff app's Messages tab (`ios/SmarterDog/StaffMessagesView.swift`) shows the same
+conversations and does not depend on the website switch. Its rules are in
+`ios/SmarterDog/StaffMessages.swift`, tested by `StaffMessagesTests`.
+
+- A reply goes where the customer last wrote, as above. Replies stay off until the chat
+  has been read, and go off again if it cannot be refreshed. The page names the channel
+  above the reply box. If that changes between showing it and tapping Send, nothing is sent.
+- WhatsApp takes a typed reply only within 24 hours of the customer's last message. After
+  that, or when WhatsApp is switched off for the customer, the page says so and links to
+  the website. The app sends no templates and cannot undo a STOP.
+- It never tries another channel, and never sends again by itself. If the answer is
+  unclear, that chat is locked until staff tap **I've checked**
+  ([send outcomes](send-outcomes.md)).
+- Every WhatsApp and SMS conversation keeps its own line. The website folds a customer's
+  quiet extra ones into one. The app cannot see drafts or failed sends in the list, so it
+  hides none of them.
+- A chat is marked read only when someone chose it and can see it. The one opened to fill
+  the second column on a wide screen stays unread until tapped.
+- Suggested replies, booking proposals, photos, closing a chat and finished chats stay on
+  the website. A photo shows as the word "Photo".
+
 ## Reviewing care requests
 
 The staff inbox locally matches some common grooming and safety phrases in
@@ -41,7 +64,7 @@ storage and visibility rules.
 
 A signed-in customer can read only the conversation linked to their own customer record, and can send on that conversation. They cannot see anyone else’s messages, and they cannot type straight into the tables. Sending and marking read go through the functions below.
 
-The iPhone app does not call these yet. Sign-in is separate work. This page is the contract that app will use.
+The iPhone app uses these functions for customers and for staff.
 
 ## How to try it on staging
 
