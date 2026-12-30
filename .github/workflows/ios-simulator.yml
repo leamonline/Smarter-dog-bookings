@@ -1,0 +1,80 @@
+name: iPhone simulator UI tests
+
+# Draft: run by hand only, and not yet run at all. The tests use made-up screens (launch
+# arguments starting `-sample`) and the app is built with a `.offline` identifier, which
+# keeps it away from the salon's services. Needs a runner whose Xcode has iPhone Duo.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner label with an iPhone Duo simulator
+        required: true
+        default: macos-latest
+
+permissions:
+  contents: read
+
+jobs:
+  ui-tests:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create a disposable iPhone Duo
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          udid=$(xcrun simctl create "sd-ui-tests-$GITHUB_RUN_ID" "iPhone Duo")
+          echo "DEVICE_UDID=$udid" >> "$GITHUB_ENV"
+
+      - name: Run UI tests
+        env:
+          TEST_RUNNER_SD_REQUIRE_HINGE: "1"
+        run: |
+          set -euo pipefail
+          xcodebuild test \
+            -project SmarterDog.xcodeproj \
+            -scheme SmarterDog \
+            -destination "platform=iOS Simulator,id=$DEVICE_UDID" \
+            -derivedDataPath "$RUNNER_TEMP/dd-test" \
+            -resultBundlePath "$RUNNER_TEMP/ui-tests.xcresult" \
+            -onlyUsePackageVersionsFromResolvedFile \
+            APP_ID_SUFFIX=.offline
+
+      - name: Build Release and check the test hooks are not in it
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project SmarterDog.xcodeproj \
+            -scheme SmarterDog \
+            -configuration Release \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/dd-release" \
+            -onlyUsePackageVersionsFromResolvedFile \
+            CODE_SIGNING_ALLOWED=NO
+          binary="$RUNNER_TEMP/dd-release/Build/Products/Release-iphonesimulator/SmarterDog.app/SmarterDog"
+          # A control first, so an unreadable or empty binary cannot pass.
+          grep -a -q "take it from there" "$binary"
+          # Long strings only: Swift can fold strings of 15 bytes or fewer into the code.
+          for marker in "ui-test-only-captcha-token" "test-only-password" "Sample reply from the salon"; do
+            if grep -a -q "$marker" "$binary"; then
+              echo "Test hook found in Release: $marker"
+              exit 1
+            fi
+          done
+
+      - name: Keep the test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-tests-xcresult
+          path: ${{ runner.temp }}/ui-tests.xcresult
+          if-no-files-found: ignore
+
+      - name: Delete the disposable device
+        if: always()
+        run: |
+          if [ -n "${DEVICE_UDID:-}" ]; then
+            xcrun simctl delete "$DEVICE_UDID"
+          fi

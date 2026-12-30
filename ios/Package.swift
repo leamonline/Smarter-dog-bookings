@@ -62,6 +62,7 @@ let package = Package(
                 "SupabaseDepositClient.swift",
                 "DepositCardForm.swift",
                 "DepositPaymentView.swift",
+                "UITestFixtures.swift",
             ],
             sources: [
                 "PhoneNumber.swift",

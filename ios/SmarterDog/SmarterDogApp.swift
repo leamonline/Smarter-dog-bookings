@@ -27,7 +27,13 @@ struct SmarterDogApp: App {
     #if DEBUG
     @ViewBuilder
     private var sampleOrDebugScreen: some View {
-            if CommandLine.arguments.contains("-sampleHome") {
+            if CommandLine.arguments.contains("-sampleSignIn") {
+                // UI tests: real sign-in screens over a made-up session client. No network.
+                UITestSignInView()
+            } else if CommandLine.arguments.contains("-sampleMessages") {
+                // UI tests: the Messages screen over an in-memory thread. No network.
+                UITestMessagesView()
+            } else if CommandLine.arguments.contains("-sampleHome") {
                 // Debug only: the customer Home with made-up data, no sign-in and no network.
                 let account = AccountCard(name: "Sam Taylor", roleLabel: "Customer")
                 CustomerShell(

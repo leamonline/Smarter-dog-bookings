@@ -469,6 +469,9 @@ struct SignInView: View {
     }
 
     private func requiredCaptchaToken() -> String? {
+        #if DEBUG
+        if UITestMode.isSignIn { return UITestMode.captchaToken }
+        #endif
         if let captchaToken, !captchaToken.isEmpty { return captchaToken }
         errorText = SupabaseConfig.turnstileSiteKey == nil
             ? "The security check isn't available in this build, so signing in is turned off."
