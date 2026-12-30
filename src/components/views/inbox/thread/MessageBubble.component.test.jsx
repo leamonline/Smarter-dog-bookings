@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { INGEST_GRACE_MS, MEDIA_ID_LIFETIME_MS } from "./mediaLoad";
 import { MessageBubble } from "./MessageBubble.jsx";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -543,6 +544,56 @@ describe("MessageBubble — special message rendering", () => {
         vi.advanceTimersByTime(1_000);
       });
       expect(screen.getByRole("button", { name: "Load video" })).toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(MEDIA_ID_LIFETIME_MS - INGEST_GRACE_MS);
+      });
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+      expect(screen.getByText(/no longer available from WhatsApp/i)).toBeInTheDocument();
+    });
+
+    function justBeforeExpiry() {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      vi.setSystemTime(new Date("2026-12-09T13:24:59.999Z"));
+      return render(<MessageBubble message={unstoredVideo} />);
+    }
+
+    it("replaces Load with the expiry note at exactly 7 days in an open thread", () => {
+      justBeforeExpiry();
+      expect(screen.getByRole("button", { name: "Load video" })).toBeInTheDocument();
+      expect(screen.queryByText(/no longer available/i)).not.toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+      expect(screen.getByText("Video")).toBeInTheDocument();
+      expect(screen.getByText(/no longer available from WhatsApp/i)).toBeInTheDocument();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("keeps a video loaded in the open thread when WhatsApp expires its copy", async () => {
+      justBeforeExpiry();
+      invoke.mockResolvedValueOnce({
+        data: { ok: true, media_path: "conv-1/msg-video.mp4", media_mime: "video/mp4" },
+        error: null,
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Load video" }));
+      });
+      const player = screen.getByLabelText(/video from customer/i);
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(player).toBeInTheDocument();
+      expect(screen.queryByText(/no longer available/i)).not.toBeInTheDocument();
+    });
+
+    it("clears the expiry timer when the bubble unmounts", () => {
+      const { unmount } = justBeforeExpiry();
+      expect(vi.getTimerCount()).toBe(1);
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     it("offers no button once the media has expired on WhatsApp, and says what to do", () => {

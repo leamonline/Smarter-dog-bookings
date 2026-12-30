@@ -117,8 +117,9 @@ button for the first 2 minutes either (`INGEST_GRACE_MS` in
 [mediaLoad.ts](../src/components/views/inbox/thread/mediaLoad.ts)): the webhook
 usually stores the file within seconds, and a button in that gap would only
 flash up before the player replaced it. The bubble re-renders itself when the
-2 minutes end. Both windows count from WhatsApp's own timestamp, so a webhook
-Meta delivers late can still show the button briefly. A captioned attachment
+2 minutes end and again at 7 days if the thread stays open. Both windows count
+from WhatsApp's own timestamp, so a webhook Meta delivers late can still show
+the button briefly. A captioned attachment
 that wasn't stored is saved as its caption alone, so it can't be offered.
 
 `whatsapp-media` accepts three callers: the webhook Bearer secret

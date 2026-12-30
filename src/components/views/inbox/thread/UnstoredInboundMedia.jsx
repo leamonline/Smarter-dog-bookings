@@ -7,8 +7,8 @@
 //
 // For its first 2 minutes a message gets the plain chip while the
 // webhook stores the file itself. This component keeps its own clock
-// and re-renders once when that grace ends, so the button appears on
-// time even if nothing else changes in the thread.
+// and re-renders at the end of grace and at expiry, even if nothing
+// else changes in the thread.
 //
 // Past WhatsApp's 7 days the chip says the file can't be fetched any
 // more and what to do instead. Types the inbox never fetches (documents,
@@ -18,30 +18,29 @@
 import { useEffect, useState } from "react";
 import { InboundMediaLoader } from "./InboundMediaLoader.jsx";
 import { MediaChip } from "./MediaChip.jsx";
-import { canLoadInboundMedia, isInboundMediaExpired, msUntilLoadOffered } from "./mediaLoad";
-
-const EXPIRED_MEDIA_NOTE = "No longer available from WhatsApp. Ask the customer to send it again.";
+import {
+  canLoadInboundMedia,
+  isInboundMediaExpired,
+  MEDIA_ID_LIFETIME_MS,
+  msUntilLoadOffered,
+} from "./mediaLoad";
 
 export function UnstoredInboundMedia({ message, parsed }) {
   const [now, setNow] = useState(() => Date.now());
-  const wait = msUntilLoadOffered(message, parsed, now);
+  const canLoad = canLoadInboundMedia(message, parsed, now);
+  const expired = isInboundMediaExpired(message, parsed, now);
+  const wait = canLoad
+    ? Date.parse(message.sent_at) + MEDIA_ID_LIFETIME_MS - now
+    : msUntilLoadOffered(message, parsed, now);
 
   useEffect(() => {
     if (wait === null) return undefined;
-    const timer = setTimeout(() => setNow(Date.now()), wait);
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, now + wait - Date.now()));
     return () => clearTimeout(timer);
-  }, [wait]);
+  }, [now, wait]);
 
-  if (canLoadInboundMedia(message, parsed, now)) {
-    return <InboundMediaLoader messageId={message.id} mediaType={parsed.mediaType} />;
-  }
-  if (isInboundMediaExpired(message, parsed, now)) {
-    return (
-      <>
-        <MediaChip mediaType={parsed.mediaType} />
-        <span className="block mt-0.5 text-caption text-slate-500">{EXPIRED_MEDIA_NOTE}</span>
-      </>
-    );
+  if (canLoad || expired) {
+    return <InboundMediaLoader messageId={message.id} mediaType={parsed.mediaType} expired={expired} />;
   }
   return <MediaChip mediaType={parsed.mediaType} />;
 }
