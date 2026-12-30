@@ -9,7 +9,7 @@ enum SalonClient {
     /// so every screen and auth listener shares one Keychain session and
     /// refresh-token coordinator.
     static let shared: SupabaseClient? = {
-        guard !SupabaseConfig.isPlaceholder, let url = URL(string: SupabaseConfig.urlString) else {
+        guard !OfflineSample.isActive, !SupabaseConfig.isPlaceholder, let url = URL(string: SupabaseConfig.urlString) else {
             return nil
         }
         return SupabaseClient(

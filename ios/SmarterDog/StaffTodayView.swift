@@ -25,6 +25,7 @@ struct StaffTodayView: View {
     @State private var selectedID: String?
     @State private var presentedPrompt: StaffCollectionPrompt?
     @State private var showingCalendar = false
+    @State private var handledJump: UUID?
     @State private var selectedCollectedID: String?
     /// True while the screen is split into two columns, with the open booking on the right.
     @State private var isPaired = false
@@ -150,12 +151,14 @@ struct StaffTodayView: View {
             Text(StaffDidntShowWarning.message)
         }
         .task {
-            if dateJump == nil {
+            if dateJump == nil || dateJump?.id == handledJump {
                 await model.load()
             }
         }
         .task(id: dateJump?.id) {
-            guard let jump = dateJump else { return }
+            // Each jump is made once; coming back to the tab keeps the day staff moved to.
+            guard let jump = dateJump, jump.id != handledJump else { return }
+            handledJump = jump.id
             if let date = jump.date {
                 await model.show(date)
             } else {
@@ -1027,7 +1030,7 @@ struct StaffStatusPill: View {
 /// A sheet closes itself once a move is saved. A pane stays on the same booking, so staff
 /// see its next step and can undo.
 enum StaffDetailPresentation: Equatable {
-    case sheet, pane
+    case sheet, pane, card
 }
 
 /// One dog's visit details and its legal Phase S2/S3 status and check-out moves.
@@ -1108,6 +1111,145 @@ struct StaffRowDetail: View {
                 .background(AppColor.surface)
                 .didntShowAlert(for: row, isPresented: $confirmingDidntShow) { run(.didntShow) }
                 .leaveCheckoutAlert(for: row, isPresented: $confirmingLeave, leave: onClose)
+        case .card:
+            cardScroll
+                .didntShowAlert(for: row, isPresented: $confirmingDidntShow) { run(.didntShow) }
+                .leaveCheckoutAlert(for: row, isPresented: $confirmingLeave, leave: onClose)
+                .accessibilityAction(.escape) { requestClose() }
+        }
+    }
+
+    /// The wide Diary's card: everything the pane holds, laid out across the room two days
+    /// leave free, in the booking's own colour.
+    private var cardScroll: some View {
+        let tone = row.tone
+        let shape = RoundedRectangle(cornerRadius: AppRadius.card, style: .continuous)
+        return ReadingScroll {
+            VStack(alignment: .leading, spacing: AppSpace.s2) {
+                HStack(alignment: .top, spacing: AppSpace.s1) {
+                    VStack(alignment: .leading, spacing: AppSpace.half) {
+                        Text(StaffDaySelector.dogName(row.booking))
+                            .appHeading(.largeTitle)
+                            .foregroundStyle(Color(hex: tone.ink))
+                            .accessibilityAddTraits(.isHeader)
+                        if !row.subtitle.isEmpty {
+                            Text(row.subtitle)
+                                .font(.title3)
+                                .foregroundStyle(Color(hex: tone.meta))
+                        }
+                        StaffStatusPill(tone: tone)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    StaffSheetCloseButton(action: requestClose)
+                }
+                .padding(AppSpace.s2)
+                .background {
+                    ZStack(alignment: .leading) {
+                        Color(hex: tone.tint)
+                        LinearGradient(
+                            colors: [.clear, Color(hex: tone.edge).opacity(0.28)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing)
+                        Rectangle().fill(Color(hex: tone.edge)).frame(width: 8)
+                    }
+                    .clipShape(shape)
+                    .appCardShadow()
+                }
+
+                if !row.safety.isEmpty {
+                    cardPanel("Take care", AppColor.warningSoft) {
+                        ForEach(row.safety, id: \.self) { fact in
+                            Label(fact, systemImage: "exclamationmark.triangle.fill")
+                                .font(.body.weight(.semibold))
+                        }
+                    }
+                }
+
+                cardPanel("Notes", AppColor.actionYellow.opacity(0.18)) {
+                    let notes = row.booking.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+                    Text(notes.isEmpty ? "No notes on this booking." : notes)
+                        .font(.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: AppSpace.s1)], spacing: AppSpace.s1) {
+                    ForEach(StaffDiarySelector.cardFacts(row), id: \.label) { fact in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(fact.label)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(AppColor.textSecondary)
+                            Text(fact.value)
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(AppColor.textPrimary)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(AppSpace.s1)
+                        .background { raised(AppColor.accentBlue.opacity(0.14), radius: AppRadius.control) }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+
+                if !row.booking.ownerName.isEmpty {
+                    cardPanel("Owner", AppColor.successSoft) {
+                        Text(row.booking.ownerName)
+                            .font(.title3.weight(.semibold))
+                        if let call = StaffDaySelector.callURL(row.booking.ownerPhone) {
+                            Link(destination: call) {
+                                Label("Call \(row.booking.ownerPhone)", systemImage: "phone.fill")
+                                    .font(.body.weight(.semibold))
+                                    .frame(minHeight: 44)
+                            }
+                            .accessibilityLabel("Call \(row.booking.ownerName)")
+                            .accessibilityHint("Opens the phone")
+                        } else {
+                            Text("No phone number on file")
+                                .font(.footnote)
+                        }
+                    }
+                }
+
+                actionsSection
+
+                if row.tone.key == "unconfirmed" {
+                    Text("The owner may have replied in WhatsApp. Check the inbox before chasing.")
+                        .font(.subheadline)
+                        .foregroundStyle(AppColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                StaffWebsiteLink()
+            }
+            .padding(AppSpace.s2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(AppColor.surface)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Color(hex: tone.edge), lineWidth: 2))
+        .background { shape.fill(AppColor.surface).appCardShadow() }
+    }
+
+    private func cardPanel<Body: View>(
+        _ title: String, _ fill: Color, @ViewBuilder content: () -> Body
+    ) -> some View {
+        VStack(alignment: .leading, spacing: AppSpace.half) {
+            SectionLabel(text: title)
+            content()
+        }
+        .foregroundStyle(AppColor.textPrimary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(AppSpace.s2)
+        .background { raised(fill, radius: AppRadius.card) }
+    }
+
+    /// A tinted panel lifted off the card: an opaque base carries the warm shadow, so the
+    /// tint never muddies it, and a top-lit edge gives it a little thickness.
+    private func raised(_ fill: Color, radius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return ZStack {
+            shape.fill(AppColor.surfaceRaised).appCardShadow()
+            shape.fill(fill)
+            shape.strokeBorder(
+                LinearGradient(colors: [.white.opacity(0.5), AppColor.separator], startPoint: .top, endPoint: .bottom),
+                lineWidth: 1)
         }
     }
 

@@ -11,13 +11,30 @@ struct SmarterDogApp: App {
     var body: some Scene {
         WindowGroup {
             #if DEBUG
+            if OfflineSample.isActive {
+                // Links would open the live website or WhatsApp, so sample screens drop them.
+                sampleOrDebugScreen
+                    .environment(\.openURL, OpenURLAction { _ in .discarded })
+            } else {
+                sampleOrDebugScreen
+            }
+            #else
+            ConnectedRootView(pushDelegate: pushDelegate)
+            #endif
+        }
+    }
+
+    #if DEBUG
+    @ViewBuilder
+    private var sampleOrDebugScreen: some View {
             if CommandLine.arguments.contains("-sampleHome") {
                 // Debug only: the customer Home with made-up data, no sign-in and no network.
                 let account = AccountCard(name: "Sam Taylor", roleLabel: "Customer")
                 CustomerShell(
                     account: account,
                     auth: AuthService(previewPhase: .customer(account)),
-                    homeClient: SampleHomeClient()
+                    homeClient: SampleHomeClient(),
+                    dogsClient: SampleDogsClient()
                 )
             } else if CommandLine.arguments.contains("-sampleBooking") {
                 // Debug only: the booking screens with made-up dogs, no sign-in and no network.
@@ -85,11 +102,8 @@ struct SmarterDogApp: App {
             } else {
                 ConnectedRootView(pushDelegate: pushDelegate)
             }
-            #else
-            ConnectedRootView(pushDelegate: pushDelegate)
-            #endif
-        }
     }
+    #endif
 }
 
 #if DEBUG
@@ -134,6 +148,24 @@ struct SampleHomeClient: SalonHomeClient {
         ]
         return (bookings, dogs)
     }
+}
+
+/// Made-up dogs for the Dogs tab. Saving changes nothing. Compiled into Debug builds only.
+struct SampleDogsClient: SalonDogsClient {
+    func loadDogs() async throws -> [DogDetailRow] {
+        [
+            DogDetailRow(id: "d1", name: "Biscuit", breed: "Cockapoo", size: "medium", reported_size: nil,
+                         dob: "2022-03-01", human_id: "sample", sex: "female", last_groomed_date: "2026-11-11"),
+            DogDetailRow(id: "d2", name: "Moose", breed: "Newfoundland", size: "large", reported_size: nil,
+                         dob: nil, human_id: "sample", sex: "male"),
+            DogDetailRow(id: "d3", name: "Pip", breed: "Border Terrier", size: nil, reported_size: "small",
+                         dob: nil, human_id: "sample"),
+        ]
+    }
+    func ownHumanId() async throws -> String? { "sample" }
+    func addDog(_ draft: DogDraft, humanId: String) async throws {}
+    func updateDog(id: String, _ draft: DogDraft) async throws {}
+    func saveGroomPreferences(dogId: String, text: String) async throws -> String { text }
 }
 
 /// Made-up dogs for booking screenshots, covering every state of the dog step.
@@ -222,11 +254,14 @@ final class SampleStaffDayClient: StaffDiaryClient, @unchecked Sendable {
     private let lock = NSLock()
     private var bookingsByDate: [String: [StaffBookingRow]] = [:]
 
-    /// 10:05 today, London time.
+    /// Tuesday 29 December 2026 at 10:05 London time, so screenshots can be repeated.
     static let clock: @Sendable () -> Date = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Europe/London") ?? .current
-        var parts = calendar.dateComponents([.year, .month, .day], from: Date())
+        var parts = DateComponents()
+        parts.year = 2026
+        parts.month = 12
+        parts.day = 29
         parts.hour = 10
         parts.minute = 5
         return calendar.date(from: parts) ?? Date()
@@ -361,6 +396,10 @@ final class SampleStaffDayClient: StaffDiaryClient, @unchecked Sendable {
                 overrides: ["11:30": ["1": "blocked"], "13:00": ["0": "blocked", "1": "blocked"]],
                 closures: [StaffDiaryClosure(id: "sample", from: "13:00", to: "13:30", reason: "Van service")]
             )]
+            // An earlier Monday is marked shut, so the closed-day sign can be seen.
+            if monday < today {
+                settings.append(StaffDiaryDaySettingRow(setting_date: monday, is_open: false))
+            }
         }
         return StaffDiaryWeekRead(
             monday: monday, bookings: bookings, dogs: Self.sampleDogs, humans: Self.sampleHumans, settings: settings
@@ -373,7 +412,8 @@ final class SampleStaffDayClient: StaffDiaryClient, @unchecked Sendable {
         func booking(
             _ id: String, _ slot: String, _ service: String, _ status: String, dog: String,
             checkedIn: Double? = nil, ready: Double? = nil, completed: Double? = nil,
-            reminder: String? = nil, confirmedVia: String? = nil, notes: String? = nil, cancelReason: String? = nil
+            reminder: String? = nil, confirmedVia: String? = nil, notes: String? = nil, cancelReason: String? = nil,
+            size: String? = nil, depositRequired: Bool? = nil
         ) -> StaffBookingRow {
             StaffBookingRow(
                 id: id, booking_date: date, slot: slot, service: service, status: status,
@@ -383,14 +423,15 @@ final class SampleStaffDayClient: StaffDiaryClient, @unchecked Sendable {
                 reminder_confirmed_source: confirmedVia == nil ? nil : "customer",
                 confirmation_channel: confirmedVia,
                 notes: notes, dog_name_snapshot: nil, breed_snapshot: nil, owner_name_snapshot: nil, group_id: nil,
+                size: size, deposit_required: depositRequired,
                 notification_log: reminder.map { [StaffNotificationRow(trigger_type: "reminder", status: $0, sent_at: ago(60 * 22))] }
             )
         }
         return [
             booking("s1", "08:30", "full-groom", "Completed", dog: "d1", checkedIn: 95, ready: 40, completed: 20),
-            booking("s2", "08:30", "bath-and-brush", "Arrived", dog: "d2", checkedIn: 92, confirmedVia: "whatsapp"),
+            booking("s2", "08:30", "bath-and-brush", "Arrived", dog: "d2", checkedIn: 92, confirmedVia: "whatsapp", size: "large"),
             booking("s3", "09:00", "bath-and-deshed", "Ready for collection", dog: "d3", checkedIn: 63, ready: 55),
-            booking("s4", "09:00", "puppy-groom", "Booked", dog: "d4", reminder: "sent"),
+            booking("s4", "09:00", "puppy-groom", "Booked", dog: "d4", reminder: "sent", depositRequired: true),
             booking("s5", "09:30", "full-groom", "Arrived", dog: "d5", checkedIn: 30, confirmedVia: "sms",
                     notes: "Short on the face, leave the ears long."),
             booking("s6", "10:30", "full-groom", "Booked", dog: "d6", confirmedVia: "whatsapp"),

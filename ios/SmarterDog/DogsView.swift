@@ -13,6 +13,8 @@ final class DogsModel {
     }
 
     private(set) var state: State = .loading
+    /// A later read failed and the dogs on screen are the last ones we had.
+    private(set) var isStale = false
     private let client: SalonDogsClient?
 
     init(client: SalonDogsClient?) {
@@ -26,8 +28,10 @@ final class DogsModel {
         }
         do {
             state = .loaded(DogsSelector.items(from: try await client.loadDogs()))
+            isStale = false
         } catch {
-            state = .failed
+            // Keep a list already showing: replacing it would blank an open dog's page.
+            if case .loaded = state { isStale = true } else { state = .failed }
         }
     }
 
@@ -72,23 +76,31 @@ struct DogsView: View {
 
     var body: some View {
         ReadingScroll {
-            VStack(alignment: .leading, spacing: AppSpace.s3) {
-                HeroTitle(text: "Your dogs")
-                content
+            ScreenPairReader { paired in
+                VStack(alignment: .leading, spacing: AppSpace.s3) {
+                    HeroTitle(text: "Your dogs")
+                        .padding(.horizontal, paired ? V2Space.side : 0)
+                    content(paired: paired)
+                }
+                // Paired columns are measured from the whole screen, so their margin goes inside
+                // each column: a margin out here would push them off both edges.
+                .padding(.horizontal, paired ? 0 : AppSpace.s2)
+                .padding(.vertical, AppSpace.s3)
+                .frame(maxWidth: paired ? .infinity : 480)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, AppSpace.s2)
-            .padding(.vertical, AppSpace.s3)
-            .frame(maxWidth: 480)
-            .frame(maxWidth: .infinity)
         }
         .refreshable { await model.load() }
-        .adaptiveScreen()
+        .adaptiveScreen(paired: true)
         .background(AppColor.surface.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.load() }
         .navigationDestination(for: String.self) { id in
             if case .loaded(let items) = model.state, let item = items.first(where: { $0.id == id }) {
-                DogProfileView(item: item, photoClient: DogPhotoClient.shared) {
+                DogProfileView(
+                    item: item, photoClient: DogPhotoClient.shared,
+                    onPhotoChanged: { Task { await model.load() } }
+                ) {
                     editor = EditorTarget(dogId: item.id, draft: item.draft)
                 }
             }
@@ -103,7 +115,7 @@ struct DogsView: View {
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(paired: Bool) -> some View {
         switch model.state {
         case .loading:
             ProgressView()
@@ -114,8 +126,27 @@ struct DogsView: View {
                 ErrorNote(message: "We couldn't load your dogs. Check your connection and try again.")
                 PrimaryButton(title: "Try again") { Task { await model.load() } }
             }
+            .padding(.horizontal, paired ? V2Space.side : 0)
         case .loaded(let items):
-            if !items.isEmpty {
+            if model.isStale {
+                ErrorNote(message: "We couldn't refresh your dogs, so this may be out of date. Pull down to try again.")
+                    .padding(.horizontal, paired ? V2Space.side : 0)
+            }
+            if paired {
+                // A card for each dog, two to a row, so both halves of the screen are used.
+                // Row by row, so a screen reader meets them in the same order as the list.
+                ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { start in
+                    AdaptivePair(spacing: AppSpace.s2, firstMovesUp: false) {
+                        dogCard(items[start]).padding(.horizontal, V2Space.side)
+                    } second: {
+                        if start + 1 < items.count {
+                            dogCard(items[start + 1]).padding(.horizontal, V2Space.side)
+                        } else {
+                            Color.clear.frame(height: 0).accessibilityHidden(true)
+                        }
+                    }
+                }
+            } else if !items.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         NavigationLink(value: item.id) {
@@ -132,7 +163,58 @@ struct DogsView: View {
             PrimaryButton(title: items.isEmpty ? "Add your first dog" : "Add a dog") {
                 editor = EditorTarget(dogId: nil, draft: DogDraft())
             }
+            .padding(.horizontal, paired ? V2Space.side : 0)
         }
+    }
+}
+
+private func dogCard(_ item: DogListItem) -> some View {
+    NavigationLink(value: item.id) {
+        DogCard(item: item)
+    }
+    .buttonStyle(.plain)
+}
+
+private struct DogCard: View {
+    let item: DogListItem
+
+    var body: some View {
+        HStack(alignment: .top, spacing: AppSpace.s2) {
+            DogPhotoView(path: item.photoPath, initial: String(item.name.prefix(1)), size: 88)
+                .clipShape(Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: AppSpace.half) {
+                Text(item.name)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(AppColor.textPrimary)
+                if !item.breed.isEmpty {
+                    Text(item.breed)
+                        .font(.subheadline)
+                        .foregroundStyle(AppColor.textSecondary)
+                }
+                V2SizeChip(letter: item.sizeLetter)
+                if let note = item.sizeNote {
+                    Text(note)
+                        .font(.caption)
+                        .foregroundStyle(AppColor.textSecondary)
+                }
+                if let last = item.lastVisitText {
+                    Text("Last groomed \(last)")
+                        .font(.subheadline)
+                        .foregroundStyle(AppColor.textPrimary)
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(AppColor.textSecondary)
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, AppSpace.s2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface()
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -167,7 +249,7 @@ private struct DogListRow: View {
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityHint("Edit")
+        .accessibilityHint("Opens this dog's profile")
     }
 }
 
@@ -271,6 +353,7 @@ private struct DogEditorSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
+                        .disabled(saving)
                 }
             }
         }

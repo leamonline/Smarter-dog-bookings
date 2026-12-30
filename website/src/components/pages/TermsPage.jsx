@@ -44,17 +44,19 @@ const TermsPage = ({ onBookClick }) => {
             items: [
                 "Please arrive on time for your appointment. We work in 30-minute arrival windows to keep the day running smoothly.",
                 "Late arrivals may need to be rescheduled if they impact the next appointment.",
-                "Dogs must be collected promptly when notified. Late collections may incur a fee."
+                "Dogs must be collected promptly when notified."
             ]
         },
         {
             // Owner's wording, 24 November 2026, clarified 25 December 2026 (ADR 015). Keep it word for word.
+            // The deposit lines follow the owner's 28 December 2026 decisions (#1640), not the November wording.
             title: "Cancellations & No-Shows",
             intro: "We know life doesn't always go to plan! If you need to cancel your dog's appointment, we'd really appreciate as much notice as possible.",
             items: [
                 "You can cancel online any time before the day of your appointment.",
                 "Cancellations on the day and missed appointments both count as no-shows.",
-                "Two no-shows in 12 months means a £10 non-refundable deposit to secure future bookings. This will be taken off the cost of the groom."
+                "Two no-shows in 12 months means a £10 deposit to secure future bookings. This will be taken off the cost of the groom.",
+                "If you've paid a deposit and cancel at least 24 hours before your appointment, you can choose a full refund or credit on your account. With less notice, we'll normally keep the deposit. This doesn't affect your legal rights."
             ],
             outro: [
                 "Giving us a little notice means we can offer your appointment to another dog who might be waiting for a pamper.",
@@ -121,8 +123,8 @@ const TermsPage = ({ onBookClick }) => {
         {
             title: "Photography & Social Media",
             items: [
-                "We may take photos of your dog for our social media or grooming portfolio.",
-                "If you would prefer no photos, please let us know at check-in."
+                "We'll only share photos of your dog on our social media or in our grooming portfolio if you've given us permission first.",
+                "If you would prefer us not to take photos at all, please let us know at check-in."
             ]
         },
         {
@@ -137,6 +139,15 @@ const TermsPage = ({ onBookClick }) => {
             items: [
                 "By booking, you confirm that the information provided about your dog is accurate.",
                 "Owners remain responsible for their dog's behaviour, health, and wellbeing outside the grooming session."
+            ]
+        },
+        {
+            title: "Optional AI Assistant Access",
+            items: [
+                "Using an AI assistant (such as ChatGPT or another compatible assistant) to view services, prices, opening hours, availability, your dogs, or upcoming appointments is completely optional; our online booking portal at smarterdog.co.uk/book remains available at any time.",
+                "Customer AI assistant access is read-only: an assistant cannot book, reschedule, or cancel appointments, take payments, or edit your account details.",
+                "Viewing available times through an AI assistant does not hold a slot. All bookings, reschedules, and cancellations must be completed through smarterdog.co.uk/book or directly with the salon under our standard policies.",
+                "You may disconnect an AI assistant at any time without affecting your existing appointments."
             ]
         }
     ];

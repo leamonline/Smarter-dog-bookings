@@ -230,11 +230,11 @@ unchanged and pass. Visits booked through `create_staff_booking_group` carry no
 47876590586; receipt `applied`, ledger verified, postcondition true). It is listed
 under `outOfOrder` because `20261206154954_cross_breed_signup.sql` merged first.
 
-## ChatGPT booking isolation (#1588) — staging only
+## ChatGPT booking isolation (#1588) — production applied 27 December 2026
 
-Pull request #1592's three migrations are on staging (`btjnxvgkpdbfrrqxvkfj`) and **not on
-production**. Each receipt says `applied` with the ledger verified, and each file SHA-256 matches
-the committed file:
+Pull request #1592's three migrations are applied on both **staging** (`btjnxvgkpdbfrrqxvkfj`) and
+**production** (`nlzhllhkigmsvrzduefz`). Each staging and production receipt reports
+`outcome: "applied"` with `ledgerVerified: true`, and each file SHA-256 matches the committed file:
 
 | Migration | staging-apply-migrations run | File SHA-256 |
 |---|---|---|
@@ -242,10 +242,19 @@ the committed file:
 | `20261223134500_mcp_customer_context_unassigned_grant.sql` | 51354162803 | `781301066580be7de5e7ec51a0bf55c1452343f6d3927a4c4c7bbae9ce6d9409` |
 | `20261223160000_mcp_oauth_default_deny.sql` | 51415200763 | `e352d755d12c5a894a04d8a1cbb92f590cde9287845a303e9314bdf1758eb047` |
 
-They are listed under `outOfOrder` because #1537's `20261224100000_square_terminal_staff_check.sql`
-merged first. Neither set defines an object the other defines. Apply all three to production
-together, after the Terminal migrations, so that `20261223160000` covers `square_terminal_checkouts`.
-Production needs separate owner approval.
+**Production** (`nlzhllhkigmsvrzduefz`): applied on 27 December 2026 at `13:20:26Z` by the
+owner-dispatched **Apply named migrations to production** workflow,
+[run 52114530832](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/52114530832),
+from commit `ed6c1996a21838b24b8abe1450dac1a629c16e2f` (after Square Terminal migrations in run
+`51567934417`). Receipt: `status: "succeeded"`, `outcome: "applied"`, `before.rows: 0`,
+`ledgerVerified: true`, and `postcondition: true` for all three files with the SHA-256 values above.
+Parity was confirmed by `Migration Drift`
+[run 52247566274](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/52247566274) on
+28 December 2026.
+
+They remain listed under `outOfOrder` because #1537's `20261224100000_square_terminal_staff_check.sql`
+merged first. Neither set defines an object the other defines, and all three were applied after the
+Terminal migrations so `20261223160000` covers `square_terminal_checkouts`.
 
 ## Staging and production ledgers diverged (#1384) — production applied 7 December 2026 (#1415)
 

@@ -34,7 +34,7 @@ export function HumanCardConfirmDialogs({
       {pendingDelete && (
         <ConfirmDialog
           title="Delete this person?"
-          message="They'll be removed from the directory — dogs, bookings, photos all go too. WhatsApp chats stay, but you'll lose the link. This can't be undone."
+          message="This only works if they have no booking or payment history. Any dogs they own are deleted too. WhatsApp chats stay, but you'll lose the link. This can't be undone. To keep their history, archive them instead."
           confirmLabel="Delete person"
           variant="danger"
           onConfirm={onConfirmDelete}

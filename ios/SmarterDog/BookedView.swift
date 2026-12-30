@@ -12,6 +12,8 @@ struct BookedView: View {
     @State private var swash: CGFloat = 0
     @State private var settled = false
     @State private var bounced = false
+    @State private var heroHeight: CGFloat = 0
+    @State private var scrollHeight: CGFloat = 0
     /// The booking whose deposit sheet is open. Only ever set in a Debug sandbox build.
     @State private var depositBookingId: String?
     private var depositProvider: CardTokenProvider? { makeDepositCardTokenProvider() }
@@ -29,9 +31,15 @@ struct BookedView: View {
             ReadingScroll {
                 AdaptivePair(spacing: V2Space.section) {
                     VStack(alignment: .center, spacing: V2Space.section) {
-                        hero
+                        hero.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heroHeight = $0 }
                     }
                     .padding(.horizontal, V2Space.side)
+                    // The pictures and sign-off are decoration, so the column is its heading.
+                    // It is read first though the facts beside it sit higher on the screen.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("You're booked.")
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilitySortPriority(1)
                 } second: {
                     VStack(alignment: .center, spacing: V2Space.section) {
                         facts
@@ -61,10 +69,12 @@ struct BookedView: View {
                         }
                     }
                     .padding(.horizontal, V2Space.side)
+                    .accessibilityElement(children: .contain)
                 }
 
                 .padding(.bottom, 24)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { scrollHeight = $0 }
             ActionPane { V2PrimaryButton(title: "Done", action: onDone) }
                 .padding(.horizontal, V2Space.side)
                 .padding(.bottom, 28)
@@ -92,37 +102,58 @@ struct BookedView: View {
         #endif
     }
 
+    private enum HeroPart { case picture, heading, signOff }
+
     private var hero: some View {
-        VStack(spacing: 8) {
-            ZStack(alignment: .bottomTrailing) {
-                TapedPolaroid(
-                    path: booked.photoPath,
-                    initial: String(booked.dogName.prefix(1)),
-                    mount: 190,
-                    caption: "",
-                    settled: settled,
-                    reduceMotion: reduceMotion
-                )
-                MascotBadge(name: "MascotHello", size: 84)
-                    .rotationEffect(.degrees(6))
-                    .offset(x: 24, y: bounced || reduceMotion ? 16 : 32)
-            }
-            Text("You're booked.")
-                .font(V2Font.heroTitle)
-                .tracking(-1.54)
-                .foregroundStyle(V2Color.ink)
-                .background(alignment: .center) {
-                    Highlighter(progress: swash)
-                        .frame(height: 28)
-                        .padding(.horizontal, -6)
+        let leads = ScreenSpace.leadsWithHeading(heroHeight: heroHeight, available: scrollHeight)
+        let parts: [HeroPart] = leads ? [.heading, .picture, .signOff] : [.picture, .heading, .signOff]
+        return VStack(spacing: 8) {
+            ForEach(parts, id: \.self) { part in
+                switch part {
+                case .picture: picture
+                case .heading: heading
+                case .signOff: signOff
                 }
-                .accessibilityAddTraits(.isHeader)
-            Text("See you soon!")
-                .font(V2Font.script)
-                .foregroundStyle(V2Color.brandBlue)
-                .rotationEffect(.degrees(-3))
-                .accessibilityHidden(true)
+            }
         }
+    }
+
+    private var picture: some View {
+        ZStack(alignment: .bottomTrailing) {
+            TapedPolaroid(
+                path: booked.photoPath,
+                initial: String(booked.dogName.prefix(1)),
+                mount: 190,
+                caption: "",
+                settled: settled,
+                reduceMotion: reduceMotion
+            )
+            MascotBadge(name: "MascotHello", size: 84)
+                .rotationEffect(.degrees(6))
+                .offset(x: 24, y: bounced || reduceMotion ? 16 : 32)
+        }
+    }
+
+    private var heading: some View {
+        Text("You're booked.")
+            .font(V2Font.heroTitle)
+            .tracking(-1.54)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(V2Color.ink)
+            .background(alignment: .center) {
+                Highlighter(progress: swash)
+                    .frame(height: 28)
+                    .padding(.horizontal, -6)
+            }
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var signOff: some View {
+        Text("See you soon!")
+            .font(V2Font.script)
+            .foregroundStyle(V2Color.brandBlue)
+            .rotationEffect(.degrees(-3))
+            .accessibilityHidden(true)
     }
 
     private var facts: some View {
@@ -146,6 +177,7 @@ struct BookedView: View {
                     Text("Ready around \(ready). We'll message when they're ready.")
                         .font(V2Font.meta)
                         .foregroundStyle(V2Color.ink)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

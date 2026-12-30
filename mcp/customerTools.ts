@@ -209,7 +209,7 @@ function mapCustomerSafeError(error: unknown, portalUrl: string): {
     if (key.includes("mcp_grant_inactive")) {
       return {
         widgetState: "disconnected",
-        message: "Your Smarter Dog connection has expired or been disconnected. Reconnect your account in ChatGPT or continue in the booking portal.",
+        message: "Your Smarter Dog connection has expired or been disconnected. Reconnect your account in your AI assistant or continue in the booking portal.",
         portalUrl,
       };
     }
@@ -717,7 +717,7 @@ export function registerCustomerAuthenticatedTools(
         if (ctx.permission_level !== "write") {
           return errorReply("Your connection is read-only. Reconnect with booking access or use the booking portal.", {
             widgetState: "portal_fallback",
-            message: "Read-only connection — reconnect with booking access to book in ChatGPT.",
+            message: "Read-only connection — reconnect with booking access to book through your AI assistant.",
             portalUrl,
           });
         }
@@ -916,7 +916,7 @@ export function registerCustomerAuthenticatedTools(
         booking_id: uuidSchema,
         new_date: isoDate,
         drop_off_time: slotTime,
-        reason: z.string().min(1).max(200).default("Rescheduled via ChatGPT"),
+        reason: z.string().min(1).max(200).default("Rescheduled via AI assistant"),
         idempotency_key: z.string().min(1).max(128).optional(),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -928,7 +928,7 @@ export function registerCustomerAuthenticatedTools(
         if (ctx.permission_level !== "write") {
           return errorReply("Your connection is read-only. Reconnect with booking access or use the booking portal.", {
             widgetState: "portal_fallback",
-            message: "Read-only connection — reconnect with booking access to reschedule in ChatGPT.",
+            message: "Read-only connection — reconnect with booking access to reschedule through your AI assistant.",
             portalUrl,
           });
         }
@@ -1106,7 +1106,7 @@ export function registerCustomerAuthenticatedTools(
         if (ctx.permission_level !== "write") {
           return errorReply("Your connection is read-only. Reconnect with booking access or use the booking portal.", {
             widgetState: "portal_fallback",
-            message: "Read-only connection — reconnect with booking access to cancel in ChatGPT.",
+            message: "Read-only connection — reconnect with booking access to cancel through your AI assistant.",
             portalUrl,
           });
         }
@@ -1226,7 +1226,7 @@ export function registerCustomerAuthenticatedTools(
   server.registerTool(
     "disconnect_account",
     {
-      description: "Immediately revoke ChatGPT access to this Smarter Dog account and invalidate any pending booking confirmations.",
+      description: "Immediately revoke AI assistant access to this Smarter Dog account and invalidate any pending booking confirmations.",
       inputSchema: z.strictObject({}),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       _meta: widgetMeta,
@@ -1236,7 +1236,7 @@ export function registerCustomerAuthenticatedTools(
         const revokedCount = await api.callRpc<number>("mcp_revoke_customer_grant", {
           p_client_id: identity.clientId,
         });
-        return okReply("Your Smarter Dog account has been disconnected from ChatGPT. Access has been revoked immediately.", {
+        return okReply("Your Smarter Dog account has been disconnected from this AI assistant. Access has been revoked immediately.", {
           widgetState: "disconnected",
           revokedGrants: revokedCount,
           portalUrl,

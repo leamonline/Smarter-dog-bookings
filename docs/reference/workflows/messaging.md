@@ -1,0 +1,34 @@
+# Messages, delivery and consent
+
+Check who the message is for and whether they have opted out. A draft can be edited. A provider accepting a send does not mean the customer received it. If the result is unclear, check the original attempt before sending anything else.
+
+## Inbound to staff reply · Reachable with configured channels
+
+1. `supabase/functions/whatsapp-webhook/index.ts` handles the GET challenge and limits POST to 262,144 bytes. It verifies the signature and stores a valid pending or invalid failed event. Both can return 200. Failed persistence returns 500. Template callbacks can update `whatsapp_templates`.
+2. [`fire_whatsapp_agent`](../functions/database-2.md#rpc0097) posts signed pending work using `app_settings`. A dispatch warning need not roll back the event. `supabase/functions/whatsapp-agent/handler.ts` checks the event, handles STOP first, upserts a conversation and deduplicates inbound Meta IDs. Media storage is best effort. Deterministic buttons, reminders and handovers precede model routing.
+3. The staff Inbox presents threads, tasks and draft decisions. [`whatsapp-generate-reply`](../functions/edge.md#edge0034) asks for composer text without sending. Suggestion mode can still update conversation metadata. [`whatsapp-update-notes`](../functions/edge.md#edge0038) can append extracted details to a linked human and matched dogs. These are distinct writes.
+4. `supabase/functions/whatsapp-send/handler.ts` checks staff or internal authority, request mode, channel rules and the free-text window of strictly less than 24 hours. Claim a pending draft before the provider call. A definite rejection can reverse that claim. Ambiguity leaves it claimed. `supabase/functions/_shared/deliveryStatus.ts` limits progression, with failure absorbing. A callback can arrive after a browser timeout.
+5. `supabase/functions/sms-send/handler.ts` checks number-level SMS STOP and invokes Twilio. `supabase/functions/twilio-status/handler.ts` verifies signed callbacks and `applySmsStatus` associates the SID, status and follow-up. Provider code 21610 can record an SMS opt-out. A missing callback leaves delivery unproven.
+
+## Consent and broadcast
+
+1. `supabase/functions/_shared/channelPolicy.ts` requires a usable phone, WhatsApp preference and no WhatsApp STOP for operational WhatsApp. Essential SMS requires a textable number without SMS STOP and does not require the optional SMS tick. Email requires an address and no email opt-out. Marketing SMS requires explicit consent and neither STOP.
+2. [`apply_whatsapp_stop`](../functions/database-1.md#rpc0007) applies once per Meta message across the number and disables automatic sends. `recordOptOutWithRetry` uses additional waits of 200 and 800 ms. `supabase/functions/_shared/optOut.ts` distinguishes a soft preference override by staff from a hard STOP. Only the narrow fresh, unedited staff-approved acknowledgement exception applies to the latter.
+3. `src/supabase/hooks/useWhatsappNumberReenable.ts` reads the entire affected scope. [`staff_reenable_whatsapp_number`](../functions/database-6.md#rpc0259) locks and compares the exact human set and last STOP, requires a trimmed note of at least ten characters and audits the change. Refresh a stale scope. A merge retains the opt-out. A WhatsApp re-enable does not clear SMS STOP.
+4. **Gated** closure broadcast · `supabase/functions/broadcast-message/index.ts` accepts date and reason, groups eligible bookings by human and supports a dry run. Actual dispatch needs [`BROADCAST_MESSAGE_ENABLED`](../configuration.md#flag0007) true and an approved `day_closure_v1` British English template even for SMS. Claims guard duplicates. Check individual outcomes.
+
+## Scheduled and manual reminders
+
+1. `supabase/functions/notify-booking-reminder/index.ts` filters paired UTC ticks by London hour. The normal batch targets tomorrow’s Booked or legacy null rows. The manual booking-ID path can include the same owner and date outside that window. `supabase/functions/_shared/closedDay.ts` skips explicit closure, but read failure returns false. The per-human reminder hours field does not control this batch.
+2. Group by owner and date, then resolve explicit `notify_human_ids` or the owner through `supabase/functions/_shared/recipients.ts`. With [`IOS_PUSH_ENABLED`](../configuration.md#flag0013) and a usable token seen within 14 days, try owner APNs first. One-visit prompts can carry confirmation. Known non-delivery may lead to eligible WhatsApp, SMS and email. A separate [`reminder-send`](../functions/edge.md#edge0018) path accepts staff requests.
+3. An eligible WhatsApp confirmation button or typed response calls [`mark_reminder_confirmed`](../functions/database-4.md#rpc0162) for recent reminders within 36 hours. Current or future Booked rows become Reconfirmed. [`reset_reminder_on_reschedule`](../functions/database-5.md#rpc0225) clears stamps and reminder logs and resets Reconfirmed on date change only.
+4. At minute 15 `supabase/functions/reminder-sms-fallback/handler.ts` examines WhatsApp reminders, confirmations and cancellations aged 1–26 hours. A definite failure after one hour or missing receipt after six hours with a provider ID can qualify. Delivered, read, marked unknown, stale and ineligible events are excluded. It claims the fallback and rechecks cancellation identity. Cancellation notices suppress moves and can use salon-only WhatsApp if enabled.
+5. The pending reaper can mark a record failed after ten minutes. This alone cannot prove that the provider did nothing. Staff move and emergency intents have separate recovery and reconciliation paths.
+
+## In-app messages
+
+1. A customer can open Messages in `ios/SmarterDog/CustomerShell.swift`. [`send_app_message`](../functions/database-5.md#rpc0237) accepts a trimmed 1–2,000 character body. Staff identify a human. A customer resolves to their own unarchived record. The transaction updates the thread and the other side’s unread count.
+2. Staff see these alongside WhatsApp only with `VITE_APP_INBOX_ENABLED=1`. `src/supabase/hooks/useAppInboxOverlay.ts` can fall back to WhatsApp on a failed app list. `src/supabase/appInbox.ts` prefers the latest known inbound channel for replies. Realtime publication does not guarantee push or staff visibility.
+3. `ios/SmarterDog/MessengerClient.swift` limits its ordered read to 200. [`mark_app_messages_read`](../functions/database-4.md#rpc0160) has a broader scope. Check the [long-thread risk](../gaps.md).
+
+**Evidence** · `supabase/functions/_shared/channelPolicy.test.ts`, `supabase/functions/_shared/optOut.test.ts`, `supabase/functions/_shared/smsDelivery.test.ts`, `supabase/functions/whatsapp-send/__tests__/optOut.test.ts`, `supabase/functions/reminder-sms-fallback/__tests__/unknownOutcome.test.ts`, `supabase/tests/266_app_messaging.test.sql`. See [WhatsApp decisions](../features/whatsapp.md) and [staff moves](changes.md).

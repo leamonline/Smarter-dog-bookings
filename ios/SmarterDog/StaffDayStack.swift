@@ -58,6 +58,16 @@ struct StaffBooking: Equatable, Sendable {
     var depositAmount: Double? = nil
     var customPrice: Double? = nil
     var staffRevision: Int? = nil
+    /// The deposit facts the database stamps. Nil or false reads as nothing owed.
+    var depositRequired: Bool = false
+    var depositReceivedAt: String? = nil
+
+    /// The website's `isAwaitingDeposit`: a required deposit nothing has settled yet.
+    /// A booking with no deposit facts is never called due.
+    var awaitingDeposit: Bool {
+        guard depositRequired, depositReceivedAt == nil, status != "Cancelled" else { return false }
+        return !["Deposit Paid", "Paid in Full"].contains(payment ?? "")
+    }
 }
 
 /// Where a dog is in its day. Mirrors the website's `FeedStage`.
