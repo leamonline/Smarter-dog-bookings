@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// The staff side of the app: Today and the Diary, built natively, and More, which
+/// The staff side of the app: Today, the Diary and Customers, built natively, and More, which
 /// opens the staff website for everything still done at the desk. See
 /// `docs/plans/active/2026-11-23-iphone-staff.md` and
 /// `docs/plans/active/2026-12-15-iphone-staff-diary.md`.
@@ -9,6 +9,7 @@ struct StaffRootView: View {
     private enum Tab: Hashable {
         case today
         case diary
+        case customers
         case more
     }
 
@@ -20,6 +21,8 @@ struct StaffRootView: View {
     var today: () -> StaffTodayView = { StaffTodayView(terminal: SupabaseTerminalClient.shared) }
     /// Builds the Diary tab, the same way.
     var diary: () -> StaffDiaryView = { StaffDiaryView() }
+    /// Builds the Customers tab, the same way.
+    var directory: () -> StaffDirectoryView = { StaffDirectoryView() }
     /// Debug sample mode opens on the Diary.
     var startOnDiary = false
 
@@ -44,6 +47,11 @@ struct StaffRootView: View {
                 .tag(Tab.diary)
                 .tabItem {
                     Label("Diary", systemImage: "calendar")
+                }
+            directory()
+                .tag(Tab.customers)
+                .tabItem {
+                    Label("Customers", systemImage: "person.2")
                 }
             StaffMoreView(account: account, auth: auth, pushDelegate: pushDelegate)
                 .tag(Tab.more)

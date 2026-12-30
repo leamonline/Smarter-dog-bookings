@@ -79,7 +79,8 @@ struct SmarterDogApp: App {
                     account: account,
                     auth: AuthService(previewPhase: .staff(account)),
                     today: { StaffTodayView(client: sample, clock: SampleStaffDayClient.clock) },
-                    diary: { StaffDiaryView(client: sample, clock: SampleStaffDayClient.clock) }
+                    diary: { StaffDiaryView(client: sample, clock: SampleStaffDayClient.clock) },
+                    directory: { StaffDirectoryView(client: SampleStaffDirectoryClient()) }
                 )
             } else if CommandLine.arguments.contains("-sampleStaffDiary") {
                 // Debug only: the staff Diary on the same made-up morning, opened on the Diary
@@ -91,6 +92,7 @@ struct SmarterDogApp: App {
                     auth: AuthService(previewPhase: .staff(account)),
                     today: { StaffTodayView(client: sample, clock: SampleStaffDayClient.clock) },
                     diary: { StaffDiaryView(client: sample, clock: SampleStaffDayClient.clock) },
+                    directory: { StaffDirectoryView(client: SampleStaffDirectoryClient()) },
                     startOnDiary: true
                 )
             } else if CommandLine.arguments.contains("-liveStaffToday") {
@@ -239,6 +241,39 @@ struct SampleGroupBookingClient: SalonBookingDataClient {
 
     func loadBookings(ids: [String]) async -> [BookedRow]? {
         ids.map { BookedRow(id: $0, deposit_required: true, deposit_amount: 10) }
+    }
+}
+
+/// Made-up dogs and owners for the Customers tab in Debug sample mode.
+final class SampleStaffDirectoryClient: StaffDirectoryClient, @unchecked Sendable {
+    private let owners = [
+        StaffDirectoryCustomer(id: "h1", name: "Sam", surname: "Example", phone: "07700 900101"),
+        StaffDirectoryCustomer(id: "h2", name: "Priya", surname: "Sample", phone: "07700 900102"),
+    ]
+    private let allDogs = [
+        StaffDirectoryDog(id: "d1", name: "Biscuit", breed: "Cockapoo", size: "medium", alerts: ["Nervous of dryers"],
+                          groom_notes: "Teddy face, short body.", human_id: "h1",
+                          owner_name: "Sam", owner_surname: "Example", owner_phone: "07700 900101"),
+        StaffDirectoryDog(id: "d2", name: "Waffle", breed: "Pug", size: "small", human_id: "h2",
+                          owner_name: "Priya", owner_surname: "Sample", owner_phone: "07700 900102"),
+    ]
+
+    func searchDogs(_ term: String, limit: Int, offset: Int) async throws -> StaffDirectoryPage<StaffDirectoryDog> {
+        let found = allDogs.filter { matches(term, [$0.name, $0.breed, $0.owner_name, $0.owner_surname, $0.owner_phone]) }
+        return StaffDirectoryPage(rows: Array(found.dropFirst(offset).prefix(limit)), total: found.count)
+    }
+
+    func searchCustomers(_ term: String, limit: Int, offset: Int) async throws -> StaffDirectoryPage<StaffDirectoryCustomer> {
+        let found = owners.filter { matches(term, [$0.name, $0.surname, $0.phone]) }
+        return StaffDirectoryPage(rows: Array(found.dropFirst(offset).prefix(limit)), total: found.count)
+    }
+
+    func dogs(ownedBy ownerId: String) async throws -> [StaffDirectoryDog] {
+        allDogs.filter { $0.human_id == ownerId }
+    }
+
+    private func matches(_ term: String, _ fields: [String?]) -> Bool {
+        term.isEmpty || fields.contains { $0?.localizedCaseInsensitiveContains(term) == true }
     }
 }
 

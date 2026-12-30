@@ -222,7 +222,7 @@ One archive is enough to prove the pipeline. Apple includes a number of Xcode Cl
 - The salon team uses Staff sign in, with the email and password they already use on the dashboard.
 - Closing the app does not sign you out. Sign out does.
 - An approved customer sees a Home screen: a greeting, their coming-up grooms (today and later, soonest first) and their dogs, with **Manage your dogs** to add or edit dogs. Booking and cancellation are not enabled in Release builds yet. If the lookup fails it says so and offers Try again, rather than saying nothing is booked.
-- Staff see three tabs, **Today**, **Diary** and **More** (below).
+- Staff see four tabs, **Today**, **Diary**, **Customers** and **More** (below).
 - A new customer who has finished Join the Pack but is not approved yet sees a waiting screen, with Check again and Sign out. They do not see the customer home.
 - The customer **Account** tab has **Privacy policy** and **Delete my account**. Delete asks first, then sends the salon a message from that customer asking for deletion. Nothing is deleted automatically: someone on the team has to do it, within one month, and reply in Messages. App messages do not send a notification, and the website inbox only shows them when `VITE_APP_INBOX_ENABLED=1`.
 
@@ -267,6 +267,10 @@ Sign in as staff on a day with bookings, with the website's Today open beside it
 8. A collected dog shows a grey tick and its amount, and tapping it opens the receipt. A cancelled dog shows a cross.
 9. With the largest text size, the title and buttons stack, the cards go one per row, rows grow rather than cut words off, and the sheet's time, status and timing stack. VoiceOver reads each circle as what it does (for example "Check in Pepper"), and the row as before.
 10. On an iPad, or a phone turned sideways, the cards sit beside the list and nothing overlaps.
+
+## Staff: Customers
+
+The **Customers** tab searches dogs or owners by dog name, breed, owner name or phone, using the same search as the website. A dog shows its breed, size, warnings, grooming notes and owner. A customer shows their name, phone with **Call** and **Text**, and their dogs. It is read only: make changes on the website. A failed search says it could not load, never that nothing was found. Debug sample mode (`-sampleStaffToday`) shows made-up records.
 
 ## Staff: Diary
 

@@ -110,6 +110,7 @@ embedded `notification_log(trigger_type,status,sent_at,created_at,human_id)` (th
 | Sign in | Auth email + password, then `staff_profiles` | `is_staff()` on anything sensitive |
 | Today | read `bookings`, `dogs`, `humans`, `day_settings` for the London date | Status changes are updates to `bookings`. Legal moves are the same set the website uses |
 | Card on the counter Terminal | `POST /functions/v1/square-terminal` | Body `{ action: config | open }`, `{ action: find, bookingId }`, `{ action: start, bookingId, amountPence }`, `{ action: status | cancel | checked, checkoutId }`. Staff JWT. The server, not the app, settles the booking once Square confirms. Switched off until `SQUARE_TERMINAL_ENABLED=true`; sandbox unless `SQUARE_ENVIRONMENT=production`. See [square-terminal.md](square-terminal.md) |
+| Customers | `search_dogs_directory`, `search_humans_directory`, read `dogs` | Read only. Both searches are `security invoker`, so RLS applies. Nothing is saved on the phone |
 | Diary | read `bookings`, `dogs`, `humans`, `day_settings`, `salon_config` for one Monday-to-Sunday week | Read only, apart from the Today moves in its appointment sheet. Seat layout is the website's `getSeatStatesForSlot`; the database stays the authority |
 | Bookings calendar | `bookings`, `day_settings`, `get_open_days`, `get_slot_occupancy`, `get_blocked_seats` | Extra slots live on `day_settings.extra_slots`. Closures are written with the seat blocks in one update |
 | New booking | `create_staff_booking_group` where the website uses it; some staff saves still insert `bookings` directly | Do not add a third write path |
@@ -302,6 +303,8 @@ filters or writes. An embedded `notification_log(...)` select is written
 | `link_customer_to_human` | `ios/SmarterDog/SupabaseSessionClient.swift` | — |
 | `mark_app_messages_read` | `ios/SmarterDog/MessengerClient.swift` | `p_conversation_id` |
 | `reschedule_customer_booking` | `ios/SmarterDog/SupabaseBookingClient.swift` | `p_booking_date`, `p_booking_id`, `p_bookings`, `p_reason` |
+| `search_dogs_directory` | `ios/SmarterDog/SupabaseStaffDirectoryClient.swift` | `p_limit`, `p_offset`, `p_search` |
+| `search_humans_directory` | `ios/SmarterDog/SupabaseStaffDirectoryClient.swift` | `p_limit`, `p_offset`, `p_search` |
 | `send_app_message` | `ios/SmarterDog/MessengerClient.swift` | `p_body` |
 | `set_customer_dog_groom_preferences` | `ios/SmarterDog/SupabaseDogsClient.swift` | `p_dog_id`, `p_text` |
 | `set_customer_dog_photo` | `ios/SmarterDog/DogPhotoClient.swift` | `p_dog_id`, `p_photo_path` |
@@ -324,6 +327,7 @@ filters or writes. An embedded `notification_log(...)` select is written
 | `dogs` | `ios/SmarterDog/SupabaseHomeClient.swift` | `breed`, `id`, `name`, `photo_path`, `size` |
 | `dogs` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `alerts`, `breed`, `custom_price`, `human_id`, `id`, `is_pregnant`, `name` |
 | `dogs` | `ios/SmarterDog/SupabaseStaffDiaryClient.swift` | `alerts`, `breed`, `custom_price`, `human_id`, `id`, `is_pregnant`, `name` |
+| `dogs` | `ios/SmarterDog/SupabaseStaffDirectoryClient.swift` | `alerts`, `breed`, `groom_notes`, `human_id`, `id`, `is_pregnant`, `name`, `size` |
 | `human_trusted_contacts` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `human_id`, `relationship`, `trusted_id` |
 | `humans` | `ios/SmarterDog/SupabaseDogsClient.swift` | `id` |
 | `humans` | `ios/SmarterDog/SupabaseSessionClient.swift` | `approved_at`, `claims_human_id`, `id`, `signup_submitted_at` |
