@@ -545,11 +545,31 @@ describe("MessageBubble — special message rendering", () => {
       expect(screen.getByRole("button", { name: "Load video" })).toBeInTheDocument();
     });
 
-    it("offers no button once the media has expired on WhatsApp", () => {
+    it("offers no button once the media has expired on WhatsApp, and says what to do", () => {
       at("2026-12-10T11:00:00Z");
       render(<MessageBubble message={unstoredVideo} />);
       expect(screen.getByText("Video")).toBeInTheDocument();
       expect(screen.queryByRole("button")).not.toBeInTheDocument();
+      expect(
+        screen.getByText("No longer available from WhatsApp. Ask the customer to send it again."),
+      ).toBeInTheDocument();
+    });
+
+    it("says nothing about expiry while the attachment can still be loaded", () => {
+      at("2026-12-04T11:00:00Z");
+      render(<MessageBubble message={unstoredVideo} />);
+      expect(screen.queryByText(/no longer available/i)).not.toBeInTheDocument();
+    });
+
+    // Documents are never fetched, so the note would wrongly imply they once could be.
+    it("says nothing about expiry on an old attachment type the inbox never fetches", () => {
+      at("2026-12-10T11:00:00Z");
+      render(
+        <MessageBubble
+          message={{ ...unstoredVideo, content: "[document message — no text content]" }}
+        />,
+      );
+      expect(screen.queryByText(/no longer available/i)).not.toBeInTheDocument();
     });
 
     it("labels the button for the kind of attachment", () => {

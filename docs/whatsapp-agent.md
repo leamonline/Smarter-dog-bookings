@@ -109,8 +109,11 @@ this pipeline, its download failed, or `META_ACCESS_TOKEN` was unset) shows a
 message. The button calls `whatsapp-media` as the signed-in staff member, and
 the attachment appears in place once fetched. If it can't be, the bubble says
 why in plain words (too large, expired on WhatsApp, try again) and keeps the
-button only when another try could help. Past 7 days there is no button. Nor
-is there for the first 2 minutes (`INGEST_GRACE_MS` in
+button only when another try could help. Past 7 days there is no button, and
+the chip says the file is no longer available from WhatsApp and to ask the
+customer to send it again (photos, stickers, videos and voice notes only; the
+inbox never fetches other types, so their chips stay plain). There is no
+button for the first 2 minutes either (`INGEST_GRACE_MS` in
 [mediaLoad.ts](../src/components/views/inbox/thread/mediaLoad.ts)): the webhook
 usually stores the file within seconds, and a button in that gap would only
 flash up before the player replaced it. The bubble re-renders itself when the
