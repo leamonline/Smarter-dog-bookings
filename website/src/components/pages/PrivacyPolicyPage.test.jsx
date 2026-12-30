@@ -29,7 +29,9 @@ describe('PrivacyPolicyPage', () => {
     expect(text).toContain("that provider's privacy policy");
     expect(text).toContain('/oauth/consent');
     expect(text).toContain('Technical server logs exclude customer names, phone numbers, email addresses, and dog details');
-    expect(text).toContain('Consent grants are kept only for access control until revoked or expired');
+    expect(text).toContain('access stops immediately when you disconnect it or when its 24-hour consent expires');
+    expect(text).toContain('marked revoked or expired and kept alongside your account record until your account is deleted or you ask us to remove it');
+    expect(text).not.toContain('kept only for access control until revoked or expired');
     expect(text).not.toContain('confirmed-booking permissions');
     expect(text).not.toContain('short-lived booking confirmation tokens');
   });

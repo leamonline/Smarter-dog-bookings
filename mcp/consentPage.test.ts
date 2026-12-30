@@ -401,7 +401,7 @@ describe("consentPageHandler & renderConsentPage", () => {
     }
   });
 
-  it("handles approve() redirect_url fast-path without recording consent on ambiguous client IDs under DCR or multi-client config", async () => {
+  it("fails closed when a returning client lacks client_id under DCR or multi-client config, and renews consent whenever targetClient is known", async () => {
     for (const envOverrides of [
       { MCP_OAUTH_ALLOW_DCR: "true", MCP_OAUTH_CLIENT_ID: "client-a" },
       { MCP_OAUTH_ALLOW_DCR: "false", MCP_OAUTH_CLIENT_ID: "client-a", MCP_OAUTH_CLIENT_IDS: "client-b" },
@@ -413,6 +413,29 @@ describe("consentPageHandler & renderConsentPage", () => {
         },
       });
       await signIn();
+      const doc = dom.window.document;
+      expect(doc.querySelector("h1")?.textContent).toBe("Account linking stopped");
+      expect(doc.querySelector(".banner-error")?.textContent).toBe(
+        "We could not verify which AI assistant is reconnecting, so access was not renewed. Remove Smarter Dog in your AI assistant and reconnect to grant fresh read-only access.",
+      );
+      expect(doc.querySelectorAll("button").length).toBe(0);
+      expect(redirects).toEqual([]);
+      expect(fetchCalls.some((c) => c.url.includes("mcp_record_customer_consent"))).toBe(false);
+    }
+
+    // Returning client with explicit client_id still renews read-only consent before redirecting.
+    for (const [envOverrides, clientId] of [
+      [{ MCP_OAUTH_ALLOW_DCR: "true", MCP_OAUTH_CLIENT_ID: "client-a" }, "dcr-returning-client"],
+      [{ MCP_OAUTH_ALLOW_DCR: "false", MCP_OAUTH_CLIENT_ID: "client-a", MCP_OAUTH_CLIENT_IDS: "client-b" }, "client-b"],
+    ] as const) {
+      const { dom, signIn, fetchCalls, redirects } = await mountConsentDom({
+        envOverrides,
+        authDetails: {
+          client_id: clientId,
+          redirect_url: "https://chatgpt.com/aip/callback?known=1",
+        },
+      });
+      await signIn();
       const allowBtn = Array.from<HTMLButtonElement>(
         dom.window.document.querySelectorAll("button"),
       ).find((b) =>
@@ -421,8 +444,14 @@ describe("consentPageHandler & renderConsentPage", () => {
       allowBtn.click();
       await flushMicrotasks();
 
-      expect(redirects).toEqual(["https://chatgpt.com/aip/callback?fast=1"]);
-      expect(fetchCalls.some((c) => c.url.includes("mcp_record_customer_consent"))).toBe(false);
+      const recordCall = fetchCalls.find((c) => c.url.includes("mcp_record_customer_consent"));
+      expect(recordCall).toBeDefined();
+      expect(JSON.parse(recordCall?.body ?? "{}")).toEqual({
+        p_client_id: clientId,
+        p_permission_level: "read",
+        p_ttl_seconds: 86400,
+      });
+      expect(redirects).toEqual(["https://chatgpt.com/aip/callback?known=1"]);
     }
 
     // Single static client still records read-only consent on the single configured client ID.

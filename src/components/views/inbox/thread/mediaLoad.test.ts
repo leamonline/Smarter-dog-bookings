@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canLoadInboundMedia,
   INGEST_GRACE_MS,
+  isInboundMediaExpired,
   MEDIA_ID_LIFETIME_MS,
   msUntilLoadOffered,
 } from "./mediaLoad";
@@ -113,5 +114,37 @@ describe("msUntilLoadOffered", () => {
     expect(wait({ ...fresh, content: "[document message — no text content]" })).toBeNull();
     expect(wait({ sent_at: "not a date" })).toBeNull();
     expect(wait({}, Date.parse("2026-12-02T13:25:00Z") + MEDIA_ID_LIFETIME_MS)).toBeNull();
+  });
+});
+
+describe("isInboundMediaExpired", () => {
+  const sent = Date.parse("2026-12-02T13:25:00Z");
+
+  function expired(overrides: Record<string, unknown> = {}, now = sent + MEDIA_ID_LIFETIME_MS) {
+    const m = message(overrides);
+    return isInboundMediaExpired(m, parseMessageContent(m.content as string), now);
+  }
+
+  it("says an unstored attachment has expired once Meta's 7 days are up", () => {
+    expect(expired({}, sent + MEDIA_ID_LIFETIME_MS - 1)).toBe(false);
+    expect(expired({}, sent + MEDIA_ID_LIFETIME_MS)).toBe(true);
+    expect(expired({ content: "[audio message — no text content]" })).toBe(true);
+  });
+
+  it("never says so for a stored attachment, which plays from our own copy", () => {
+    expect(expired({ media_path: "conv-1/msg-1.mp4" })).toBe(false);
+  });
+
+  // The inbox never fetches these, so "no longer available" would mislead.
+  it("never says so for types the pipeline doesn't fetch", () => {
+    expect(expired({ content: "[document message — no text content]" })).toBe(false);
+    expect(expired({ content: "[location message — no text content]" })).toBe(false);
+  });
+
+  it("never says so for outbound, SMS or app messages, or without a readable time", () => {
+    expect(expired({ direction: "outbound" })).toBe(false);
+    expect(expired({ channel: "sms" })).toBe(false);
+    expect(expired({ channel: "app" })).toBe(false);
+    expect(expired({ sent_at: "not a date" })).toBe(false);
   });
 });
