@@ -18,11 +18,23 @@ import { MediaChip } from "./MediaChip.jsx";
 import { StoredInboundMedia } from "./StoredInboundMedia.jsx";
 import { mediaPresentation } from "./messageContent";
 
-export function InboundMediaLoader({ messageId, mediaType }) {
+const EXPIRED_MEDIA_NOTE = "No longer available from WhatsApp. Ask the customer to send it again.";
+
+export function InboundMediaLoader({ messageId, mediaType, expired }) {
   const { available, state, load } = useInboundMediaLoader(messageId);
 
   if (state.status === "loaded") {
     return <StoredInboundMedia path={state.path} mime={state.mime} mediaType={mediaType} />;
+  }
+
+  // A copy loaded in this thread survives expiry of the WhatsApp media id.
+  if (expired) {
+    return (
+      <>
+        <MediaChip mediaType={mediaType} />
+        <span className="block mt-0.5 text-caption text-slate-500">{EXPIRED_MEDIA_NOTE}</span>
+      </>
+    );
   }
 
   const failed = state.status === "failed";

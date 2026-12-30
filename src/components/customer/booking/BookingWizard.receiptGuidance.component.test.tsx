@@ -6,7 +6,7 @@
 // server, exactly as the confirm step's warning does: point at the dashboard
 // only when the server said this booking can still be changed online, point
 // at WhatsApp when it said it cannot, and offer both when nobody knows.
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -223,7 +223,8 @@ describe("BookingWizard — receipt guidance for changing the booking", () => {
 
     expect(footnote).toHaveTextContent(/send a reminder the day before/i);
     expect(footnote).toHaveTextContent(/WhatsApp where possible or send you a text if preferred/);
-    expect(screen.getByRole("heading", { name: "All booked in!" })).toHaveFocus();
+    const heading = screen.getByRole("heading", { name: "All booked in!" });
+    await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.getByText("booking-1", { selector: "code" })).toBeVisible();
   });
 });
