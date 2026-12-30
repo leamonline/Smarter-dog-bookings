@@ -7,7 +7,9 @@
 // the whatsapp-media function, which fetches the file from Meta.
 //
 // Meta keeps a webhook's media id for 7 days, so past that there is
-// nothing to fetch and the bubble keeps its plain chip.
+// nothing to fetch. The bubble then keeps its chip and says the file is
+// no longer available from WhatsApp, so staff ask the customer to send
+// it again rather than wonder whether the inbox is broken.
 //
 // Nor is it offered for the first 2 minutes. The webhook saves the file
 // itself, usually within seconds of the message appearing, and a button
@@ -58,6 +60,16 @@ export function canLoadInboundMedia(
   if (sent === null) return false;
   const age = now - sent;
   return age >= INGEST_GRACE_MS && age < MEDIA_ID_LIFETIME_MS;
+}
+
+/** True once an unstored attachment Meta could have served is past its 7 days. */
+export function isInboundMediaExpired(
+  message: LoadableMessageFields,
+  parsed: ParsedMessageContent,
+  now: number,
+): boolean {
+  const sent = loadableSentAt(message, parsed);
+  return sent !== null && now - sent >= MEDIA_ID_LIFETIME_MS;
 }
 
 /**
