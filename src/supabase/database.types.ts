@@ -5057,6 +5057,10 @@ export type Database = {
         }
         Returns: string
       }
+      check_overdue_deposit_transfer: {
+        Args: { p_case_id: string; p_phase: string }
+        Returns: Json
+      }
       claim_staff_collection_notice: {
         Args: {
           p_booking_id: string
@@ -5294,6 +5298,10 @@ export type Database = {
       deposit_reference_for: {
         Args: { p_date: string; p_owner: string }
         Returns: string
+      }
+      deposit_reminder_event: {
+        Args: { p_data: Json; p_event: string }
+        Returns: Json
       }
       derive_canonical_dog_size: { Args: { p_breed: string }; Returns: string }
       dismiss_delivery_failure: {

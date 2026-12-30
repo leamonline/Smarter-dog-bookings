@@ -30,8 +30,9 @@
 // step the first attempt did not reach. No customer details are logged, only the message SID.
 // ============================================================
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isValidTwilioSignature } from "../_shared/twilioSignature.ts";
+import { recordReminderReceipt } from "../deposit-reminder/dispatch.ts";
 import { applySmsStatus } from "../_shared/smsDelivery.ts";
 
 function json(body: unknown, status = 200): Response {
@@ -91,6 +92,15 @@ export async function handleTwilioStatus(req: Request, deps: TwilioStatusDeps = 
       errorCode: params.ErrorCode || null,
       to: params.To || null,
     });
+    if (Deno.env.get("DEPOSIT_REMINDERS_ENABLED") === "true") {
+      await recordReminderReceipt(async (name, payload) => {
+        const { data, error } = await (client as SupabaseClient).rpc(
+          "deposit_reminder_event", { p_event: name, p_data: payload },
+        );
+        if (error) throw new Error("Could not persist deposit delivery status");
+        return data ?? {};
+      }, sid, params.To ?? "", result.outcome);
+    }
     console.log(`twilio-status: ${sid} ${status} -> ${result.outcome} (matched=${result.matched})`);
     return json({ ok: true, ...result });
   } catch (err) {
