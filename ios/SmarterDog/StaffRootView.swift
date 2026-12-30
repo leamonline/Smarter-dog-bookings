@@ -25,6 +25,7 @@ struct StaffRootView: View {
 
     @State private var selectedTab: Tab = .today
     @State private var dateJump: StaffDateJump?
+    @State private var dayOpener = StaffDayOpener()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
 
@@ -37,10 +38,7 @@ struct StaffRootView: View {
                     Label("Today", systemImage: "list.bullet.rectangle.portrait")
                 }
             diary()
-                .environment(\.openStaffDay) { date in
-                    dateJump = StaffDateJump(date: date)
-                    selectedTab = .today
-                }
+                .environment(\.openStaffDay, dayOpener)
                 .tag(Tab.diary)
                 .tabItem {
                     Label("Diary", systemImage: "calendar")
@@ -50,6 +48,11 @@ struct StaffRootView: View {
                 .tabItem {
                     Label("More", systemImage: "ellipsis.circle")
                 }
+        }
+        .onChange(of: dayOpener.request) { _, jump in
+            guard let jump else { return }
+            dateJump = jump
+            selectedTab = .today
         }
         .task {
             if startOnDiary { selectedTab = .diary }

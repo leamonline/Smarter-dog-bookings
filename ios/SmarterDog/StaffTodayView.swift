@@ -1,11 +1,6 @@
 import SwiftUI
 import UIKit
 
-struct StaffDateJump: Equatable, Sendable {
-    let id = UUID()
-    let date: String?
-}
-
 private struct StaffDateJumpKey: EnvironmentKey {
     static let defaultValue: StaffDateJump? = nil
 }

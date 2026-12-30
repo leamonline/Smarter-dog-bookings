@@ -168,6 +168,7 @@ struct DogsView: View {
     }
 }
 
+@MainActor
 private func dogCard(_ item: DogListItem) -> some View {
     NavigationLink(value: item.id) {
         DogCard(item: item)

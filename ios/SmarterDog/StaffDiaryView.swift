@@ -1688,7 +1688,7 @@ struct StaffDiaryCard: View {
 /// One dog in a narrow side-by-side seat: name, status, service and the one urgent fact.
 extension EnvironmentValues {
     /// Opens a date in the Today tab. Set by the staff tabs.
-    @Entry var openStaffDay: (@MainActor (String) -> Void)? = nil
+    @Entry var openStaffDay: StaffDayOpener? = nil
 }
 
 /// The system bar's glass capsule, for the wide Diary's own pill.

@@ -1,6 +1,25 @@
 import Foundation
 import Observation
 
+/// A request for Today to show a date. The id makes each request distinct, so asking
+/// for the same date again still counts.
+struct StaffDateJump: Equatable, Sendable {
+    let id = UUID()
+    let date: String?
+}
+
+/// How the Diary asks the staff tabs to open a date in Today. It is an object, not a
+/// closure, so SwiftUI can tell it is unchanged when the tabs update.
+@MainActor
+@Observable
+final class StaffDayOpener {
+    private(set) var request: StaffDateJump?
+
+    func callAsFunction(_ date: String) {
+        request = StaffDateJump(date: date)
+    }
+}
+
 /// What the staff Diary asks the salon: one week at a time, plus everything Today's
 /// client already does, because the Diary's appointment sheet runs Today's actions.
 protocol StaffDiaryClient: StaffDayClient {

@@ -867,6 +867,20 @@ final class StaffDiaryModelTests: XCTestCase {
         }
     }
 
+    /// Tapping the same header again, after going back to the Diary, must still open Today.
+    func testAskingForTheSameDateAgainIsANewRequest() async {
+        let opener = StaffDayOpener()
+        XCTAssertNil(opener.request)
+
+        opener("2026-12-16")
+        let first = opener.request
+        opener("2026-12-16")
+
+        XCTAssertEqual(first?.date, "2026-12-16")
+        XCTAssertEqual(opener.request?.date, "2026-12-16")
+        XCTAssertNotEqual(opener.request, first)
+    }
+
     /// The screens aren't built here, so their wiring is read from the source.
     func testADateHeaderSendsItsOwnDateToToday() async throws {
         let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -876,7 +890,9 @@ final class StaffDiaryModelTests: XCTestCase {
         }
         XCTAssertTrue(try source("StaffDiaryView.swift").contains("openStaffDay?(day.date)"))
         let root = try source("StaffRootView.swift")
-        XCTAssertTrue(root.contains("dateJump = StaffDateJump(date: date)\n                    selectedTab = .today"))
+        XCTAssertTrue(root.contains(".environment(\\.openStaffDay, dayOpener)"))
+        XCTAssertTrue(root.contains(".onChange(of: dayOpener.request)"))
+        XCTAssertTrue(root.contains("dateJump = jump\n            selectedTab = .today"))
         XCTAssertTrue(try source("StaffTodayView.swift").contains("jump.id != handledJump"))
     }
 
