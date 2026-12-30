@@ -76,4 +76,27 @@ final class StaffDiaryDesignTests: XCTestCase {
         let shut = closedDay(StaffDiaryDaySettingRow(setting_date: "2026-12-29", is_open: false))
         XCTAssertFalse(StaffDiarySelector.offersBooking(shut, slot: later))
     }
+
+    func testUprightScreensSplitWhereThereIsRoomAndTheLargestTextKeepsTheList() {
+        func layout(
+            _ width: CGFloat, _ height: CGFloat, upper: Bool = false, large: Bool = false
+        ) -> StaffDiaryUpright? {
+            StaffDiarySelector.uprightLayout(
+                width: width, height: height, upperPane: upper, accessibilityText: large)
+        }
+        XCTAssertEqual(layout(386, 650), .dayOnly)
+        XCTAssertEqual(layout(669, 850), .halves)
+        XCTAssertEqual(layout(669, 420, upper: true), .halves)
+        XCTAssertNil(layout(594, 340))
+        XCTAssertNil(layout(870, 560))
+        XCTAssertNil(layout(669, 850, large: true))
+    }
+
+    func testTheDaysShownAlwaysHoldTheChosenOne() {
+        XCTAssertEqual(StaffDiarySelector.daysShown(selected: "2026-12-29", count: 1), ["2026-12-29"])
+        XCTAssertEqual(
+            StaffDiarySelector.daysShown(selected: "2026-12-28", count: 2), ["2026-12-28", "2026-12-29"])
+        XCTAssertEqual(
+            StaffDiarySelector.daysShown(selected: "2026-12-30", count: 2), ["2026-12-29", "2026-12-30"])
+    }
 }

@@ -22,6 +22,15 @@ final class OfflineSampleTests: XCTestCase {
         XCTAssertFalse(OfflineSample.isolatedBuild(nil))
     }
 
+    func testAnIsolatedBuildOpenedFromItsIconShowsTheSampleDiary() {
+        let offline = "uk.co.smarterdog.app.offline"
+        XCTAssertTrue(OfflineSample.opensStaffDiary(["SmarterDog"], bundleIdentifier: offline))
+        XCTAssertFalse(OfflineSample.opensStaffDiary(["SmarterDog", "-sampleHome"], bundleIdentifier: offline))
+        XCTAssertFalse(OfflineSample.opensStaffDiary(["SmarterDog"], bundleIdentifier: "uk.co.smarterdog.app"))
+        XCTAssertTrue(OfflineSample.opensStaffDiary(
+            ["SmarterDog", "-sampleStaffDiary"], bundleIdentifier: "uk.co.smarterdog.app"))
+    }
+
     /// The gates only hold while each outward door has one place to go through.
     func testOutwardDoorsStayInTheirGatedPlaces() throws {
         let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

@@ -169,16 +169,19 @@ struct ThreeColumnReader<Content: View>: View {
 /// takes, under the clock and battery, or as a narrow column of its own when there is none.
 struct SideRail<Content: View, Rail: View>: View {
     var showsRail = true
+    /// Set to stand the rail this far up from the foot, not under the clock.
+    var railBottom: CGFloat? = nil
     @Environment(\.screenSafeArea) private var safeArea
     @ViewBuilder var content: () -> Content
     @ViewBuilder var rail: () -> Rail
 
-    /// How far down the clock and Wi-Fi reach on a wide Duo, with a little air.
-    private let statusDepth: CGFloat = 112
     /// The tab bar's pill on a wide Duo, measured from a screenshot: how wide it is, and how
     /// far its centre line is in from the screen's edge.
     private let barWidth: CGFloat = 48
     private let barCentre: CGFloat = 48
+
+    /// How far down the clock and Wi-Fi reach on a wide Duo, with a little air.
+    private let statusDepth: CGFloat = 112
 
     var body: some View {
         let inMargin = showsRail && safeArea.trailing >= 56
@@ -190,14 +193,17 @@ struct SideRail<Content: View, Rail: View>: View {
                 .padding(.trailing, -spare)
             if showsRail && !inMargin {
                 rail()
-                    .padding(.top, 8)
+                    .padding(.top, railBottom == nil ? 8 : 0)
+                    .padding(.bottom, railBottom ?? 0)
                     .frame(width: 68)
+                    .frame(maxHeight: .infinity, alignment: railBottom == nil ? .top : .bottom)
             }
         }
-        .overlay(alignment: .topTrailing) {
+        .overlay(alignment: railBottom == nil ? .topTrailing : .bottomTrailing) {
             if inMargin {
                 rail()
-                    .padding(.top, max(8, statusDepth - safeArea.top))
+                    .padding(.top, railBottom == nil ? max(8, statusDepth - safeArea.top) : 0)
+                    .padding(.bottom, railBottom ?? 0)
                     .frame(width: barWidth)
                     .offset(x: max(0, safeArea.trailing - barCentre + barWidth / 2))
             }

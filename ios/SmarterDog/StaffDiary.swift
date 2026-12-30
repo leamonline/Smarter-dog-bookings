@@ -267,6 +267,11 @@ struct StaffDiaryFold: Equatable, Sendable {
     let gap: CGFloat
 }
 
+/// One day filling an upright screen, or the day over its two notes.
+enum StaffDiaryUpright: Equatable, Sendable {
+    case dayOnly, halves
+}
+
 struct StaffDiaryPanes: Equatable, Sendable {
     /// Space before the first pane, so that the fold stays between the two.
     let leading: CGFloat
@@ -376,10 +381,34 @@ enum StaffDiarySelector {
     /// Three days in a row holding the chosen one, so no date is ever stepped over, closed
     /// or not. Monday to Wednesday share a view; a later day in the week comes last of three.
     static func threeDays(selected: String) -> [String] {
+        daysShown(selected: selected, count: 3)
+    }
+
+    /// `count` days in a row holding the chosen one: three across the flat screen, two on the
+    /// open screen held upright, one on a narrow screen. The same rule for each.
+    static func daysShown(selected: String, count: Int) -> [String] {
         let monday = monday(of: selected)
         let offset = weekDates(monday).firstIndex(of: selected) ?? 0
-        let start = StaffDaySelector.shift(monday, days: max(0, offset - 2))
-        return (0..<3).map { StaffDaySelector.shift(start, days: $0) }
+        let start = StaffDaySelector.shift(monday, days: max(0, offset - (count - 1)))
+        return (0..<count).map { StaffDaySelector.shift(start, days: $0) }
+    }
+
+    // MARK: - Upright screens
+
+    /// From the foot of an upright Duo screen to just above the system's tab pill, which
+    /// floats at the bottom right. Measured from a screenshot of the folded screen.
+    static let tabPillReach: CGFloat = 196
+
+    /// How a screen held upright is laid out, or nil where the grid isn't used: at the
+    /// largest text, which needs the list, and on a screen wider than tall. With room, the
+    /// day takes the top half and its two notes the bottom, as when half folded.
+    static func uprightLayout(
+        width: CGFloat, height: CGFloat, upperPane: Bool, accessibilityText: Bool
+    ) -> StaffDiaryUpright? {
+        guard !accessibilityText, width >= 300 else { return nil }
+        if upperPane { return .halves }
+        guard height > width else { return nil }
+        return width >= 600 ? .halves : .dayOnly
     }
 
     // MARK: - Sharing the wide screen

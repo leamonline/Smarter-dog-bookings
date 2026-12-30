@@ -1,6 +1,16 @@
 import SwiftUI
 import UIKit
 
+/// The tabs a screen drawing its own menu can move to.
+enum StaffOtherTab: Sendable { case today, diary, messages, more }
+
+extension EnvironmentValues {
+    /// Set on the Diary, whose folded screen draws the menu itself in place of the tab bar.
+    @Entry var openStaffTab: (@MainActor (StaffOtherTab) -> Void)? = nil
+    /// True when there is a Messages page to go to.
+    @Entry var hasStaffMessages = false
+}
+
 /// The staff side of the app: Today and the Diary, built natively, and More, which
 /// opens the staff website for everything still done at the desk. See
 /// `docs/plans/active/2026-11-23-iphone-staff.md` and
@@ -9,6 +19,7 @@ struct StaffRootView: View {
     private enum Tab: Hashable {
         case today
         case diary
+        case messages
         case more
     }
 
@@ -20,6 +31,9 @@ struct StaffRootView: View {
     var today: () -> StaffTodayView = { StaffTodayView(terminal: SupabaseTerminalClient.shared) }
     /// Builds the Diary tab, the same way.
     var diary: () -> StaffDiaryView = { StaffDiaryView() }
+    /// The Messages tab. Only Debug sample mode has one so far, with made-up messages; with
+    /// none given there is no tab.
+    var messages: (() -> StaffMessagesView)? = nil
     /// Debug sample mode opens on the Diary.
     var startOnDiary = false
 
@@ -41,10 +55,20 @@ struct StaffRootView: View {
                     dateJump = StaffDateJump(date: date)
                     selectedTab = .today
                 }
+                .environment(\.openStaffTab) { open($0) }
+                .environment(\.hasStaffMessages, messages != nil)
                 .tag(Tab.diary)
                 .tabItem {
                     Label("Diary", systemImage: "calendar")
                 }
+            if let messages {
+                messages()
+                    .environment(\.openStaffTab) { open($0) }
+                    .tag(Tab.messages)
+                    .tabItem {
+                        Label("Messages", systemImage: "message")
+                    }
+            }
             StaffMoreView(account: account, auth: auth, pushDelegate: pushDelegate)
                 .tag(Tab.more)
                 .tabItem {
@@ -64,6 +88,15 @@ struct StaffRootView: View {
         }
         .onChange(of: pushDelegate?.coordinator.pendingDestination) { _, _ in
             applyPendingPushDestination()
+        }
+    }
+
+    private func open(_ tab: StaffOtherTab) {
+        switch tab {
+        case .today: selectedTab = .today
+        case .diary: selectedTab = .diary
+        case .messages: selectedTab = .messages
+        case .more: selectedTab = .more
         }
     }
 
