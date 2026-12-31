@@ -1,12 +1,12 @@
 # Prevent duplicate staff replies after an uncertain send
 
 Status: Draft
-Issue: Not opened. One is needed before any implementation. Related: #1691, #1660, #1511
+Issue: #1694. Related: #1691, #1660, #1511
 Base: `claude/sweet-thompson-8sjdzw` at `2615f4576a03df2a272cd4a9724a1332fe77ccb1`
 Last verified: 2026-12-30 (source only; no hosted system was inspected)
 Owners: messaging database, `whatsapp-send` / `sms-send`, receipt webhooks, staff inbox, iPhone Messages
 Dependencies: agreed order with #1660; the later stages in [send outcomes](../../send-outcomes.md)
-Related requirements: to be linked when the issue is opened
+Related requirements: REQ-AI-001 and REQ-UX-001 in part; none covers duplicate typed replies
 Related ADRs: None yet. [ADR 017](../../architecture/decisions/017-postgresql-native-durable-job-mechanism.md) should be checked before the schema is designed
 
 This plan records product direction. It does not authorise a migration, merge,
@@ -317,7 +317,7 @@ protection, so review open holds first.
 
 ### Implementation sequence
 
-1. Open the issue, agree the #1660 order and settle the open questions.
+1. Agree the #1660 order and settle the open questions.
 2. Prove on staging whether SMS receipts can carry our reference.
 3. Database: attempts, holds, history, owner exit, merge handling and tests.
 4. Senders and receipts, with the switch off.
@@ -407,4 +407,4 @@ For the owner:
 - **Revision and ownership:** draft plan written against `2615f45`. No
   implementation has started and no writer is assigned.
 - **Evidence:** source review and the synthetic handler test above.
-- **Next:** owner review, then open the issue and agree the #1660 order.
+- **Next:** owner review and the open questions on #1694, then agree the #1660 order.
