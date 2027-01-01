@@ -114,7 +114,7 @@ embedded `notification_log(trigger_type,status,sent_at,created_at,human_id)` (th
 | Bookings calendar | `bookings`, `day_settings`, `get_open_days`, `get_slot_occupancy`, `get_blocked_seats` | Extra slots live on `day_settings.extra_slots`. Closures are written with the seat blocks in one update |
 | New booking | `create_staff_booking_group` where the website uses it; some staff saves still insert `bookings` directly | Do not add a third write path |
 | Customers and dogs | `humans`, `dogs`; directory search `search_humans_directory`, `search_dogs_directory` | Merge is `merge_humans` |
-| Inbox | `whatsapp_conversations`, `whatsapp_messages`; send with `whatsapp-send` and `sms-send` | Staff JWT. Opt-out is per phone number |
+| Messages | read `whatsapp_conversations`, `app_conversations`, `dogs` and `list_staff_unified_thread`; mark read with `mark_whatsapp_conversation_read` and `mark_app_messages_read`; reply with `whatsapp-send`, `sms-send` (`mode: manual`) or `send_app_message` | Staff JWT. Typed replies only; templates, drafts and closing a chat stay on the website. A reply follows the [app inbox](app-inbox.md#the-iphone-staff-app) rules. Opt-out is per phone number |
 | Reminders | `notify-booking-reminder` (one booking, or the cron), `reminder-send` (the modal) | See [Push](#push). The modal's WhatsApp / SMS / email buttons are unchanged while push is off |
 | Reports | read bookings and payments already loaded for staff | The report maths stays in the app, as on the website |
 | Settings | `salon_config`, `day_settings`, holidays RPCs (`get_staff_holidays`, `save_salon_holiday`) | Owner-only where the website is owner-only |
@@ -250,7 +250,7 @@ The calls in the current Swift sources are [Calls the app makes](#calls-the-app-
 Some lines below describe an earlier build.
 
 - Sign-in is in the app: `customer-phone-on-file`, password and SMS code, `link_customer_to_human`, and `staff_profiles`. Customer Home reads the customer's own `dogs` and `bookings` (today onwards) under RLS. The booking flow reads the availability calls and the customer's own `dogs`; its booking write, `create_customer_booking_group`, is sent from the customer screens only when `customer_app_booking_enabled()` says yes for that customer, and from the Debug-only live mode (`-liveBooking`), which refuses to run against anything but the staging project. That switch is off on every project until the owner turns it on. That call is sent as a plain web request, not through the Supabase library, so its answer can be read by `BookingWire` against recorded real answers (a single reviewed exception, enforced by `src/security/iosProjectIsolation.test.ts`). Cancelling, `cancel_customer_booking`, is sent only from the same Debug-only live mode ("My bookings"), through the same single plain web request; its answer is read by `CancelWire`. Dog and contact edits and `register-device-token` are not called yet.
-- No messenger tables and no unified inbox beyond the website's WhatsApp / SMS / email thread.
+- The staff Messages page reads the messenger tables and the WhatsApp and SMS threads beside them. It does not use `list_staff_unified_inbox`, because that does not say when the WhatsApp window closes or whether the number said STOP. Email threads are answered on the website.
 - Square deposit charging: the deposit screen (`DepositPaymentView`) calls `square-deposit-charge` with the booking id and a single-use card token, never an amount or a card number. It is offered only in a Debug build started with `-sandboxDeposits`, using Square's sandbox test tokens. There is no customer-facing card form yet (see [ios-deposits.md](ios-deposits.md)).
 - Staff booking edits are still direct table writes under RLS.
 - Since ADR 015, a customer's cancel on the appointment's own day is saved as a No-show, and two no-shows in 12 months set `deposit_required`. The app adds no rule for this.
@@ -270,7 +270,7 @@ call without affecting sign-in or booking.
 
 ## Calls the app makes
 
-Checked on 14 December 2026 against `ios/SmarterDog`.
+Checked on 30 December 2026 against `ios/SmarterDog`.
 [`iosApiContract.test.ts`](../src/security/iosApiContract.test.ts) reads those
 Swift sources and fails when this list drifts. A table or RPC has to be in
 [`database.types.ts`](../src/supabase/database.types.ts). An Edge Function has
@@ -300,9 +300,13 @@ filters or writes. An embedded `notification_log(...)` select is written
 | `get_occupancy_range` | `ios/SmarterDog/SupabaseBookingClient.swift` | `p_from`, `p_to` |
 | `get_open_days` | `ios/SmarterDog/SupabaseBookingClient.swift` | `p_end`, `p_start` |
 | `link_customer_to_human` | `ios/SmarterDog/SupabaseSessionClient.swift` | — |
+| `list_staff_unified_thread` | `ios/SmarterDog/SupabaseStaffMessagesClient.swift` | `p_human_id`, `p_whatsapp_conversation_id` |
 | `mark_app_messages_read` | `ios/SmarterDog/MessengerClient.swift` | `p_conversation_id` |
+| `mark_app_messages_read` | `ios/SmarterDog/SupabaseStaffMessagesClient.swift` | `p_conversation_id` |
+| `mark_whatsapp_conversation_read` | `ios/SmarterDog/SupabaseStaffMessagesClient.swift` | `p_conversation_id` |
 | `reschedule_customer_booking` | `ios/SmarterDog/SupabaseBookingClient.swift` | `p_booking_date`, `p_booking_id`, `p_bookings`, `p_reason` |
 | `send_app_message` | `ios/SmarterDog/MessengerClient.swift` | `p_body` |
+| `send_app_message` | `ios/SmarterDog/SupabaseStaffMessagesClient.swift` | `p_body`, `p_human_id` |
 | `set_customer_dog_groom_preferences` | `ios/SmarterDog/SupabaseDogsClient.swift` | `p_dog_id`, `p_text` |
 | `set_customer_dog_photo` | `ios/SmarterDog/DogPhotoClient.swift` | `p_dog_id`, `p_photo_path` |
 | `update_customer_dog` | `ios/SmarterDog/SupabaseDogsClient.swift` | `p_breed`, `p_dob`, `p_dog_id`, `p_name`, `p_size` |
@@ -312,7 +316,9 @@ filters or writes. An embedded `notification_log(...)` select is written
 | Call | Swift file | Parameters |
 |---|---|---|
 | `app_conversations` | `ios/SmarterDog/MessengerClient.swift` | `id` |
+| `app_conversations` | `ios/SmarterDog/SupabaseStaffMessagesClient.swift` | `human_id`, `humans.name`, `humans.surname`, `id`, `last_message_at`, `last_message_sender`, `last_message_text`, `staff_unread_count` |
 | `app_messages` | `ios/SmarterDog/MessengerClient.swift` | `body`, `conversation_id`, `created_at`, `id`, `sender` |
+| `app_messages` | `ios/SmarterDog/SupabaseStaffMessagesClient.swift` | — |
 | `bookings` | `ios/SmarterDog/SupabaseBookingClient.swift` | `booking_date`, `created_at`, `deposit_amount`, `deposit_required`, `dog_id`, `group_id`, `id`, `service`, `slot`, `status` |
 | `bookings` | `ios/SmarterDog/SupabaseHomeClient.swift` | `booking_date`, `dog_id`, `group_id`, `id`, `service`, `slot`, `status` |
 | `bookings` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `addons`, `booking_date`, `breed_snapshot`, `cancel_reason`, `checked_in_at`, `completed_at`, `confirmation_channel`, `deposit_amount`, `deposit_received_at`, `deposit_required`, `dog_id`, `dog_name_snapshot`, `group_id`, `id`, `notes`, `notification_log.created_at`, `notification_log.human_id`, `notification_log.sent_at`, `notification_log.status`, `notification_log.trigger_type`, `owner_name_snapshot`, `paid_amount`, `payment`, `payment_method`, `price_override`, `ready_at`, `reminder_confirmed_at`, `reminder_confirmed_source`, `service`, `size`, `slot`, `staff_revision`, `status` |
@@ -324,6 +330,7 @@ filters or writes. An embedded `notification_log(...)` select is written
 | `dogs` | `ios/SmarterDog/SupabaseHomeClient.swift` | `breed`, `id`, `name`, `photo_path`, `size` |
 | `dogs` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `alerts`, `breed`, `custom_price`, `human_id`, `id`, `is_pregnant`, `name` |
 | `dogs` | `ios/SmarterDog/SupabaseStaffDiaryClient.swift` | `alerts`, `breed`, `custom_price`, `human_id`, `id`, `is_pregnant`, `name` |
+| `dogs` | `ios/SmarterDog/SupabaseStaffMessagesClient.swift` | `archived_at`, `human_id`, `name` |
 | `human_trusted_contacts` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `human_id`, `relationship`, `trusted_id` |
 | `humans` | `ios/SmarterDog/SupabaseDogsClient.swift` | `id` |
 | `humans` | `ios/SmarterDog/SupabaseSessionClient.swift` | `approved_at`, `claims_human_id`, `id`, `signup_submitted_at` |
@@ -334,6 +341,8 @@ filters or writes. An embedded `notification_log(...)` select is written
 | `salon_config` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `pricing` |
 | `salon_config` | `ios/SmarterDog/SupabaseStaffDiaryClient.swift` | `pricing` |
 | `staff_profiles` | `ios/SmarterDog/SupabaseSessionClient.swift` | `display_name`, `role`, `user_id` |
+| `whatsapp_conversations` | `ios/SmarterDog/SupabaseStaffMessagesClient.swift` | `channel`, `closed_at`, `human_id`, `humans.name`, `humans.surname`, `humans.whatsapp_opted_out`, `id`, `last_customer_text`, `last_inbound_at`, `last_message_at`, `last_message_direction`, `last_message_text`, `phone_e164`, `unread_count`, `whatsapp_opted_out_at` |
+| `whatsapp_messages` | `ios/SmarterDog/SupabaseStaffMessagesClient.swift` | — |
 
 ### Edge Functions
 
@@ -342,9 +351,11 @@ filters or writes. An embedded `notification_log(...)` select is written
 | `customer-phone-on-file` | `ios/SmarterDog/SupabaseSessionClient.swift` | `phone` |
 | `register-device-token` | `ios/SmarterDog/SupabasePushClient.swift` | `apns_token`, `bundle_id`, `environment`, `notifications_enabled` |
 | `sms-send` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `booking_id`, `human_id`, `mode`, `template_name`, `text`, `to` |
+| `sms-send` | `ios/SmarterDog/SupabaseStaffMessagesClient.swift` | `conversation_id`, `human_id`, `mode`, `text`, `to` |
 | `square-deposit-charge` | `ios/SmarterDog/SupabaseDepositClient.swift` | `bookingId`, `sourceId` |
 | `square-terminal` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `action`, `amountPence`, `bookingId`, `checkoutId` |
 | `whatsapp-send` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `booking_id`, `human_id`, `language`, `mode`, `params`, `template_name`, `to` |
+| `whatsapp-send` | `ios/SmarterDog/SupabaseStaffMessagesClient.swift` | `conversation_id`, `mode`, `text` |
 
 ### Known gaps
 

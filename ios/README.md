@@ -274,7 +274,7 @@ The **Diary** tab (between Today and More) shows one day by slot and seat, the w
 
 Swipe the day left or right, or use the arrows beside the date, to move a day; swipe the week strip or use its arrows to move a week; tap a day on the strip; tap the calendar button to jump to any date; **Today** comes back. On today a red **Now** line marks the current half hour and the list opens there. Tapping a dog opens the same sheet as Today, with the same moves, check-out and Undo. Pull down to refresh; changes from another till arrive by themselves. If a refresh fails, what was read stays on screen with the time it was read and **Try again**; a day that has never loaded says it could not load, never that nothing is booked. D1 writes nothing of its own: booking, moving and cancelling stay on the website until phases D3 and D4 ([plan](../docs/plans/active/2026-12-15-iphone-staff-diary.md)).
 
-Debug sample mode: launch with `-sampleStaffDiary` (Product → Scheme → Edit Scheme → Run → Arguments) to open on the Diary with made-up dogs at 10:05 this morning, one blocked seat and a closure. No sign-in, no network; moves run in memory.
+Debug sample mode: launch with `-sampleStaffDiary` (Product → Scheme → Edit Scheme → Run → Arguments) to open on the Diary with made-up dogs at 10:05 this morning, one blocked seat and a closure. No sign-in, no network; moves run in memory. A Debug build whose bundle identifier ends `.offline` opens this way from its icon, with no argument.
 
 ### TestFlight checklist for the Diary (phase D1)
 
@@ -331,3 +331,5 @@ Merging does **not** put the iPhone app on the App Store. A merge that changes i
 
 - Root lint, Vitest and the docs link check ignore `ios/`. Nothing here is built by the Vercel deploy. `.github/workflows/ios-auth.yml` runs the pure-Swift decision tests on Linux (`swift test --package-path ios`), while Xcode Cloud (`SmarterDog | Default | Build - iOS`) compiles the full SwiftUI app on pull requests. The Xcode scheme still has no test action, so leave that action off in Xcode Cloud.
 - The iPhone auth workflow imports Swift's official release keys before `setup-swift` verifies the Swiftly bootstrap archive. Installing GPG alone does not populate its keyring. Keep signature verification enabled; a key download, import or verification failure must stop setup before tests run.
+
+Staff have a Messages tab (`StaffMessagesView.swift`): people in a third of the width and the chat in the rest, or one after the other on the folded screen. It reads the salon inbox and sends the replies staff type. Where a reply goes is decided in `StaffMessages.swift` and `StaffMessagesModel.swift`, which Linux CI tests; the rules are in [docs/app-inbox.md](../docs/app-inbox.md#the-iphone-staff-app). The offline sample staff app shows the same page on made-up messages (`SampleStaffMessagesClient.swift`, Debug only): a reply stays on the phone, marked "Practice only, not sent".

@@ -89,7 +89,7 @@ D1 to D5 below. Staff only. Swift files, Swift tests, parity fixtures, the API c
 
 - Any migration, RPC, RLS, trigger or capacity-rule change. If a phase discovers one is needed, it stops and asks.
 - Editing seat blocks, closures, extra or last-minute slots (website, unless a later phase is agreed).
-- Hard delete, recurring series, waitlist, reports, settings, Customers and Inbox tabs (separate work).
+- Hard delete, recurring series, waitlist, reports, settings, Customers and Inbox tabs (separate work; the Messages tab is S5 of the [staff plan](2026-11-23-iphone-staff.md)).
 - Push notifications, Square, Apple Pay.
 - iPad layouts, offline editing.
 

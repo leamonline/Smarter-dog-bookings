@@ -62,6 +62,13 @@ enum OfflineSample {
         bundleIdentifier?.hasSuffix(".offline") == true
     }
 
+    /// An isolated build has nothing to connect to, so opened without a sample flag, as from
+    /// its icon, it shows the sample staff Diary.
+    static func opensStaffDiary(_ arguments: [String], bundleIdentifier: String?) -> Bool {
+        arguments.contains("-sampleStaffDiary")
+            || (isolatedBuild(bundleIdentifier) && !requested(by: arguments))
+    }
+
     static var isActive: Bool {
         #if DEBUG
         requested(by: CommandLine.arguments) || isolatedBuild(Bundle.main.bundleIdentifier)

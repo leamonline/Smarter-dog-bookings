@@ -37,7 +37,9 @@ final class StaffDiaryModel {
     /// When the week on screen was read.
     private(set) var readAt: Date?
 
-    /// The three days held on the wide screen, once an arrow or a booking has set them.
+    /// How many days the grid is showing: three, two or one, by the screen's shape.
+    var span = 3
+    /// The days held on the grid, once an arrow or a booking has set them.
     private(set) var heldDays: [String]?
     /// Weeks whose read failed with nothing older to show.
     private var failedWeeks: Set<String> = []
@@ -99,8 +101,8 @@ final class StaffDiaryModel {
     /// The days the wide screen shows. They are held once set; choosing a date outside
     /// them shows the three days in a row around it.
     var shownDates: [String] {
-        if let heldDays, heldDays.contains(date) { return heldDays }
-        return StaffDiarySelector.threeDays(selected: date)
+        if let heldDays, heldDays.count == span, heldDays.contains(date) { return heldDays }
+        return StaffDiarySelector.daysShown(selected: date, count: span)
     }
 
     /// Keep these days where they are, so opening a booking on one can't move the others.
@@ -205,7 +207,7 @@ final class StaffDiaryModel {
         guard let first = before.first else { return }
         let start = StaffDaySelector.shift(first, days: forward ? 1 : -1)
         let weeksBefore = Set(before.map { StaffDiarySelector.monday(of: $0) })
-        heldDays = (0..<3).map { StaffDaySelector.shift(start, days: $0) }
+        heldDays = (0..<span).map { StaffDaySelector.shift(start, days: $0) }
         date = start
         isStale = staleWeeks.contains(monday)
         let weeksNow = Set(shownDates.map { StaffDiarySelector.monday(of: $0) })

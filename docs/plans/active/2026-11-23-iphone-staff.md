@@ -296,10 +296,13 @@ owner's chosen detail level, never a phone number or note) and the switch; Swift
 **S5. Messages (decide after S4).** Read the inbox; reply only where the rules
 are unambiguous, or hand off to the website. Its own design check first, because
 the channel rules ([app inbox](../../app-inbox.md)) are where a wrong send does
-harm.
+harm. *30 December 2026:* the owner chose reading and replying in the app, in the
+design of the sample Messages page. Its rules are in
+[app inbox](../../app-inbox.md#the-iphone-staff-app). No migration or server change.
+Before release it needs a check on staging with test numbers and a look on the iPhone Duo.
 
 S0 and S1 are serial. S2 needs S1; S3 needs S2. S4 can run beside S2 or S3 (it
-touches server code and one Swift file). S5 waits for the owner.
+touches server code and one Swift file). The owner approved S5 on 30 December 2026.
 
 ## Testing
 

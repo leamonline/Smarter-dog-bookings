@@ -79,9 +79,15 @@ struct SmarterDogApp: App {
                     account: account,
                     auth: AuthService(previewPhase: .staff(account)),
                     today: { StaffTodayView(client: sample, clock: SampleStaffDayClient.clock) },
-                    diary: { StaffDiaryView(client: sample, clock: SampleStaffDayClient.clock) }
+                    diary: { StaffDiaryView(client: sample, clock: SampleStaffDayClient.clock) },
+                    messages: {
+                        StaffMessagesView(
+                            client: SampleStaffMessagesClient(clock: SampleStaffDayClient.clock),
+                            clock: SampleStaffDayClient.clock)
+                    }
                 )
-            } else if CommandLine.arguments.contains("-sampleStaffDiary") {
+            } else if OfflineSample.opensStaffDiary(
+                CommandLine.arguments, bundleIdentifier: Bundle.main.bundleIdentifier) {
                 // Debug only: the staff Diary on the same made-up morning, opened on the Diary
                 // tab. No sign-in, no network; status moves run in memory.
                 let account = AccountCard(name: "Alex Groomer", roleLabel: "Owner")
@@ -91,6 +97,11 @@ struct SmarterDogApp: App {
                     auth: AuthService(previewPhase: .staff(account)),
                     today: { StaffTodayView(client: sample, clock: SampleStaffDayClient.clock) },
                     diary: { StaffDiaryView(client: sample, clock: SampleStaffDayClient.clock) },
+                    messages: {
+                        StaffMessagesView(
+                            client: SampleStaffMessagesClient(clock: SampleStaffDayClient.clock),
+                            clock: SampleStaffDayClient.clock)
+                    },
                     startOnDiary: true
                 )
             } else if CommandLine.arguments.contains("-liveStaffToday") {
@@ -382,8 +393,8 @@ final class SampleStaffDayClient: StaffDiaryClient, @unchecked Sendable {
         }
     }
 
-    /// `-sampleStaffDiary`: the same made-up morning, in its week, with one blocked seat
-    /// and a closure so every kind of seat shows. Other days of the week are empty.
+    /// `-sampleStaffDiary`: the same made-up morning, in its week, with one blocked
+    /// seat so that kind of seat shows. Other days of the week are empty.
     func loadWeek(_ monday: String) async throws -> StaffDiaryWeekRead {
         let today = StaffDayStack.londonDate(Self.clock())
         var bookings: [StaffBookingRow] = []
@@ -393,8 +404,7 @@ final class SampleStaffDayClient: StaffDiaryClient, @unchecked Sendable {
             settings = [StaffDiaryDaySettingRow(
                 setting_date: today,
                 is_open: true,
-                overrides: ["11:30": ["1": "blocked"], "13:00": ["0": "blocked", "1": "blocked"]],
-                closures: [StaffDiaryClosure(id: "sample", from: "13:00", to: "13:30", reason: "Van service")]
+                overrides: ["11:30": ["1": "blocked"]]
             )]
             // An earlier Monday is marked shut, so the closed-day sign can be seen.
             if monday < today {
