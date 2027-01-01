@@ -16,6 +16,13 @@
 -- branch. They are altered before the old policies go, so
 -- customers never lose sight of their own messages, waitlist or calendar link.
 --
+-- Two shapes of database exist. One rebuilt from this folder has separate
+-- staff_select_* and customer_select_own_* policies. The hosted ones carry a
+-- single combined_select_* policy per table that serves staff and customers,
+-- which no migration here created. Both are replaced, by name, with the same
+-- result. Dropping the combined policies alone would also stop staff reading,
+-- so the staff policies are created here rather than assumed.
+--
 -- Idempotent. Rollback: recreate the three policies, which the rewritten ones
 -- work alongside.
 --   create policy customer_select_own_human on public.humans for select
@@ -50,11 +57,20 @@ alter policy deposit_payments_select on public.deposit_payments
   using ((select public.is_staff())
          or booking_id in (select b.id from public.customer_bookings b));
 
-alter policy customer_select_own_trusted_contacts on public.human_trusted_contacts
-  using (human_id in (select p.id from public.customer_profile p));
+drop policy if exists customer_select_own_trusted_contacts on public.human_trusted_contacts;
+drop policy if exists combined_select_trusted_contacts on public.human_trusted_contacts;
+create policy combined_select_trusted_contacts on public.human_trusted_contacts
+  for select to authenticated
+  using ((select public.is_staff())
+         or human_id in (select p.id from public.customer_profile p));
 
-alter policy customer_select_own_notifications on public.notification_log
-  using (human_id in (select p.id from public.customer_profile p));
+drop policy if exists customer_select_own_notifications on public.notification_log;
+drop policy if exists staff_select_notification_log on public.notification_log;
+drop policy if exists combined_select_notification_log on public.notification_log;
+create policy combined_select_notification_log on public.notification_log
+  for select to authenticated
+  using ((select public.is_staff())
+         or human_id in (select p.id from public.customer_profile p));
 
 alter policy combined_select_waitlist_entries on public.waitlist_entries
   using ((select public.is_staff())
@@ -74,8 +90,39 @@ alter policy waitlist_edit_preference on public.waitlist_entries
 
 -- ── The tables themselves ────────────────────────────────────────────
 drop policy if exists customer_select_own_bookings on public.bookings;
+drop policy if exists combined_select_bookings on public.bookings;
+drop policy if exists staff_select_bookings on public.bookings;
+create policy staff_select_bookings on public.bookings
+  for select to authenticated using ((select public.is_staff()));
+
 drop policy if exists customer_select_own_dogs on public.dogs;
+drop policy if exists combined_select_dogs on public.dogs;
+drop policy if exists staff_select_dogs on public.dogs;
+create policy staff_select_dogs on public.dogs
+  for select to authenticated using ((select public.is_staff()));
+
 drop policy if exists customer_select_own_human on public.humans;
+drop policy if exists combined_select_humans on public.humans;
+drop policy if exists staff_select_humans on public.humans;
+create policy staff_select_humans on public.humans
+  for select to authenticated using ((select public.is_staff()));
+
+-- A database with a read policy under some other name must fail here, not
+-- finish looking done.
+do $check$
+declare
+  v_left text;
+begin
+  select string_agg(tablename || '.' || policyname, ', ') into v_left
+    from pg_catalog.pg_policies
+   where schemaname = 'public' and tablename in ('humans', 'dogs', 'bookings')
+     and permissive = 'PERMISSIVE' and cmd in ('SELECT', 'ALL')
+     and policyname <> 'staff_select_' || tablename;
+  if v_left is not null then
+    raise exception 'unexpected read policies remain: %', v_left;
+  end if;
+end;
+$check$;
 
 -- ── Connected apps: the view only, no longer the tables ──────────────
 -- Otherwise unchanged from 20261224110000.
