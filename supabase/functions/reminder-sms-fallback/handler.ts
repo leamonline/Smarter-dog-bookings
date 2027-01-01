@@ -88,18 +88,21 @@ export const CHASED_TRIGGERS: Readonly<Record<string, string>> = {
  * reminder or confirmation logs one row per booking with the same message id
  * (or, if it never got one, the same wording). Two separate visits on one day
  * were two messages and are judged separately. A cancellation notice is
- * written per booking and names that one dog, so each booking keeps its own.
+ * written per booking and names that one dog, so each booking keeps its own. A
+ * booking cancelled, restored and cancelled again has two separate notices: the
+ * first is out of date and must not hold up the second.
  */
 export function smsGroupKey(row: {
   human_id: string | null;
   trigger_type: string;
   booking_id: string | null;
+  cancellation_event_id?: string | null;
   booking_date?: string | null;
   provider_message_id?: string | null;
   message_text?: string | null;
 }): string {
   return row.trigger_type === "cancelled"
-    ? `${row.human_id}|${row.trigger_type}|${row.booking_id}`
+    ? `${row.human_id}|${row.trigger_type}|${row.booking_id}|${row.cancellation_event_id ?? ""}`
     : `${row.human_id}|${row.trigger_type}|${row.booking_date ?? ""}|${row.provider_message_id ?? row.message_text ?? ""}`;
 }
 
@@ -279,10 +282,9 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
         }
         needsSms++;
 
-        // One claim per booking: a booking cancelled, restored and cancelled
-        // again has two failed notices, and two identical claims would make the
-        // unique index refuse the whole batch. The newest notice wins, so the
-        // SMS carries the latest wording.
+        // One claim per booking: if one notice was logged twice, two identical
+        // claims would make the unique index refuse the whole batch. The newest
+        // row wins, so the SMS carries the latest wording.
         const newestByBooking = new Map<string, NoticeRow>();
         for (const r of message) {
           const seen = newestByBooking.get(r.booking_id!);

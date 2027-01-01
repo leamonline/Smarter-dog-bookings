@@ -281,6 +281,20 @@ Deno.test("a message naming a booking since deleted is not resent", async () => 
   assertEquals(w.sms.length, 0);
 });
 
+Deno.test("cancelled, restored and cancelled again: the second cancellation still gets its one text", async () => {
+  const of = (id: string, event: string, hours: number) => failed({
+    id, trigger_type: "cancelled", cancellation_event_id: event, message_text: `cancellation ${event}`,
+    provider_message_id: `wamid.${event}`, created_at: isoAgo(hours),
+  });
+  const w = world({
+    bookings: [booking({ status: "Cancelled", cancellation_event_id: "second" })],
+    notification_log: [of("log-1", "first", 5), of("log-2", "second", 2)],
+  });
+  await run(w, 2);
+  assertEquals(w.sms.map((s) => s.text), ["cancellation second"]);
+  assertEquals(claims(w).map((c) => c.cancellation_event_id), ["second"]);
+});
+
 Deno.test("an earlier text that was interrupted, unknown or already sent blocks another", async () => {
   for (const [status, error_message] of [["failed", "reaped: stuck pending"], ["failed", "outcome unknown: lost"], ["pending", null], ["sent", null]]) {
     const w = world({

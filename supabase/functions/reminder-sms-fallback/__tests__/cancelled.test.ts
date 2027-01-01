@@ -203,7 +203,7 @@ Deno.test("a customer with no phone is not texted", async () => {
   assertEquals(json.sms_sent, 0);
 });
 
-Deno.test("a booking cancelled, restored and cancelled again is claimed once, with the newest notice", async () => {
+Deno.test("one cancellation logged twice is claimed once, with the newest wording", async () => {
   const older = { ...failedCancellation, id: "log-cancel-1", message_text: "first cancellation wording",
     created_at: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString() };
   const newer = { ...failedCancellation, id: "log-cancel-2", message_text: "second cancellation wording" };

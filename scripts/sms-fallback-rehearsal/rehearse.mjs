@@ -166,6 +166,19 @@ for (const trigger of ["reminder", "confirmed", "cancelled"]) {
   });
 }
 
+scenario("cancelled, restored and cancelled again: one text, about the second", async () => {
+  const b = book(alex.dogs[0]);
+  const become = (status) => execute(`update public.bookings set status = '${status}' where id = '${b}';`);
+  become("Cancelled");
+  refused(alex, [b], { trigger: "cancelled", hours: 5 });
+  become("Booked");
+  become("Cancelled");
+  const second = refused(alex, [b], { trigger: "cancelled" });
+  await runJob();
+  await runJob();
+  assert.deepEqual(texts.map((t) => t.text), [`Synthetic cancelled ${second}`]);
+});
+
 scenario("no receipt: nothing at five hours, one staff to-do at seven, never a text", async () => {
   const id = accepted(alex, [book(alex.dogs[0])], { hours: 5 });
   await runJob();
