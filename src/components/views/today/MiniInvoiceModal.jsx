@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   AVAILABLE_ADDONS,
   PAYMENT_METHODS,
@@ -6,11 +6,11 @@ import {
   getAddonPrice,
   getAddonsTotal,
 } from "../../../constants/salon";
-import { computeBookingPricing } from "../../../engine/bookingRules";
+import { balanceAfterDeposit, computeBookingPricing } from "../../../engine/bookingRules";
 import { buildMiniInvoicePatch } from "../../../engine/dailyBrief";
 import { ConfirmDialog } from "../../modals/ConfirmDialog.jsx";
-import { Input, ModalShell } from "../../ui";
-import { formatMoney } from "./parts.jsx";
+import { Input, ModalShell, Select } from "../../ui";
+import { money as formatMoney } from "../../../engine/dayStack";
 import { Button } from "../../ui";
 
 const SAVE_ERROR = "Payment could not be saved. Check your connection and try again.";
@@ -23,23 +23,22 @@ export function MiniInvoiceModal({ booking, dog, configPricing, onSave, onClose 
       customPrice: dog?.customPrice ?? null,
       configPricing,
     });
-    const retainedDeposit = pricing.isPaidInFull
-      ? (booking.depositAmount ?? 0)
-      : pricing.depositPaid;
+    const retainedDeposit = pricing.isDepositPaid || pricing.isPaidInFull
+      ? booking.depositAmount ?? "" : 0;
     return {
       basePrice: pricing.basePrice,
       addons: [...(booking.addons || [])],
       depositAmount: retainedDeposit,
-      paymentReceived: pricing.isPaidInFull
-        ? Math.max(0, pricing.subtotal - Number(retainedDeposit))
-        : pricing.amountDue,
+      settled: pricing.isPaidInFull,
+      paymentReceived: booking.paidAmount ?? "",
       paymentMethod: booking.paymentMethod ?? null,
     };
   });
   const [basePrice, setBasePrice] = useState(initial.basePrice);
   const [addons, setAddons] = useState(initial.addons);
   const [depositAmount, setDepositAmount] = useState(initial.depositAmount);
-  const [paymentReceived, setPaymentReceived] = useState(initial.paymentReceived);
+  const [depositMethod, setDepositMethod] = useState(booking.depositMethod ?? null);
+  const [enteredPayment, setPaymentReceived] = useState(initial.paymentReceived);
   const [paymentMethod, setPaymentMethod] = useState(initial.paymentMethod);
   const [paymentWasEdited, setPaymentWasEdited] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -49,15 +48,11 @@ export function MiniInvoiceModal({ booking, dog, configPricing, onSave, onClose 
   const numericBase = Number(basePrice);
   const subtotal = (Number.isFinite(numericBase) ? numericBase : 0) + getAddonsTotal(addons, booking._bookingDate);
   const numericDeposit = Number(depositAmount);
-  const amountDue = Math.max(
-    0,
-    subtotal - (Number.isFinite(numericDeposit) ? numericDeposit : 0),
-  );
-  const totals = { subtotal, amountDue };
-
-  useEffect(() => {
-    if (!paymentWasEdited) setPaymentReceived(amountDue);
-  }, [amountDue, paymentWasEdited]);
+  const checkDeposit = (booking.payment === "Deposit Paid" || initial.depositAmount > 0) && !(numericDeposit > 0);
+  const balance = balanceAfterDeposit(subtotal, numericDeposit);
+  const covered = !initial.settled && numericDeposit > 0 && balance === 0;
+  const paymentReceived = initial.settled || paymentWasEdited ? enteredPayment : balance;
+  const preserveReceipt = initial.settled && !paymentWasEdited;
 
   const updateBasePrice = (event) => {
     setBasePrice(event.target.value);
@@ -105,12 +100,18 @@ export function MiniInvoiceModal({ booking, dog, configPricing, onSave, onClose 
   const submit = async (event) => {
     event.preventDefault();
     setError("");
+    if (checkDeposit || covered) return;
+    if (initial.settled && paymentWasEdited && !(Number(paymentReceived) > 0)) {
+      setError("Use booking details to change the payment status.");
+      return;
+    }
     const result = buildMiniInvoicePatch({
       booking: { ...booking, bookingDate: booking._bookingDate, customPrice: dog?.customPrice ?? null, configPricing },
       basePrice,
       addons,
       depositAmount,
-      paymentReceived,
+      // Validate the price and deposit separately from an existing receipt.
+      paymentReceived: preserveReceipt ? 0 : paymentReceived,
       paymentMethod,
     });
     if (!result.ok) {
@@ -120,7 +121,15 @@ export function MiniInvoiceModal({ booking, dog, configPricing, onSave, onClose 
 
     setSaving(true);
     try {
-      const saved = await onSave(result.patch);
+      const saved = await onSave({
+        ...result.patch,
+        depositMethod: numericDeposit > 0 ? depositMethod : null,
+        ...(preserveReceipt && {
+          payment: booking.payment,
+          paidAmount: booking.paidAmount ?? null,
+          paymentMethod,
+        }),
+      });
       if (!saved) {
         setError(SAVE_ERROR);
         return;
@@ -191,7 +200,7 @@ export function MiniInvoiceModal({ booking, dog, configPricing, onSave, onClose 
               variant="strong"
               type="submit"
               form="mini-invoice-form"
-              disabled={saving}
+              disabled={saving || checkDeposit || covered}
             >
               {saving ? "Saving…" : "Save payment"}
             </Button>
@@ -246,6 +255,29 @@ export function MiniInvoiceModal({ booking, dog, configPricing, onSave, onClose 
           </label>
         </div>
 
+        {numericDeposit > 0 && !initial.settled && booking.payment !== "Deposit Paid" && (
+          <p className="text-xs text-slate-700">
+            Save the deposit when you receive it. Enter £0 in Take now to record the deposit separately.
+          </p>
+        )}
+        {numericDeposit > 0 && (
+          <label className="flex items-center justify-between text-xs font-bold text-slate-800">
+            Deposit method
+            <Select
+              value={depositMethod ?? ""}
+              disabled={saving}
+              onChange={(event) => {
+                setDepositMethod(event.target.value || null);
+                setDirty(true);
+              }}
+              className="min-h-11 max-w-[55%]"
+            >
+              <option value="">Unknown</option>
+              {PAYMENT_METHODS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+            </Select>
+          </label>
+        )}
+
         <fieldset aria-label="Additional services">
           <legend className="mb-1.5 text-xs font-bold text-slate-800">Add-ons</legend>
           <div className="grid grid-cols-3 gap-1.5">
@@ -281,20 +313,30 @@ export function MiniInvoiceModal({ booking, dog, configPricing, onSave, onClose 
           <div className="flex items-center justify-between gap-2 border-r border-slate-200 pr-3">
             <dt className="font-semibold text-slate-600">Total</dt>
             <dd className="font-bold tabular-nums text-slate-900">
-              {formatMoney(totals.subtotal)}
+              {formatMoney(subtotal)}
             </dd>
           </div>
           <div className="flex items-center justify-between gap-2 pl-3">
             <dt className="font-semibold text-slate-600">Balance</dt>
             <dd className="font-bold tabular-nums text-brand-ink">
-              {formatMoney(totals.amountDue)}
+              {checkDeposit ? "Unknown" : formatMoney(initial.settled ? 0 : balance)}
             </dd>
           </div>
         </dl>
 
-        <div className="grid grid-cols-[minmax(88px,0.8fr)_minmax(0,2fr)] items-end gap-2">
+        {initial.settled && (
+          <p className="text-xs font-semibold text-slate-700">
+            Paid in full. Check the receipt before changing the saved amount or method.
+          </p>
+        )}
+        {checkDeposit || covered ? (
+          <p className="text-xs font-semibold text-feedback-warning-ink">
+            {checkDeposit ? "Check the deposit amount before taking payment." : "No balance to collect."}
+          </p>
+        ) : null}
+        <div className={checkDeposit || covered ? "hidden" : "grid grid-cols-[minmax(88px,0.8fr)_minmax(0,2fr)] items-end gap-2"} hidden={checkDeposit || covered}>
           <label className="min-w-0 text-xs font-bold text-slate-800">
-            Take now
+            {initial.settled ? "Recorded amount" : "Take now"}
             <span className="relative mt-1 block">
               <span
                 aria-hidden="true"
@@ -309,7 +351,7 @@ export function MiniInvoiceModal({ booking, dog, configPricing, onSave, onClose 
                 step="0.01"
                 value={paymentReceived}
                 onChange={updatePaymentReceived}
-                disabled={saving}
+                disabled={saving || checkDeposit || covered}
                 className="pl-7 tabular-nums"
               />
             </span>
@@ -336,7 +378,7 @@ export function MiniInvoiceModal({ booking, dog, configPricing, onSave, onClose 
                       value={method.id}
                       checked={selected}
                       onChange={() => choosePaymentMethod(method.id)}
-                      disabled={saving}
+                      disabled={saving || checkDeposit || covered}
                       className="sr-only"
                     />
                     {method.label}

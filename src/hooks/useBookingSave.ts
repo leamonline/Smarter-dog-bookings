@@ -5,28 +5,14 @@ import {
   getHumanByIdOrName,
   getServicePriceAmount,
   normalizeServiceForSize,
-  validateDepositAmount,
+  paymentFieldsForEdit,
+  validatePaymentEdit,
   type PricingConfig,
 } from "../engine/bookingRules";
 import { formatFullDate } from "../engine/utils";
 import { toDateStr } from "../supabase/transforms";
 import type { SlotOverrides, Human, Booking, Dog } from "../types/index";
-
-interface EditData {
-  service: string;
-  pickupBy: string;
-  payment: string;
-  paymentMethod: string | null;
-  paidAmount: number | null;
-  depositAmount: number;
-  groomNotes: string;
-  alerts: string[];
-  addons: string[];
-  date: Date;
-  slot: string;
-  price: number;
-  saveAsUsual: boolean;
-}
+import type { EditData } from "./useBookingEditState";
 
 interface EditSettings {
   isOpen?: boolean;
@@ -209,11 +195,7 @@ export function useBookingSave({
         priceOverride: editedPrice,
         configPricing,
       }).subtotal;
-      const depositValidationError = validateDepositAmount(
-        editData.payment,
-        editData.depositAmount,
-        editedSubtotal,
-      );
+      const depositValidationError = validatePaymentEdit(booking, editData, editedSubtotal);
       if (depositValidationError) {
         setSaving(false);
         setSaveError(depositValidationError);
@@ -261,13 +243,7 @@ export function useBookingSave({
           addons: editData.addons,
           pickupBy: pickedPickup?.fullName || editData.pickupBy,
           _pickupById: pickedPickup?.id ?? null,
-          payment: editData.payment,
-          // Method + amount travel WITH the Paid-in-Full status or they're
-          // silently lost (the ~70%-of-completed-bookings-unpaid problem).
-          // Off Paid in Full the DB trigger clears all three ledger fields.
-          paymentMethod: editData.payment === "Paid in Full" ? editData.paymentMethod : null,
-          paidAmount: editData.payment === "Paid in Full" ? editData.paidAmount : null,
-          depositAmount: editData.payment === "Deposit Paid" ? editData.depositAmount : null,
+          ...paymentFieldsForEdit(editData),
           priceOverride,
           slot: editData.slot,
           ...(capacityOverride ? { staff_capacity_override: true } : {}),

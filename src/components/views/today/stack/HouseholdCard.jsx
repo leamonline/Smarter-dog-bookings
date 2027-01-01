@@ -80,8 +80,11 @@ function PaymentDialog({ balances, total, changed, saving, onSave, onClose }) {
     >
       <div className="space-y-4 p-5">
         <ul className="space-y-1">
-          {balances.map(({ id, name, amount }) => (
-            <li key={id} className="flex justify-between gap-4"><span>{name}</span><strong>{money(amount)}</strong></li>
+          {balances.map(({ id, name, amount, price, deposit }) => (
+            <li key={id} className="flex justify-between gap-4">
+              <span>{name}{deposit > 0 && <small className="block">Price {money(price)} · Deposit {money(deposit)}</small>}</span>
+              <strong>{money(amount)}</strong>
+            </li>
           ))}
         </ul>
         {changed && !saving ? (
@@ -128,9 +131,10 @@ export function HouseholdCard({ dogs, dayClosed, onCheckIn, onSavePayment, onUns
   const { tone } = urgentDog ?? summaries.find((dog) => dog.tone.key !== "collected") ?? first;
   const names = summaries.map((dog) => dog.name).join(" & ");
   const due = summaries.filter((dog) => dog.actions.some((action) => action.id === "checkIn"));
-  const balances = summaries.flatMap(({ row, name, actions, amountDue }) => (
+  const balances = summaries.flatMap(({ row, name, actions, amountDue, payment: breakdown }) => (
     amountDue > 0 && actions.some((action) => action.id === "payment")
-      ? [{ id: row.id, booking: row.booking, name, amount: Math.round(amountDue * 100) / 100 }]
+      ? [{ id: row.id, booking: row.booking, name, amount: Math.round(amountDue * 100) / 100,
+        price: breakdown.subtotal, deposit: breakdown.depositPaid }]
       : []
   ));
   const total = balances.reduce((pence, dog) => pence + Math.round(dog.amount * 100), 0) / 100;

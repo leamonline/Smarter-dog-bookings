@@ -12,6 +12,7 @@ import {
   getDogByIdOrName,
   computeBookingPricing as priceBooking,
   validateDepositAmount,
+  hasUnknownDeposit,
   buildMarkPaidPatch as markPaidPatch,
   resolveBookingDisplay,
   looksLikeUuid,
@@ -348,13 +349,29 @@ describe("buildMarkPaidPatch", () => {
     expect(patch.paidAmount).toBe(52);
   });
 
-  it("records the full subtotal even when a deposit was paid", () => {
-    // The deposit stays in deposit_amount; paid_amount is the appointment total.
+  it("records only the balance when a deposit was paid", () => {
     const patch = buildMarkPaidPatch(
       { service: "full-groom", size: "small", payment: "Deposit Paid", depositAmount: 10 },
       "card",
     );
-    expect(patch.paidAmount).toBe(42);
+    expect(patch.paidAmount).toBe(32);
+  });
+
+  it.each([[15, 45], [60, 0], [15.01, 44.99]])("deducts a £%s deposit in pence", (depositAmount, expected) => {
+    const patch = buildMarkPaidPatch(
+      { service: "full-groom", size: "small", priceOverride: 60, payment: "Deposit Paid", depositAmount },
+      "cash",
+    );
+    expect(patch.paidAmount).toBe(expected);
+  });
+
+  it("distinguishes missing receipts from a quote", () => {
+    expect(hasUnknownDeposit({ payment: "Deposit Paid", depositAmount: null })).toBe(true);
+    expect(hasUnknownDeposit({ payment: "Due at Pick-up", depositAmount: null })).toBe(false);
+    expect(hasUnknownDeposit({ payment: "Deposit Paid", depositAmount: 15 })).toBe(false);
+    expect(() => buildMarkPaidPatch(
+      { service: "full-groom", size: "small", payment: "Deposit Paid", depositAmount: null }, "card",
+    )).toThrow("Check the deposit amount");
   });
 
   it("lets an explicit override beat the computed amount", () => {

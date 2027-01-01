@@ -75,108 +75,85 @@ describe("MiniInvoiceModal", () => {
     expect(screen.getByRole("radio", { name: "Card" })).toBeChecked();
   });
 
-  // A row the invoice wrote before #874 carries the gross (£42) alongside a £10
-  // deposit. Saving it again records what the till actually took, so the
-  // figure moves to £32 — the price, deposit and method are kept as they were.
-  it("keeps an existing paid booking's price, deposit and method, recording the balance taken", async () => {
-    const onSave = vi.fn().mockResolvedValue({ id: "b1" });
-    render(
-      <MiniInvoiceModal
-        booking={{
-          ...bookingFixture,
-          payment: "Paid in Full",
-          depositAmount: 10,
-          paymentMethod: "card",
-          paidAmount: 42,
-        }}
-        dog={dogFixture}
-        configPricing={null}
-        onSave={onSave}
-        onClose={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByRole("spinbutton", { name: "Deposit" })).toHaveValue(10);
-    expect(screen.getByRole("spinbutton", { name: "Take now" })).toHaveValue(32);
-    expect(screen.getByRole("radio", { name: "Card" })).toBeChecked();
-
-    fireEvent.click(screen.getByRole("button", { name: "Save payment" }));
-
-    await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith({
-        priceOverride: 42,
-        addons: [],
+  it.each([42, 32, 0, null])(
+    "keeps a historic payment of %s when staff edit the price",
+    async (paidAmount) => {
+      const row = {
+        ...bookingFixture,
+        _bookingDate: "2026-12-29",
         payment: "Paid in Full",
         depositAmount: 10,
-        paymentMethod: "card",
-        paidAmount: 32,
-      }),
-    );
+        depositMethod: "cash",
+        paymentMethod: paidAmount ? "card" : null,
+        paidAmount,
+      };
+      render(<SavedInvoice booking={{ ...row }} onUpdateBooking={async (saved) => Object.assign(row, saved)} />);
+      const recorded = screen.getByRole("spinbutton", { name: "Recorded amount" });
+      expect(recorded).toHaveValue(paidAmount);
+      expect(screen.queryByRole("spinbutton", { name: "Take now" })).not.toBeInTheDocument();
+      fireEvent.change(screen.getByRole("spinbutton", { name: "Base price" }), { target: { value: "46" } });
+      expect(recorded).toHaveValue(paidAmount);
+      fireEvent.click(screen.getByRole("button", { name: "Save payment" }));
+      await waitFor(() => expect(row).toMatchObject({
+        priceOverride: 46, payment: "Paid in Full", depositAmount: 10, depositMethod: "cash",
+        paymentMethod: paidAmount ? "card" : null, paidAmount,
+      }));
+    },
+  );
+
+  it("requires an explicit correction and a method for a changed settled amount", async () => {
+    const row = { ...bookingFixture, _bookingDate: "2026-12-29", payment: "Paid in Full",
+      depositAmount: 10, paymentMethod: null, paidAmount: 42 };
+    render(<SavedInvoice booking={{ ...row }} onUpdateBooking={async (saved) => Object.assign(row, saved)} />);
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Recorded amount" }), { target: { value: "32" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save payment" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Choose Cash, Card or Bank transfer");
+    expect(row.paidAmount).toBe(42);
+    fireEvent.click(screen.getByRole("radio", { name: "Card" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save payment" }));
+    await waitFor(() => expect(row).toMatchObject({
+      payment: "Paid in Full", depositAmount: 10, paymentMethod: "card", paidAmount: 32,
+    }));
   });
 
-  it("updates an existing paid booking balance when its price changes", async () => {
-    const onSave = vi.fn().mockResolvedValue({ id: "b1" });
-    render(
-      <MiniInvoiceModal
-        booking={{
-          ...bookingFixture,
-          payment: "Paid in Full",
-          depositAmount: 10,
-          paymentMethod: "cash",
-          paidAmount: 42,
-        }}
-        dog={dogFixture}
-        configPricing={null}
-        onSave={onSave}
-        onClose={vi.fn()}
-      />,
-    );
+  it.each([[null, /check the deposit/i], [60, /no balance to collect/i]])(
+    "does not offer a tender when the deposit is %s",
+    (depositAmount, instruction) => {
+      const booking = { ...bookingFixture, priceOverride: 60, payment: "Deposit Paid", depositAmount };
+      render(<SavedInvoice booking={booking} onUpdateBooking={vi.fn()} />);
+      expect(screen.getByText(instruction)).toBeInTheDocument();
+      expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+      expect(screen.queryByRole("spinbutton", { name: "Take now" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save payment" })).toBeDisabled();
+    },
+  );
 
-    fireEvent.change(screen.getByRole("spinbutton", { name: "Base price" }), {
-      target: { value: "46" },
-    });
-
-    expect(screen.getByRole("spinbutton", { name: "Take now" })).toHaveValue(36);
+  it("records the deposit separately, then keeps it through Today’s restricted balance update", async () => {
+    const row = { ...bookingFixture, _bookingDate: "2026-12-29", priceOverride: 60 };
+    // Mirror the restricted fields that the Today action names for persistence.
+    const writeChangedFields = async (saved) => {
+      for (const key of saved._changedFields) row[key] = saved[key];
+      return { ...row };
+    };
+    const { unmount } = render(<SavedInvoice booking={{ ...row }} onUpdateBooking={writeChangedFields} />);
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Deposit" }), { target: { value: "15" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Deposit method" }), { target: { value: "bank_transfer" } });
+    expect(screen.getByRole("spinbutton", { name: "Take now" })).toHaveValue(45);
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Take now" }), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: "Save payment" }));
-
-    await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith(
-        expect.objectContaining({
-          priceOverride: 46,
-          payment: "Paid in Full",
-          depositAmount: 10,
-          paymentMethod: "cash",
-          paidAmount: 36,
-        }),
-      ),
-    );
-  });
-
-  it("requires a method before saving a legacy paid booking", async () => {
-    const onSave = vi.fn();
-    render(
-      <MiniInvoiceModal
-        booking={{
-          ...bookingFixture,
-          payment: "Paid in Full",
-          depositAmount: 10,
-          paymentMethod: null,
-          paidAmount: 42,
-        }}
-        dog={dogFixture}
-        configPricing={null}
-        onSave={onSave}
-        onClose={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByRole("spinbutton", { name: "Take now" })).toHaveValue(32);
+    await waitFor(() => expect(row).toMatchObject({
+      payment: "Deposit Paid", depositAmount: 15, depositMethod: "bank_transfer", paymentMethod: null, paidAmount: null,
+    }));
+    unmount();
+    render(<SavedInvoice booking={{ ...row }} onUpdateBooking={writeChangedFields} />);
+    expect(screen.getByRole("combobox", { name: "Deposit method" })).toHaveValue("bank_transfer");
+    expect(screen.getByRole("spinbutton", { name: "Take now" })).toHaveValue(45);
+    fireEvent.click(screen.getByRole("radio", { name: "Card" }));
     fireEvent.click(screen.getByRole("button", { name: "Save payment" }));
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Choose Cash, Card or Bank transfer",
-    );
-    expect(onSave).not.toHaveBeenCalled();
+    await waitFor(() => expect(row).toMatchObject({
+      payment: "Paid in Full", depositAmount: 15, depositMethod: "bank_transfer",
+      paymentMethod: "card", paidAmount: 45,
+    }));
   });
 
   it("keeps edited values and shows an inline error when the save fails", async () => {

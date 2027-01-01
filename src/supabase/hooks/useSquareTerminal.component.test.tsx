@@ -11,6 +11,7 @@ function scripted(script: Record<string, TerminalAnswer[]>) {
   const invoke = vi.fn(async (body: Record<string, unknown>) => {
     calls.push(body);
     const queue = script[String(body.action)] ?? [];
+    if (body.action === "open" && !queue.length) return { status: 200, body: { ok: true, attempts: [] } };
     return queue.length > 1 ? queue.shift()! : queue[0] ?? { status: null, body: null };
   });
   return { invoke, calls };
@@ -65,13 +66,13 @@ describe("useSquareTerminal", () => {
     expect(onSettled.mock.calls[0][1]).toBe("Paid £47 by card on the Terminal");
   });
 
-  it("shows a refusal and does not poll", async () => {
+  it("holds a previously paid booking and does not poll", async () => {
     const { invoke, calls } = scripted({
       config: [ENABLED],
       start: [{ status: 409, body: { ok: false, reason: "this booking is already paid" } }],
     });
-    const onNotice = vi.fn();
-    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait, onNotice }));
+    const onSettled = vi.fn();
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait, onSettled }));
     await waitFor(() => expect(result.current.enabled).toBe(true));
 
     await act(async () => {
@@ -79,12 +80,14 @@ describe("useSquareTerminal", () => {
     });
 
     expect(result.current.attemptFor(BOOKING)?.phase)
-      .toEqual({ kind: "notTaken", reason: "This booking is already paid." });
+      .toEqual({ kind: "reviewRequired" });
     expect(calls.some((c) => c.action === "status")).toBe(false);
-    expect(onNotice).toHaveBeenCalledWith(expect.anything(), "This booking is already paid.");
+    expect(onSettled).toHaveBeenCalledWith(expect.anything(), expect.stringContaining("Check the recorded payment"));
 
     act(() => result.current.dismiss(BOOKING));
-    expect(result.current.attemptFor(BOOKING)).toBeNull();
+    expect(result.current.attemptFor(BOOKING)?.phase.kind).toBe("reviewRequired");
+    await act(async () => { await result.current.start(BOOKING, 47); });
+    expect(calls.filter(c => c.action === "start")).toHaveLength(1);
   });
 
   it("cancels the card on the Terminal", async () => {
@@ -225,13 +228,13 @@ describe("useSquareTerminal", () => {
     expect(result.current.attemptFor(BOOKING)?.phase).toEqual({ kind: "paid" });
   });
 
-  it("says nothing was taken only when the server never had the payment", async () => {
+  it("keeps a lost start unresolved even when the lookup has no payment yet", async () => {
     const { invoke } = scripted({ config: [ENABLED], start: [LOST], find: [lookup(null)] });
     const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
     await waitFor(() => expect(result.current.enabled).toBe(true));
     await act(async () => { await result.current.start(BOOKING, 47); });
     expect(result.current.attemptFor(BOOKING)?.phase)
-      .toEqual({ kind: "notTaken", reason: "It didn't reach the Terminal. Nothing was taken." });
+      .toEqual({ kind: "unknown" });
   });
 
   it("never claims nothing was taken when Cancel cannot find out", async () => {
@@ -366,6 +369,33 @@ describe("useSquareTerminal", () => {
       .toEqual({ kind: "notTaken", reason: "Terminal checked. You can take the payment now." });
   });
 
+  it("does not let a delayed staff clearance erase the verified receipt", async () => {
+    let clear!: (answer: TerminalAnswer) => void;
+    const invoke = async ({ action }: Record<string, unknown>) => {
+      if (action === "open") return agedOpen();
+      if (action === "checked") return new Promise<TerminalAnswer>(resolve => { clear = resolve; });
+      if (action === "status") return view("COMPLETED", { outcome: "amount_mismatch", paid: false, takenPence: 4800 });
+      return ENABLED;
+    };
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
+    await waitFor(() => expect(result.current.attemptFor(BOOKING)?.phase.kind).toBe("timedOut"));
+    const pending = result.current.confirmChecked(BOOKING);
+    await act(async () => { await result.current.checkAgain(BOOKING); });
+    clear(view("PENDING", { cleared: true }));
+    expect(await pending).toBe(false);
+    expect(result.current.attemptFor(BOOKING)).toMatchObject({ taken: 48, phase: { kind: "amountMismatch" } });
+  });
+
+  it("blocks a new payment while the hold check has failed and retries only the read", async () => {
+    const { invoke, calls } = scripted({ config: [ENABLED], open: [LOST, open()] });
+    const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
+    await waitFor(() => expect(result.current.holdCheck).toBe("failed"));
+    await act(async () => { await result.current.start(BOOKING, 47); });
+    await act(async () => { await result.current.refresh(); });
+    expect(result.current.holdCheck).toBe("ready");
+    expect(calls.some(c => c.action === "start")).toBe(false);
+  });
+
   it("shows the payment when Square answers the check with one", async () => {
     const { invoke } = scripted({
       config: [ENABLED],
@@ -384,8 +414,7 @@ describe("useSquareTerminal", () => {
     const { invoke } = scripted({ config: [{ status: 200, body: { ok: true, enabled: false } }], open: [agedOpen()] });
     const { result } = renderHook(() => useSquareTerminal({ invoke, sleep: noWait }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith({ action: "config" }));
-    expect(invoke).not.toHaveBeenCalledWith({ action: "open" });
-    await act(async () => { await result.current.refresh(); });
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith({ action: "open" }));
     expect(result.current.attemptFor(BOOKING)?.phase.kind).toBe("timedOut");
   });
 });

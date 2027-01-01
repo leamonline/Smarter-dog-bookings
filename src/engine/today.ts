@@ -18,7 +18,7 @@
 
 import { slotToMinutes, DAY_CAPACITY } from "./utilisation";
 import { getBookableSeatCount, canBookSlot } from "./capacity";
-import { computeBookingPricing, getDogByIdOrName, isCountableBooking } from "./bookingRules";
+import { computeBookingPricing, hasUnknownDeposit, getDogByIdOrName, isCountableBooking } from "./bookingRules";
 import type { PricingConfig } from "./bookingRules";
 import { computeRevenue } from "./pricing";
 import {
@@ -201,7 +201,10 @@ export function paymentState(
   const raw = (b.payment || "Due at Pick-up").trim();
   const money = { subtotal: pricing.subtotal, basePrice: pricing.basePrice, addonsTotal: pricing.addonsTotal };
   if (raw === "Paid in Full") {
-    return { kind: "paid", label: "Paid", amountDue: 0, depositPaid: 0, ...money };
+    return { kind: "paid", label: "Paid", amountDue: 0, depositPaid: b.depositAmount ?? 0, ...money };
+  }
+  if (hasUnknownDeposit(b)) {
+    return { kind: "other", label: "Check deposit", amountDue: null, depositPaid: 0, ...money };
   }
   if (raw === "Deposit Paid") {
     return { kind: "deposit", label: "Deposit paid", amountDue: pricing.amountDue, depositPaid: pricing.depositPaid, ...money };
@@ -1047,45 +1050,22 @@ export interface TakingsByMethod {
   bookings: Array<{ booking: TodayBooking; amount: number; method: string; label: string }>;
 }
 
-/**
- * Sum today's recorded takings, grouped by payment method. Uses the recorded
- * paid_amount where present, else the computed appointment total (legacy paid
- * bookings have no recorded amount). Bookings with no recorded method fall into
- * an "unrecorded" bucket. Cancelled bookings are excluded.
- *
- * `dogs` and `configPricing` only matter for that legacy fallback: they give it
- * the same price precedence as every other figure (the dog's agreed price, then
- * the Settings price), rather than the hard-coded table (#874).
- */
+/** Recorded balances for the selected appointments. Receipt-date totals
+ * come from staff_checkout_receipts, including visits outside this selection. */
 function methodLabel(method: string): string {
   return method === "unrecorded" ? "Not recorded" : paymentMethodLabel(method);
 }
 
 export function buildTakingsByMethod(
   bookings: TodayBooking[],
-  dogs: Record<string, Dog> | null = null,
-  configPricing?: PricingConfig,
 ): TakingsByMethod {
-  const paid = bookings.filter((b) => (b.payment || "") === "Paid in Full" && isCountableBooking(b));
+  const paid = bookings.filter(b => b.payment === "Paid in Full" && isCountableBooking(b)
+    && b.paidAmount != null && Number.isFinite(b.paidAmount) && b.paidAmount >= 0);
   const acc: Record<string, { amount: number; count: number }> = {};
   const rows: TakingsByMethod["bookings"] = [];
   let total = 0;
   for (const b of paid) {
-    const amount =
-      b.paidAmount != null
-        ? b.paidAmount
-        : computeBookingPricing({
-            service: b.service ?? "",
-            size: b.size ?? DOG_SIZE.SMALL,
-            bookingDate: b._bookingDate,
-            addons: b.addons ?? null,
-            payment: b.payment ?? null,
-            priceOverride: b.priceOverride ?? null,
-            customPrice: dogs
-              ? getDogByIdOrName(dogs, b._dogId || b.dogName || "")?.customPrice ?? null
-              : null,
-            configPricing,
-          }).subtotal;
+    const amount = Number(b.paidAmount);
     const method = b.paymentMethod || "unrecorded";
     (acc[method] ||= { amount: 0, count: 0 });
     acc[method].amount += amount;

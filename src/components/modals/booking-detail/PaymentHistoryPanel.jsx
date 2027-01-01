@@ -6,7 +6,7 @@ import { useBookingPaymentHistory } from "../../../supabase/hooks/useBookingPaym
 
 const FIELDS = [
   ["payment", "Status"],
-  ["paid_amount", "Amount paid"],
+  ["paid_amount", "Recorded payment"],
   ["payment_method", "Method"],
   ["paid_at", "Paid at"],
   ["deposit_amount", "Deposit"],
@@ -21,7 +21,7 @@ function formatValue(field, value) {
   if (field === "payment_method") return paymentMethodLabel(value) || String(value);
   if (field.endsWith("_at")) {
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" });
   }
   return String(value);
 }
@@ -44,7 +44,7 @@ function actorLabel(event) {
   return event.actor_role === "service_role" ? "System service" : "Database action";
 }
 
-export function PaymentHistoryPanel({ bookingId, onRestored }) {
+export function PaymentHistoryPanel({ bookingId, currentPrice, onRestored, protectedReceipt = false }) {
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [reason, setReason] = useState("");
@@ -60,7 +60,7 @@ export function PaymentHistoryPanel({ bookingId, onRestored }) {
 
   const submitRestore = async (event) => {
     event.preventDefault();
-    if (!selected || latestId == null || !reason.trim()) return;
+    if (protectedReceipt || !selected || latestId == null || !reason.trim()) return;
     setRestoring(true);
     setRestoreError(null);
     try {
@@ -92,7 +92,15 @@ export function PaymentHistoryPanel({ bookingId, onRestored }) {
 
       {open && (
         <div id={`payment-history-${bookingId}`} className="px-2 pb-1 pt-2">
-          <p className="mb-3 text-caption leading-4 text-slate-500">Recorded since 27 September 2026. This history records saved values; it does not prove that money moved.</p>
+          {currentPrice != null && (
+            <p className="mb-1 text-xs font-semibold text-slate-700">Current appointment price £{currentPrice}</p>
+          )}
+          <p className="mb-3 text-caption leading-4 text-slate-500">
+            {protectedReceipt && "Terminal receipts are listed above. Saved booking values below are snapshots, not additional payments. "}
+            History shows saved values. Earlier payments may include
+            the deposit. Check the receipts before adding amounts. Price and deposit method
+            are outside the history and cannot be restored here.
+          </p>
           {!history.available ? (
             <p role="status" className="text-xs font-semibold text-slate-600">Payment history is unavailable in sample data.</p>
           ) : history.loading && history.events.length === 0 ? (
@@ -108,7 +116,8 @@ export function PaymentHistoryPanel({ bookingId, onRestored }) {
             <ol className="space-y-3">
               {history.events.map((item) => {
                 const changes = changesFor(item);
-                const canRestore = item.operation === "UPDATE" && item.before_values;
+                const snapshot = item.after_values ?? item.before_values;
+                const canRestore = !protectedReceipt && item.operation === "UPDATE" && item.before_values;
                 return (
                   <li key={item.id} className="rounded-tile border border-slate-200 bg-white p-3 text-xs">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -116,7 +125,7 @@ export function PaymentHistoryPanel({ bookingId, onRestored }) {
                         <p className="font-bold text-slate-800">
                           {item.restored_from ? "Payment correction" : item.operation === "INSERT" ? "Initial payment state" : item.operation === "DELETE" ? "Booking deleted" : "Payment changed"}
                         </p>
-                        <p className="mt-0.5 text-caption text-slate-500">{actorLabel(item)} · {new Date(item.recorded_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</p>
+                        <p className="mt-0.5 text-caption text-slate-500">{actorLabel(item)} · {new Date(item.recorded_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" })}</p>
                       </div>
                       {canRestore && selectedId !== item.id && (
                         <button type="button" onClick={() => { setSelectedId(item.id); setReason(""); setRestoreError(null); }} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 font-bold text-slate-700 hover:bg-slate-50">
@@ -124,6 +133,11 @@ export function PaymentHistoryPanel({ bookingId, onRestored }) {
                         </button>
                       )}
                     </div>
+                    {snapshot && (
+                      <p className="mt-2 text-slate-700">
+                        {item.operation === "DELETE" ? "Before deletion" : "Saved amounts"} · Deposit {formatValue("deposit_amount", snapshot.deposit_amount)} · Recorded payment {formatValue("paid_amount", snapshot.paid_amount)}
+                      </p>
+                    )}
                     {changes.length > 0 && (
                       <dl className="mt-2 space-y-1.5">
                         {changes.map((change) => (
@@ -135,7 +149,7 @@ export function PaymentHistoryPanel({ bookingId, onRestored }) {
                       </dl>
                     )}
                     {item.reason && <p className="mt-2 rounded-lg bg-sky-50 px-2 py-1.5 text-sky-900"><span className="font-bold">Reason:</span> {item.reason}</p>}
-                    {selectedId === item.id && (
+                    {canRestore && selectedId === item.id && (
                       <form onSubmit={submitRestore} className="mt-3 rounded-lg bg-feedback-warning-tint p-3">
                         <p className="font-bold text-feedback-warning-ink">Restore the values from before this change?</p>
                         <p className="mt-1 leading-4 text-feedback-warning-ink">This corrects the booking record. It does not charge or refund anyone.</p>

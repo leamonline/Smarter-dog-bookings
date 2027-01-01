@@ -4,10 +4,17 @@ Staff check a dog out on the iPhone or the website's Today page. When the
 Terminal is switched on,
 **Card £47** sends £47 to the Square Terminal on the counter instead of only
 recording "card" on the booking. The customer taps, inserts or swipes there.
-When Square confirms the payment, the server marks the booking **Paid in Full**,
-method **card**, `paid_amount` = what Square took, and moves it from
-**Ready for collection** to **Completed**, in one write. That is the same write
-the manual check-out makes, so takings and reports need no change.
+In the [#1645 draft](plans/active/2026-12-29-terminal-exceptions.md) an exact, verified payment settles once. A discrepancy or extra payment goes to staff review. These are candidate instructions. No deployment, live configuration or real payment has been verified.
+
+For a £60 groom with £15 already received, the [#1638 checkout candidate](payment-history.md#balances-and-cash-up-in-the-1638-candidate) sends £45 (4,500 pence) to the reader. A fully covered appointment needs only handover. Keep the original deposit date and method.
+
+## When a receipt needs review
+
+1. Stop collecting money on that booking. Open **Needs Attention** or the staff checkout. Check the appointment, requested amount and actual capture against the original receipt. A missing check or unavailable report is a reason to pause. Refer it to Sam or Leam.
+2. If the request was £47 and the reader took £46 or £48, the card receipt counts once immediately. The appointment stays unpaid pending review. Confirm the agreed amount with Sam or Leam. Accept the actual amount only when it settles the balance. Otherwise leave the case open.
+3. If staff have already taken cash and the card later succeeds, the cash stays on the booking. Both receipts count towards gross takings. Treat the case as urgent. Check the two receipts with Sam or Leam. Record the resolution only once the discrepancy has been dealt with. This action never requests a refund.
+4. Record the checks and outcome without customer or banking details. If the reply is lost, reload the booking history before retrying. Identical retries by the same reviewer return the recorded decision. Another reviewer must refresh. The record retains reviewer, time and outcome.
+5. Reconcile the separate [receipt entries](payment-history.md#terminal-reviews-in-the-1645-candidate) by London day. Do not use Undo to remove a confirmed payment.
 
 Tips go into the figure on the phone first ("Change amount"), as the owner
 decided on 18 December 2026. Tipping on the Terminal is switched off, so the
@@ -15,7 +22,7 @@ Terminal never asks the customer for more.
 
 Both the iPhone Today screen and the website's `/staff/today` check-out talk to
 the Terminal. Cash, and every check-out while the Terminal is switched off,
-is recorded straight away as before.
+is recorded manually only once the booking is clear of unresolved attempts and review holds.
 
 ## How it fits together
 
@@ -23,11 +30,12 @@ is recorded straight away as before.
 |---|---|
 | `public.square_terminal_checkouts` | One row per attempt. Staff can read it; only the service role writes. One open attempt per booking (unique partial index) |
 | `begin_square_terminal_checkout` | Locks the booking, refuses one that is not Ready for collection, already Paid in Full, or held by an open or `TIMED_OUT` attempt staff have not confirmed, closes open attempts staff have confirmed as `FAILED` with an `expired:` prefix so the unique index clears, and opens the new attempt. Stable `DETAIL` codes: `terminal_bad_amount`, `terminal_booking_not_found`, `terminal_not_ready`, `terminal_already_paid`, `terminal_in_progress` |
-| `record_square_terminal_checkout` | Acquires locks in canonical order (`bookings FOR UPDATE`, then `square_terminal_checkouts FOR UPDATE`), records what Square says, and settles the booking the first time it reads `COMPLETED`. Safe to call any number of times, in any order. A finished attempt never reopens, but a late `COMPLETED` always wins, so money Square took always reaches the booking. Keeps all three settlement guards from `20261221210000`, protects `cancelled: TIMED_OUT`, `cancelled: ...`, and `expired:` error markers from non-`COMPLETED` overwrites, and adds `error` and `created_at` to its return JSON |
-| `confirm_square_terminal_checked` | Service role only. Stamps `staff_checked_at` and `staff_checked_by` on an unresolved attempt at least ten minutes old. Returns `checked`, `too_soon`, `resolved` or `not_found`. Safe to repeat |
-| `hold_payment_while_on_terminal` | Trigger on `bookings`. Refuses to mark a booking Paid in Full while an open or `CANCELED` (`TIMED_OUT`) attempt on it has not been confirmed by staff. For a booking that is not Ready for collection the hold ends by itself after ten minutes. `DETAIL` code `terminal_in_progress` |
-| `square-terminal` Edge Function | Staff only. `config`, `start`, `status`, `cancel`, `find` (the latest attempt for one booking), `open` (every open or `TIMED_OUT` attempt staff have not confirmed, whatever its age) and `checked` (staff looked at the Terminal and the card was not charged). `checked` asks Square once more first, takes an attempt it still has open off the Terminal, and shows a payment if Square reports one. If Square does not answer, the staff check still counts. Returns additive `cancelReason`, `expired`, and `holdExpiresAt` fields. `status` (**Check again**) still re-queries Square for `TIMED_OUT` and `expired:` rows so a late `COMPLETED` can be recovered; `cancel` never calls Square cancel on them. The attempt id is the Square idempotency key and `reference_id`, so a lost answer is resent without charging twice |
-| `square-deposit-webhook` | Also hears `terminal.checkout.updated` and calls the same record function, normalising `cancel_reason` to uppercase `cancelled: <REASON>`. Whichever of the phone's poll and the webhook arrives first settles the booking; the other changes nothing |
+| `record_square_terminal_checkout` | Locks booking then attempt. Compares the verified Payment and amount. Replays preserve the original. A late `COMPLETED` can still produce a receipt after cancellation. An exact first receipt settles. Other outcomes include `amount_mismatch` and `already_paid`. |
+| `confirm_square_terminal_checked` | Service only. Requires the staff actor, a known checkout and a timeout at least ten minutes after creation. Can return `checked`, `too_soon`, `unverified`, `resolved` or `not_found`. |
+| `hold_payment_while_on_terminal` and `protect_terminal_receipt` | Refuse competing payment while unresolved and prevent a stale edit or Undo from replacing verified money. A status change cannot clear the hold. Errors include `terminal_in_progress` and `terminal_review_required`. |
+| `staff_terminal_exceptions` and `resolve_terminal_exception` | Staff-only review queue and booking history, with a locked decision and one note of 1–500 characters. An accepted difference completes a ready handover. Reconciling two payments leaves both intact. |
+| `square-terminal` Edge Function | Staff only. `config`, `start`, `status`, `cancel`, `find`, `open` and `checked`. The attempt ID is the Square idempotency key and reference. A missing ID or failed lookup cannot authorise a replacement charge. |
+| `square-deposit-webhook` | Verifies the signature and linked Payment and uses the same record command. A delayed poll cannot erase a committed receipt. |
 | iPhone (`StaffTerminal.swift`) | Shows "Waiting for card on the Terminal… £47" with **Cancel card payment**, then the result. Shows a dedicated timed-out warning (never "Nothing was taken.") on `TIMED_OUT` and `expired:` attempts, stops polling, offers **Check again**, and ten minutes after sending offers **Not paid on the Terminal**. Polls every 2 seconds for up to about 5 minutes (stopping at `holdExpiresAt`) |
 | Website (`engine/squareTerminal.ts`, `supabase/hooks/useSquareTerminal.ts`, `CheckoutChain.jsx`) | The same wait, Cancel, timed-out/expired hold state, **Check again** and result on the dog's card, with the same rules (the engine mirrors the Swift). It writes no booking itself: Realtime moves the dog to Collected once the server has settled it. Offline or sample mode means switched off |
 
@@ -50,33 +58,15 @@ The hold lets go when Square confirms a non-timeout cancellation (`BUYER_CANCELE
 checked. The owner chose this on 24 December 2026: time alone does not bring the
 pay buttons back, because silence is not proof that the card was not charged.
 
-Ten minutes after `created_at` (never `updated_at`, which polling advances),
-every screen, including one that has just been reloaded, says "We still don't
-know if the card went through. Check the Terminal." Staff look for the amount on
-the Terminal, then press **Check again** if it went through or **Not paid on the
-Terminal** if it did not. One confirmation clears it for every screen. It works
-with Square down or the Terminal switched off, so an outage cannot strand the
-till. Today only offers it for a dog that is Ready for collection, so for a
-booking in any other status the hold ends by itself after ten minutes.
+Ten minutes after `created_at`, look at the Terminal and check Square. Use **Check again** if the card went through. Use **Not paid on the Terminal** only after checking it did not. The Edge Function checks the provider again. An identified, matching timeout and a recorded staff check permit an alternative payment. Active, unreachable or unverifiable payments remain on hold. An earlier staff check cannot prevent a genuinely late success.
 
-On the next Terminal **Card** press after a confirmation,
-`begin_square_terminal_checkout` marks the open row
-`FAILED` with an `expired:` prefix so the one-open partial unique index clears;
-if Square later reports `COMPLETED`, `record_square_terminal_checkout` still
-records it (settling if unpaid or flagging `already_paid` if paid another way).
+If a start response is lost, find the existing attempt. Checking or cancelling never issues a new Create request. If the provider ID is lost, preserve the hold for the webhook and escalate to Sam or Leam. Check payment history even if automatic starts are disabled.
 
-If the answer to `start` is lost, the screen asks the server what happened. It
-says "Nothing was taken" only when the server or Square confirms it (and never
-for `TIMED_OUT` or `expired:`). Otherwise it says it cannot tell, and offers
-**Check again**, **Cancel card payment** and **Take payment another way**, for
-staff who have looked at the Terminal.
+### Release boundary for #1645
 
-If the booking was still paid another way while the card was on the
-Terminal, the booking is left alone, the attempt's `outcome` is
-`already_paid`, and the phone says to refund one of them in Square.
+Keep starts off. The [migration](../supabase/migrations/20261229235000_terminal_exception_review.sql) follows the #1683 and #1684 migrations in this draft. Rehearse with synthetic data and separately approved Sandbox access. Check any historical exceptions for missing or conflicting receipts before release. An existing verified discrepancy is surfaced without reversing an earlier settlement. Cases without reliable evidence require separate investigation. The case reference protects the original checkout from deletion. Escalate any affected deletion or payment correction for a reviewed recovery.
 
-If the Terminal is out of action, staff cancel and press **Card taken another
-way**, which records the card payment by hand as before.
+Reconcile #1606 separately. It disables starts and uses different recovery and refund evidence. Do not install both sets of protections without a combined review. Check old clients with the new database before enabling any workflow. Older clients may misread a completed device transaction or reject the extra receipt kind. Coordinate the Edge handlers and both staff clients. A shared Edge module changes the deployment scope. If a check fails, retain the evidence, pause collection on affected bookings and roll forward with a reviewed correction.
 
 ## Switching it on
 

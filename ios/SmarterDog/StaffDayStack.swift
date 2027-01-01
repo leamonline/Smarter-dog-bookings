@@ -54,13 +54,20 @@ struct StaffBooking: Equatable, Sendable {
     var payment: String? = nil
     var paymentMethod: String? = nil
     var paidAmount: Double? = nil
+    var paidAt: String? = nil
     var priceOverride: Double? = nil
     var depositAmount: Double? = nil
+    var depositMethod: String? = nil
     var customPrice: Double? = nil
     var staffRevision: Int? = nil
-    /// The deposit facts the database stamps. Nil or false reads as nothing owed.
+    /// The deposit facts the database stamps.
     var depositRequired: Bool = false
     var depositReceivedAt: String? = nil
+
+    /// A status with no amount cannot tell us how much to charge at the counter.
+    var needsDepositReview: Bool {
+        payment == StaffCheckout.depositPaid && (depositAmount ?? 0) <= 0
+    }
 
     /// The website's `isAwaitingDeposit`: a required deposit nothing has settled yet.
     /// A booking with no deposit facts is never called due.
@@ -100,8 +107,18 @@ struct StaffDayRow: Identifiable, Equatable, Sendable {
     /// What this visit costs (£): the visit's agreed price, else the dog's usual
     /// price, else the price list, plus add-ons. 0 when it cannot be worked out.
     var usualPrice: Double = 0
-    /// Deposit already taken (£), when the booking is on Deposit Paid.
+    /// Recorded deposit (£), including one retained after settlement.
     var depositPaid: Double = 0
+
+    /// Display-only warning. Never change the amount used for a checkout calculation.
+    var terminalNotice: String? = nil
+
+    var balanceText: String? {
+        if let terminalNotice { return terminalNotice }
+        guard stage == .ready else { return nil }
+        if booking.needsDepositReview { return "Check deposit" }
+        return amountDue > 0 ? "\(StaffCheckout.money(amountDue)) due" : nil
+    }
 }
 
 enum StaffDayStack {

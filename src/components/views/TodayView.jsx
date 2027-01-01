@@ -44,6 +44,9 @@ import { TodayEmptyState } from "./today/TodayEmptyState.jsx";
 import { addDaysStr } from "../../hooks/useUnpaidFortnight";
 import { MissingSizeNotice } from "./today/MissingSizeNotice.jsx";
 import { useBookingActions } from "./today/useBookingActions.ts";
+import { useTerminalReviews, refreshTerminalReviews } from "../../supabase/hooks/useTerminalReviews";
+import { TerminalReviewList } from "./TerminalReviews";
+import { ReceiptSummary } from "./ReceiptSummary.jsx";
 import { EndOfDayFacts } from "./today/EndOfDayFacts.jsx";
 import { DayStack } from "./today/stack/DayStack.jsx";
 import { CollectedSummary } from "./today/stack/CollectedSummary.jsx";
@@ -180,32 +183,26 @@ export function TodayView({
     () => buildDaySummary(selectedBookings, dogs, configPricing),
     [selectedBookings, dogs, configPricing],
   );
-  const takings = useMemo(
-    () => buildTakingsByMethod(selectedBookings, dogs, configPricing),
-    [selectedBookings, dogs, configPricing],
-  );
-  // Every dog that has gone home, settled or not.
-  //
-  // Built from the COLLECTED bookings rather than the day's, because `takings`
-  // above counts every non-cancelled Paid-in-Full booking — including dogs that
-  // paid in advance and are still in the salon. Feeding that to a panel headed
-  // "Collected today" listed dogs that had not been collected, and would now
-  // put a total above a list that does not add up to it. Two questions, two
-  // selections: what is in the drawer, and who has left.
+  // Dogs that left and receipts dated today are independent selections.
   const collected = useMemo(
     () => selectCollected(selectedBookings, dateStr, now),
     [selectedBookings, dateStr, now],
   );
   const collectedTakings = useMemo(
-    () => buildTakingsByMethod(collected, dogs, configPricing),
-    [collected, dogs, configPricing],
+    () => buildTakingsByMethod(collected),
+    [collected],
   );
   const collectedRows = useMemo(
-    // The ledger has the paid amounts. For unsettled rows, use the same
-    // deposit, custom price and unknown-payment handling as the card.
-    () => buildCollectedRows(collected, collectedTakings).map((row) => (
-      row.settled ? row : { ...row, amount: paymentOf(row.booking).amountDue }
-    )),
+    () => buildCollectedRows(collected, collectedTakings).map((row) => {
+      const payment = paymentOf(row.booking);
+      const covered = payment.kind === "deposit" && payment.amountDue === 0;
+      return {
+        ...row, price: payment.subtotal, deposit: payment.depositPaid,
+        amount: row.settled ? row.amount : payment.kind === "paid" ? null : payment.amountDue,
+        settled: row.settled || covered,
+        label: covered ? "balance · deposit covers price" : row.label,
+      };
+    }),
     [collected, collectedTakings, paymentOf],
   );
   // Two folds into the built board, applied once so that the token's tier,
@@ -364,9 +361,11 @@ export function TodayView({
   // The counter card Terminal: "Card £X" goes to it when it is switched on.
   // The server marks the booking paid; Realtime (or this refresh) then moves
   // the dog to Collected.
+  const reviews = useTerminalReviews();
   const terminal = useSquareTerminal({
     active: isOnline !== false,
     onSettled: (attempt, message) => {
+      refreshTerminalReviews();
       toast.show(terminalMessage(attempt, message), attempt.phase.kind === "paid" ? "success" : "error");
       onRefresh?.();
     },
@@ -399,7 +398,10 @@ export function TodayView({
     );
     // The database refuses a second payment while the card is on the Terminal.
     // Another screen may have sent it, so look, and show the wait here too.
-    if (!saved) void refreshTerminal();
+    if (!saved) {
+      void refreshTerminal();
+      refreshTerminalReviews();
+    }
     return saved;
   }, [actions, dogs, configPricing, refreshTerminal]);
 
@@ -566,6 +568,8 @@ export function TodayView({
       <div className="today-queue mx-auto flex w-full max-w-5xl flex-col gap-3 pb-10 sm:gap-4">
         <p className="sr-only" aria-live="polite" aria-atomic="true">{boardAnnouncement}</p>
 
+        <TerminalReviewList feed={reviews} />
+
         {isRefreshing ? (
           <div data-wallet-background role="status" aria-label="Refreshing bookings" className="-mt-3 h-0.5 overflow-hidden rounded-full bg-brand-ink/10">
             <span className="block h-full w-1/3 rounded-full bg-brand-ink/40 motion-safe:animate-[refresh-slide_1.2s_ease-in-out_infinite]" />
@@ -653,7 +657,7 @@ export function TodayView({
               )}
             </div>
             <div className={isRefreshing ? "opacity-70 motion-safe:transition-opacity" : "motion-safe:transition-opacity"}>
-              <SquareTerminalContext.Provider value={terminal}>
+              <SquareTerminalContext.Provider value={{ ...terminal, reviews }}>
               <DayStack
                 nextArrivalId={reasons.next[0] ?? reasons.expected[0]}
                 key={dateStr}
@@ -695,7 +699,7 @@ export function TodayView({
               {collectedRows.length > 0 && (
                 <CollectedSummary takings={collectedTakings} rows={collectedRows} resolve={resolve} />
               )}
-              <EndOfDayFacts summary={summary} takings={takings} capacityTotal={DAY_CAPACITY} />
+              <EndOfDayFacts summary={summary} capacityTotal={DAY_CAPACITY} />
             </section>
             <div data-wallet-background className="contents">
               <MissingSizeNotice dogs={dogsMissingSize} onOpenDog={onOpenDog} />
@@ -704,6 +708,13 @@ export function TodayView({
               )}
             </div>
           </>
+        )}
+
+        {!bookingsLoading && !bookingsError && (
+          <ReceiptSummary
+            key={reviews.rows?.map(row => row.checkoutId).join("/") ?? ""}
+            start={dateStr} bookingsByDate={bookingsByDate} nameFor={b => resolve(b).dogName}
+          />
         )}
 
         {showAvailability && (

@@ -4,6 +4,8 @@
 // incomplete. Clicking an item opens the existing booking detail modal;
 // this view itself changes nothing (no status writes, no payment writes,
 // no customer messages).
+import { useTerminalReviews } from "../../supabase/hooks/useTerminalReviews";
+import { TerminalReviewList } from "./TerminalReviews";
 import { RefreshCw } from "lucide-react";
 import { resolveBookingDisplay } from "../../engine/bookingRules";
 import { getStatusDisplay } from "../../constants/salon";
@@ -126,6 +128,7 @@ function AttentionSection({ section, dogs, humans, onOpenBooking }) {
 // component test can drive it without a network. The container below
 // wires it to the read-only hook.
 export function NeedsAttentionContent({
+  reviews,
   loading,
   available,
   summary,
@@ -134,6 +137,7 @@ export function NeedsAttentionContent({
   onOpenBooking,
   onRefresh,
 }) {
+  const terminalClear = !reviews || reviews.rows?.length === 0;
   return (
     // A reading column, not a second page container: the shell already
     // centres and pads the track, so this only narrows it. The py-4 it
@@ -171,9 +175,10 @@ export function NeedsAttentionContent({
         )}
       </div>
 
+      {reviews && <TerminalReviewList feed={reviews} />}
       {loading ? (
         <SectionSkeleton />
-      ) : !available ? null : summary.total === 0 ? (
+      ) : !available || (summary.total === 0 && !terminalClear) ? null : summary.total === 0 ? (
         <div className="rounded-card border border-brand-paper-line bg-white p-6 text-center">
           <p className="m-0 text-base font-bold text-brand-teal-dark">All clear</p>
           <p className="mt-1 mb-0 text-sm text-slate-500">
@@ -199,6 +204,7 @@ export function NeedsAttentionContent({
 
 export function NeedsAttentionView({ dogs, humans, onOpenBooking }) {
   const { loading, available, summary, refresh } = useNeedsAttention();
+  const reviews = useTerminalReviews();
   return (
     <NeedsAttentionContent
       loading={loading}
@@ -207,7 +213,8 @@ export function NeedsAttentionView({ dogs, humans, onOpenBooking }) {
       dogs={dogs}
       humans={humans}
       onOpenBooking={onOpenBooking}
-      onRefresh={refresh}
+      reviews={reviews}
+      onRefresh={() => { refresh(); reviews.refresh(); }}
     />
   );
 }

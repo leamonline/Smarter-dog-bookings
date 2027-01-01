@@ -34,7 +34,7 @@ describe("Anal Glands price by appointment date", () => {
 
   it.each(CASES)("is the same everywhere on $date: £$total", ({ date, total }) => {
     const due = booking(date);
-    // Paid with no recorded amount is the only paid row that is priced again.
+    // Estimates follow the guide. Missing receipts never inherit that price.
     const paid = booking(date, { payment: "Paid in Full", paidAmount: null });
     const row = {
       ...paid, booking_date: date, dog_id: "d1", deposit_amount: null,
@@ -44,10 +44,10 @@ describe("Anal Glands price by appointment date", () => {
     expect(paymentState(due).amountDue).toBe(total);
     expect(computeRevenue([due], {})).toBe(total);
     expect(buildWeeklyCashUp([date], { [date]: [due] }, {}).weekTotal).toBe(total);
-    expect(buildTakingsByMethod([paid]).total).toBe(total);
+    expect(buildTakingsByMethod([paid]).total).toBe(0);
     expect(buildCollectedRows([due], buildTakingsByMethod([due]))[0].amount).toBe(total);
     expect(
-      computeCollectedByMethod([row], {}, 7, new Date(`${date}T12:00:00Z`), () => true).total,
-    ).toBe(total);
+      computeCollectedByMethod([row], 7, new Date(`${date}T12:00:00Z`), () => true).total,
+    ).toBe(0);
   });
 });

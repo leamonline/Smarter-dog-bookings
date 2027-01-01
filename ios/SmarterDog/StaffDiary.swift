@@ -482,6 +482,29 @@ enum StaffDiarySelector {
 
     // MARK: - The dog's card
 
+    /// Shared by the wide card and the compact history sheet. Appointment facts
+    /// remain available when the separate daily receipts read fails.
+    static func paymentFacts(_ row: StaffDayRow) -> [(label: String, value: String)] {
+        let booking = row.booking
+        var facts: [(String, String)] = []
+        if row.usualPrice > 0 { facts.append(("Price", StaffCheckout.money(row.usualPrice))) }
+        if row.depositPaid > 0 {
+            facts.append(("Deposit taken", StaffCheckout.money(row.depositPaid)))
+            facts.append(("Deposit record", StaffCheckout.recordedDetails(
+                method: booking.depositMethod, timestamp: booking.depositReceivedAt)))
+        }
+        if let status = booking.payment { facts.append(("Payment", status)) }
+        if booking.payment == StaffCheckout.paidInFull {
+            facts.append(("Balance payment", booking.paidAmount.map(StaffCheckout.money) ?? "Amount not recorded"))
+            facts.append(("Payment record", StaffCheckout.recordedDetails(
+                method: booking.paymentMethod, timestamp: booking.paidAt)))
+        }
+        if booking.status != StaffDayStack.cancelled && row.stage != .noShow {
+            facts.append(("Still to pay", booking.needsDepositReview ? "Check deposit" : StaffCheckout.money(row.amountDue)))
+        }
+        return facts
+    }
+
     /// The labelled facts on the wide screen's card. Anything not recorded is left off.
     static func cardFacts(_ row: StaffDayRow) -> [(label: String, value: String)] {
         let booking = row.booking
@@ -494,12 +517,8 @@ enum StaffDiarySelector {
             ("Groom", service.isEmpty ? booking.service : service),
             ("Add-ons", booking.addons.joined(separator: ", ")),
             ("Timing", row.timing.map { $0.prefix(1).uppercased() + $0.dropFirst() }),
-            ("Price", row.usualPrice > 0 ? StaffCheckout.money(row.usualPrice) : nil),
-            ("Deposit taken", row.depositPaid > 0 ? StaffCheckout.money(row.depositPaid) : nil),
-            ("Still to pay", row.amountDue > 0 ? StaffCheckout.money(row.amountDue) : nil),
-            ("Payment", booking.payment),
-            ("Paid by", booking.paymentMethod),
         ]
+        facts += paymentFacts(row).map { ($0.label, Optional($0.value)) }
         if row.stage == .noShow { facts.append(("Cancelled because", booking.cancelReason)) }
         return facts.compactMap { label, value in
             guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }

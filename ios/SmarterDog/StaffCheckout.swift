@@ -116,26 +116,48 @@ enum StaffCheckoutTransition: Equatable, Sendable {
 
 struct StaffCollectedRow: Identifiable, Equatable, Sendable {
     let booking: StaffBooking
-    /// Taken, on a settled row. Still owed, on an unsettled one.
-    let amount: Double
-    /// "Cash", "Card", "Bank transfer", "Not recorded" — or "owed" when nothing was taken.
+    let price: Double
+    let deposit: Double
+    /// Recorded balance on a settled visit, amount owed on an unsettled one.
+    /// Nil means the record is incomplete. Never fill it from the current price list.
+    let amount: Double?
     let label: String
     let settled: Bool
 
     var id: String { booking.id }
+
+    var summary: String {
+        guard let amount else { return label }
+        return "\(StaffCheckout.money(amount)) \(settled ? "· " : "")\(label)"
+    }
+}
+
+/// A receipt can belong to an appointment on a different date or outside the diary week.
+struct StaffCheckoutReceipt: Decodable, Equatable, Sendable {
+    enum Kind: String, Decodable, Sendable { case deposit, balance, terminal }
+    enum Evidence: String, Decodable, Sendable { case recorded, verified, review }
+    let bookingId: String
+    let day: String?
+    let kind: Kind
+    let amount: Double?
+    let method: String?
+    let evidence: Evidence
+    var checkoutId: String? = nil
 }
 
 struct StaffTakingsSummary: Equatable, Sendable {
-    struct Entry: Equatable, Sendable {
-        let booking: StaffBooking
-        let amount: Double
-        let method: String
-        let label: String
-    }
-
     let total: Double
-    let count: Int
-    let entries: [Entry]
+    let byMethod: [String: Double]
+    let reviewCount: Int
+
+    var breakdown: String {
+        var parts = ["cash", "card", "bank_transfer", "unrecorded"].compactMap { method -> String? in
+            guard let amount = byMethod[method] else { return nil }
+            return "\(StaffPaymentMethod.displayLabel(for: method)) \(StaffCheckout.money(amount))"
+        }
+        if reviewCount > 0 { parts.append("\(reviewCount) for review (excluded)") }
+        return parts.joined(separator: " · ")
+    }
 }
 
 struct StaffCheckoutPlan: Equatable, Sendable {
@@ -150,7 +172,6 @@ enum StaffCheckout {
     static let paidInFull = "Paid in Full"
     static let depositPaid = "Deposit Paid"
     static let dueAtPickup = "Due at Pick-up"
-    static let defaultDepositAmount: Double = 10
     static let conflictMessage = "This booking changed on another device. Check the latest details before trying again."
 
     /// Fallback guide prices in integer pence, matching `PRICING` in `src/constants/salon.ts`.
@@ -236,25 +257,20 @@ enum StaffCheckout {
         let addons = addonsTotal(booking.addons, on: booking.date)
         let subtotal = basePrice + addons
         let payment = (booking.payment?.isEmpty == false) ? booking.payment! : dueAtPickup
-        let deposit = booking.depositAmount ?? defaultDepositAmount
-
         let isPaidInFull = payment == paidInFull
         let isDepositPaid = payment == depositPaid
 
-        let amountDue: Double
-        if isPaidInFull {
-            amountDue = 0
-        } else if isDepositPaid {
-            amountDue = max(0, subtotal - deposit)
-        } else {
-            amountDue = subtotal
-        }
+        let deposit = isDepositPaid || isPaidInFull ? max(0, booking.depositAmount ?? 0) : 0
+        // No tender is available when the deposit needs checking. The UI shows the
+        // review instruction in place of a figure in this case.
+        let remainingPence = (subtotal * 100).rounded() - (deposit * 100).rounded()
+        let amountDue = isPaidInFull || booking.needsDepositReview ? 0 : max(0, remainingPence) / 100
 
         return StaffBookingPricing(
             basePrice: basePrice,
             addonsTotal: addons,
             subtotal: subtotal,
-            depositPaid: isDepositPaid ? deposit : 0,
+            depositPaid: deposit,
             amountDue: amountDue,
             isPaidInFull: isPaidInFull,
             isDepositPaid: isDepositPaid
@@ -371,32 +387,42 @@ enum StaffCheckout {
         }
     }
 
-    /// Mirrors `buildTakingsByMethod` in `src/engine/today.ts`.
-    static func buildTakings(
-        bookings: [StaffBooking],
-        configPricing: StaffPricingConfig? = nil
-    ) -> StaffTakingsSummary {
-        let paid = bookings.filter { ($0.payment ?? "") == paidInFull && StaffDayStack.isCountable($0) }
-        var total: Double = 0
-        var entries: [StaffTakingsSummary.Entry] = []
-        for booking in paid {
-            let amount = booking.paidAmount ?? computePricing(for: booking, configPricing: configPricing).subtotal
-            let method = (booking.paymentMethod?.isEmpty == false) ? booking.paymentMethod! : "unrecorded"
-            let label = StaffPaymentMethod.displayLabel(for: method == "unrecorded" ? nil : method)
-            total += amount
-            entries.append(StaffTakingsSummary.Entry(booking: booking, amount: amount, method: method, label: label))
-        }
-        entries.sort { a, b in
-            let aDate = a.booking.completedAt.flatMap(StaffDayStack.parseTimestamp)
-            let bDate = b.booking.completedAt.flatMap(StaffDayStack.parseTimestamp)
-            switch (aDate, bDate) {
-            case (nil, nil): return false
-            case (nil, _): return false
-            case (_, nil): return true
-            case (let lhs?, let rhs?): return lhs > rhs
+    /// A staff entry and a provider-confirmed receipt each count once, on the
+    /// server's London date. Unknowns stay visible for review outside the sum.
+    static func buildTakings(receipts: [StaffCheckoutReceipt], date: String) -> StaffTakingsSummary {
+        var totals: [String: Double] = [:]
+        var reviewCount = 0
+        var verifiedCards = Set<String>()
+        for receipt in receipts {
+            guard receipt.day == nil || receipt.day == date else { continue }
+            if receipt.kind == .terminal {
+                guard let id = receipt.checkoutId, !id.isEmpty, receipt.evidence == .verified,
+                      receipt.method == "card", receipt.day != nil, (receipt.amount ?? 0) > 0 else {
+                    reviewCount += 1
+                    continue
+                }
+                guard verifiedCards.insert(id).inserted else { continue }
             }
+            guard receipt.day != nil, receipt.evidence != .review,
+                  let amount = receipt.amount, amount.isFinite, amount >= 0 else {
+                reviewCount += 1
+                continue
+            }
+            let method = receipt.method ?? "unrecorded"
+            let bucket = ["cash", "card", "bank_transfer"].contains(method) ? method : "unrecorded"
+            totals[bucket, default: 0] += (amount * 100).rounded()
         }
-        return StaffTakingsSummary(total: total, count: paid.count, entries: entries)
+        return StaffTakingsSummary(
+            total: totals.values.reduce(0, +) / 100,
+            byMethod: totals.mapValues { $0 / 100 },
+            reviewCount: reviewCount
+        )
+    }
+
+    static func recordedDetails(method: String?, timestamp: String?) -> String {
+        let day = timestamp.flatMap(StaffDayStack.parseTimestamp).map(StaffDayStack.londonDate)
+        let tender = method == nil ? "Method not recorded" : StaffPaymentMethod.displayLabel(for: method)
+        return "\(tender) · \(day ?? "Date not recorded")"
     }
 
     /// Mirrors `selectCollected` + `buildCollectedRows` in `src/engine/dayStack.ts`.
@@ -408,8 +434,6 @@ enum StaffCheckout {
         configPricing: StaffPricingConfig? = nil
     ) -> [StaffCollectedRow] {
         let dayBookings = bookings.filter { $0.date == date }
-        let takings = buildTakings(bookings: dayBookings, configPricing: configPricing)
-        let settledById = Dictionary(takings.entries.map { ($0.booking.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         let collected = dayBookings
             .filter { StaffDayStack.stage(of: $0) == .collected }
@@ -425,11 +449,27 @@ enum StaffCheckout {
             }
 
         return collected.map { booking in
-            if let settled = settledById[booking.id] {
-                return StaffCollectedRow(booking: booking, amount: settled.amount, label: settled.label, settled: true)
+            let pricing = computePricing(for: booking, configPricing: configPricing)
+            let covered = pricing.isDepositPaid && pricing.depositPaid > 0 && pricing.amountDue == 0
+            let amount: Double?
+            let label: String
+            if booking.needsDepositReview {
+                amount = nil
+                label = "Check deposit"
+            } else if pricing.isPaidInFull {
+                amount = booking.paidAmount
+                label = amount == nil ? "Amount not recorded" : StaffPaymentMethod.displayLabel(for: booking.paymentMethod)
+            } else if covered {
+                amount = 0
+                label = "Covered by deposit"
+            } else {
+                amount = pricing.amountDue
+                label = "owed"
             }
-            let owed = computePricing(for: booking, configPricing: configPricing).amountDue
-            return StaffCollectedRow(booking: booking, amount: owed, label: "owed", settled: false)
+            return StaffCollectedRow(
+                booking: booking, price: pricing.subtotal, deposit: pricing.depositPaid,
+                amount: amount, label: label, settled: pricing.isPaidInFull || covered
+            )
         }
     }
 

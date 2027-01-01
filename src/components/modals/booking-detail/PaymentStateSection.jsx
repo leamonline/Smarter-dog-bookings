@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { BOOKING_STATUS, PAYMENT_METHODS, paymentMethodLabel } from "../../../constants/salon";
 import { useToast } from "../../../contexts/ToastContext.jsx";
-import { buildMarkPaidPatch, validateDepositAmount } from "../../../engine/bookingRules";
+import { buildMarkPaidPatch, hasUnknownDeposit, validateDepositAmount } from "../../../engine/bookingRules";
+import { Select } from "../../ui";
 import { DetailRow, FinanceLabel, MODAL_INPUT_CLS } from "./shared.jsx";
 
 const PAYMENT_CONTROL_CLS = `${MODAL_INPUT_CLS} min-h-11 focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2`;
@@ -40,10 +41,9 @@ export function PaymentStateSection({
                 setEditData((previous) => ({
                   ...previous,
                   payment,
-                  paidAmount:
-                    payment === "Paid in Full"
-                      ? previous.paidAmount ?? pricing?.subtotal ?? null
-                      : previous.paidAmount,
+                  paidAmount: payment === "Paid in Full" ? pricing.amountDue : null,
+                  depositAmount: payment === "Due at Pick-up" ? null : previous.depositAmount,
+                  depositMethod: payment === "Due at Pick-up" ? null : previous.depositMethod,
                 }));
               }}
               className={PAYMENT_CONTROL_CLS}
@@ -52,7 +52,12 @@ export function PaymentStateSection({
               <option value="Deposit Paid" disabled={subtotal <= 0}>
                 Deposit Paid
               </option>
-              <option value="Paid in Full">Paid in Full</option>
+              <option
+                value="Paid in Full"
+                disabled={editData.payment !== "Paid in Full" && (Boolean(depositValidationError) || !(pricing.amountDue > 0))}
+              >
+                Paid in Full
+              </option>
             </select>
           }
           isEditing
@@ -65,15 +70,16 @@ export function PaymentStateSection({
               editNode={
                 <select
                   aria-label="Paid by"
-                  value={editData.paymentMethod || "card"}
+                  value={editData.paymentMethod ?? ""}
                   onChange={(event) =>
                     setEditData((previous) => ({
                       ...previous,
-                      paymentMethod: event.target.value,
+                      paymentMethod: event.target.value || null,
                     }))
                   }
                   className={PAYMENT_CONTROL_CLS}
                 >
+                  <option value="">Unknown</option>
                   {PAYMENT_METHODS.map((method) => (
                     <option key={method.id} value={method.id}>
                       {method.label}
@@ -93,6 +99,7 @@ export function PaymentStateSection({
                     aria-label="Amount taken"
                     type="number"
                     min="0"
+                    step="0.01"
                     value={editData.paidAmount ?? ""}
                     onChange={(event) =>
                       setEditData((previous) => ({
@@ -111,7 +118,7 @@ export function PaymentStateSection({
         {editData.payment === "Deposit Paid" && (
           <DetailRow
             label={<FinanceLabel text="Deposit Amount" />}
-            value={`£${editData.depositAmount}`}
+            value={editData.depositAmount == null ? "Unknown" : `£${editData.depositAmount}`}
             editNode={
               <div className="flex flex-col items-end gap-1">
                 <div className="flex items-center gap-1.5">
@@ -124,11 +131,11 @@ export function PaymentStateSection({
                     min="0"
                     max={maximumDeposit}
                     step="0.01"
-                    value={editData.depositAmount}
+                    value={editData.depositAmount ?? ""}
                     onChange={(event) =>
                       setEditData((previous) => ({
                         ...previous,
-                        depositAmount: Number(event.target.value),
+                        depositAmount: event.target.value === "" ? null : Number(event.target.value),
                       }))
                     }
                     className="min-h-11 w-20 px-3 py-2 rounded-lg border border-slate-200 text-body outline-none font-inherit text-slate-800 box-border focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2"
@@ -144,36 +151,56 @@ export function PaymentStateSection({
             isEditing
           />
         )}
+        {editData.payment === "Deposit Paid" && booking.payment !== "Deposit Paid" && (
+          <p className="text-xs text-slate-700">Save the deposit when you receive it so it has its own receipt date.</p>
+        )}
+        {(editData.payment === "Deposit Paid" || (editData.payment === "Paid in Full" && editData.depositAmount > 0)) && (
+          <DetailRow
+            label={<FinanceLabel text="Deposit method" />}
+            value={paymentMethodLabel(editData.depositMethod) || "Unknown"}
+            editNode={
+              <Select
+                aria-label="Deposit method"
+                value={editData.depositMethod ?? ""}
+                onChange={(event) => setEditData((previous) => ({
+                  ...previous,
+                  depositMethod: event.target.value || null,
+                }))}
+                className="min-h-11"
+              >
+                <option value="">Unknown</option>
+                {PAYMENT_METHODS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+              </Select>
+            }
+            isEditing
+          />
+        )}
       </div>
     );
   }
 
   const isPaid = (booking.payment || "Due at Pick-up") === "Paid in Full";
   const isReady = booking.status === BOOKING_STATUS.READY_FOR_COLLECTION;
-  const settledTotal = pricing.subtotal;
-  const depositPaid = pricing.depositPaid ?? booking.depositAmount ?? 0;
-  const isDeposit = pricing.isDepositPaid || booking.payment === "Deposit Paid";
-  const hasRecordedDeposit = isDeposit && Number(depositPaid) > 0;
-  const amountToCollect = hasRecordedDeposit ? pricing.amountDue : settledTotal;
-  const paidAmount =
-    Number(booking.paidAmount) > 0
-      ? Number(booking.paidAmount)
-      : Number(settledTotal) > 0
-        ? settledTotal
-        : null;
-  const hasBalanceToCollect = Number(amountToCollect) > 0;
+  const depositPaid = booking.depositAmount;
+  const checkDeposit = hasUnknownDeposit(booking);
+  const hasRecordedDeposit = (isPaid || booking.payment === "Deposit Paid") && depositPaid > 0;
+  const amountToCollect = pricing.amountDue;
+  const hasBalanceToCollect = !checkDeposit && amountToCollect > 0;
+  const paidAmount = booking.paidAmount;
+  const checkReceipt = isPaid && paidAmount != null &&
+    Math.round((paidAmount + (depositPaid ?? 0)) * 100) !== Math.round(subtotal * 100);
 
   const markPaid = async (methodId) => {
-    if (!onUpdate || savingMethod) return;
+    if (!onUpdate || savingMethod || !hasBalanceToCollect) return;
     setSavingMethod(methodId);
     try {
       const result = await onUpdate(
         {
           ...booking,
           ...buildMarkPaidPatch(
-            { service: booking.service, size: booking.size, bookingDate: booking._bookingDate || currentDateStr, addons: booking.addons },
+            { ...booking, bookingDate: booking._bookingDate || currentDateStr },
             methodId,
-            settledTotal,
+            amountToCollect,
           ),
         },
         currentDateStr,
@@ -195,12 +222,29 @@ export function PaymentStateSection({
       className={`rounded-tile px-3 py-3 ${isPaid ? "bg-emerald-50" : "bg-feedback-warning-tint"}`}
     >
       {isPaid ? (
-        <p className="text-sm font-bold text-emerald-800">
-          {paidAmount != null ? `Paid £${paidAmount}` : "Paid in full"}
-          {paymentMethodLabel(booking.paymentMethod)
-            ? ` · ${paymentMethodLabel(booking.paymentMethod)}`
-            : ""}
-        </p>
+        <>
+          {hasRecordedDeposit && (
+            <p className="text-sm font-semibold text-emerald-800">
+              Deposit £{depositPaid} · {paymentMethodLabel(booking.depositMethod) || "Method unknown"}
+            </p>
+          )}
+          <p className="text-sm font-bold text-emerald-800">
+            {paidAmount == null
+              ? "Paid in full · amount not recorded"
+              : checkReceipt ? `Recorded payment £${paidAmount}`
+                : hasRecordedDeposit ? `Balance collected £${paidAmount}` : `Paid £${paidAmount}`}
+            {paymentMethodLabel(booking.paymentMethod)
+              ? ` · ${paymentMethodLabel(booking.paymentMethod)}`
+              : " · Method unknown"}
+          </p>
+          {checkReceipt && (
+            <p className="text-sm font-semibold text-feedback-warning-ink">
+              Check the receipts. The recorded amounts differ from the current price.
+            </p>
+          )}
+        </>
+      ) : checkDeposit ? (
+        <p className="text-sm font-bold text-feedback-warning-ink">Check the deposit amount before taking payment.</p>
       ) : (
         <>
           <p className="text-sm font-bold text-feedback-warning-ink">
@@ -210,6 +254,9 @@ export function PaymentStateSection({
                 ? `£${depositPaid} paid · £${amountToCollect} to pay`
               : `£${amountToCollect} to pay`}
           </p>
+          {hasRecordedDeposit && booking.depositMethod && (
+            <p className="text-xs text-slate-700">Deposit method · {paymentMethodLabel(booking.depositMethod)}</p>
+          )}
           {onUpdate && hasBalanceToCollect && (
             <div className="grid grid-cols-3 gap-2 mt-3">
               {PAYMENT_METHODS.map((method) => (

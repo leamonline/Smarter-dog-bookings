@@ -355,6 +355,11 @@ export function StackCard({
             />
           </DetailRow>
         ) : null}
+        {!noShow && payment?.kind === "paid" && (
+          <DetailRow label="Balance recorded">
+            {booking.paidAmount == null ? "Check receipt" : money(booking.paidAmount)}
+          </DetailRow>
+        )}
         {/* Why "due" is less than the price. */}
         {!noShow && payment?.depositPaid > 0 ? (
           <DetailRow label="Deposit">

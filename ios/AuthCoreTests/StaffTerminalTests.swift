@@ -116,6 +116,26 @@ final class StaffTerminalTests: XCTestCase {
         XCTAssertEqual(day.writeCount, 0)
     }
 
+    func testTerminalOnlyReceivesTheOutstandingBalanceAndNeverAnUnknownOrCoveredDeposit() async throws {
+        for deposit in [15.0, 60.0, nil] {
+            var booking = makeRow()
+            booking.price_override = 60
+            booking.payment = "Deposit Paid"
+            booking.deposit_amount = deposit
+            let day = FakeDayClient(row: booking)
+            let terminal = FakeTerminal(script: ["IN_PROGRESS", "COMPLETED"])
+            let model = StaffTodayModel(client: day, terminal: terminal, clock: clock, sleep: noSleep)
+            await model.load()
+            await model.checkTerminal()
+            let row = try XCTUnwrap(model.row(id: "b1"))
+            let amount = StaffCheckout.takeAmount(amountDue: row.amountDue, amount: nil)
+            // Even a stale positive amount must be refused if the row has no tender available.
+            await model.sendToTerminal(row, amount: amount ?? 60)
+            XCTAssertEqual(terminal.started, deposit == 15 ? [4500] : [])
+            XCTAssertEqual(day.writeCount, 0)
+        }
+    }
+
     func testSwitchedOffTerminalLeavesCardAsAManualRecord() async throws {
         let day = FakeDayClient(row: makeRow())
         let terminal = FakeTerminal(script: [], enabled: false)
@@ -191,7 +211,8 @@ final class StaffTerminalTests: XCTestCase {
         XCTAssertEqual(after("CANCELED"), .notTaken("Cancelled. Nothing was taken."))
         XCTAssertEqual(after("CANCELED", cancelReason: "TIMED_OUT"), .timedOut(holdExpiresAt: nil, expired: false))
         XCTAssertEqual(after("CANCEL_REQUESTED"), .cancelling)
-        XCTAssertEqual(after("COMPLETED"), .paid)
+        XCTAssertEqual(after("COMPLETED"), .unknown, "A missing verified amount is never a settlement")
+        XCTAssertEqual(StaffTerminal.applyCancel(FakeTerminal.reply("COMPLETED"), to: cancelling).phase, .paid)
         XCTAssertEqual(after("PENDING"), .unknown)
         XCTAssertEqual(StaffTerminal.applyCancel(.unknown, to: cancelling).phase, .unknown)
         XCTAssertEqual(StaffTerminal.applyCancel(.refused("Sign in again."), to: cancelling).phase, .unknown)
@@ -223,7 +244,8 @@ final class StaffTerminalTests: XCTestCase {
         let never = FakeTerminal(script: [], startReply: .unknown, find: [.neverSent])
         let other = try await readyModel(never)
         await other.sendToTerminal(try XCTUnwrap(other.row(id: "b1")), amount: 47)
-        XCTAssertEqual(other.terminalAttempt(for: "b1")?.phase, .notTaken("It didn't reach the Terminal. Nothing was taken."))
+        XCTAssertEqual(other.terminalAttempt(for: "b1")?.phase, .unknown)
+        XCTAssertFalse(other.canOfferPayment("b1"))
     }
 
     func testCancelNeverClaimsNothingWasTakenWhenItCannotFindOut() async throws {
@@ -234,9 +256,12 @@ final class StaffTerminalTests: XCTestCase {
         XCTAssertEqual(model.terminalAttempt(for: "b1")?.phase, .unknown)
         XCTAssertEqual(terminal.cancelled, 0)
 
-        // Staff who have looked at the Terminal can still take the money another way.
+        // Closing a panel cannot substitute for the checked server transition.
         model.dismissTerminal(bookingId: "b1")
-        XCTAssertNil(model.terminalAttempt(for: "b1"))
+        XCTAssertEqual(model.terminalAttempt(for: "b1")?.phase, .unknown)
+        let manual = await model.performCheckout(on: try XCTUnwrap(model.row(id: "b1")), method: .cash, amountTaken: 47)
+        XCTAssertFalse(manual)
+        XCTAssertEqual(terminal.started, [4700])
     }
 
     func testCancelAfterALostAnswerFindsThePaymentAndTakesItOff() async throws {
@@ -341,7 +366,7 @@ final class StaffTerminalTests: XCTestCase {
         let model = StaffTodayModel(client: FakeDayClient(row: makeRow(), refusal: refusal), terminal: terminal, clock: clock, sleep: noSleep)
         await model.load()
         await model.checkTerminal()
-        XCTAssertNil(model.terminalAttempt(for: "b1"))
+        XCTAssertEqual(model.terminalAttempt(for: "b1")?.phase, .timedOut(holdExpiresAt: aged, expired: true))
 
         _ = await model.performCheckout(on: try XCTUnwrap(model.row(id: "b1")), method: .cash, amountTaken: 42)
         XCTAssertEqual(model.terminalAttempt(for: "b1")?.phase, .timedOut(holdExpiresAt: aged, expired: true))
@@ -351,6 +376,154 @@ final class StaffTerminalTests: XCTestCase {
         )
         await model.confirmTerminalChecked(bookingId: "b1")
         XCTAssertFalse(model.terminalAttempt(for: "b1")?.isOpen == true)
+    }
+
+    // MARK: - Persisted Terminal reviews
+
+    func testConflictAndContradictoryPaymentResultsDoNotOfferAnotherTender() async {
+        let conflict = Data(#"{"ok":false,"code":"terminal_review_required"}"#.utf8)
+        XCTAssertEqual(StaffTerminal.reply(status: 409, body: conflict), .inProgress)
+        let held = Data(#"{"ok":true,"checkoutId":"c1","status":"COMPLETED","outcome":"settled","paid":false,"amountPence":4700,"takenPence":4700}"#.utf8)
+        XCTAssertEqual(StaffTerminal.reply(status: 200, body: held), .unknown)
+        XCTAssertFalse(StaffTerminal.canConfirmChecked(holdExpiresAt: nil, expired: false))
+    }
+
+    func testOnlyAnExactVerifiedAmountShowsPaid() async {
+        let attempt = StaffTerminalAttempt(checkoutId: "c1", bookingId: "b1", amount: 47, phase: .waiting, taken: nil)
+        for (amount, outcome, phase) in [
+            (4600, "amount_mismatch", StaffTerminalAttempt.Phase.amountMismatch),
+            (4800, "amount_mismatch", .amountMismatch), (4800, "settled", .amountMismatch),
+            (4700, "settled", .paid), (0, "settled", .unknown), (4700, "unsupported", .unknown),
+            (4700, "already_paid", .paidTwice)
+        ] {
+            let reply = StaffTerminalReply.attempt(checkoutId: "c1", status: "COMPLETED", outcome: outcome,
+                                                   amountPence: 4700, takenPence: amount)
+            let folded = StaffTerminal.apply(reply, to: attempt)
+            XCTAssertEqual(folded.phase, phase)
+            XCTAssertTrue(folded.preventsPayment)
+            if phase == .amountMismatch {
+                XCTAssertTrue(folded.headline.contains("£47"))
+                XCTAssertTrue(folded.headline.contains(StaffCheckout.money(Double(amount) / 100)))
+            }
+        }
+    }
+
+    func testMismatchSurvivesRefreshAndBlocksBothTendersOnTodayAndDiary() async throws {
+        for amount in [4600, 4800] {
+            let item = try exception(taken: amount)
+            let day = ReviewClient(row: makeRow(), item: item)
+            let terminal = FakeTerminal(script: [])
+            let today = StaffTodayModel(client: day, terminal: terminal, clock: clock, sleep: noSleep)
+            await today.load()
+            await today.checkTerminal()
+            let diary = StaffDiaryModel(client: day, clock: clock)
+            await diary.load()
+            diary.prepareActions()
+            for model in [today, diary.actions] {
+                let row = try XCTUnwrap(model.row(id: "b1"))
+                await model.readTerminalHistory(row.id, checkAttempt: true)
+                XCTAssertEqual(model.terminalHistory[row.id], [item])
+                let display = model.displayRow(row)
+                XCTAssertEqual(display.amountDue, row.amountDue)
+                XCTAssertEqual(display.balanceText, "Review card · \(item.taken) taken")
+                XCTAssertTrue(StaffDaySelector.accessibilityLabel(display).contains("Review card"))
+                XCTAssertFalse(model.canOfferPayment(row.id))
+                XCTAssertFalse(model.handoverAllowed(row.id))
+                let manual = await model.performCheckout(on: row, method: .cash, amountTaken: 47)
+                XCTAssertFalse(manual)
+                await model.sendToTerminal(row, amount: 47)
+                await model.refreshQuietly()
+                XCTAssertEqual(model.pendingReviews, [item])
+            }
+            XCTAssertEqual(terminal.started, [])
+            let writes = await day.writes
+            XCTAssertEqual(writes, 0)
+        }
+    }
+
+    func testExplicitReviewIsRecordedAndReloadedWithoutANewPayment() async throws {
+        let item = try exception(taken: 4600)
+        let reviewed = try exception(taken: 4600, reviewed: true)
+        let day = ReviewClient(row: makeRow(), item: item, saved: reviewed)
+        let today = StaffTodayModel(client: day, clock: clock)
+        await today.load()
+        for note in ["   ", String(repeating: "a", count: 501)] {
+            let saved = await today.resolveReview(item, note: note)
+            XCTAssertFalse(saved)
+        }
+        let saved = await today.resolveReview(item, note: "  Checked both records  ")
+        XCTAssertTrue(saved)
+        XCTAssertTrue(today.pendingReviews.isEmpty)
+        let attempts = await day.reviews
+        XCTAssertEqual(attempts, ["accepted_actual/Checked both records"])
+        let reloaded = StaffTodayModel(client: day, clock: clock)
+        await reloaded.load()
+        await reloaded.readTerminalHistory("b1", checkAttempt: false)
+        XCTAssertEqual(reloaded.terminalHistory["b1"], [reviewed])
+        XCTAssertFalse(reloaded.canOfferPayment("b1"))
+        let writes = await day.writes
+        XCTAssertEqual(writes, 0)
+    }
+
+    func testLateCardWithCashAndLostReviewResponseKeepsBothReceipts() async throws {
+        let item = try exception(taken: 4700, duplicate: true)
+        let saved = try exception(taken: 4700, duplicate: true, reviewed: true)
+        var row = makeRow()
+        row.status = "Completed"
+        row.payment = "Paid in Full"
+        row.payment_method = "cash"
+        row.paid_amount = 47
+        let day = ReviewClient(row: row, item: item, saved: saved, lostReply: true)
+        let today = StaffTodayModel(client: day, clock: clock)
+        await today.load()
+        XCTAssertEqual(today.pendingReviews.first?.other, "Cash · £47")
+        XCTAssertEqual(today.pendingReviews.first?.taken, "£47")
+        let confirmed = await today.resolveReview(item, note: "Checked both records")
+        XCTAssertFalse(confirmed)
+        XCTAssertEqual(today.banner?.tone, .error)
+        XCTAssertTrue(today.pendingReviews.isEmpty)
+        XCTAssertEqual(today.terminalHistory["b1"], [saved])
+        let attempts = await day.reviews
+        XCTAssertEqual(attempts, ["reconciled/Checked both records"])
+        guard case .loaded(let snapshot) = today.state else { return XCTFail("Day missing") }
+        XCTAssertEqual(snapshot.collectedRows.first?.amount, 47)
+        XCTAssertEqual(snapshot.collectedRows.first?.booking.paymentMethod, "cash")
+        XCTAssertEqual(snapshot.takingsTotal, 94)
+        XCTAssertEqual(snapshot.takings?.byMethod, ["cash": 47, "card": 47])
+        let writes = await day.writes
+        XCTAssertEqual(writes, 0)
+    }
+
+    func testUnknownHistoryOrAttemptCannotClearCheckout() async throws {
+        for unavailable in [false, true] {
+            let recovery = FakeTerminal(script: [], find: [.unknown])
+            let day = ReviewClient(row: makeRow(), item: nil, unavailable: unavailable, recovery: recovery)
+            let model = StaffTodayModel(client: day, clock: clock)
+            await model.load()
+            await model.checkTerminal()
+            XCTAssertFalse(model.usesTerminal, "A recovery-only client cannot authorise Terminal starts")
+            XCTAssertEqual(model.reviewListUnavailable, unavailable)
+            let manual = await model.performCheckout(on: try XCTUnwrap(model.row(id: "b1")), method: .cash, amountTaken: 47)
+            XCTAssertFalse(manual)
+            XCTAssertTrue(model.historyUnavailable.contains("b1"))
+            XCTAssertFalse(model.canOfferPayment("b1"))
+            let writes = await day.writes
+            XCTAssertEqual(writes, 0)
+        }
+    }
+
+    private func exception(taken: Int, duplicate: Bool = false, reviewed: Bool = false) throws -> StaffTerminalException {
+        let kind = duplicate ? "already_paid" : "amount_mismatch"
+        let outcome = duplicate ? "reconciled" : "accepted_actual"
+        let second = duplicate ? #","otherPence":4700,"otherMethod":"cash""# : ""
+        let audit = reviewed
+            ? #","outcome":"\#(outcome)","reviewedAt":"2026-11-24T14:10:00Z","reviewedBy":"staff","reviewedByName":"Tester","reason":"Checked both records""#
+            : ""
+        let json = """
+        {"checkoutId":"c1","bookingId":"b1","bookingDate":"2026-11-24","slot":"09:00",
+         "requestedPence":4700,"takenPence":\(taken),"receivedAt":"2026-11-24T14:00:00Z","kind":"\(kind)"\(second)\(audit)}
+        """
+        return try JSONDecoder().decode(StaffTerminalException.self, from: Data(json.utf8))
     }
 
     // MARK: - Helpers
@@ -385,6 +558,65 @@ final class StaffTerminalTests: XCTestCase {
             price_override: nil, deposit_amount: nil, staff_revision: 1,
             notification_log: nil
         )
+    }
+}
+
+private actor ReviewClient: StaffDiaryClient {
+    let supportsWrites = true
+    let terminalRecovery: StaffTerminalClient?
+    private let row: StaffBookingRow
+    private var item: StaffTerminalException?
+    private let saved: StaffTerminalException?
+    private let lostReply: Bool
+    private let unavailable: Bool
+    private(set) var reviews: [String] = []
+    private(set) var writes = 0
+
+    init(row: StaffBookingRow, item: StaffTerminalException?, saved: StaffTerminalException? = nil,
+         lostReply: Bool = false, unavailable: Bool = false, recovery: StaffTerminalClient? = nil) {
+        self.row = row
+        self.item = item
+        self.saved = saved
+        self.lostReply = lostReply
+        self.unavailable = unavailable
+        self.terminalRecovery = recovery
+    }
+
+    func loadDay(_ date: String) async throws -> StaffDayRead {
+        StaffDayRead(bookings: [row], dogs: [], humans: [], setting: nil)
+    }
+
+    func loadWeek(_ monday: String) async throws -> StaffDiaryWeekRead {
+        StaffDiaryWeekRead(monday: monday, bookings: [row], dogs: [], humans: [], settings: [])
+    }
+
+    func updateBooking(_ request: StaffBookingWriteRequest) async throws -> StaffBookingWriteOutcome {
+        writes += 1
+        return .notMatched
+    }
+
+    func terminalExceptions(bookingId: String?) async -> [StaffTerminalException]? {
+        guard !unavailable else { return nil }
+        guard let item else { return [] }
+        return bookingId == item.bookingId || (bookingId == nil && !item.reviewed) ? [item] : []
+    }
+
+    func resolveTerminal(_ item: StaffTerminalException, reason: String) async -> StaffTerminalException? {
+        reviews.append(item.resolution.rawValue + "/" + reason)
+        self.item = saved
+        return lostReply ? nil : saved
+    }
+
+    func loadReceipts(_ date: String) async -> [StaffCheckoutReceipt]? {
+        guard item?.kind == .alreadyPaid else { return [] }
+        let json = """
+        [
+          {"bookingId":"b1","day":"\(date)","kind":"balance","amount":47,"method":"cash","evidence":"recorded"},
+          {"bookingId":"b1","day":"\(date)","kind":"terminal","checkoutId":"c1","amount":47,"method":"card","evidence":"verified"},
+          {"bookingId":"b1","day":"\(date)","kind":"terminal","checkoutId":"c1","amount":47,"method":"card","evidence":"verified"}
+        ]
+        """
+        return try? JSONDecoder().decode([StaffCheckoutReceipt].self, from: Data(json.utf8))
     }
 }
 

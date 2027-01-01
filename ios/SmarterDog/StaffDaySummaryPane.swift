@@ -32,7 +32,8 @@ struct StaffDaySummaryPane: View {
                         if summary.inSalon > 0 { line("\(summary.inSalon) in the salon") }
                         if summary.ready > 0 { line("\(summary.ready) ready for collection") }
                         if summary.goneHome > 0 { line("\(summary.goneHome) gone home") }
-                        if summary.takings > 0 { line("Taken so far: \(StaffCheckout.money(summary.takings))") }
+                        line("Receipts for this London day · \(summary.takingsText)")
+                        if let breakdown = summary.takings?.breakdown, !breakdown.isEmpty { line(breakdown) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

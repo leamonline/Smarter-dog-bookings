@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { PiggyBank } from "lucide-react";
 import { useDepositSettings } from "../../../supabase/hooks/useDepositSettings";
+import { DEFAULT_DEPOSIT_AMOUNT } from "../../../engine/bookingRules";
 import { isAwaitingDeposit } from "../../../engine/deposits";
 
 // Awaiting-deposit panel on the booking detail modal. Renders only while
 // the booking is awaiting (isAwaitingDeposit); shows amount, reference and
-// due time plus a copy-ready WhatsApp line. "Deposit received" sets the
-// existing Deposit Paid payment state via the parent's onUpdate —
-// deposit_received_at is stamped by the DB trigger, nothing else to write.
+// due time plus a copy-ready WhatsApp line. The database stamps receipt time.
 
 function formatDue(dueBy) {
   if (!dueBy) return null;
@@ -26,7 +25,7 @@ export function DepositSection({ booking, onMarkReceived }) {
 
   if (!awaiting) return null;
 
-  const amount = booking.depositAmount ?? 10;
+  const amount = booking.depositAmount ?? DEFAULT_DEPOSIT_AMOUNT;
   const dueLabel = formatDue(booking.depositDueBy);
   const pasteLine =
     [
@@ -55,7 +54,7 @@ export function DepositSection({ booking, onMarkReceived }) {
     if (!onMarkReceived || saving) return;
     setSaving(true);
     try {
-      await onMarkReceived();
+      await onMarkReceived({ payment: "Deposit Paid", depositAmount: amount, depositMethod: "bank_transfer" });
     } finally {
       setSaving(false);
     }
@@ -86,7 +85,7 @@ export function DepositSection({ booking, onMarkReceived }) {
         {onMarkReceived && (
           <button
             type="button"
-            disabled={saving}
+            disabled={saving || !(amount > 0)}
             onClick={markReceived}
             className="min-h-11 px-3 rounded-lg border border-emerald-300 bg-white text-xs font-bold text-emerald-800 cursor-pointer transition-all hover:bg-emerald-50 disabled:cursor-wait disabled:opacity-60 font-[inherit]"
           >

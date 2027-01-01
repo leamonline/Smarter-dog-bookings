@@ -7,7 +7,7 @@
 // Written against pre-refactor behaviour; async findBy* queries are used
 // for modal appearance so the same assertions hold once mounting is lazy.
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { ToastProvider } from "../../contexts/ToastContext.jsx";
 
@@ -306,6 +306,61 @@ describe("BookingDetailModal — card surfaces", () => {
     // The appointment value remains £42; £32 is left after the £10 deposit.
     expect(screen.getAllByText("£42").length).toBeGreaterThan(0);
   });
+
+  it("records the amount shown in the bank transfer instructions", async () => {
+    const row = { ...baseBooking, depositRequired: true, depositAmount: null };
+    renderModal({ booking: { ...row }, onUpdate: async (change) => Object.assign(row, change) });
+    fireEvent.click(screen.getByRole("button", { name: "Deposit received" }));
+    await waitFor(() => expect(row).toMatchObject({
+      payment: "Deposit Paid", depositAmount: 10, depositMethod: "bank_transfer",
+    }));
+  });
+
+  it.each([["", null], ["bank_transfer", "bank_transfer"], ["cash", "cash"], ["card", "card"]])(
+    "keeps an explicitly entered deposit and method (%s) through edit and settlement",
+    async (choice, expectedMethod) => {
+      const row = { ...baseBooking, priceOverride: 60 };
+      renderModal({
+        booking: { ...row },
+        onUpdateDog: async () => dog,
+        onUpdate: async (change) => Object.assign(row, change),
+      });
+      enterEditMode();
+      fireEvent.change(screen.getByLabelText("Payment status"), { target: { value: "Deposit Paid" } });
+      expect(screen.getByLabelText("Deposit method")).toHaveValue("");
+      fireEvent.change(screen.getByLabelText("Deposit amount"), { target: { value: "15" } });
+      fireEvent.change(screen.getByLabelText("Deposit method"), { target: { value: choice } });
+      fireEvent.change(screen.getByLabelText("Payment status"), { target: { value: "Paid in Full" } });
+      expect(screen.getByLabelText("Amount taken")).toHaveValue(45);
+      fireEvent.change(screen.getByLabelText("Paid by"), { target: { value: "cash" } });
+      fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
+      await waitFor(() => expect(row).toMatchObject({
+        payment: "Paid in Full", depositAmount: 15, depositMethod: expectedMethod, paymentMethod: "cash", paidAmount: 45,
+      }));
+    },
+  );
+
+  it.each(["Deposit Paid", "Paid in Full"])(
+    "keeps missing amounts and methods unknown when resaving a %s booking",
+    async (payment) => {
+      const row = { ...baseBooking, payment, paidAmount: null, paymentMethod: null, depositMethod: null };
+      let saved;
+      renderModal({
+        booking: row,
+        onUpdateDog: async () => dog,
+        onUpdate: async (change) => (saved = { ...row, ...change }),
+      });
+      enterEditMode();
+      if (payment === "Deposit Paid") {
+        expect(screen.getByLabelText("Deposit amount")).toHaveValue(null);
+        expect(screen.getByRole("option", { name: "Paid in Full" })).toBeDisabled();
+      }
+      fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
+      await waitFor(() => expect(saved).toMatchObject({
+        payment, depositAmount: null, depositMethod: null, paymentMethod: null, paidAmount: null,
+      }));
+    },
+  );
 
   it("WhatsApp-created bookings show the source link", () => {
     renderModal({

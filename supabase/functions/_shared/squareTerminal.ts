@@ -36,7 +36,7 @@ export interface TerminalCheckoutResult {
   /** Square's checkout id. */
   id: string | null;
   paymentId: string | null;
-  /** What Square took, in pence. With tipping off this is the amount sent. */
+  /** Verified total in pence. Never assume it equals the amount requested. */
   amountPence: number | null;
   error: string | null;
 }
@@ -101,6 +101,11 @@ async function squareRequest(
   }
 }
 
+/** A cancellation with a linked Payment is not evidence of an unpaid attempt. */
+export function needsTerminalPaymentCheck(status: unknown, ids: unknown): boolean {
+  return status === "COMPLETED" || (ids != null && (!Array.isArray(ids) || ids.length > 0));
+}
+
 // Checkout amounts are requests. Only the linked Payment proves money was taken.
 export async function verifiedTerminalPayment(
   checkoutId: string,
@@ -160,9 +165,9 @@ async function toResult(
   if (!checkout?.id || (expectedId && checkout.id !== expectedId)) return unknown;
   const id = checkout.id;
   const status = checkout.status;
-  if (status === "COMPLETED") {
+  if (needsTerminalPaymentCheck(status, checkout.payment_ids)) {
     const paid = await verifiedTerminalPayment(id, checkout.payment_ids, fetchImpl);
-    return paid ? { status, id, ...paid, error: null } : { ...unknown, id, error: "payment_unverified" };
+    return paid ? { status: "COMPLETED", id, ...paid, error: null } : { ...unknown, id, error: "payment_unverified" };
   }
   if (!status || ![...TERMINAL_OPEN_STATUSES, "CANCELED", "FAILED"].includes(status)) return { ...unknown, id };
   return { ...unknown, id, status, error: formatCancelError(checkout.cancel_reason) };

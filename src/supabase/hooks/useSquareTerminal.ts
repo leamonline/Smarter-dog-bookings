@@ -28,7 +28,6 @@ import { supabase } from "../client";
 import { logger } from "../../lib/logger";
 import { invokeWithSessionRetry } from "./inbox/helpers";
 import {
-  NEVER_SENT,
   TERMINAL_CHECKED,
   TERMINAL_MAX_POLLS,
   TERMINAL_POLL_MS,
@@ -86,6 +85,7 @@ export async function invokeSquareTerminal(body: Record<string, unknown>): Promi
 export interface SquareTerminal {
   /** True once the server says the Terminal is switched on and paired. */
   enabled: boolean;
+  holdCheck: "loading" | "failed" | "ready";
   attemptFor: (bookingId: string) => TerminalAttempt | null;
   /** Send `amount` (pounds) to the Terminal for this ready dog, then wait for the card. */
   start: (bookingId: string, amount: number) => Promise<void>;
@@ -99,8 +99,7 @@ export interface SquareTerminal {
    */
   confirmChecked: (bookingId: string) => Promise<boolean>;
   /**
-   * Clear an attempt that is no longer on the Terminal (finished, or unknown
-   * after staff have looked at the Terminal) so the pay buttons show again.
+   * Only dismiss a known unpaid result. Unknown or paid cards remain protected.
    */
   dismiss: (bookingId: string) => void;
   /** Look for payments sent by another screen, or by this one before a reload. */
@@ -129,11 +128,13 @@ export function useSquareTerminal({
   sleep = realSleep,
   active = true,
 }: UseSquareTerminalOptions = {}): SquareTerminal {
+  const [holdCheck, setHoldCheck] = useState<SquareTerminal["holdCheck"]>(invoke ? "loading" : "ready");
   const [enabled, setEnabled] = useState(false);
   const [attempts, setAttempts] = useState<Record<string, TerminalAttempt>>({});
   // The source of truth for the polling loops, which outlive a render.
   const attemptsRef = useRef<Record<string, TerminalAttempt>>({});
   const polling = useRef(new Set<string>());
+  const lookupRevision = useRef(0);
   // A start still waiting for its answer. Cancel waits for it, because until
   // then "the server has no payment" proves nothing.
   const starting = useRef(new Map<string, Promise<void>>());
@@ -179,6 +180,8 @@ export function useSquareTerminal({
   ) => {
     const current = attemptsRef.current[bookingId];
     if (!current) return;
+    // A reply from an earlier attempt must never clear a newer hold.
+    if (reply.kind === "attempt" && current.checkoutId && current.checkoutId !== reply.checkoutId) return;
     const next = fold(current, reply);
     put(bookingId, next);
     if (current.phase.kind === next.phase.kind) return;
@@ -186,6 +189,8 @@ export function useSquareTerminal({
     switch (next.phase.kind) {
       case "paid":
       case "paidTwice":
+      case "amountMismatch":
+      case "reviewRequired":
         callbacks.current.onSettled?.(next, message);
         break;
       case "timedOut":
@@ -226,12 +231,14 @@ export function useSquareTerminal({
     const { status, body } = await invoke!({ action: "find", bookingId });
     const found = readTerminalLookup(status, body);
     if (found.kind === "found") return found.reply;
-    return found.kind === "none" ? { kind: "refused", message: NEVER_SENT } : { kind: "unknown" };
+    // The request may still be in flight. A missing row cannot authorise another charge.
+    return { kind: "unknown" };
   }, [invoke]);
 
   const start = useCallback(async (bookingId: string, amount: number) => {
-    if (!invoke || !enabled) return;
-    if (isTerminalAttemptOpen(attemptsRef.current[bookingId])) return;
+    if (!invoke || !enabled || holdCheck !== "ready") return;
+    const existing = attemptsRef.current[bookingId];
+    if (existing && existing.phase.kind !== "notTaken") return;
     put(bookingId, newTerminalAttempt(bookingId, amount));
     const send = async () => {
       const { status, body } = await invoke({ action: "start", bookingId, amountPence: toPence(amount) });
@@ -253,7 +260,7 @@ export function useSquareTerminal({
       starting.current.delete(bookingId);
     }
     await poll(bookingId);
-  }, [absorb, enabled, invoke, lookUp, poll, put, sleep]);
+  }, [absorb, enabled, holdCheck, invoke, lookUp, poll, put, sleep]);
 
   const cancel = useCallback(async (bookingId: string) => {
     const pressed = attemptsRef.current[bookingId];
@@ -284,14 +291,23 @@ export function useSquareTerminal({
   }, [absorb, invoke, lookUp, poll]);
 
   const confirmChecked = useCallback(async (bookingId: string) => {
-    const checkoutId = attemptsRef.current[bookingId]?.checkoutId;
-    if (!invoke || !checkoutId) return false;
+    const before = attemptsRef.current[bookingId];
+    const checkoutId = before?.checkoutId;
+    if (!invoke || !checkoutId || before.phase.kind !== "timedOut") return false;
     const { status, body } = await invoke({ action: "checked", checkoutId });
     const check = readTerminalCheck(status, body);
     if (check.kind === "failed") return false;
     const current = attemptsRef.current[bookingId];
-    if (check.kind === "answered") absorb(bookingId, check.reply);
-    else if (current) put(bookingId, { ...current, phase: { kind: "notTaken", reason: TERMINAL_CHECKED } });
+    if (current?.checkoutId !== checkoutId) return false;
+    if (check.kind === "answered") {
+      if (check.reply.checkoutId !== checkoutId) return false;
+      absorb(bookingId, check.reply);
+    } else {
+      // Check again may have received a later completion while this request
+      // was outstanding. A delayed clearance cannot undo that receipt.
+      if (current !== before || check.checkoutId !== checkoutId) return false;
+      put(bookingId, { ...current, phase: { kind: "notTaken", reason: TERMINAL_CHECKED } });
+    }
     return true;
   }, [absorb, invoke, put]);
 
@@ -299,22 +315,35 @@ export function useSquareTerminal({
   // and clear what holds the booking, even once the Terminal is switched off.
   const refresh = useCallback(async () => {
     if (!invoke || !active) return;
+    const revision = ++lookupRevision.current;
+    setHoldCheck("loading");
     const { status, body } = await invoke({ action: "open" });
-    if (!mounted.current) return;
-    for (const { bookingId, reply } of readOpenTerminalAttempts(status, body)) {
+    if (!mounted.current || lookupRevision.current !== revision) return;
+    const open = readOpenTerminalAttempts(status, body);
+    const record = body as { ok?: unknown; attempts?: unknown } | null;
+    if (status !== 200 || record?.ok !== true || !Array.isArray(record.attempts)
+      || open.length !== record.attempts.length) {
+      setHoldCheck("failed");
+      return;
+    }
+    setHoldCheck("ready");
+    for (const { bookingId, reply } of open) {
       const known = attemptsRef.current[bookingId];
       const kind = known?.phase.kind;
       // Already being followed here, or this answer is older than what we know.
-      if (kind === "waiting" || kind === "cancelling") continue;
+      if (kind === "waiting" || kind === "cancelling" || kind === "amountMismatch" ||
+        kind === "paid" || kind === "paidTwice" || kind === "reviewRequired") continue;
       if (known && kind !== "unknown" && known.checkoutId === reply.checkoutId) continue;
-      if (!known || kind !== "unknown") put(bookingId, newTerminalAttempt(bookingId, (reply.amountPence ?? 0) / 100));
+      if (!known || kind !== "unknown" || known.checkoutId !== reply.checkoutId) {
+        put(bookingId, newTerminalAttempt(bookingId, (reply.amountPence ?? 0) / 100));
+      }
       absorb(bookingId, reply);
       void poll(bookingId);
     }
   }, [absorb, active, invoke, poll, put]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!invoke || !active) return;
     void refresh();
     const onReturn = () => {
       if (document.visibilityState !== "hidden") void refresh();
@@ -325,15 +354,15 @@ export function useSquareTerminal({
       window.removeEventListener("focus", onReturn);
       document.removeEventListener("visibilitychange", onReturn);
     };
-  }, [enabled, refresh]);
+  }, [active, invoke, refresh]);
 
   const dismiss = useCallback((bookingId: string) => {
     const kind = attemptsRef.current[bookingId]?.phase.kind;
-    if (kind === "waiting" || kind === "cancelling") return;
+    if (kind !== "notTaken") return;
     put(bookingId, null);
   }, [put]);
 
   const attemptFor = useCallback((bookingId: string) => attempts[bookingId] ?? null, [attempts]);
 
-  return { enabled: enabled && !!invoke, attemptFor, start, cancel, checkAgain, confirmChecked, dismiss, refresh };
+  return { holdCheck: invoke && !active ? "failed" : holdCheck, enabled: enabled && !!invoke, attemptFor, start, cancel, checkAgain, confirmChecked, dismiss, refresh };
 }

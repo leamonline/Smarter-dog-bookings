@@ -7,6 +7,7 @@ import { act, render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { CheckoutChain } from "./CheckoutChain.jsx";
 import { SquareTerminalContext } from "./terminalContext.js";
+import { paymentState } from "../../../../engine/today";
 import { newTerminalAttempt } from "../../../../engine/squareTerminal";
 
 const BOOKING = "11111111-1111-4111-8111-111111111111";
@@ -58,6 +59,22 @@ describe("check-out with the card Terminal", () => {
     fireEvent.click(screen.getByLabelText("Card £42 on the Terminal — Biscuit"));
     expect(terminal.start).toHaveBeenCalledWith(BOOKING, 42);
     expect(onCollect).not.toHaveBeenCalled();
+  });
+
+  it("sends just £45 after a £15 deposit on a £60 appointment", () => {
+    const terminal = fakeTerminal();
+    const pricing = paymentState({ priceOverride: 60, payment: "Deposit Paid", depositAmount: 15 });
+    const { onCollect } = renderChain(terminal, { amountDue: pricing.amountDue });
+    fireEvent.click(screen.getByLabelText("Card £45 on the Terminal — Biscuit"));
+    expect(terminal.start).toHaveBeenCalledExactlyOnceWith(BOOKING, 45);
+    expect(onCollect).not.toHaveBeenCalled();
+  });
+
+  it.each([60, null])("offers no Terminal tender for a covered or unknown deposit (%s)", depositAmount => {
+    const terminal = fakeTerminal();
+    renderChain(terminal, { amountDue: paymentState({ priceOverride: 60, payment: "Deposit Paid", depositAmount }).amountDue });
+    expect(screen.queryByLabelText(/on the Terminal —/)).toBeNull();
+    expect(terminal.start).not.toHaveBeenCalled();
   });
 
   it("still records Cash at once", () => {
@@ -117,12 +134,35 @@ describe("check-out with the card Terminal", () => {
     expect(terminal.checkAgain).toHaveBeenCalledWith(BOOKING);
   });
 
-  it("lets staff back to the pay buttons when nobody can tell, so an outage never strands the till", () => {
+  it("keeps uncertain payments on hold while nobody can tell", () => {
     const terminal = fakeTerminal({ attempt: attempt({ kind: "unknown" }) });
     renderChain(terminal);
     expect(screen.queryByLabelText("Cash £42 — Biscuit")).toBeNull();
-    fireEvent.click(screen.getByLabelText("Take payment another way — Biscuit"));
-    expect(terminal.dismiss).toHaveBeenCalledWith(BOOKING);
+    expect(screen.queryByLabelText("Take payment another way — Biscuit")).toBeNull();
+    expect(terminal.dismiss).not.toHaveBeenCalled();
+  });
+
+  it.each([4600, 4800])("shows a persisted %i pence mismatch after reload with the Terminal off", takenPence => {
+    const terminal = { ...fakeTerminal({ enabled: false }), reviews: { rows: [
+      { bookingId: BOOKING, kind: "amount_mismatch", takenPence, requestedPence: 4700 },
+    ] } };
+    renderChain(terminal);
+    expect(screen.getByRole("alert")).toHaveTextContent("Requested £47 · Card taken £" + takenPence / 100);
+    expect(screen.queryByLabelText(/Cash|Card|Change amount/)).toBeNull();
+  });
+
+  it("offers neither a second payment nor cancellation for an earlier verified card", () => {
+    const terminal = fakeTerminal({ attempt: attempt({ kind: "amountMismatch" }, { taken: 46 }) });
+    renderChain(terminal);
+    expect(screen.getByRole("status")).toHaveTextContent("Requested £42 · Card taken £46");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("never assumes an empty queue on a failed check", () => {
+    const terminal = { ...fakeTerminal(), reviews: { rows: null } };
+    renderChain(terminal);
+    expect(screen.getByRole("status")).toHaveTextContent("Check the Terminal");
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("brings the buttons back when not taken, with a way to record a card taken elsewhere", () => {
@@ -145,7 +185,7 @@ describe("check-out with the card Terminal", () => {
   });
 
   it("records Card by hand when the Terminal is switched off", () => {
-    const terminal = fakeTerminal({ enabled: false });
+    const terminal = { ...fakeTerminal({ enabled: false }), holdCheck: "ready", reviews: { rows: [] } };
     const { onCollect } = renderChain(terminal);
     fireEvent.click(screen.getByLabelText("Card £42 — Biscuit"));
     expect(onCollect).toHaveBeenCalledWith({ method: "card", amountDue: 42 });
@@ -193,7 +233,7 @@ describe("check-out with the card Terminal", () => {
     }
   });
 
-  it("asks for the check straight away on a screen opened after ten minutes", () => {
+  it("asks for the check straight away on a screen opened after ten minutes", async () => {
     const terminal = fakeTerminal({
       attempt: attempt({ kind: "timedOut", holdExpiresAt: "2026-12-23T14:10:00.000Z", expired: true }),
     });
@@ -205,9 +245,11 @@ describe("check-out with the card Terminal", () => {
     expect(screen.queryByLabelText("Cancel card payment — Biscuit")).toBeNull();
     fireEvent.click(screen.getByLabelText("Check again — Biscuit"));
     expect(terminal.checkAgain).toHaveBeenCalledWith(BOOKING);
+    expect(screen.getByLabelText("Not paid on the Terminal — Biscuit")).toBeDisabled();
+    await act(async () => { await terminal.checkAgain.mock.results[0].value; });
     expect(screen.queryByLabelText("Take payment another way — Biscuit")).toBeNull();
     expect(screen.queryByLabelText(/Cash £42/)).toBeNull();
-    fireEvent.click(screen.getByLabelText("Not paid on the Terminal — Biscuit"));
+    await act(async () => { fireEvent.click(screen.getByLabelText("Not paid on the Terminal — Biscuit")); });
     expect(terminal.confirmChecked).toHaveBeenCalledWith(BOOKING);
     expect(terminal.dismiss).not.toHaveBeenCalled();
   });
