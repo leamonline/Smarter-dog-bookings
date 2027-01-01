@@ -1,0 +1,159 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  fetchReplyToken, fetchStaffReplyHolds, NO_ANSWER, replyNeedsReload, sendReplyInApp, sendReplyThroughFunction,
+} from "./staffReplies";
+
+const httpError = (status: number, body: unknown) => ({
+  data: null,
+  error: { message: "non-2xx", context: { status, json: async () => body } },
+});
+const lost = { data: null, error: { message: "Failed to send a request to the Edge Function", context: new TypeError("Failed to fetch") } };
+const ok = { data: { ok: true }, error: null };
+
+let nextText = 0;
+/** Kept IDs live for the page, so every test uses its own words. */
+const words = () => `reply ${++nextText}`;
+
+function sender(...answers: unknown[]) {
+  const invoke = vi.fn();
+  for (const answer of answers) invoke.mockResolvedValueOnce(answer);
+  const client = { functions: { invoke }, auth: {} } as never;
+  const text = words();
+  return {
+    send: (body = text, token: string | null = "seen") =>
+      sendReplyThroughFunction(client, "whatsapp-send", { mode: "manual", conversation_id: "c1", text: body }, { freshnessToken: token, fallback: "Send failed" }),
+    ids: () => invoke.mock.calls.map((call) => call[1].body.request_id as string),
+    invoke,
+  };
+}
+
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T10:00:00Z") }); });
+afterEach(() => { vi.useRealTimers(); });
+
+describe("request IDs", () => {
+  it("asks about the same reply again after a lost answer, and starts afresh once it is settled", async () => {
+    const { send, ids } = sender(lost, ok, ok);
+    expect(await send()).toMatchObject({ ok: false, outcome: "unknown", reason: NO_ANSWER });
+    expect((await send()).ok).toBe(true);
+    await send();
+    const [first, second, third] = ids();
+    expect(second).toBe(first);
+    expect(third).not.toBe(first);
+  });
+
+  it("gives different words their own ID", async () => {
+    const { send, ids } = sender(lost, ok);
+    await send();
+    await send(words());
+    expect(ids()[1]).not.toBe(ids()[0]);
+  });
+
+  it("starts afresh after a clear no, and after being told the ID is used up", async () => {
+    const { send, ids } = sender(
+      httpError(409, { outcome: "not_sent", code: "reply_held", error: "Held." }),
+      httpError(409, { outcome: "unknown", code: "reply_already_handled", error: "Tried already." }),
+      ok,
+    );
+    await send(); await send(); await send();
+    expect(new Set(ids()).size).toBe(3);
+  });
+
+  it("does not let yesterday's lost reply swallow the same words today", async () => {
+    const { send, ids } = sender(lost, ok);
+    await send();
+    vi.setSystemTime(new Date("2027-01-01T10:10:01Z"));
+    await send();
+    expect(ids()[1]).not.toBe(ids()[0]);
+  });
+});
+
+describe("answers", () => {
+  it("leaves the token out when there is none", async () => {
+    const { send, invoke } = sender(ok);
+    await send(undefined, null);
+    expect(invoke.mock.calls[0][1].body).not.toHaveProperty("freshness_token");
+  });
+
+  it("says what changed in its own words and asks for a reload", async () => {
+    const { send } = sender(httpError(409, { outcome: "not_sent", code: "conversation_changed", error: "Reload it." }));
+    const result = await send();
+    expect(result).toMatchObject({ ok: false, code: "conversation_changed", reason: expect.stringContaining("nothing was sent") });
+    expect(replyNeedsReload(result)).toBe(true);
+  });
+
+  it("treats a server error that says nothing as a reply that may have gone", async () => {
+    const gateway = { data: null, error: { message: "non-2xx", context: { status: 504, json: async () => { throw new Error("html"); } } } };
+    expect(await sender(gateway).send()).toMatchObject({ ok: false, outcome: "unknown", reason: NO_ANSWER });
+  });
+
+  it("keeps the sender's own reason for other refusals, without a reload", async () => {
+    const result = await sender(httpError(409, { outcome: "not_sent", code: "window_closed", error: "The window has closed." })).send();
+    expect(result).toMatchObject({ ok: false, reason: "The window has closed." });
+    expect(replyNeedsReload(result)).toBe(false);
+  });
+
+  it("passes on that a repeated reply had already gone", async () => {
+    expect(await sender({ data: { ok: true, code: "reply_already_handled" }, error: null }).send())
+      .toMatchObject({ ok: true, code: "reply_already_handled" });
+  });
+});
+
+describe("in the app", () => {
+  const send = (rpc: unknown, freshnessToken: string | null = "seen", text = words()) =>
+    sendReplyInApp({ rpc }, { humanId: "h1", text, freshnessToken, describeError: (message) => `plain: ${message}` });
+
+  it("stores the reply with its own ID when it has a token", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { state: "stored" }, error: null });
+    expect(await send(rpc, "seen", "Hello Bo")).toEqual({ ok: true });
+    expect(rpc).toHaveBeenCalledWith("send_staff_app_reply", {
+      p_request_id: expect.any(String), p_token: "seen", p_human_id: "h1", p_body: "Hello Bo",
+    });
+  });
+
+  it("goes the older way without one, and still understands a hold", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "P0001", message: "staff_reply_held" } });
+    expect(await send(rpc, null)).toMatchObject({ ok: false, code: "reply_held", outcome: "not_sent" });
+    expect(rpc.mock.calls[0][0]).toBe("send_app_message");
+  });
+
+  it.each([
+    ["held", "reply_held"],
+    ["changed", "conversation_changed"],
+    ["upgrade_required", "app_out_of_date"],
+    ["not_found", "customer_not_found"],
+  ])("turns %s into a refusal staff can read", async (state, code) => {
+    const rpc = vi.fn().mockResolvedValue({ data: { state }, error: null });
+    expect(await send(rpc)).toMatchObject({ ok: false, code, reason: expect.stringMatching(/not sent|nothing was sent/) });
+  });
+
+  it("keeps the ID when the connection drops, so the repeat cannot store a second copy", async () => {
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: null, error: { code: "", message: "TypeError: Failed to fetch" } })
+      .mockResolvedValueOnce({ data: { state: "handled", closed_as: "sent" }, error: null });
+    const text = words();
+    expect(await send(rpc, "seen", text)).toMatchObject({ ok: false, outcome: "unknown" });
+    expect(await send(rpc, "seen", text)).toEqual({ ok: true, code: "reply_already_handled" });
+    expect(rpc.mock.calls[1][1].p_request_id).toBe(rpc.mock.calls[0][1].p_request_id);
+  });
+});
+
+describe("reading", () => {
+  it("has no token when the database cannot give one", async () => {
+    expect(await fetchReplyToken({ rpc: async () => ({ data: null, error: { code: "PGRST202" } }) }, { humanId: "h1" })).toBeNull();
+    expect(await fetchReplyToken({ rpc: () => { throw new Error("offline"); } }, { humanId: "h1" })).toBeNull();
+  });
+
+  it("does not keep the thread waiting for a slow token", async () => {
+    vi.useFakeTimers();
+    const pending = fetchReplyToken({ rpc: () => new Promise(() => {}) }, { humanId: "h1" });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(await pending).toBeNull();
+  });
+
+  it("tells no holds apart from holds it could not read", async () => {
+    const read = (answer: unknown) => fetchStaffReplyHolds({ rpc: async () => answer }, { humanId: "h1" });
+    expect(await read({ data: [], error: null })).toEqual([]);
+    expect(await read({ data: null, error: { code: "PGRST202", message: "no function" } })).toEqual([]);
+    expect(await read({ data: null, error: { code: "", message: "Failed to fetch" } })).toBeNull();
+  });
+});

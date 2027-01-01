@@ -49,6 +49,8 @@ describe("useAppInboxOverlay mark read", () => {
 function deferredClient(calls) {
   return {
     rpc(name, args) {
+      // Asked for before every thread load (#1694).
+      if (name === "get_staff_reply_token") return Promise.resolve({ data: `token:${args.p_human_id}`, error: null });
       let settle;
       const promise = new Promise((resolve) => { settle = resolve; });
       calls.push({ name, args, settle });
@@ -118,6 +120,28 @@ describe("useAppInboxOverlay thread loads", () => {
 
     expect(result.current.loadingThread).toBe(false);
     expect(result.current.messages.map((message) => message.id)).toEqual(["message-b"]);
+    expect(result.current.replyToken).toBe("token:human-b");
+  });
+
+  it("takes a new token after a WhatsApp reply, without waiting for realtime", async () => {
+    let version = 0;
+    const client = {
+      ...deferredClient([]),
+      rpc: async (name) => ({
+        data: name === "get_staff_reply_token" ? `token-${++version}` : name === "list_staff_unified_thread" ? [threadRow("m")] : [],
+        error: null,
+      }),
+    };
+    const { result } = renderHook(() => useAppInboxOverlay({
+      enabled: true, conversations: [appA], messages: [], selectedId: "app:app-a", client,
+    }));
+    await waitFor(() => expect(result.current.replyToken).toBe("token-1"));
+    await act(async () => { await result.current.afterReply({ ok: false, outcome: "not_sent", code: "reply_held" }); });
+    expect(result.current.replyToken).toBe("token-1");
+    await act(async () => { await result.current.afterReply({ ok: true }); });
+    expect(result.current.replyToken).toBe("token-2");
+    await act(async () => { await result.current.afterReply({ ok: false, code: "conversation_changed" }); });
+    expect(result.current.replyToken).toBe("token-3");
   });
 
   it("only offers Retry on a failed message the open conversation owns", async () => {

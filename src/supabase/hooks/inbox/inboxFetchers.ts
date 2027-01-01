@@ -7,6 +7,7 @@
 import type { supabase } from "../../client";
 import { logger } from "../../../lib/logger";
 import { latestMessagesChronological, mergeFailedMessageFlags } from "./inboxListHelpers";
+import { fetchReplyToken } from "../../staffReplies";
 import type { ConversationDetail, ConversationListRow, InboxConversation } from "./inboxTypes";
 
 /** The connected client (the hook throws "Not connected" before calling in without one). */
@@ -131,6 +132,9 @@ export async function fetchConversationDetail(
   conversationId: string,
   signal: AbortSignal,
 ): Promise<ConversationDetail> {
+  // First, and on its own: a token taken later could vouch for a message that
+  // is not in the list below.
+  const replyToken = await fetchReplyToken(client, { conversationId });
   const [messagesRes, draftRes, bookingActionsRes, linkedBookingsRes] = await Promise.all([
     client
       .from("whatsapp_messages")
@@ -185,6 +189,7 @@ export async function fetchConversationDetail(
   }
 
   return {
+    replyToken,
     messages: latestMessagesChronological(messagesRes.data),
     draft: draftRes.data ?? null,
     bookingActions: bookingActionsRes.data ?? [],

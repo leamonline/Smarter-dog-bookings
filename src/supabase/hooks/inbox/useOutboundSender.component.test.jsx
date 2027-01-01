@@ -68,6 +68,7 @@ describe("useOutboundSender", () => {
         to: "+447700900111",
         text: "Hi Sarah",
         human_id: "h1",
+        request_id: expect.any(String),
       },
     });
     expect(refreshList).toHaveBeenCalledTimes(1);
@@ -94,6 +95,7 @@ describe("useOutboundSender", () => {
         text: "See you at 9",
         human_id: "h1",
         conversation_id: "conv-sms",
+        request_id: expect.any(String),
       },
     });
   });
@@ -120,6 +122,7 @@ describe("useOutboundSender", () => {
         text: "See you at 9",
         human_id: "human-1",
         conversation_id: "conv-sms",
+        request_id: expect.any(String),
       },
     });
   });
@@ -147,6 +150,33 @@ describe("useOutboundSender", () => {
       reason: "twilio_rate_limited: try later",
     });
     expect(refreshList).not.toHaveBeenCalled();
+  });
+
+  it("takes the token for the thread sms-send will use, even when it belongs to someone else on that number", async () => {
+    const stub = makeStub();
+    stub.rpc = vi.fn(() => Promise.resolve({ data: "fresh", error: null }));
+    setSupabase(stub);
+    const { result } = renderHook(() => useOutboundSender({
+      refreshList: vi.fn(),
+      findSmsThread: () => ({ id: "shared-thread", human_id: "h2" }),
+    }));
+    await act(async () => {
+      await result.current.sendOutboundSMS({ humanId: "h1", phoneE164: "07700 900111", text: "New message" });
+    });
+    expect(stub.rpc).toHaveBeenCalledWith("get_staff_reply_token", { p_human_id: undefined, p_conversation_id: "shared-thread" });
+    expect(stub.functions.invoke.mock.calls[0][1].body.freshness_token).toBe("fresh");
+  });
+
+  it("uses the token it is given for a reply in an open thread", async () => {
+    const stub = makeStub();
+    stub.rpc = vi.fn();
+    setSupabase(stub);
+    const { result } = renderHook(() => useOutboundSender({ refreshList: vi.fn() }));
+    await act(async () => {
+      await result.current.sendOutboundSMS({ humanId: "h1", phoneE164: "+447700900111", text: "In the thread", freshnessToken: "seen" });
+    });
+    expect(stub.rpc).not.toHaveBeenCalled();
+    expect(stub.functions.invoke.mock.calls[0][1].body.freshness_token).toBe("seen");
   });
 
   it("sendOutboundTemplate rejects when template is missing", async () => {

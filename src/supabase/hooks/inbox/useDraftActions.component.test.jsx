@@ -36,6 +36,7 @@ function setup({
   stub,
   draft = { id: "d-1" },
   selectedId = "c-1",
+  ...rest
 } = {}) {
   setSupabase(stub ?? makeStub());
   const setActionInFlight = vi.fn();
@@ -51,6 +52,7 @@ function setup({
       setDraft,
       setConversations,
       selectedIdRef,
+      ...rest,
     }),
   );
   return { result, setDraft, setConversations };
@@ -74,7 +76,7 @@ describe("useDraftActions", () => {
     });
     expect(outcome.ok).toBe(true);
     expect(stub.functions.invoke).toHaveBeenCalledWith("whatsapp-send", {
-      body: { mode: "draft", draft_id: "d-1", edited_text: "edited" },
+      body: { mode: "draft", draft_id: "d-1", edited_text: "edited", request_id: expect.any(String) },
     });
     expect(setDraft).toHaveBeenCalledWith(null);
     expect(setConversations).toHaveBeenCalledTimes(1);
@@ -88,7 +90,7 @@ describe("useDraftActions", () => {
       await result.current.approveDraft();
     });
     expect(stub.functions.invoke).toHaveBeenCalledWith("whatsapp-send", {
-      body: { mode: "draft", draft_id: "d-1" },
+      body: { mode: "draft", draft_id: "d-1", request_id: expect.any(String) },
     });
   });
 
@@ -160,7 +162,7 @@ describe("useDraftActions", () => {
     });
     expect(outcome.ok).toBe(true);
     expect(stub.functions.invoke).toHaveBeenCalledWith("whatsapp-send", {
-      body: { mode: "manual", conversation_id: "c-1", text: "hello there" },
+      body: { mode: "manual", conversation_id: "c-1", text: "hello there", request_id: expect.any(String) },
     });
   });
 
@@ -212,13 +214,38 @@ describe("useDraftActions", () => {
     expect(outcome.reason).toContain("opted out of WhatsApp messages");
   });
 
-  it("keeps the error's own message when the response has no readable body", async () => {
+  it("says the reply may have gone when the call never got a response", async () => {
     const stub = makeStub({ invokeResult: { data: null, error: { message: "Failed to send a request" } } });
     const { result } = setup({ stub });
     let outcome;
     await act(async () => {
       outcome = await result.current.approveDraft();
     });
-    expect(outcome).toMatchObject({ ok: false, reason: "Failed to send a request" });
+    expect(outcome).toMatchObject({ ok: false, outcome: "unknown", reason: expect.stringContaining("may or may not have been sent") });
+  });
+
+  it("sends the screen's token, and reloads the thread before the buttons unlock", async () => {
+    const stub = makeStub();
+    const order = [];
+    const { result } = setup({
+      stub,
+      replyToken: "seen-1",
+      afterReply: async (answer) => { order.push(answer.ok ? "reloaded" : "failed"); },
+    });
+    await act(async () => { await result.current.sendManualReply({ text: "With a token" }); });
+    expect(stub.functions.invoke.mock.calls[0][1].body).toMatchObject({ freshness_token: "seen-1" });
+    expect(order).toEqual(["reloaded"]);
+  });
+
+  it("keeps a held draft, so it can be approved later", async () => {
+    const stub = makeStub({ invokeResult: { data: null, error: {
+      message: "non-2xx",
+      context: { status: 409, json: async () => ({ ok: false, outcome: "not_sent", code: "reply_held", error: "An earlier reply is unclear." }) },
+    } } });
+    const { result, setDraft } = setup({ stub });
+    let outcome;
+    await act(async () => { outcome = await result.current.approveDraft(); });
+    expect(outcome).toMatchObject({ ok: false, code: "reply_held", reason: "An earlier reply is unclear." });
+    expect(setDraft).not.toHaveBeenCalled();
   });
 });

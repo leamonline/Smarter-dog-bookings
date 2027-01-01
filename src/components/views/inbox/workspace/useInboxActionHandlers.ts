@@ -14,6 +14,7 @@
 import { useCallback, useRef } from "react";
 import { describeSendFailure, type FailureConversation } from "../describeSendFailure";
 import { textForSmsRetry } from "../thread/messageContent";
+import { replySentMessage } from "../../../../engine/staffReplyHold";
 
 /** The result shape the inbox actions share: `{ ok }` plus, per action, a
  *  human-readable `reason`, the generated `replyText`, an update `summary`
@@ -21,6 +22,7 @@ import { textForSmsRetry } from "../thread/messageContent";
 export interface InboxActionResult {
   ok?: boolean;
   reason?: string | null;
+  code?: string;
   replyText?: string | null;
   summary?: string | null;
   ids?: string[];
@@ -101,7 +103,7 @@ export function useInboxActionHandlers({
 
   const handleApproveDraft = useCallback(async (opts?: unknown) => {
     const res = await approveDraft(opts);
-    if (res?.ok) toast.show("Reply sent", "success");
+    if (res?.ok) toast.show(replySentMessage(res, "Reply sent"), "success");
     return res;
   }, [approveDraft, toast]);
 
@@ -113,7 +115,7 @@ export function useInboxActionHandlers({
 
   const handleSendManualReply = useCallback(async (opts?: unknown) => {
     const res = await sendManualReply(opts);
-    if (res?.ok) toast.show("Reply sent", "success");
+    if (res?.ok) toast.show(replySentMessage(res, "Reply sent"), "success");
     return res;
   }, [sendManualReply, toast]);
 
@@ -144,7 +146,7 @@ export function useInboxActionHandlers({
     try {
       const res = await send({ text });
       if (res?.ok) {
-        toast.show("SMS sent", "success");
+        toast.show(replySentMessage(res, "SMS sent"), "success");
         if (selectedId) clearDraft(selectedId);
       }
       return res;
@@ -179,7 +181,7 @@ export function useInboxActionHandlers({
       setActionInFlight?.(true);
       try {
         const res = await sendSms({ text });
-        if (res?.ok) toast.show("SMS sent", "success");
+        if (res?.ok) toast.show(replySentMessage(res, "SMS sent"), "success");
         else if (res?.reason) toast.show(res.reason, "error");
         return res;
       } finally {

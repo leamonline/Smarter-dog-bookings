@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased — staff reply holds: database and senders, switched off
+## Unreleased — staff reply holds: database, senders and website, switched off
 
+- The staff inbox shows a card when a reply's outcome is unclear, with what is known and what staff or the owner can do. It cannot appear while holds are off and none is open. Two things change now. If an answer is lost, staff are told the reply may have gone. Pressing Send again on the same words within ten minutes carries the same ID, so once holds are on it cannot go twice (#1694).
 - `whatsapp-send` and `sms-send` now ask the database before sending a reply staff typed or an AI draft, and report what happened. WhatsApp and text delivery receipts are matched to the reply they belong to. While holds are off, staff and customers see no change, except that a reply is refused if the database cannot be asked (#1694).
-- Adds the records and permissions for stopping a second reply when the first one's outcome is unclear. No screen uses it yet (#1694).
+- Adds the records and permissions for stopping a second reply when the first one's outcome is unclear. The iPhone app does not use it yet (#1694).
 
 ## Unreleased — customer screens read dedicated customer views
 

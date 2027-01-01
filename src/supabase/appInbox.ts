@@ -3,10 +3,11 @@
  *
  * The database functions in migration 20261122170000 are the authority.
  * This module is the staff inbox's read model: fold those rows onto the
- * WhatsApp list, decide which channel a reply uses, and call send_app_message.
+ * WhatsApp list, decide which channel a reply uses, and store the reply.
  * It does not run unless VITE_APP_INBOX_ENABLED=1.
  */
 import type { InboxMessage } from "./hooks/inbox/inboxTypes";
+import { sendReplyInApp } from "./staffReplies";
 
 export const APP_THREAD_PREFIX = "app:";
 
@@ -337,24 +338,24 @@ export function plainAppSendError(message: string): string {
 export interface AppSendResult {
   ok: boolean;
   reason?: string;
+  outcome?: string;
+  code?: string;
 }
 
+/**
+ * With a freshness token the reply carries its own ID, so a repeat is never
+ * stored twice. Without one it goes the older way, which still obeys holds.
+ */
 export async function sendAppReplyWithClient(
-  client: { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ error: { message: string } | null }> },
+  client: unknown,
   humanId: string | null | undefined,
   text: string | null | undefined,
+  freshnessToken?: string | null,
 ): Promise<AppSendResult> {
   const trimmed = typeof text === "string" ? text.trim() : "";
   if (!humanId) return { ok: false, reason: "Choose a customer before sending." };
   if (!trimmed) return { ok: false, reason: "Write a message before sending." };
-  try {
-    const { error } = await client.rpc("send_app_message", {
-      p_body: trimmed,
-      p_human_id: humanId,
-    });
-    if (error) return { ok: false, reason: plainAppSendError(error.message) };
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, reason: err instanceof Error ? err.message : "Send failed" };
-  }
+  return sendReplyInApp(client, {
+    humanId, text: trimmed, freshnessToken, describeError: plainAppSendError,
+  });
 }

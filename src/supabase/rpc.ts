@@ -1318,6 +1318,80 @@ export function sendAppMessage(
   });
 }
 
+// Staff reply holds (migration 20270101213000). The database decides who may do
+// what; docs/staff-reply-holds.md has the rules.
+
+/** Ask before loading the messages, so the token is never newer than the screen. */
+export function getStaffReplyToken(
+  client: SupabaseClient,
+  params: { humanId?: string | null; conversationId?: string | null },
+) {
+  return client.rpc("get_staff_reply_token", {
+    p_human_id: params.humanId ?? undefined,
+    p_conversation_id: params.conversationId ?? undefined,
+  });
+}
+
+export function listStaffReplyHolds(
+  client: SupabaseClient,
+  params: { humanId?: string | null; conversationId?: string | null },
+) {
+  return client.rpc("list_staff_reply_holds", {
+    p_human_id: params.humanId ?? undefined,
+    p_conversation_id: params.conversationId ?? undefined,
+  });
+}
+
+export function sendStaffAppReply(
+  client: SupabaseClient,
+  params: { requestId: string; token: string; humanId: string; body: string },
+) {
+  return client.rpc("send_staff_app_reply", {
+    p_request_id: params.requestId,
+    p_token: params.token,
+    p_human_id: params.humanId,
+    p_body: params.body,
+  });
+}
+
+export function stopStaffReply(
+  client: SupabaseClient,
+  params: { requestId: string; channel: string; humanId?: string | null; conversationId?: string | null },
+) {
+  return client.rpc("stop_staff_reply", {
+    p_request_id: params.requestId,
+    p_channel: params.channel,
+    p_human_id: params.humanId ?? undefined,
+    p_conversation_id: params.conversationId ?? undefined,
+  });
+}
+
+export function confirmStaffReplyMatch(client: SupabaseClient, attemptId: string) {
+  return client.rpc("confirm_staff_reply_match", { p_attempt_id: attemptId });
+}
+
+export function addStaffReplyNote(
+  client: SupabaseClient,
+  params: { attemptId: string; note: string; askOwner?: boolean },
+) {
+  return client.rpc("add_staff_reply_note", {
+    p_attempt_id: params.attemptId,
+    p_note: params.note,
+    p_ask_owner: params.askOwner ?? false,
+  });
+}
+
+/** Owner only. The server reads the owner from the sign-in. */
+export function acceptStaffReplyRisk(
+  client: SupabaseClient,
+  params: { attemptId: string; reason: string },
+) {
+  return client.rpc("accept_staff_reply_risk", {
+    p_attempt_id: params.attemptId,
+    p_reason: params.reason,
+  });
+}
+
 export function markAppMessagesRead(
   client: SupabaseClient,
   conversationId: string,

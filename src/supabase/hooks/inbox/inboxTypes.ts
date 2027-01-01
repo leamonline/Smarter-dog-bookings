@@ -168,6 +168,8 @@ export interface ConversationDetail {
   draft: InboxDraft | null;
   bookingActions: InboxBookingAction[];
   linkedBookings: InboxLinkedBooking[];
+  /** Vouches for `messages` when a reply is sent. Null when it could not be had. */
+  replyToken: string | null;
 }
 
 /** whatsapp-generate-reply's JSON body. */

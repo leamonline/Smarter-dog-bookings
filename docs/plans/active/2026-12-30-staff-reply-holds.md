@@ -449,5 +449,9 @@ evidence.
   Deno tests pass, and the real senders and receipt handlers were run against a
   local database with fake providers. The staff in-app send is not claimed by a
   sender: `send_staff_app_reply` does it in the database.
-- **Next:** the website (step 5), with the switch off. Step 2, the SMS receipt proof, needs its own approval.
-  Tracked on #1694.
+- **Website (step 5), 1 January 2027:** written on
+  `claude/1694-staff-reply-holds-website`, stacked on the senders branch. The
+  sending, reading and hold actions were run with signed-in staff and owner
+  accounts against a local database. Not checked on staging or with VoiceOver.
+- **Next:** the iPhone app (step 6), with the switch off. Step 2, the SMS receipt
+  proof, needs its own approval. Tracked on #1694.
