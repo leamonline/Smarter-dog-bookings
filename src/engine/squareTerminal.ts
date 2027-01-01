@@ -30,6 +30,7 @@ export type TerminalPhase =
 
 /** One card payment sent to the Terminal, as the page shows it. */
 export interface TerminalAttempt {
+  refundRequired?: boolean;
   checkoutId: string | null;
   bookingId: string;
   /** What was sent, in pounds. */
@@ -109,6 +110,10 @@ function isPastHold(holdExpiresAt: string | null | undefined, nowMs: number): bo
 /** The one line on the card while this attempt is on screen. */
 export function terminalHeadline(attempt: TerminalAttempt): string {
   const phase = attempt.phase;
+  if (attempt.refundRequired && phase.kind !== "paidTwice") {
+    return "Paid twice. Refund one payment in Square." +
+      (isTerminalAttemptOpen(attempt) ? " Another payment is unresolved." : "");
+  }
   switch (phase.kind) {
     case "waiting":
       return `Waiting for card on the Terminal… ${money(attempt.amount)}`;
@@ -136,6 +141,7 @@ export function terminalHeadline(attempt: TerminalAttempt): string {
 export function terminalStripNote(
   attempt: TerminalAttempt | null | undefined,
 ): { text: string; check: boolean } | null {
+  if (attempt?.refundRequired) return { text: "Paid twice: refund one", check: true };
   switch (attempt?.phase.kind) {
     case "waiting":
     case "cancelling":

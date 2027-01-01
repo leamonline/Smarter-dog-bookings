@@ -69,3 +69,19 @@ The successful case settles once. Ambiguous cases and `TIMED_OUT` attempts keep 
 
 ### Open questions
 Does the sandbox seller return the linked checkout ID on the Payment, and do second-screen cash/card presses stay blocked throughout active and `TIMED_OUT` holds until staff confirm? Verify on staging before any production decision (note `.github/workflows/staging-square-terminal.yml` on `main` pins the earlier SHA and must be updated deliberately before re-rehearsing).
+
+### PR #1606 recovery checks
+
+Keep starts disabled. Return all unresolved attempts in a single snapshot, prefer the
+bound open checkout for cancellation and check the remaining bound IDs on refresh
+by staff. Carry the refund warning separately from the hold. Verify the recovery
+RPCs with pgTAP 296, exercise cancellation with synthetic Square answers and test
+web and Swift recovery before merging. Hosted migration and activation remain separate.
+
+### Follow-up to cf4dee14
+
+Expose each outstanding duplicate in staff Today even without a hold. Record
+staff confirmation of an external refund per checkout and keep the original
+outcome. Prevent stale provider reads from reversing a cancellation request.
+Exercise the RPCs in local PostgreSQL and the Edge, web and Swift clients with
+synthetic answers. No hosted migration, payment activation or deployment.

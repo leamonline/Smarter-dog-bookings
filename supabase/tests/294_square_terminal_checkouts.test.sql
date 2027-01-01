@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(18);
+select plan(19);
 
 \ir fixtures/ensure_local_vault_secrets.psql
 
@@ -17,6 +17,15 @@ insert into public.bookings(id,booking_date,slot,dog_id,size,service,status,paym
  ('29400000-0000-4000-8000-000000000032',current_date,'10:00','29400000-0000-4000-8000-000000000020','small','full-groom','Ready for collection','Due at Pick-up');
 set local session_replication_role=origin;
 
+-- These attempts were admitted before containment. Seed historical rows
+-- directly as the test administrator; never bypass the new start RPC in app code.
+create function pg_temp.historical_attempt(b uuid, amount integer, device text, staff uuid)
+returns uuid language sql as $$
+  insert into public.square_terminal_checkouts(booking_id, amount_pence, device_id, created_by)
+  values(b, amount, device, staff) returning id
+$$;
+
+
 -- Only the service role may open or settle an attempt.
 select ok(not has_function_privilege('authenticated',
   'public.begin_square_terminal_checkout(uuid,integer,text,uuid)','execute'), 'staff cannot open an attempt directly');
@@ -31,13 +40,17 @@ select throws_like($$select public.begin_square_terminal_checkout(
   '29400000-0000-4000-8000-000000000030', 0, 'dev', null)$$,
   '%cannot be taken%', 'a zero amount is refused');
 
-create temp table attempt as
-  select public.begin_square_terminal_checkout(
-    '29400000-0000-4000-8000-000000000030', 4700, 'dev', '29400000-0000-4000-8000-000000000001') as id;
-select isnt((select id from attempt), null, 'a ready, unpaid dog opens one attempt');
 select throws_like($$select public.begin_square_terminal_checkout(
   '29400000-0000-4000-8000-000000000030', 4700, 'dev', null)$$,
-  '%already waiting%', 'a second press while the first is live is refused');
+  '%disabled during reconciliation%', 'new automatic starts are disabled even for ready unpaid dogs');
+
+create temp table attempt as
+  select pg_temp.historical_attempt(
+    '29400000-0000-4000-8000-000000000030', 4700, 'dev', '29400000-0000-4000-8000-000000000001') as id;
+select isnt((select id from attempt), null, 'historical payment fixture exists');
+select throws_like($$select public.begin_square_terminal_checkout(
+  '29400000-0000-4000-8000-000000000030', 4700, 'dev', null)$$,
+  '%payment is unresolved%', 'a second press while the first is live is refused');
 
 select is((public.record_square_terminal_checkout((select id from attempt), 'sq_1', 'IN_PROGRESS', '', null, ''))->>'status',
   'IN_PROGRESS', 'progress is recorded');
@@ -57,13 +70,14 @@ select is((select count(*) from public.square_terminal_checkouts where applied_a
 
 -- Paid another way once staff have confirmed the Terminal (20261224100000) and
 -- Square then reports the card taken as well: flagged, never overwritten.
+-- The cash payment is historical too (before the new hold was installed).
+update public.bookings set payment='Paid in Full', payment_method='cash', paid_amount=42
+  where id='29400000-0000-4000-8000-000000000032';
 create temp table second_attempt as
-  select public.begin_square_terminal_checkout(
+  select pg_temp.historical_attempt(
     '29400000-0000-4000-8000-000000000032', 4200, 'dev', null) as id;
 update public.square_terminal_checkouts set created_at=now()-interval '11 minutes', staff_checked_at=now()
   where id=(select id from second_attempt);
-update public.bookings set payment='Paid in Full', payment_method='cash', paid_amount=42
-  where id='29400000-0000-4000-8000-000000000032';
 select is((public.record_square_terminal_checkout((select id from second_attempt), 'sq_2', 'COMPLETED', 'pay_2', 4200, ''))->>'outcome',
   'already_paid', 'a double payment is flagged for a refund');
 select is((select payment_method from public.bookings where id='29400000-0000-4000-8000-000000000032'),
@@ -76,7 +90,7 @@ insert into public.bookings(id,booking_date,slot,dog_id,size,service,status,paym
  ('29400000-0000-4000-8000-000000000033',current_date,'10:30','29400000-0000-4000-8000-000000000020','small','full-groom','Ready for collection','Due at Pick-up');
 set local session_replication_role=origin;
 create temp table third_attempt as
-  select public.begin_square_terminal_checkout(
+  select pg_temp.historical_attempt(
     '29400000-0000-4000-8000-000000000033', 5000, 'dev', null) as id;
 select public.record_square_terminal_checkout((select id from third_attempt), '', 'CANCELED', '', null, 'cancelled before Square answered');
 select is((public.record_square_terminal_checkout((select id from third_attempt), 'sq_3', 'COMPLETED', 'pay_3', 5000, ''))->>'outcome',

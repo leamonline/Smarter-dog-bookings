@@ -14,8 +14,17 @@ insert into public.bookings(id,booking_date,slot,dog_id,size,service,status,paym
  ('29500000-0000-4000-8000-000000000031',current_date,'09:30','29500000-0000-4000-8000-000000000020','small','full-groom','Ready for collection','Due at Pick-up');
 set local session_replication_role=origin;
 
+-- These attempts were admitted before containment. Seed historical rows
+-- directly as the test administrator; never bypass the new start RPC in app code.
+create function pg_temp.historical_attempt(b uuid, amount integer, device text, staff uuid)
+returns uuid language sql as $$
+  insert into public.square_terminal_checkouts(booking_id, amount_pence, device_id, created_by)
+  values(b, amount, device, staff) returning id
+$$;
+
+
 create temp table attempt as
-  select public.begin_square_terminal_checkout(
+  select pg_temp.historical_attempt(
     '29500000-0000-4000-8000-000000000030', 4700, 'dev', null) as id;
 select public.record_square_terminal_checkout((select id from attempt), 'sq_a', 'IN_PROGRESS', '', null, '');
 
@@ -56,7 +65,7 @@ select is((public.record_square_terminal_checkout((select id from attempt), 'sq_
 
 -- A local cancel then a verified late COMPLETED still reaches the booking.
 create temp table late as
-  select public.begin_square_terminal_checkout(
+  select pg_temp.historical_attempt(
     '29500000-0000-4000-8000-000000000031', 5000, 'dev', null) as id;
 select public.record_square_terminal_checkout((select id from late), '', 'CANCELED', '', null, 'cancelled before Square answered');
 select is((public.record_square_terminal_checkout((select id from late), 'sq_l', 'COMPLETED', 'pay_l', 5000, ''))->>'outcome',

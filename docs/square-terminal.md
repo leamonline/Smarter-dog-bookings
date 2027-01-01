@@ -1,5 +1,22 @@
 # Card payments on the counter Square Terminal
 
+## Duplicate charges during containment
+
+Automatic starts stay disabled. Open or refresh **Today** on the website or
+iPhone to see pending refund checks, including bookings already collected.
+Match the displayed amount and payment reference to the transactions in Square.
+Check for an existing refund before taking action. If uncertain, leave the
+warning open and reconcile with the salon owner.
+
+After verifying that the duplicate has been refunded in Square, choose
+**Confirm existing refund** and **Yes, already refunded** for that payment.
+This records the signed-in staff member and time on that checkout. It does
+not issue a refund, change the booking, clear another warning or release a
+payment hold. Refresh other devices to see the confirmation. An unsuccessful
+confirmation leaves the warning in place.
+
+## Normal checkout when enabled
+
 Staff check a dog out on the iPhone or the website's Today page. When the
 Terminal is switched on,
 **Card £47** sends £47 to the Square Terminal on the counter instead of only

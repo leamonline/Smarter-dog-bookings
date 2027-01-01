@@ -1,5 +1,40 @@
 # Migration history
 
+## Square Terminal recovery (#1606) — pending
+
+`20261226140000_square_terminal_recovery.sql` follows
+`20261224130000_square_terminal_containment.sql`. The service-only lookup RPCs
+can now return multiple rows per booking. An earlier draft of this PR's handler
+(`60c99c2a`) called them and rejects multi-row results, so it must never run after
+this migration. The handler on `main` before this PR reads the table directly and
+calls neither RPC. Keep automatic starts disabled throughout. Verify that a live
+replacement remains cancellable and a late duplicate still shows a refund warning.
+Rolling back the handler alone would break recovery for multi-attempt bookings.
+
+Apply the idempotent `20261226150000_square_terminal_refund_reconciliation.sql`
+after recovery. The new handler accepts both preceding schemas. Completed-only
+duplicates are absent from the list, the staff confirmation RPC is unavailable,
+and concurrent writes lack the cancellation guard until this last step. Release
+the updated web and iOS clients after the RPC is available. If an updated client
+arrives first, a confirmation fails and its warning stays on screen. Verify a completed
+duplicate appears on both Today screens, then verify a synthetic confirmation
+removes just that warning. Older clients ignore the separate refunds list.
+Keep the database guard and audit columns if a client rollback is necessary.
+
+Two orders are safe:
+
+1. Containment, new handler, recovery, refund confirmation, then the clients. The
+   handler deploys only on a merge to `main`, and the required `migrations-applied`
+   check blocks that merge until all three migrations are live, so this order needs
+   a separately approved manual handler deployment.
+2. Containment, recovery, refund confirmation, then merge, which deploys the handler
+   and website together. Until the merge the old handler keeps working, the database
+   refuses competing payments, and completed duplicates are not yet shown to staff.
+
+The migrations were rehearsed one at a time on 26 December 2026 against local
+PostgreSQL with synthetic rows, running the old handler's table read and the new
+handler's RPCs after each step. No deployed handler or hosted project was used.
+
 ## Square Terminal check-out (#1537) — staging applied 21 December 2026, production pending
 
 `20261218120000_square_terminal_checkouts.sql` adds `public.square_terminal_checkouts`

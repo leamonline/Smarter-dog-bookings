@@ -26,10 +26,11 @@ vi.mock("../../../supabase/hooks/useDeliveryFailures", async (importOriginal) =>
   useBookingDeliveryFailure: (id) => liveFailures.get(id) ?? null,
 }));
 
+let terminalInvoke;
 const refreshTerminal = vi.fn(async () => {});
 vi.mock("../../../supabase/hooks/useSquareTerminal", async (importOriginal) => {
   const real = await importOriginal();
-  return { ...real, useSquareTerminal: (options) => ({ ...real.useSquareTerminal(options), refresh: refreshTerminal }) };
+  return { ...real, useSquareTerminal: (options) => ({ ...real.useSquareTerminal({ ...options, invoke: terminalInvoke }), refresh: refreshTerminal }) };
 });
 
 const todoStore = { todos: [], loading: false, error: null };
@@ -49,6 +50,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  terminalInvoke = undefined;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -1246,4 +1248,21 @@ describe("AvailabilityModal", () => {
     expect(screen.getByText(/No free slots left today/)).toBeInTheDocument();
     expect(screen.getByText(/none open/)).toBeInTheDocument();
   });
+});
+
+it("shows the refund warning on Today without an open booking and requires explicit confirmation", async () => {
+  const checkoutId = "22222222-2222-4222-8222-222222222222";
+  const refund = { checkoutId, bookingId: "11111111-1111-4111-8111-111111111111",
+    paymentId: "square-payment-1", takenPence: 4700, createdAt: "2026-07-16T12:00:00Z" };
+  terminalInvoke = vi.fn(async ({ action }) => action === "open"
+    ? { status: 200, body: { ok: true, attempts: [], refunds: [refund] } }
+    : { status: 200, body: { ok: true, checkoutId, refundConfirmed: true } });
+  renderToday({ bookingsByDate: { "2026-07-16": [] } });
+  expect(await screen.findByText(/Paid twice — check Square/)).toBeTruthy();
+  expect(screen.getByText(/square-payment-1/).textContent).toContain("£47.00");
+  fireEvent.click(screen.getByText("Confirm existing refund"));
+  expect(terminalInvoke).not.toHaveBeenCalledWith({ action: "confirmRefund", checkoutId });
+  fireEvent.click(screen.getByText("Yes, already refunded"));
+  await waitFor(() => expect(screen.queryByText(/Paid twice — check Square/)).toBeNull());
+  expect(terminalInvoke).toHaveBeenCalledWith({ action: "confirmRefund", checkoutId });
 });

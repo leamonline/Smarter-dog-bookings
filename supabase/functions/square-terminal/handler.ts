@@ -1,13 +1,14 @@
 // Staff card payment on the counter Square Terminal.
 //
-//   config  → is the Terminal switched on and paired?
-//   start   → open one attempt for a ready dog, send the amount to the Terminal
+//   config  → report disabled during temporary containment
+//   start   → deny new admission, or show an existing attempt
 //   status  → read the attempt (and Square), settle the booking once paid
 //   cancel  → ask Square to take the amount off the Terminal
 //   find    → the latest attempt for one booking, for a screen that lost the
 //             answer to start or did not send the card itself
-//   open    → every attempt still holding a booking, for a screen just opened
-//   checked → staff looked at the Terminal and the card was not charged
+//   open    → booking holds and separate outstanding refund warnings
+//   confirmRefund → attest an external refund for one duplicate, never move funds
+//   checked → legacy action, read status only; no staff release
 //
 // The booking is settled by record_square_terminal_checkout in ONE update,
 // exactly as the manual "Card" check-out writes it. The webhook
@@ -16,24 +17,17 @@
 //
 // Auth: the caller's own session via auth.getUser(), then is_staff() under
 // that same token. A missing Origin is allowed (the iPhone app). A present
-// Origin that is not on the allowlist is refused. Nothing reaches a Terminal
-// unless SQUARE_TERMINAL_ENABLED is "true".
+// Origin that is not on the allowlist is refused. No new payment reaches a Terminal
+// during temporary containment; read and bound cancel stay available.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
 import {
   cancelReasonFromError,
   cancelTerminalCheckout,
-  createTerminalCheckout,
   getTerminalCheckout,
-  isExpiredAttempt,
-  isTimedOutAttempt,
   TERMINAL_MAX_PENCE,
-  TERMINAL_OPEN_STATUSES,
   type TerminalCheckoutResult,
-  terminalConfigured,
-  terminalDeviceId,
-  terminalEnabled,
 } from "../_shared/squareTerminal.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -59,6 +53,7 @@ export type TerminalBody =
   | { action: "start"; bookingId: string; amountPence: number }
   | { action: "status"; checkoutId: string }
   | { action: "cancel"; checkoutId: string }
+  | { action: "confirmRefund"; checkoutId: string }
   | { action: "checked"; checkoutId: string };
 
 export function validateTerminalBody(
@@ -87,13 +82,14 @@ export function validateTerminalBody(
     }
     case "status":
     case "cancel":
+    case "confirmRefund":
     case "checked": {
       const checkoutId = typeof record.checkoutId === "string" ? record.checkoutId.trim() : "";
       if (!UUID.test(checkoutId)) return { ok: false, reason: "checkout not found" };
       return { ok: true, value: { action: record.action, checkoutId } };
     }
     default:
-      return { ok: false, reason: "action must be config, open, find, start, status, cancel or checked" };
+      return { ok: false, reason: "action must be config, open, find, start, status, cancel, confirmRefund or checked" };
   }
 }
 
@@ -118,15 +114,17 @@ export interface AttemptRow {
   error: string | null;
   created_at: string;
   staff_checked_at: string | null;
+  square_payment_id?: string | null;
+  refund_confirmed_at?: string | null;
 }
 
 export interface AdminClientLike {
   rpc(
-    fn: "begin_square_terminal_checkout" | "record_square_terminal_checkout" | "confirm_square_terminal_checked",
+    fn: "begin_square_terminal_checkout" | "record_square_terminal_checkout" | "confirm_square_terminal_checked" | "confirm_square_terminal_refund",
     args: Record<string, unknown>,
   ): Promise<{ data: unknown; error: RpcError }>;
   readAttempt(id: string): Promise<{ data: AttemptRow | null; error: RpcError }>;
-  latestAttempt(bookingId: string): Promise<{ data: AttemptRow | null; error: RpcError }>;
+  bookingAttempts(bookingId: string): Promise<{ data: AttemptRow[] | null; error: RpcError }>;
   openAttempts(): Promise<{ data: AttemptRow[] | null; error: RpcError }>;
 }
 
@@ -145,22 +143,6 @@ function json(req: Request, body: unknown, status = 200): Response {
   });
 }
 
-const ATTEMPT_COLUMNS =
-  "id, booking_id, square_checkout_id, device_id, amount_pence, status, taken_pence, outcome, error, created_at, staff_checked_at";
-
-/**
- * How long an attempt Square never answered may be sent again and left for a
- * card. After that it is only sent again to learn its id and take it off.
- */
-const RESEND_WINDOW_MS = 5 * 60_000;
-
-/**
- * How old an unresolved attempt must be before staff can confirm they checked
- * the Terminal. The database (20261224100000) holds other payments until then,
- * and after it until they do.
- */
-const PAYMENT_HOLD_MS = 10 * 60_000;
-
 const defaultDeps: TerminalDeps = {
   makeUserClient: (authHeader) =>
     createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -174,60 +156,61 @@ const defaultDeps: TerminalDeps = {
       rpc: (fn, args) => client.rpc(fn, args) as unknown as Promise<{ data: unknown; error: RpcError }>,
       readAttempt: (id) =>
         client.from("square_terminal_checkouts")
-          .select(ATTEMPT_COLUMNS)
+          // Optional refund columns are absent until the final migration.
+          .select("*")
           .eq("id", id)
           .maybeSingle() as unknown as Promise<{ data: AttemptRow | null; error: RpcError }>,
-      latestAttempt: (bookingId) =>
-        client.from("square_terminal_checkouts")
-          .select(ATTEMPT_COLUMNS)
-          .eq("booking_id", bookingId)
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle() as unknown as Promise<{ data: AttemptRow | null; error: RpcError }>,
-      openAttempts: () =>
-        client.from("square_terminal_checkouts")
-          .select(ATTEMPT_COLUMNS)
-          .is("staff_checked_at", null)
-          .or(`status.in.(${TERMINAL_OPEN_STATUSES.join(",")}),and(status.eq.CANCELED,error.ilike."cancelled: timed_out")`)
-          .order("created_at", { ascending: false })
-          .limit(200) as unknown as Promise<
-            { data: AttemptRow[] | null; error: RpcError }
-          >,
+      bookingAttempts: (bookingId) =>
+        client.rpc("find_square_terminal_containment_attempt", { p_booking_id: bookingId }) as unknown as Promise<{ data: AttemptRow[] | null; error: RpcError }>,
+      openAttempts: async () => {
+        // A truncated recovery list would make the clients drop outstanding
+        // warnings. Use a stable cursor so concurrent removals cannot skip rows.
+        const rows: AttemptRow[] = [];
+        for (;;) {
+          const query = client.rpc("list_square_terminal_containment_attempts", {}, { count: "exact" })
+            .order("id").limit(500);
+          if (rows.length) query.gt("id", rows[rows.length - 1].id);
+          const { data, error, count } = await query;
+          if (error || !data || count == null || (!data.length && count > 0)) {
+            return { data: null, error: error ?? { message: "incomplete recovery list" } };
+          }
+          rows.push(...data as AttemptRow[]);
+          if (data.length >= count) return { data: rows, error: null };
+        }
+      },
     };
   },
-  create: (input) => createTerminalCheckout(input),
+  create: async () => { throw new Error("new Terminal starts disabled during containment"); },
   get: (checkoutId) => getTerminalCheckout(checkoutId),
   cancel: (checkoutId) => cancelTerminalCheckout(checkoutId),
 };
 
-function isOpen(status: string): boolean {
-  return (TERMINAL_OPEN_STATUSES as readonly string[]).includes(status);
+function canRequestCancel(status: string): boolean {
+  // CANCEL_REQUESTED already has a cancellation in flight. Read again; do not
+  // issue another cancel from a stale screen. The payment remains on hold.
+  return status === "PENDING" || status === "IN_PROGRESS";
 }
 
-function holdExpiresAtIso(createdAt: unknown): string | null {
-  if (typeof createdAt !== "string") return null;
-  const parsed = Date.parse(createdAt);
-  return Number.isFinite(parsed) ? new Date(parsed + PAYMENT_HOLD_MS).toISOString() : null;
-}
-
-/** What the phone needs to show: still waiting, timed out, paid, or not taken. */
+/** Compatibility projection: an unresolved closed or aged payment must not
+ * be read by the existing website/iPhone as "Nothing was taken". The real
+ * stored status stays in providerStatus, and holding is explicit. The legacy
+ * expired flag selects the existing uncertain/error panel; no hold expires.
+ */
 function view(row: Record<string, unknown>, checkoutId: string) {
-  const status = String(row.status ?? "PENDING");
+  const providerStatus = String(row.status ?? "PENDING");
   const error = typeof row.error === "string" ? row.error : null;
+  const holding = providerStatus !== "COMPLETED";
+  const status = holding ? "UNRESOLVED" : "COMPLETED";
   return {
-    ok: true,
-    checkoutId,
-    bookingId: row.booking_id ?? null,
-    status,
-    finished: !isOpen(status),
-    paid: status === "COMPLETED",
-    amountPence: row.amount_pence ?? null,
-    takenPence: row.taken_pence ?? null,
-    // settled | already_paid | booking_gone, once COMPLETED
-    outcome: row.outcome ?? null,
-    cancelReason: status === "CANCELED" ? cancelReasonFromError(error) : null,
-    expired: isExpiredAttempt({ status, error }),
-    holdExpiresAt: holdExpiresAtIso(row.created_at),
+    ok: true, checkoutId, bookingId: row.booking_id ?? null,
+    status, providerStatus, holding, finished: !holding, paid: !holding,
+    canCancel: holding && typeof row.square_checkout_id === "string" && row.square_checkout_id.length > 0 &&
+      canRequestCancel(providerStatus),
+    amountPence: row.amount_pence ?? null, takenPence: row.taken_pence ?? null,
+    // A reconciled duplicate remains paid. Preserve the original outcome in storage.
+    outcome: row.refund_confirmed_at ? "settled" : row.outcome ?? null,
+    providerCancelReason: providerStatus === "CANCELED" ? cancelReasonFromError(error) : null,
+    cancelReason: null, expired: holding, holdExpiresAt: null,
   };
 }
 
@@ -247,94 +230,36 @@ async function record(
   return { data: recorded.data as Record<string, unknown> | null, error: recorded.error };
 }
 
-/** Square has not said how this attempt ended, or said it timed out, which can still be paid. */
-function isUnresolved(row: { status: string; error?: string | null }): boolean {
-  return isOpen(row.status) || isTimedOutAttempt(row);
-}
-
 function isHoldingAttempt(row: AttemptRow): boolean {
-  return !row.staff_checked_at && isUnresolved(row);
+  return row.status !== "COMPLETED";
 }
-
 function rowView(row: AttemptRow) {
   return view(row as unknown as Record<string, unknown>, row.id);
 }
-
-/**
- * Send an attempt again. The attempt id is the idempotency key, so Square
- * answers with the checkout it already has, or opens the one it never got.
- */
-function resend(deps: TerminalDeps, row: AttemptRow): Promise<TerminalCheckoutResult> {
-  return deps.create({
-    attemptId: row.id,
-    amountPence: row.amount_pence,
-    deviceId: row.device_id,
-    note: "Smarter Dog grooming",
-  });
+function needsRefund(row: AttemptRow) {
+  return row.status === "COMPLETED" && row.outcome === "already_paid" && !row.refund_confirmed_at;
 }
 
-/** Take an attempt off the Terminal, finding its Square checkout first if the answer was lost. */
-async function takeOff(deps: TerminalDeps, row: AttemptRow): Promise<TerminalCheckoutResult> {
-  let squareId = row.square_checkout_id;
-  if (!squareId) {
-    const found = await resend(deps, row);
-    // Still no answer, or already finished: nothing to cancel. Unknown leaves
-    // the attempt open, so no screen can claim that nothing was taken.
-    if (!found.id || (found.status && !isOpen(found.status))) return found;
-    squareId = found.id;
-  }
-  const cancelled = await deps.cancel(squareId);
-  // Square refuses to cancel a checkout the customer has already paid.
-  // Read it again rather than trust the refusal, so a payment is never lost.
-  const settled = cancelled.status ? cancelled : await deps.get(squareId);
-  // Keep the id even when neither call answered, so the next one can use it.
-  return { ...settled, id: settled.id ?? squareId };
+// The partial unique index permits one open checkout, but any number of
+// previously closed checkouts can still settle. Keep the legacy single row
+// actionable and expose the remaining bound IDs for status reads only.
+function recoveryView(rows: AttemptRow[]) {
+  const held = rows.filter(isHoldingAttempt);
+  const bound = held.filter(row => row.square_checkout_id);
+  const duplicate = rows.find(needsRefund);
+  const primary = bound.find(row => canRequestCancel(row.status) || row.status === "CANCEL_REQUESTED")
+    ?? bound[0] ?? held[0] ?? duplicate ?? rows[0];
+  if (!primary) return null;
+  return {
+    ...rowView(primary),
+    otherCheckoutIds: bound.filter(row => row.id !== primary.id).map(row => row.id),
+    refundRequired: !!duplicate,
+  };
 }
 
-/**
- * Staff looked at the Terminal and the card was not charged. Ask Square once
- * more first (and take an attempt it still has open off the Terminal), because
- * its answer beats a glance at the counter. No answer does not block staff:
- * an outage at Square must never stop the salon taking money.
- */
-async function confirmChecked(
-  deps: TerminalDeps,
-  admin: AdminClientLike,
-  row: AttemptRow,
-  staffUserId: string,
-): Promise<{ body: Record<string, unknown>; status: number }> {
-  const cleared = { ...rowView(row), cleared: true };
-  if (row.staff_checked_at && row.status !== "COMPLETED") return { body: cleared, status: 200 };
-  if (!isUnresolved(row)) return { body: rowView(row), status: 200 };
-  if (Date.now() - Date.parse(row.created_at) < PAYMENT_HOLD_MS) {
-    return { body: { ok: false, reason: "too soon to confirm this payment" }, status: 409 };
-  }
-
-  // Without an id, asking would send the payment to the Terminal again.
-  if (row.square_checkout_id) {
-    const fresh = isOpen(row.status) ? await takeOff(deps, row) : await deps.get(row.square_checkout_id);
-    const recorded = await record(admin, row.id, fresh);
-    if (recorded.error || !recorded.data) {
-      return { body: { ok: false, reason: "could not record the card payment" }, status: 500 };
-    }
-    const now = {
-      status: String(recorded.data.status ?? row.status),
-      error: typeof recorded.data.error === "string" ? recorded.data.error : null,
-    };
-    if (!isUnresolved(now)) return { body: view(recorded.data, row.id), status: 200 };
-  }
-
-  const confirmed = await admin.rpc("confirm_square_terminal_checked", {
-    p_checkout_id: row.id,
-    p_staff_user_id: staffUserId,
-  });
-  if (!confirmed.error && confirmed.data === "checked") return { body: cleared, status: 200 };
-  if (!confirmed.error && confirmed.data === "resolved") {
-    // The webhook got there first.
-    const latest = await admin.readAttempt(row.id);
-    if (latest.data) return { body: rowView(latest.data), status: 200 };
-  }
-  return { body: { ok: false, reason: "could not save the check" }, status: 500 };
+function verifiedCompletion(result: TerminalCheckoutResult) {
+  return result.status === "COMPLETED" && !!result.paymentId &&
+    Number.isInteger(result.amountPence) && (result.amountPence ?? 0) > 0;
 }
 
 export function createSquareTerminalHandler(deps: TerminalDeps = defaultDeps) {
@@ -371,87 +296,92 @@ export function createSquareTerminalHandler(deps: TerminalDeps = defaultDeps) {
 
     const body = input.value;
     if (body.action === "config") {
-      return json(req, { ok: true, enabled: terminalEnabled() && terminalConfigured() });
+      return json(req, { ok: true, enabled: false });
     }
 
     const admin = deps.makeAdminClient();
 
+    if (body.action === "confirmRefund") {
+      const result = await admin.rpc("confirm_square_terminal_refund", {
+        p_checkout_id: body.checkoutId, p_staff_user_id: userRes.user.id,
+      });
+      if (result.error || result.data !== true) {
+        return json(req, { ok: false, reason: "could not confirm the refund" }, result.error ? 500 : 409);
+      }
+      return json(req, { ok: true, checkoutId: body.checkoutId, refundConfirmed: true });
+    }
+
     if (body.action === "open") {
       const open = await admin.openAttempts();
       if (open.error || !open.data) return json(req, { ok: false, reason: "could not read the card payments" }, 500);
-      return json(req, { ok: true, attempts: open.data.filter(isHoldingAttempt).map(rowView) });
+      const groups = Map.groupBy(open.data, row => row.booking_id);
+      const attempts = Array.from(groups.values(), recoveryView).filter(row => row?.holding);
+      // Keep holds compatible with older clients. Refunds are per checkout,
+      // including multiple duplicates for one already collected booking.
+      const refunds = open.data.filter(needsRefund).map(row => ({
+        checkoutId: row.id, bookingId: row.booking_id, takenPence: row.taken_pence,
+        paymentId: row.square_payment_id, createdAt: row.created_at,
+      }));
+      return json(req, { ok: true, attempts, refunds });
     }
 
-    if (body.action === "find") {
-      const latest = await admin.latestAttempt(body.bookingId);
-      if (latest.error) return json(req, { ok: false, reason: "could not read the card payment" }, 500);
-      // An attempt staff have already cleared says nothing about a new one.
-      const cleared = latest.data?.staff_checked_at && isUnresolved(latest.data);
-      return json(req, { ok: true, attempt: latest.data && !cleared ? rowView(latest.data) : null });
-    }
-
-    if (body.action === "start") {
-      // Status and cancel still run when the switch is off, so an attempt
-      // already on the Terminal can always finish or be taken off.
-      if (!terminalEnabled()) return json(req, { ok: false, reason: "the card Terminal is switched off" }, 403);
-      if (!terminalConfigured()) return json(req, { ok: false, reason: "the card Terminal is not set up" }, 503);
-
-      const deviceId = terminalDeviceId();
-      const begun = await admin.rpc("begin_square_terminal_checkout", {
-        p_booking_id: body.bookingId,
-        p_amount_pence: body.amountPence,
-        p_device_id: deviceId,
-        p_staff_user_id: userRes.user.id,
-      });
-      if (begun.error || typeof begun.data !== "string") {
-        const refusal = BEGIN_REFUSALS[begun.error?.details ?? ""];
-        if (refusal) return json(req, { ok: false, reason: refusal.reason }, refusal.status);
-        return json(req, { ok: false, reason: "could not start the card payment" }, 500);
+    if (body.action === "find" || body.action === "start") {
+      const history = await admin.bookingAttempts(body.bookingId);
+      if (history.error || !history.data) return json(req, { ok: false, reason: "could not read the card payment" }, 500);
+      const attempt = recoveryView(history.data);
+      if (body.action === "find") {
+        return json(req, { ok: true, bookingId: body.bookingId, containment: true, attempt });
       }
-      const checkoutId = begun.data;
-
-      const sent = await deps.create({
-        attemptId: checkoutId,
-        amountPence: body.amountPence,
-        deviceId,
-        note: "Smarter Dog grooming",
-      });
-      // An unknown outcome (status null) leaves the attempt PENDING: the next
-      // status read resends with the same idempotency key and finds out.
-      const recorded = await record(admin, checkoutId, sent);
-      if (recorded.error || !recorded.data) {
-        return json(req, { ok: false, reason: "could not record the card payment" }, 500);
-      }
-      if (sent.status === "FAILED") {
-        return json(req, { ...view(recorded.data, checkoutId), ok: false, reason: "the Terminal refused the payment" }, 502);
-      }
-      return json(req, view(recorded.data, checkoutId));
+      // Stale start requests may recover a payment but never dispatch one.
+      if (attempt) return json(req, attempt);
+      return json(req, { ok: false, reason: "the card Terminal is switched off" }, 403);
     }
 
     const read = await admin.readAttempt(body.checkoutId);
     if (read.error) return json(req, { ok: false, reason: "could not read the card payment" }, 500);
     if (!read.data) return json(req, { ok: false, reason: "checkout not found" }, 404);
-    const row = read.data;
+    const row = { ...read.data };
 
-    if (body.action === "checked") {
-      const answer = await confirmChecked(deps, admin, row, userRes.user.id);
-      return json(req, answer.body, answer.status);
+    if (row.status === "COMPLETED") return json(req, rowView(row));
+    // Missing provider ID remains unresolved; never redispatch Create to find
+    // it. A later non-creating search/webhook reconciliation is required.
+    if (!row.square_checkout_id) return json(req, rowView(row));
+
+    // A checked action is only another status read. Cancel only a known,
+    // currently open bound checkout; do not treat its response as clearance.
+    const first = await deps.get(row.square_checkout_id);
+    if (first.id !== row.square_checkout_id || !first.status) return json(req, rowView(row));
+    if (row.status === "CANCEL_REQUESTED" && canRequestCancel(first.status)) {
+      return json(req, rowView(row));
     }
-
-    // A timed-out or auto-expired checkout can still complete later at Square;
-    // allow Check again (status) to re-query Square without ever calling cancel.
-    const canRecheckClosed = body.action === "status" &&
-      Boolean(row.square_checkout_id) &&
-      (isTimedOutAttempt(row) || isExpiredAttempt(row));
-    if (!isOpen(row.status) && !canRecheckClosed) return json(req, rowView(row));
-
-    const lost = !row.square_checkout_id;
-    const tooOldToSend = lost && Date.now() - Date.parse(row.created_at) > RESEND_WINDOW_MS;
-    const fresh = body.action === "cancel" || tooOldToSend
-      ? await takeOff(deps, row)
-      : lost
-      ? await resend(deps, row)
-      : await deps.get(row.square_checkout_id!);
+    let fresh = first;
+    if (body.action === "cancel" && canRequestCancel(first.status)) {
+      const canceled = await deps.cancel(row.square_checkout_id);
+      const bound = canceled.id === row.square_checkout_id;
+      if (bound && (canceled.status === "CANCELED" || canceled.status === "FAILED" || verifiedCompletion(canceled))) {
+        fresh = canceled;
+      } else {
+        // Persist acceptance before the second network call. A stale GET,
+        // transport failure or concurrent webhook cannot undo that fact.
+        const requested = bound && canceled.status === "CANCEL_REQUESTED";
+        if (requested) {
+          const saved = await record(admin, row.id, canceled);
+          if (saved.error || !saved.data) return json(req, { ok: false, reason: "could not record cancellation" }, 500);
+          if (saved.data.status !== "CANCEL_REQUESTED") return json(req, view(saved.data, row.id));
+          row.status = "CANCEL_REQUESTED";
+        }
+        fresh = await deps.get(row.square_checkout_id);
+        if (fresh.id !== row.square_checkout_id || !fresh.status ||
+            (requested && (canRequestCancel(fresh.status) || fresh.status === "CANCEL_REQUESTED"))) {
+          return json(req, rowView(row));
+        }
+      }
+    }
+    // The existing shared adapter verifies the linked Payment total; retain
+    // the database's immutable binding and settlement checks.
+    if (fresh.status === "COMPLETED" && !verifiedCompletion(fresh)) {
+      return json(req, rowView(row));
+    }
     const recorded = await record(admin, row.id, fresh);
     if (recorded.error || !recorded.data) {
       return json(req, { ok: false, reason: "could not record the card payment" }, 500);
