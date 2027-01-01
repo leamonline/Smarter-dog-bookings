@@ -159,21 +159,30 @@ describe("ConversationListItem", () => {
     expect(screen.getByText(label)).toBeInTheDocument();
   });
 
-  it("exposes the absolute London date and time on the row time", () => {
+  // The visible date gains its year once that year has passed, so pin the clock.
+  it.each([
+    ["the same year", "2026-06-20T09:00:00Z", "12 Jun"],
+    ["the next year", "2027-01-01T09:00:00Z", "12 Jun 2026"],
+  ])("exposes the absolute London date and time on the row time in %s", (_when, now, label) => {
     const lastAt = "2026-06-12T09:00:00Z";
     const absolute = "12 Jun 2026, 10:00";
 
-    render(
-      <ConversationListItem
-        conv={baseConversation({ last_message_at: lastAt })}
-        isSelected={false}
-        onSelect={vi.fn()}
-      />,
-    );
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+    try {
+      render(
+        <ConversationListItem
+          conv={baseConversation({ last_message_at: lastAt })}
+          isSelected={false}
+          onSelect={vi.fn()}
+        />,
+      );
 
-    const timestamp = screen.getByText("12 Jun");
-    expect(timestamp).toHaveAttribute("title", absolute);
-    expect(timestamp).toHaveAttribute("aria-label", absolute);
+      const timestamp = screen.getByText(label);
+      expect(timestamp).toHaveAttribute("title", absolute);
+      expect(timestamp).toHaveAttribute("aria-label", absolute);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows the time its day heading asks for", () => {
