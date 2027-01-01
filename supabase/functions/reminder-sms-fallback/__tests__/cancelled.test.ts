@@ -2,6 +2,7 @@
 // chases a reminder or confirmation, claiming a cancelled_sms_fallback row
 // first, and only while the booking is still cancelled (#989).
 import { assert, assertEquals, assertStringIncludes } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { booking, inWorld, type Row, world } from "./fakeDatabase.ts";
 
 for (const [key, value] of Object.entries({
   SUPABASE_URL: "http://supabase.test",
@@ -10,8 +11,6 @@ for (const [key, value] of Object.entries({
   SEND_INTERNAL_SECRET: "test-send",
 })) Deno.env.set(key, value);
 const { handleSmsFallback, noticeStillRelevant, smsGroupKey } = await import("../handler.ts?cancelled");
-
-interface Call { method: string; path: string; search: string; body: unknown }
 
 const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
 
@@ -37,40 +36,25 @@ async function sweep(
   rows: LogRow[],
   bookings: { id: string; status: string | null }[],
   customer: Record<string, unknown> = SMS_CUSTOMER,
-  // What a re-read of the bookings returns after the claim (default: the same).
+  // What the bookings have become once the claim is in (default: the same).
   bookingsAtSend: { id: string; status: string | null }[] = bookings,
   messages: { meta_message_id: string; status: string }[] = [],
 ) {
-  let bookingReads = 0;
-  const calls: Call[] = [];
-  const oldFetch = globalThis.fetch;
-  globalThis.fetch = async (input, init) => {
-    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-    const method = init?.method ?? "GET";
-    const body = init?.body ? JSON.parse(String(init.body)) : null;
-    calls.push({ method, path: url.pathname, search: decodeURIComponent(url.search), body });
-    const reply = (value: unknown, status = 200) => Response.json(value, { status });
-    if (url.pathname === "/rest/v1/notification_log") {
-      // The lookup for an earlier, unconfirmed SMS chase (trigger *_sms_fallback) finds nothing here.
-      if (method === "GET") return reply(url.searchParams.get("trigger_type")?.endsWith("_sms_fallback") ? [] : rows);
-      if (method === "POST") return reply((body as unknown[]).map((_, i) => ({ id: `claim-${i}` })), 201);
-      return new Response(null, { status: 204 });
-    }
-    if (url.pathname === "/rest/v1/whatsapp_messages") return reply(messages);
-    if (url.pathname === "/rest/v1/bookings") return reply((bookingReads++ === 0 ? bookings : bookingsAtSend).map(b => ({ cancellation_event_id: "event-1", ...b })));
-    if (url.pathname === "/rest/v1/humans") return reply([customer]);
-    if (url.pathname.endsWith("/functions/v1/sms-send")) return reply({ ok: true, twilio_sid: "SM-fallback" });
-    return reply([]);
-  };
-  try {
-    const response = await handleSmsFallback(
-      new Request("http://fallback.test", { method: "POST", headers: { Authorization: "Bearer test-webhook" } }),
-    );
-    assertEquals(response.status, 200);
-    return { json: await response.json(), calls };
-  } finally {
-    globalThis.fetch = oldFetch;
-  }
+  const live = (list: { id: string; status: string | null }[]) =>
+    list.map((b) => booking({ cancellation_event_id: "event-1", ...b }));
+  const w = world({
+    notification_log: rows.map((r) => ({ channel: "whatsapp", error_message: null, ...r }) as Row),
+    bookings: live(bookings),
+    humans: [{ ...customer }],
+    whatsapp_messages: messages.map((m) => ({ ...m, direction: "outbound" })),
+  }, {
+    before: ({ world }) => {
+      if (world.tables.notification_log.some((r) => r.status === "pending")) world.tables.bookings = live(bookingsAtSend);
+    },
+  });
+  const response = await inWorld(w, () => handleSmsFallback(new Request("http://fallback.test", { method: "POST", headers: { Authorization: "Bearer test-webhook" } })));
+  assertEquals(response.status, 200);
+  return { json: await response.json(), calls: w.calls };
 }
 
 const failedCancellation: LogRow = {
@@ -267,7 +251,7 @@ Deno.test("a booking restored after the claim but before the send is not texted,
   assertEquals(calls.filter((c) => c.path.endsWith("/functions/v1/sms-send")).length, 0);
   const release = calls.find((c) => c.method === "DELETE" && c.path === "/rest/v1/notification_log");
   assert(release, "the claim row is deleted, so it never reads as a failed cancellation");
-  assert(release.search.includes("claim-0"));
+  assert(/id=in\.\(new-\d+\)/.test(release.search), "only the claim itself");
   assertEquals(calls.filter((c) => c.method === "PATCH" && c.path === "/rest/v1/notification_log").length, 0);
   assertEquals(json.sms_sent, 0);
 });

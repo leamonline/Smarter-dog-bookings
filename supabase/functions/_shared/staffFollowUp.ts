@@ -62,7 +62,8 @@ export type FollowUpReason =
   | "chasing_reply"
   | "stopped_whatsapp"
   | "stopped_sms"
-  | "sms_undelivered";
+  | "sms_undelivered"
+  | "whatsapp_unconfirmed";
 
 /** Every follow-up to-do starts with this, which is also how duplicates are found. */
 export const FOLLOW_UP_TODO_PREFIX = "WhatsApp follow-up:";
@@ -81,6 +82,9 @@ export const STOP_TODO_PREFIX = "STOP received:";
  */
 export const SMS_FAILURE_TODO_PREFIX = "Text not delivered:";
 
+/** An accepted WhatsApp with no receipt (reminder-sms-fallback). Not a failure: we don't know. */
+export const WHATSAPP_UNCONFIRMED_TODO_PREFIX = "Delivery not confirmed:";
+
 /** A second dead end inside this window adds nothing the open to-do doesn't say. */
 export const FOLLOW_UP_DEDUPE_HOURS = 12;
 
@@ -94,6 +98,7 @@ export function isStopReason(reason: FollowUpReason): boolean {
 function todoPrefixFor(reason: FollowUpReason): string {
   if (isStopReason(reason)) return STOP_TODO_PREFIX;
   if (reason === "sms_undelivered") return SMS_FAILURE_TODO_PREFIX;
+  if (reason === "whatsapp_unconfirmed") return WHATSAPP_UNCONFIRMED_TODO_PREFIX;
   return FOLLOW_UP_TODO_PREFIX;
 }
 
@@ -111,6 +116,7 @@ const WHAT_HAPPENED: Readonly<Record<FollowUpReason, string>> = {
   stopped_sms: "asked to stop our texts (Twilio refused to send)",
   // Never rendered through this table: followUpTodoText builds it from `detail`.
   sms_undelivered: "had a text that didn't arrive",
+  whatsapp_unconfirmed: "had a WhatsApp we can't confirm arrived",
 };
 
 /**
@@ -134,6 +140,10 @@ export function followUpTodoText(
   if (reason === "sms_undelivered") {
     const what = detail?.trim() || "text";
     return `${SMS_FAILURE_TODO_PREFIX} ${who}'s ${what} didn't arrive. Ring them, or check the number on their record, so they know about it.${ref ? ` (Ref ${ref})` : ""}`;
+  }
+  if (reason === "whatsapp_unconfirmed") {
+    const what = detail?.trim() || "message";
+    return `${WHATSAPP_UNCONFIRMED_TODO_PREFIX} ${who}'s ${what} may not have arrived on WhatsApp. We haven't texted them, in case it did. Check the chat, and ring them if it's still not showing as delivered.${ref ? ` (Ref ${ref})` : ""}`;
   }
   // A STOP is honoured for the channel it was sent on and never overridden
   // automatically (channelPolicy.ts). Say what is off, what carries on, and what

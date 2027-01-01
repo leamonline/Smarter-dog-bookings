@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — text fallback: only after a definite WhatsApp failure
+
+The hourly job that texts customers when a WhatsApp reminder, confirmation or cancellation fails no longer treats silence as failure. If WhatsApp accepted a message but has not confirmed it after six hours, staff get a to-do instead of the customer getting a possible second copy. Just before texting, the job checks the visit, the customer and earlier attempts again (#1660).
+
 ## Unreleased — booking app: deposit refund wording
 
 - The customer's deposit instructions and the WhatsApp message staff copy no longer call the £10 deposit non-refundable. Both now match the public Terms: at least 24 hours' notice gives a choice of a full refund or account credit, and with less notice the deposit is normally kept. How the app handles refunds has not changed (#1658, #1640).
