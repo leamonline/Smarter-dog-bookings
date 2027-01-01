@@ -10,6 +10,11 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(19);
 
+-- Customers cannot read these tables (20261224120000), so a check on what was
+-- saved, made while acting as a customer, reads through this instead.
+create function pg_temp.saved_bookings() returns setof public.bookings
+  language sql stable security definer as 'select * from public.bookings';
+
 \ir fixtures/ensure_local_vault_secrets.psql
 
 set local session_replication_role = replica;
@@ -91,7 +96,7 @@ select throws_ok(
   'a cancellation is refused once the Settings switch is off');
 
 select is(
-  (select status from public.bookings
+  (select status from pg_temp.saved_bookings()
     where id = '26100000-0000-4000-8000-000000000201'),
   'Booked',
   'the refused cancellation leaves the appointment untouched');
@@ -128,7 +133,7 @@ select lives_ok(
 
 select is(
   (select count(*)::integer
-     from public.bookings
+     from pg_temp.saved_bookings()
     where dog_id = '26100000-0000-4000-8000-000000000100'
       and booking_date = (date_trunc('week', current_date) + interval '70 days')::date
       and status = 'Booked'),
@@ -154,14 +159,14 @@ select throws_ok(
   'a reschedule is refused, with its own code, once its switch is off');
 
 select is(
-  (select booking_date || ' ' || status from public.bookings
+  (select booking_date || ' ' || status from pg_temp.saved_bookings()
     where id = '26100000-0000-4000-8000-000000000203'),
   (date_trunc('week', current_date) + interval '35 days')::date || ' Booked',
   'the refused reschedule leaves the original appointment in place');
 
 select is(
   (select count(*)::integer
-     from public.bookings
+     from pg_temp.saved_bookings()
     where dog_id = '26100000-0000-4000-8000-000000000100'
       and booking_date = (date_trunc('week', current_date) + interval '77 days')::date),
   0,
@@ -180,7 +185,7 @@ select lives_ok(
   'switching rescheduling off does not disable cancellation');
 
 select is(
-  (select status from public.bookings
+  (select status from pg_temp.saved_bookings()
     where id = '26100000-0000-4000-8000-000000000203'),
   'Cancelled',
   'that cancellation was written');
