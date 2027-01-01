@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — staff reply holds: database groundwork, switched off
+
+Adds the records and permissions for stopping a second reply when the first one's outcome is unclear. It is off, and no screen or sender uses it yet, so nothing changes for staff or customers (#1694).
+
 ## Unreleased — text fallback: only after a definite WhatsApp failure
 
 The hourly job that texts customers when a WhatsApp reminder, confirmation or cancellation fails no longer treats silence as failure. If WhatsApp accepted a message but has not confirmed it after six hours, staff get a to-do instead of the customer getting a possible second copy. Just before texting, the job checks the visit, the customer and earlier attempts again (#1660).

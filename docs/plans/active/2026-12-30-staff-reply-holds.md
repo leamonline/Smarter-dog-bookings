@@ -420,7 +420,7 @@ API contract, the generated reference and the operations runbook.
 
 **Rollout**
 
-- [ ] The #1660 order is agreed.
+- [x] The #1660 order is agreed. It went first and merged in #1699.
 - [ ] The local iOS work is reconciled.
 - [ ] The database, sender, website and iPhone changes are ready in that order.
 - [ ] The full route passes on staging.
@@ -433,7 +433,16 @@ evidence.
 
 ## Checkpoint
 
-- **Revision and ownership:** draft plan written against `2615f45`. No
-  implementation has started and no writer is assigned.
-- **Evidence:** source review and the synthetic handler test above.
-- **Next:** owner review, then agree the #1660 order. Tracked on #1694.
+- **Revision and ownership:** the database stage (step 3) is written on
+  `claude/1694-staff-reply-holds-db`, from `b3340ff`. #1660 is settled: it
+  merged first, in #1699.
+- **Evidence, 1 January 2027, local database only:** the full pgTAP suite and
+  the seven races in `scripts/verify-staff-reply-holds-concurrency.sh` pass.
+  Nothing has been applied to staging or production, and no sender, website or
+  iPhone code uses it. Gates stay open until their evidence covers the whole
+  route.
+- **Changed while building:** see
+  [choices made in the database stage](../../staff-reply-holds.md#choices-to-review).
+- **Next:** owner review of the commands and who may use them, before the
+  senders (step 4). Step 2, the SMS receipt proof, needs its own approval.
+  Tracked on #1694.
