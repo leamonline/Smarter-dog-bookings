@@ -81,7 +81,7 @@ function selected(rows: Row[], params: URLSearchParams): Row[] {
   let out = rows;
   for (const [column, expr] of params) {
     if (column === "or") {
-      const parts = expr.slice(1, -1).match(/[a-z_]+\.in\.\([^)]*\)/g) ?? [];
+      const parts = expr.slice(1, -1).match(/[a-z_]+\.[a-z]+\.(?:\([^)]*\)|[^,]*)/g) ?? [];
       out = out.filter((r) => parts.some((p) => matches(r, p.slice(0, p.indexOf(".")), p.slice(p.indexOf(".") + 1))));
     } else if (!RESERVED.has(column)) {
       out = out.filter((r) => matches(r, column, expr));
@@ -133,7 +133,10 @@ export function fakeFetch(w: World): typeof fetch {
       return Response.json(hit);
     }
     const copies = hit.map((r) => structuredClone(r));
-    return Response.json(wantsObject ? copies[0] ?? null : copies);
+    if (wantsObject && copies.length !== 1) {
+      return Response.json({ code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned" }, { status: 406 });
+    }
+    return Response.json(wantsObject ? copies[0] : copies);
   };
 }
 

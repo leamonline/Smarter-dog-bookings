@@ -226,7 +226,7 @@ export async function handleSmsFallback(req: Request): Promise<Response> {
     const outOfDate = new Set(logged.filter((r) => !r.booking_id).map(wording));
     const candidates = logged.filter((r) => !outOfDate.has(wording(r)));
     if (candidates.length === 0) {
-      return json({ checked: (rows ?? []).length, sms_sent: 0 });
+      return json({ checked: (rows ?? []).length, sms_sent: 0, staff_told: 0 });
     }
 
     // 2. Sort them by what the evidence says. A failed read stops the run.
