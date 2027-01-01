@@ -30,7 +30,7 @@ export function createCustomerSession() {
       const bearer = headers.get("authorization");
       const rules = path === "rpc/current_customer_booking_rules";
       const filter = url.searchParams.get("human_id");
-      const wrongOwner = (rules || path === "dogs") && (!owner || (filter && filter !== `eq.${owner}`));
+      const wrongOwner = (rules || path === "customer_dogs") && (!owner || (filter && filter !== `eq.${owner}`));
       if (!valid() || bearer !== `Bearer ${token}` || wrongOwner) {
         if (token && (!valid() || !bearer || bearer === `Bearer ${headers.get("apikey")}`)) {
           guard.onExpired?.();
@@ -40,7 +40,7 @@ export function createCustomerSession() {
 
       // Bound the two reads, preserving cancellation by the caller. Never
       // replay writes. A late rejection of an old token cannot end a new session.
-      if (rules || (path === "dogs" && init?.method === "GET")) {
+      if (rules || (path === "customer_dogs" && init?.method === "GET")) {
         const timeout = AbortSignal.timeout?.(15000);
         const signal = timeout && init?.signal
           ? AbortSignal.any?.([init.signal, timeout]) ?? init.signal

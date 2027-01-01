@@ -51,7 +51,7 @@ interface UserClientLike {
   auth: {
     getUser(): Promise<{ data: { user: { id: string } | null } | null; error: unknown }>;
   };
-  from(table: "bookings"): {
+  from(table: "customer_bookings"): {
     select(columns: string): {
       eq(column: "id", value: string): {
         maybeSingle(): Promise<{ data: { id?: string } | null; error: { message: string } | null }>;
@@ -128,8 +128,9 @@ export function createSquareDepositChargeHandler(deps: ChargeDeps = defaultDeps)
     const { data: userRes, error: userErr } = await userClient.auth.getUser();
     if (userErr || !userRes?.user) return json(req, { ok: false, reason: "invalid token" }, 401);
 
+    // The customer's own view of their bookings. Anyone else, staff included, finds nothing.
     const { data: booking, error: bookingErr } = await userClient
-      .from("bookings")
+      .from("customer_bookings")
       .select("id")
       .eq("id", input.value.bookingId)
       .maybeSingle();

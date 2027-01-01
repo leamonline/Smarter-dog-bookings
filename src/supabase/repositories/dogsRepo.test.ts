@@ -101,6 +101,15 @@ describe("getDogPhotoPath", () => {
     expect(q.eq).toHaveBeenCalledWith("id", DOG);
   });
 
+  it("reads the table for staff and the customer-safe view for a customer", async () => {
+    const staff = client({ data: { photo_path: null }, error: null });
+    await getDogPhotoPath(staff.client, DOG);
+    expect(staff.client.from).toHaveBeenCalledWith("dogs");
+    const customer = client({ data: { photo_path: null }, error: null });
+    await getDogPhotoPath(customer.client, DOG, "customer_dogs");
+    expect(customer.client.from).toHaveBeenCalledWith("customer_dogs");
+  });
+
   it("answers null for a dog with no photo", async () => {
     const { client: c } = client({ data: { photo_path: null }, error: null });
     expect(await getDogPhotoPath(c, DOG)).toEqual({ photoPath: null, error: null });
@@ -135,6 +144,9 @@ describe("listForHuman", () => {
     const client = { from: vi.fn(() => q) } as unknown as SupabaseClient;
 
     const { dogs, error } = await listForHuman(client, { humanId: HUMAN });
+    expect(client.from).toHaveBeenLastCalledWith("dogs");
+    await listForHuman(client, { humanId: HUMAN, source: "customer_dogs" });
+    expect(client.from).toHaveBeenLastCalledWith("customer_dogs");
 
     expect(error).toBeNull();
     expect(dogs).toEqual([

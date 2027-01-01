@@ -17,8 +17,8 @@ export interface CustomerProfileGateResult {
  * the portal: a first name, a surname, an address, and a recorded agreement
  * to Smarter Dog's policies.
  *
- * Reads the customer's OWN humans row (RLS policy customer_select_own_human
- * allows this) rather than trusting the login RPC's snapshot, so the gate is
+ * Reads the customer's OWN record (the customer_profile view)
+ * rather than trusting the login RPC's snapshot, so the gate is
  * driven by the live source of truth. The matching server-side check lives in
  * create_customer_booking_group(), so booking can't be done with an
  * incomplete profile even via a direct API call.
@@ -53,7 +53,7 @@ export function useCustomerProfileGate(
     setLoading(true);
     try {
       const { data, error } = await supabase
-        .from("humans")
+        .from("customer_profile")
         .select("name, surname, address, policies_accepted_at")
         .eq("id", humanId)
         .single();

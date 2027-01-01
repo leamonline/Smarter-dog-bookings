@@ -122,7 +122,7 @@ async function setupClient(state: MockState) {
     if (url.includes("/rpc/get_slot_occupancy")) return Response.json(state.occupancy);
     if (url.includes("/rpc/get_blocked_seats")) return Response.json(state.blocked);
     if (url.includes("/rpc/get_immediate_slots")) return Response.json(state.immediate);
-    if (url.includes("/rest/v1/bookings")) return Response.json(state.bookings, { status: state.bookingsStatus ?? 200 });
+    if (url.includes("/rest/v1/customer_bookings")) return Response.json(state.bookings, { status: state.bookingsStatus ?? 200 });
     if (url.includes("/rpc/mcp_prepare_booking_action")) {
       state.prepareCalls += 1;
       if (state.permissionLevel !== "write") {
@@ -532,7 +532,7 @@ function savedBooking(overrides: Record<string, unknown> = {}) {
     deposit_amount: null,
     deposit_reference: "SDG-AB23",
     deposit_due_by: "2099-05-31T18:30:00+00:00",
-    dogs: { name: "Bella" },
+    dog_name: "Bella",
     ...overrides,
   };
 }
@@ -580,12 +580,12 @@ it("states the saved deposit and its UK deadline after booking, using £10 when 
     depositNotice: expect.stringContaining("£10 deposit"),
   });
   // Only the rows just booked are read.
-  const read = request.mock.calls.map(([input]) => String(input)).find((u) => u.includes("/rest/v1/bookings"));
+  const read = request.mock.calls.map(([input]) => String(input)).find((u) => u.includes("/rest/v1/customer_bookings"));
   expect(read).toContain(`id=in.(${BOOKING_1})`);
 });
 
 it("adds up saved deposits for a multi-dog booking and leaves out a paid one", async () => {
-  const second = savedBooking({ id: BOOKING_2, dogs: { name: "Otto" }, deposit_amount: 12.5 });
+  const second = savedBooking({ id: BOOKING_2, dog_name: "Otto", deposit_amount: 12.5 });
   const state = makeDefaultState({ bookings: [savedBooking(), second] });
   const { client } = await setupClient(state);
   const both = await client.callTool({ name: "confirm_booking", arguments: confirmArgs });

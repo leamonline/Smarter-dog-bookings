@@ -308,6 +308,10 @@ dive: [docs/capacity-engine.md](docs/capacity-engine.md).
 - **Customers cannot raw-INSERT bookings.** The only customer write path is the
   `create_customer_booking_group` RPC (SECURITY DEFINER; validates ownership + takes authoritative size
   from `dogs.size`). Staff INSERT directly via RLS. Don't re-add a customer INSERT policy.
+- **Customers read views, not tables.** Anything acting as a customer (the portal, the iPhone customer
+  screens, the ChatGPT connector, `square-deposit-charge`) reads `customer_profile`, `customer_dogs` and
+  `customer_bookings`, not `humans`, `dogs` or `bookings`. The views hold only columns meant for customers;
+  pgTAP 302 pins their column lists.
 - **Every non-staff booking insert passes three `BEFORE INSERT` gates on `bookings`** — calendar
   (`enforce_booking_calendar`), capacity (`validate_booking_capacity`), and pregnancy
   (`enforce_dog_not_pregnant`) — each bypassing on `is_staff()`. All raise **P0001**, and since

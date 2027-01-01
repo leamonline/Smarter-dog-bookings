@@ -81,7 +81,7 @@ interface SavedDepositRow {
   deposit_amount: number | null;
   deposit_reference: string | null;
   deposit_due_by: string | null;
-  dogs: { name: string | null } | null;
+  dog_name: string | null;
 }
 
 const widgetMeta = {
@@ -174,7 +174,7 @@ function savedDepositNotice(bookingIds: string[], rows: SavedDepositRow[] | null
         depositAmount: row.deposit_amount,
         depositReference: row.deposit_reference,
         depositDueBy: row.deposit_due_by,
-        dog: row.dogs ? { name: row.dogs.name ?? "" } : null,
+        dog: row.dog_name == null ? null : { name: row.dog_name },
       })))
     : null;
   if (!deposits) {
@@ -326,7 +326,7 @@ export function registerCustomerAuthenticatedTools(
       api.callRpc<Array<{ setting_date: string; slot: string }>>("get_immediate_slots", {}),
       excludeBookingIds.size > 0
         ? api.selectTable<BookingRow[]>(
-            `bookings?select=id,dog_id,group_id,booking_date,slot,service,size,status,addons,payment&booking_date=eq.${encodeURIComponent(date)}`,
+            `customer_bookings?select=id,dog_id,group_id,booking_date,slot,service,size,status,addons,payment&booking_date=eq.${encodeURIComponent(date)}`,
           )
         : Promise.resolve<BookingRow[]>([]),
     ]);
@@ -634,7 +634,7 @@ export function registerCustomerAuthenticatedTools(
         const today = londonTodayIso();
         const dogNameById = new Map(ctx.dogs.map((d) => [d.id, d.name]));
         const rows = await api.selectTable<BookingRow[]>(
-          `bookings?select=id,dog_id,group_id,booking_date,slot,service,size,status,addons,payment&booking_date=gte.${today}&order=booking_date.asc,slot.asc`,
+          `customer_bookings?select=id,dog_id,group_id,booking_date,slot,service,size,status,addons,payment&booking_date=gte.${today}&order=booking_date.asc,slot.asc`,
         );
 
         const activeRows = (rows ?? []).filter((r) => isActiveBooking(r.status));
@@ -879,7 +879,7 @@ export function registerCustomerAuthenticatedTools(
         let saved: SavedDepositRow[] | null = null;
         try {
           saved = await api.selectTable<SavedDepositRow[]>(
-            "bookings?select=id,status,payment,deposit_required,deposit_received_at,deposit_amount,deposit_reference,deposit_due_by,dogs(name)" +
+            "customer_bookings?select=id,status,payment,deposit_required,deposit_received_at,deposit_amount,deposit_reference,deposit_due_by,dog_name" +
               `&id=in.(${receipt.booking_ids.join(",")})`,
           );
         } catch {
@@ -933,7 +933,7 @@ export function registerCustomerAuthenticatedTools(
           });
         }
         const ownRows = await api.selectTable<BookingRow[]>(
-          `bookings?select=id,dog_id,group_id,booking_date,slot,service,size,status,addons,payment`,
+          `customer_bookings?select=id,dog_id,group_id,booking_date,slot,service,size,status,addons,payment`,
         );
         const target = ownRows.find((r) => r.id === booking_id && isActiveBooking(r.status));
         if (!target) {
@@ -1111,7 +1111,7 @@ export function registerCustomerAuthenticatedTools(
           });
         }
         const ownRows = await api.selectTable<BookingRow[]>(
-          `bookings?select=id,dog_id,group_id,booking_date,slot,service,size,status,addons,payment`,
+          `customer_bookings?select=id,dog_id,group_id,booking_date,slot,service,size,status,addons,payment`,
         );
         const target = ownRows.find((r) => r.id === booking_id && isActiveBooking(r.status));
         if (!target) {

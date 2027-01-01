@@ -65,8 +65,8 @@ const wizardData = {
   getBookingRules(humanId: string) {
     return getBookingRules(requireClient(), humanId);
   },
-  listDogs(input: Parameters<typeof listForHuman>[1]) {
-    return listForHuman(requireClient(), input);
+  listDogs(input: Omit<Parameters<typeof listForHuman>[1], "source">) {
+    return listForHuman(requireClient(), { ...input, source: "customer_dogs" });
   },
   /** Fire-and-forget telemetry; callers swallow the returned promise's rejection. */
   logDenial(input: Parameters<typeof logBookingDenial>[1]) {

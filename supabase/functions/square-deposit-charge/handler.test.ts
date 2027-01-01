@@ -80,10 +80,12 @@ function recordingDeps(square: SquareResult): { deps: ChargeDeps; row: () => Row
       auth: {
         getUser: () => Promise.resolve({ data: { user: { id: CUSTOMER } }, error: null }),
       },
-      from: () => ({
+      // Answers only for the customer-safe view, as the customer's own session would.
+      from: (view: string) => ({
         select: () => ({
           eq: () => ({
-            maybeSingle: () => Promise.resolve({ data: { id: BOOKING }, error: null }),
+            maybeSingle: () =>
+              Promise.resolve({ data: view === "customer_bookings" ? { id: BOOKING } : null, error: null }),
           }),
         }),
       }),

@@ -296,7 +296,9 @@ describe("customer dashboard reads", () => {
     deposit_reference: "SDG-7K3M",
     deposit_due_by: "2099-06-14T09:00:00Z",
     paid_amount: 46,
-    dogs: { name: "Alfie", breed: "Boston Terrier", size: "small" },
+    dog_name: "Alfie",
+    dog_breed: "Boston Terrier",
+    dog_size: "small",
   };
 
   // Thenable chainable builder standing in for the PostgREST query object.
@@ -319,9 +321,10 @@ describe("customer dashboard reads", () => {
   }
 
   it("checks a complete day owned by the customer and rejects truncated results", async () => {
-    const { client, calls } = fakeQueryClient({ data: [dbRow], error: null, count: 1 });
+    const { client, calls, from } = fakeQueryClient({ data: [dbRow], error: null, count: 1 });
     expect(await listRecoveryDay(client, "owner", dbRow.booking_date)).toEqual([dbRow]);
-    expect(calls.eq).toEqual([["dogs.human_id", "owner"], ["booking_date", dbRow.booking_date]]);
+    expect(from).toHaveBeenCalledWith("customer_bookings");
+    expect(calls.eq).toEqual([["human_id", "owner"], ["booking_date", dbRow.booking_date]]);
     const partial = fakeQueryClient({ data: [dbRow], error: null, count: 2 });
     await expect(listRecoveryDay(partial.client, "owner", dbRow.booking_date)).rejects.toThrow();
   });
@@ -329,11 +332,11 @@ describe("customer dashboard reads", () => {
   it("reads identity, names and settlement for every saved ID under the customer client", async () => {
     const { client, calls, from } = fakeQueryClient({ data: [dbRow], error: null });
     const { rows } = await listDepositStamps(client, [TARGET, SIBLING]);
-    expect(from).toHaveBeenCalledWith("bookings");
+    expect(from).toHaveBeenCalledWith("customer_bookings");
     expect(calls.in).toEqual([["id", [TARGET, SIBLING]]]);
     const columns = String(calls.select[0][0]).split(", ");
     expect(columns).toEqual(expect.arrayContaining([
-      "id", "dog_id", "dogs(name)", "group_id", "booking_date", "slot", "status", "payment",
+      "id", "dog_id", "dog_name", "group_id", "booking_date", "slot", "status", "payment",
       "deposit_received_at", "deposit_required", "deposit_amount", "deposit_reference", "deposit_due_by",
     ]));
     expect(rows).toEqual([{
@@ -391,6 +394,19 @@ describe("customer dashboard reads", () => {
 
     expect(String(calls.select[0][0])).toMatch(/\bpaid_amount\b/);
     expect(bookings[0].paidAmount).toBeNull();
+  });
+
+  it("reads the customer view, never the bookings table", async () => {
+    const page = { dogIds: [DOG], beforeDate: "2099-01-01" };
+    for (const read of [
+      (c: SupabaseClient) => listCustomerBookings(c, { dogIds: [DOG], sinceDate: "2099-01-01" }),
+      (c: SupabaseClient) => listOlderCustomerBookings(c, { ...page, limit: 20 }),
+      (c: SupabaseClient) => hasCustomerBookingsBefore(c, page),
+    ]) {
+      const { client, from } = fakeQueryClient({ data: [], error: null, count: 0 });
+      await read(client);
+      expect(from.mock.calls).toEqual([["customer_bookings"]]);
+    }
   });
 
   it("returns empty without querying when the customer has no dogs", async () => {

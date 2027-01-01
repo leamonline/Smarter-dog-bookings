@@ -108,7 +108,7 @@ export function useCustomerDogPhoto() {
       await deleteObject(path, "refused upload");
       return { photoPath: null, error: setError };
     }
-    const current = await getDogPhotoPath(client, dogId).catch((error: unknown) => ({
+    const current = await getDogPhotoPath(client, dogId, "customer_dogs").catch((error: unknown) => ({
       photoPath: null,
       error: error instanceof Error ? error : new Error(String(error)),
     }));

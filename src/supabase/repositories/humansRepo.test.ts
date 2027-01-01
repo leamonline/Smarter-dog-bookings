@@ -32,13 +32,10 @@ describe("mergeHumanSearchHits", () => {
 describe("getBookingRules", () => {
   const mockClient = (result: { data: unknown; error: unknown }) =>
     ({
-      from: () => ({
-        select: () => ({
-          eq: () => ({
-            maybeSingle: async () => result,
-          }),
-        }),
-      }),
+      from: (view: string) => {
+        expect(view).toBe("customer_profile");
+        return { select: () => ({ eq: () => ({ maybeSingle: async () => result }) }) };
+      },
     }) as never;
 
   it("maps snake_case rules and defaults empties", async () => {
