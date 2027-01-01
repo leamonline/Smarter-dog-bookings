@@ -94,6 +94,7 @@ import {
   notificationLogPatchForStatus,
   shouldAdvanceWhatsAppStatus,
 } from "../_shared/deliveryStatus.ts";
+import { type HoldDb, recordReplyReceipt } from "../_shared/staffReplyHold.ts";
 import { chaseFailedCollectionNotice } from "../_shared/collectionFallback.ts";
 import { emergencyStatusAction } from "../_shared/emergencyRebookingDelivery.ts";
 import { raiseFollowUpTodo } from "../_shared/staffFollowUp.ts";
@@ -191,6 +192,8 @@ interface MetaStatus {
   status?: "sent" | "delivered" | "read" | "failed";
   timestamp?: string;
   errors?: Array<{ code?: number; title?: string; message?: string; error_data?: { details?: string } }>;
+  /** Our own reference, returned by Meta. Only staff replies and AI drafts set one. */
+  biz_opaque_callback_data?: string;
 }
 
 interface MetaChangeValue {
@@ -2595,6 +2598,17 @@ async function sendCollectionFallbackSms(
 
 async function handleStatus(supabase: SupabaseClient, status: MetaStatus) {
   if (!status.id || !status.status) return;
+
+  // Staff reply holds (#1694). First, because the steps below stop early for a
+  // receipt that arrives out of order. Losing one leaves the hold in place.
+  if (status.biz_opaque_callback_data) {
+    await recordReplyReceipt(supabase as unknown as HoldDb, {
+      channel: "whatsapp",
+      providerId: status.id,
+      status: status.status,
+      reference: status.biz_opaque_callback_data,
+    });
+  }
 
   const { data: currentRow } = await supabase
     .from("whatsapp_messages")

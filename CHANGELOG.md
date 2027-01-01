@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased — staff reply holds: database groundwork, switched off
+## Unreleased — staff reply holds: database and senders, switched off
 
-Adds the records and permissions for stopping a second reply when the first one's outcome is unclear. It is off, and no screen or sender uses it yet, so nothing changes for staff or customers (#1694).
+- `whatsapp-send` and `sms-send` now ask the database before sending a reply staff typed or an AI draft, and report what happened. WhatsApp and text delivery receipts are matched to the reply they belong to. While holds are off, staff and customers see no change, except that a reply is refused if the database cannot be asked (#1694).
+- Adds the records and permissions for stopping a second reply when the first one's outcome is unclear. No screen uses it yet (#1694).
 
 ## Unreleased — customer screens read dedicated customer views
 

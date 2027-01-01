@@ -33,6 +33,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isValidTwilioSignature } from "../_shared/twilioSignature.ts";
 import { applySmsStatus } from "../_shared/smsDelivery.ts";
+import { type HoldDb, recordReplyReceipt } from "../_shared/staffReplyHold.ts";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -91,6 +92,11 @@ export async function handleTwilioStatus(req: Request, deps: TwilioStatusDeps = 
       errorCode: params.ErrorCode || null,
       to: params.To || null,
     });
+    // Staff reply holds (#1694). Answering 500 makes Twilio send the receipt
+    // again, and both steps are safe to repeat.
+    if (!await recordReplyReceipt(client as HoldDb, { channel: "sms", providerId: sid, status })) {
+      throw new Error("the staff reply hold could not be updated");
+    }
     console.log(`twilio-status: ${sid} ${status} -> ${result.outcome} (matched=${result.matched})`);
     return json({ ok: true, ...result });
   } catch (err) {

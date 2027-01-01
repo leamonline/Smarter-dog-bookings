@@ -8,6 +8,7 @@
 // Whenever a case promises "not sent" it also asserts ZERO provider calls, and
 // whenever the message went it asserts exactly ONE: nothing here may retry.
 import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { fakeHolds, type HoldOptions } from "../../_shared/testSupport/fakeHolds.ts";
 
 for (const [key, value] of Object.entries({
   SUPABASE_URL: "http://supabase.test",
@@ -42,6 +43,7 @@ interface Scenario {
   conversationUpdateFails?: boolean;
   /** Creating a conversation fails. */
   conversationCreateFails?: boolean;
+  holds?: HoldOptions;
   /** Reads of whatsapp_drafts fail once the message has gone. */
   supersedeFails?: boolean;
   handler?: typeof handleSendRequest;
@@ -108,6 +110,7 @@ async function run(scenario: Scenario) {
   const conversationsTable = conversations.map((r) => ({ ...r }));
   const draftsTable = drafts.map((r) => ({ ...r }));
   const messagesTable: Row[] = [];
+  const holds = fakeHolds(scenario.holds);
   const metaCalls: unknown[] = [];
 
   const oldFetch = globalThis.fetch;
@@ -137,6 +140,8 @@ async function run(scenario: Scenario) {
     }
     if (url.pathname === "/auth/v1/user") return reply({ id: "staff-user-1", aud: "authenticated", role: "authenticated" });
     if (url.pathname === "/rest/v1/rpc/is_staff") return reply(true);
+    const held = holds.http(url.pathname, parsed);
+    if (held) return held;
     if (url.pathname === "/rest/v1/humans") return reply(filtered(humans, p));
     if (url.pathname === "/rest/v1/whatsapp_booking_actions") return reply([]);
     if (url.pathname === "/rest/v1/whatsapp_drafts") {
@@ -198,6 +203,7 @@ async function run(scenario: Scenario) {
       messagesTable,
       conversationsTable,
       draftsTable,
+      holds,
     };
   } finally {
     globalThis.fetch = oldFetch;
@@ -429,4 +435,157 @@ Deno.test("internal-only modes are observed too, and still send", async () => {
   assertEquals(r.json.ok, true);
   assert(warningsOf(r).includes("conversation_phone_mismatch"));
   assertEquals(r.metaCalls.length, 1);
+});
+
+// ── Staff reply holds (#1694) ───────────────────────────────────────
+
+const ON: HoldOptions = { on: true };
+const APPROVE = { mode: "draft", draft_id: "d-1" };
+const REQUEST_ID = "7b0e5c1e-6b1f-4f5e-9d55-0a3f1f3c2d11";
+
+Deno.test("holds off: nothing is recorded and Meta gets today's request", async () => {
+  const r = await run({ body: MANUAL });
+  assertEquals(r.json.ok, true);
+  assertEquals(r.holds.attempts, []);
+  assertEquals(r.holds.calls, ["claim_staff_reply"]);
+  assertEquals("biz_opaque_callback_data" in (r.metaCalls[0] as Row), false);
+});
+
+Deno.test("a typed reply that Meta accepts closes its hold as sent, and carries our reference", async () => {
+  const r = await run({ body: { ...MANUAL, request_id: REQUEST_ID, freshness_token: "seen" }, holds: ON });
+  assertEquals(r.json.ok, true);
+  assertEquals(r.json.warnings, []);
+  const [a] = r.holds.attempts;
+  assertEquals([a.channel, a.kind, a.conversationId, a.staffUserId, a.requestId], ["whatsapp", "typed", "conv-1", "staff-user-1", REQUEST_ID]);
+  assertEquals([a.sender, a.closedAs, a.providerId], ["finished", "sent", "wamid.1"]);
+  assertEquals((r.metaCalls[0] as Row).biz_opaque_callback_data, a.id);
+});
+
+for (const meta of ["network", "server_error", "non_json", "no_id"] as const) {
+  Deno.test(`an unclear answer (${meta}) leaves the hold open, and the next reply is refused`, async () => {
+    const first = await run({ body: MANUAL, meta, holds: ON });
+    assertEquals(first.json.outcome, "unknown");
+    assertEquals([first.holds.attempts[0].sender, first.holds.attempts[0].closedAs], ["finished", null]);
+
+    const second = await run({ body: { ...MANUAL, text: "Did you get that?" }, holds: { on: true, attempts: first.holds.attempts } });
+    assertEquals(second.status, 409);
+    assertEquals([second.json.outcome, second.json.code], ["not_sent", "reply_held"]);
+    assertEquals(second.metaCalls.length, 0);
+    assertEquals(second.messagesTable.length, 0);
+  });
+}
+
+Deno.test("a clear refusal closes the hold, so staff can try again", async () => {
+  const r = await run({ body: MANUAL, meta: "reject", holds: ON });
+  assertEquals(r.json.code, "provider_rejected");
+  assertEquals(r.holds.attempts[0].closedAs, "not_sent");
+});
+
+Deno.test("missing Meta credentials close the hold: nothing was sent", async () => {
+  const r = await run({ body: MANUAL, handler: handleSendNoCreds, holds: ON });
+  assertEquals(r.json.code, "provider_not_configured");
+  assertEquals(r.holds.attempts[0].closedAs, "not_sent");
+});
+
+for (const staff of [true, false]) {
+  Deno.test(`a held draft is not sent and stays pending (${staff ? "approved by staff" : "automatic"})`, async () => {
+    const first = await run({ body: MANUAL, meta: "network", holds: ON });
+    const r = await run({ body: APPROVE, staff, drafts: [DRAFT()], holds: { on: true, attempts: first.holds.attempts } });
+    assertEquals(r.json.code, "reply_held");
+    assertEquals(r.metaCalls.length, 0);
+    assertEquals(r.draftsTable[0].state, "pending");
+    assertEquals(r.draftsTable[0].decided_at, null);
+  });
+}
+
+Deno.test("an automatic draft is recorded with no staff member", async () => {
+  const r = await run({ body: APPROVE, staff: false, drafts: [DRAFT()], holds: ON });
+  assertEquals(r.json.ok, true);
+  const [a] = r.holds.attempts;
+  assertEquals([a.kind, a.draftId, a.staffUserId, a.closedAs], ["draft", "d-1", null, "sent"]);
+});
+
+Deno.test("a draft someone else decides first gives its hold back", async () => {
+  const r = await run({ body: APPROVE, drafts: [DRAFT({ state: "approved" })], holds: ON });
+  assertEquals(r.metaCalls.length, 0);
+  assertEquals(r.holds.attempts.filter((a) => a.closedAs === null), []);
+});
+
+Deno.test("Stop pressed before permission: nothing is sent, and a draft goes back to pending", async () => {
+  const typed = await run({ body: MANUAL, holds: { on: true, stoppedByStaff: true } });
+  assertEquals([typed.status, typed.json.code, typed.metaCalls.length], [409, "reply_stopped", 0]);
+  const draft = await run({ body: APPROVE, drafts: [DRAFT()], holds: { on: true, stoppedByStaff: true } });
+  assertEquals([draft.json.code, draft.metaCalls.length, draft.draftsTable[0].state], ["reply_stopped", 0, "pending"]);
+});
+
+Deno.test("a claim the database cannot answer: nothing is sent, and the draft stays pending", async () => {
+  const r = await run({ body: APPROVE, drafts: [DRAFT()], holds: { on: true, faults: { claim_staff_reply: "error" } } });
+  assertEquals([r.status, r.json.outcome, r.json.code], [503, "not_sent", "reply_hold_check_failed"]);
+  assertEquals(r.metaCalls.length, 0);
+  assertEquals(r.draftsTable[0].state, "pending");
+});
+
+for (const fault of ["error", "lost"] as const) {
+  Deno.test(`permission with no answer (${fault}): nothing is sent and the customer is not left held`, async () => {
+    const r = await run({ body: MANUAL, holds: { on: true, faults: { take_staff_reply_permission: fault } } });
+    assertEquals([r.json.outcome, r.json.code], ["not_sent", "reply_hold_check_failed"]);
+    assertEquals(r.metaCalls.length, 0);
+    assertEquals(r.holds.attempts[0].closedAs, "not_sent");
+  });
+}
+
+Deno.test("sent, but the hold could not be closed: still a success, with a warning and one send", async () => {
+  const r = await run({ body: MANUAL, holds: { on: true, faults: { settle_staff_reply: "error" } } });
+  assertEquals(r.json.ok, true);
+  assertEquals(r.json.warnings, ["hold_not_released"]);
+  assertEquals(r.metaCalls.length, 1);
+  assertEquals(r.messagesTable.length, 1);
+});
+
+Deno.test("a repeated request ID never sends again, and says what happened the first time", async () => {
+  const body = { ...MANUAL, request_id: REQUEST_ID };
+  const sent = await run({ body, holds: ON });
+  const again = await run({ body, holds: { on: true, attempts: sent.holds.attempts } });
+  assertEquals([again.status, again.json.ok, again.json.code, again.metaCalls.length], [200, true, "reply_already_handled", 0]);
+
+  const unclear = await run({ body, meta: "network", holds: ON });
+  const retry = await run({ body, holds: { on: true, attempts: unclear.holds.attempts } });
+  assertEquals([retry.json.ok, retry.json.outcome, retry.metaCalls.length], [false, "unknown", 0]);
+
+  const refused = await run({ body, meta: "reject", holds: ON });
+  const after = await run({ body, holds: { on: true, attempts: refused.holds.attempts } });
+  assertEquals([after.json.ok, after.json.outcome, after.metaCalls.length], [false, "not_sent", 0]);
+});
+
+for (const [state, status, code] of [
+  ["changed", 409, "conversation_changed"],
+  ["upgrade_required", 409, "app_out_of_date"],
+  ["request_mismatch", 409, "request_mismatch"],
+  ["not_found", 404, "customer_not_found"],
+  ["something_new", 503, "reply_hold_check_failed"],
+] as const) {
+  Deno.test(`the claim answers ${state}: nothing is sent, and staff get a full sentence`, async () => {
+    const r = await run({ body: MANUAL, holds: { on: true, claimState: state } });
+    assertEquals([r.status, r.json.outcome, r.json.code], [status, "not_sent", code]);
+    assert(String(r.json.error).endsWith("."));
+    assertEquals(r.metaCalls.length, 0);
+  });
+}
+
+Deno.test("a malformed request ID is refused before anything is claimed", async () => {
+  const r = await run({ body: { ...MANUAL, request_id: "abc" }, holds: ON });
+  assertEquals([r.status, r.json.code, r.metaCalls.length], [400, "bad_request_id", 0]);
+  assertEquals(r.holds.calls, []);
+});
+
+Deno.test("templates and automatic notices still go while a customer is held", async () => {
+  const first = await run({ body: MANUAL, meta: "network", holds: ON });
+  const holds = { on: true, attempts: first.holds.attempts };
+  const template = await run({ body: TEMPLATE, holds });
+  const notice = await run({ body: MANUAL, staff: false, holds });
+  for (const r of [template, notice]) {
+    assertEquals(r.json.ok, true);
+    assertEquals(r.metaCalls.length, 1);
+    assertEquals(r.holds.calls, []);
+  }
 });

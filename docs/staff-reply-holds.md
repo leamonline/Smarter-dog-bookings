@@ -5,13 +5,15 @@ that customer another one until the outcome is known. It covers typed replies
 and AI drafts on WhatsApp, SMS and in-app messages, on every device. Reminders,
 notices and templates are never held.
 
-**Status:** database only and switched off. No sender, website or iPhone code
-uses it yet. Plan: [staff reply holds](plans/active/2026-12-30-staff-reply-holds.md),
+**Status:** database and senders written, switched off. No website or iPhone
+code uses it yet. Plan: [staff reply holds](plans/active/2026-12-30-staff-reply-holds.md),
 tracked on #1694.
 
 Code: `supabase/migrations/20270101213000_staff_reply_holds.sql`. Tests:
 `supabase/tests/302_staff_reply_holds.test.sql` and
-`scripts/verify-staff-reply-holds-concurrency.sh`.
+`scripts/verify-staff-reply-holds-concurrency.sh`. Senders:
+`supabase/functions/_shared/staffReplyHold.ts`, used by `whatsapp-send`,
+`sms-send`, `whatsapp-agent` and `twilio-status`.
 
 ## How a reply goes out
 
@@ -21,6 +23,31 @@ Code: `supabase/migrations/20270101213000_staff_reply_holds.sql`. Tests:
    sender takes permission. It can be taken once. Staff can press Stop until
    then. A sender that has been paused for a minute is refused.
 3. **Result.** A clear yes or no closes the hold. Anything else leaves it open.
+
+## What the senders do
+
+Only a reply typed by signed-in staff (`manual` mode) and an AI draft are
+claimed. An automatic sender that uses `manual` mode, such as a booking
+acknowledgement, is a notice and is not held.
+
+- **If the database cannot be asked, nothing is sent.** This is also true while
+  holds are off, because the sender cannot know that they are off.
+- **A held or stopped draft stays pending**, so it can be approved later.
+- **A first text to a new number** creates its thread before sending, so there
+  is something to hold. This happens only while holds are on.
+- **WhatsApp receipts** carry our reference, so they match even when Meta's
+  answer was lost. **SMS receipts match by Twilio's message ID only.** A text
+  whose answer was lost has no ID, so it needs the owner exit.
+- A WhatsApp receipt that cannot be saved is not retried, which leaves the hold
+  in place. An SMS one answers 500, and Twilio retries it if
+  `TWILIO_STATUS_CALLBACK_URL` is set up to (see `twilio-status/handler.ts`).
+
+Clients may send `request_id` (a UUID, one per reply) and `freshness_token`
+(from `get_staff_reply_token`). The answers are in
+[send outcomes](send-outcomes.md#staff-reply-holds).
+
+**Release order:** apply the migration before deploying these senders. Without
+it, every typed reply and AI draft is refused.
 
 ## Who can do what
 
@@ -73,5 +100,5 @@ The plan did not spell these out. The owner reviewed and accepted all of them on
 An operator sets `smarter_dog_private.staff_reply_hold_settings.enabled_at`. That
 time also starts the seven days in which older website versions still work.
 Setting it back to null stops new holds and keeps the records. Do not switch it
-on until the senders and the website use these commands, and never without the
+on until the website uses these commands, and never without the
 owner's approval.

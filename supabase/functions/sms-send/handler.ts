@@ -54,6 +54,7 @@ import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
 import { isRecipientUnsubscribed, isSmsOptedOutOnNumber, recordSmsStop } from "../_shared/smsStop.ts";
 import { ProviderNotConfiguredError, UNKNOWN_OUTCOME_TEXT } from "../_shared/sendOutcome.ts";
 import { type IdentityDb, observeSendIdentity } from "../_shared/sendIdentity.ts";
+import { claimStaffReply, HOLD_CHECK_FAILED, type HoldDb, HOLDS_OFF, type Refusal, type ReplyHold } from "../_shared/staffReplyHold.ts";
 import { createLogger, type Logger, resolveRequestId } from "../_shared/log.ts";
 import {
   EMERGENCY_ATTEMPT_INACTIVE,
@@ -101,6 +102,9 @@ interface ManualMode {
   text: string;
   conversation_id?: string;
   human_id?: string | null;
+  /** See docs/staff-reply-holds.md. */
+  request_id?: string;
+  freshness_token?: string;
 }
 
 interface TemplateMode {
@@ -247,12 +251,56 @@ function unknownOutcome(req: Request): Response {
   }, 502);
 }
 
+/**
+ * Claim a typed text. The hold belongs to the thread's customer, or to the
+ * customer named in the request when the thread has none. A new number has
+ * neither, so its thread is created first, and only when holds are on.
+ */
+async function claimTypedText(
+  supabase: SupabaseClient,
+  body: ManualMode,
+  phoneE164: string,
+  staffUserId: string,
+): Promise<{ hold: ReplyHold } | { refusal: Refusal }> {
+  const threads = supabase.from("whatsapp_conversations").select("id, human_id");
+  const { data: thread, error } = await (body.conversation_id
+    ? threads.eq("id", body.conversation_id)
+    : threads.eq("phone_e164", phoneE164).eq("channel", "sms")).maybeSingle();
+  if (error) {
+    console.error("sms-send: thread lookup for the hold failed:", error.code);
+    return { refusal: HOLD_CHECK_FAILED };
+  }
+  const claimFor = (target: { conversationId?: string; humanId?: string }) =>
+    claimStaffReply(supabase as unknown as HoldDb, {
+      channel: "sms",
+      kind: "typed",
+      body: body.text.trim(),
+      ...target,
+      staffUserId,
+      requestId: body.request_id,
+      freshnessToken: body.freshness_token,
+    });
+  let claim = await claimFor(
+    thread && (thread.human_id || !body.human_id)
+      ? { conversationId: thread.id }
+      : body.human_id ? { humanId: body.human_id } : {},
+  );
+  if (!claim.ok && claim.needsThread) {
+    const conversationId = await resolveOrCreateConversation(supabase, phoneE164, null);
+    if (!conversationId) return { refusal: HOLD_CHECK_FAILED };
+    claim = await claimFor({ conversationId });
+  }
+  if (claim.ok) return { hold: claim.hold };
+  return { refusal: claim.needsThread ? HOLD_CHECK_FAILED : claim.refusal };
+}
+
 async function handleSend(
   req: Request,
   supabase: SupabaseClient,
   body: SendBody,
   markAccepted?: (providerId: string | null) => Promise<void>,
   beforeProvider?: () => Promise<boolean>,
+  staffUserId?: string,
 ): Promise<Response> {
   if (!body.to) return json(req, { error: "to is required" }, 400);
   if (!body.text || !body.text.trim()) {
@@ -314,10 +362,21 @@ async function handleSend(
     }, 409);
   }
 
+  // Only text a member of staff typed. Templates and notices are never held.
+  let hold = HOLDS_OFF;
+  if (body.mode === "manual" && staffUserId) {
+    const claim = await claimTypedText(supabase, body, phoneE164, staffUserId);
+    if ("refusal" in claim) return json(req, claim.refusal.body, claim.refusal.status);
+    hold = claim.hold;
+  }
+  const stopped = await hold.permit();
+  if (stopped) return json(req, stopped.body, stopped.status);
+
   let twilioResult;
   try {
     twilioResult = await sendSms(phoneE164, body.text.trim());
   } catch (err) {
+    await hold.settle(err instanceof ProviderNotConfiguredError ? "refused" : "unknown");
     if (err instanceof ProviderNotConfiguredError) {
       logFor(req).error("provider_not_configured", { outcome: "not_sent" }, { err });
       return json(req, {
@@ -333,6 +392,11 @@ async function handleSend(
     logFor(req).error("send_outcome_unknown", { outcome: "unknown" }, { err });
     return unknownOutcome(req);
   }
+
+  const released = await hold.settle(
+    twilioResult.outcome === "rejected" ? "refused" : twilioResult.outcome,
+    twilioResult.sid,
+  );
 
   if (!twilioResult.ok && isRecipientUnsubscribed(twilioResult.errorCode)) {
     // The number has texted STOP to us. Record it on the customer records on
@@ -391,7 +455,7 @@ async function handleSend(
 
   // Stable codes for what did not go perfectly AFTER the text went out. A
   // warning is never a reason to resend.
-  const warnings: string[] = [];
+  const warnings: string[] = released ? [] : ["hold_not_released"];
   if (!conversationId) warnings.push("conversation_unavailable");
   if (!rec.recorded) warnings.push("message_not_recorded");
   else if (!rec.conversationUpdated) warnings.push("conversation_not_updated");
@@ -491,7 +555,7 @@ export async function handleSendRequest(req: Request): Promise<Response> {
       }, (data, status) => json(req, data, status),
       (markAccepted) => handleSend(req, supabase, body, markAccepted));
     }
-    return await handleSend(req, supabase, parsed);
+    return await handleSend(req, supabase, parsed, undefined, undefined, auth.userId);
   } catch (err) {
     logFor(req).error("unhandled_error", {}, { err });
     return json(req, { error: "internal error" }, 500);

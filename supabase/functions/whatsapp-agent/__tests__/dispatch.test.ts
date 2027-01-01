@@ -22,6 +22,7 @@ import {
   assertEquals,
   assertStringIncludes,
 } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { fakeHolds } from "../../_shared/testSupport/fakeHolds.ts";
 
 // Module-scope env reads in handler.ts run at import time — set
 // everything it dereferences with `!` first.
@@ -691,4 +692,26 @@ Deno.test("marks the event failed (but answers 200) when processing throws", asy
     typeof patch?.error_message === "string" && patch.error_message.length > 0,
     "failure reason must be recorded on the event row",
   );
+});
+
+Deno.test("a receipt that carries our reference reaches the staff reply holds, even when it is out of date", async () => {
+  const holds = fakeHolds();
+  const statuses = [
+    { id: "wamid.ref", status: "sent", timestamp: "1750000000", biz_opaque_callback_data: "attempt-1" },
+    { id: "wamid.plain", status: "sent", timestamp: "1750000000" },
+  ];
+  resetStub(
+    eventSelect(eventRow({ payload: { entry: [{ changes: [{ value: { statuses } }] }] } })),
+    eventUpdate,
+    (call) => holds.http(call.path, call.body) ?? undefined,
+    // Already delivered, so an older "sent" receipt changes nothing on the message.
+    (call) =>
+      call.method === "GET" && call.path === "/rest/v1/whatsapp_messages"
+        ? json([{ status: "delivered", delivered_at: "2026-12-01T09:00:00Z", read_at: null }])
+        : undefined,
+  );
+  const res = await handleAgentRequest(agentRequest({ event_id: "event-1" }));
+  assertEquals(res.status, 200);
+  assertEquals(holds.receipts, [{ channel: "whatsapp", providerId: "wamid.ref", status: "sent", reference: "attempt-1" }]);
+  assertEquals(calls.filter((c) => c.method === "PATCH" && c.path === "/rest/v1/whatsapp_messages"), []);
 });

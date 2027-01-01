@@ -6,6 +6,7 @@ import { assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
 import { handleTwilioStatus } from "../handler.ts";
 import { computeTwilioSignature } from "../../_shared/twilioSignature.ts";
 import { fake } from "../../_shared/testSupport/statefulDb.ts";
+import type { HoldOptions } from "../../_shared/testSupport/fakeHolds.ts";
 
 const TOKEN = "test-auth-token";
 const URL_ = "https://example.supabase.co/functions/v1/twilio-status";
@@ -30,8 +31,8 @@ const CONFIGURED = { TWILIO_AUTH_TOKEN: TOKEN, TWILIO_STATUS_CALLBACK_URL: URL_ 
 // accepted confirmation text: its inbox message and its notification-log row.
 const MESSAGE = { id: "m1", status: "sent", content: "[template:booking_confirmed] hi", conversation_id: "c1" };
 const LOG = { id: "l1", human_id: "h1", trigger_type: "confirmed", status: "sent" };
-function recorder(message: typeof MESSAGE | null = MESSAGE) {
-  const f = fake({ message, logs: [{ ...LOG }] });
+function recorder(message: typeof MESSAGE | null = MESSAGE, holds?: HoldOptions) {
+  const f = fake({ message, logs: [{ ...LOG }], holds });
   return { ...f, writes: () => f.writes };
 }
 
@@ -165,3 +166,24 @@ Deno.test("connection overrides after '#' in the configured URL are left out of 
     assertEquals(bad.status, 403);
   },
 ));
+
+// ── Staff reply holds (#1694) ───────────────────────────────────────
+
+Deno.test("a signed receipt is passed to the staff reply holds by provider id, even when no message matches", withEnv(CONFIGURED, async () => {
+  const r = recorder(null);
+  const res = await handleTwilioStatus(await post(UNDELIVERED), { client: r.client });
+  assertEquals(res.status, 200);
+  assertEquals(r.receipts, [{ channel: "sms", providerId: "SM123", status: "undelivered", reference: null }]);
+}));
+
+Deno.test("an unsigned receipt never reaches the staff reply holds", withEnv(CONFIGURED, async () => {
+  const r = recorder();
+  await handleTwilioStatus(await post(UNDELIVERED, { signature: null }), { client: r.client });
+  assertEquals(r.receipts, []);
+}));
+
+Deno.test("a receipt the holds could not save answers 500, so Twilio sends it again", withEnv(CONFIGURED, async () => {
+  const r = recorder(MESSAGE, { faults: { record_staff_reply_receipt: "error" } });
+  const res = await handleTwilioStatus(await post(UNDELIVERED), { client: r.client });
+  assertEquals(res.status, 500);
+}));

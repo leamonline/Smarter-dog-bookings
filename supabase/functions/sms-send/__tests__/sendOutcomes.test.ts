@@ -9,6 +9,7 @@
 // credentials and sender are read when _shared/twilio.ts loads, so the
 // "sender missing" case lives in its own file.)
 import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { fakeHolds, type HoldOptions } from "../../_shared/testSupport/fakeHolds.ts";
 
 for (const [key, value] of Object.entries({
   SUPABASE_URL: "http://supabase.test",
@@ -33,6 +34,7 @@ interface Scenario {
   messageInsertFails?: boolean;
   conversationUpdateFails?: boolean;
   conversationCreateFails?: boolean;
+  holds?: HoldOptions;
 }
 
 const SMS_CONV = (over: Row = {}): Row => ({
@@ -65,6 +67,7 @@ async function run(scenario: Scenario) {
   } = scenario;
   const conversationsTable = conversations.map((r) => ({ ...r }));
   const messagesTable: Row[] = [];
+  const holds = fakeHolds(scenario.holds);
   const twilioCalls: URLSearchParams[] = [];
 
   const oldFetch = globalThis.fetch;
@@ -95,6 +98,8 @@ async function run(scenario: Scenario) {
     }
     if (url.pathname === "/auth/v1/user") return reply({ id: "staff-user-1", aud: "authenticated", role: "authenticated" });
     if (url.pathname === "/rest/v1/rpc/is_staff") return reply(true);
+    const held = holds.http(url.pathname, parsed);
+    if (held) return held;
     if (url.pathname === "/rest/v1/humans") return reply(filtered(humans, p));
     if (url.pathname === "/rest/v1/whatsapp_conversations") {
       if (method === "POST") {
@@ -129,7 +134,7 @@ async function run(scenario: Scenario) {
     if (staff) headers.authorization = "Bearer staff-jwt";
     else headers["x-internal-secret"] = "test-send";
     const response = await handleSendRequest(new Request("http://send.test", { method: "POST", headers, body: JSON.stringify(body) }));
-    return { status: response.status, json: await response.json() as Record<string, unknown>, twilioCalls, messagesTable, conversationsTable };
+    return { status: response.status, json: await response.json() as Record<string, unknown>, twilioCalls, messagesTable, conversationsTable, holds };
   } finally {
     globalThis.fetch = oldFetch;
     console.error = oldError;
@@ -301,4 +306,85 @@ Deno.test("an invalid destination is still refused before any observation or sen
   const r = await run({ body: { ...TEMPLATE, to: "12" } });
   assertEquals(r.status, 400);
   assertEquals(r.twilioCalls.length, 0);
+});
+
+// ── Staff reply holds (#1694) ───────────────────────────────────────
+
+const ON: HoldOptions = { on: true };
+
+Deno.test("holds off: nothing is recorded and no thread is created before the send", async () => {
+  const r = await run({ body: MANUAL });
+  assertEquals(r.json.ok, true);
+  assertEquals(r.holds.attempts, []);
+  const failed = await run({ body: { mode: "manual", to: "07700 900555", text: "Hi" }, conversations: [], humans: [], twilio: "reject" });
+  assertEquals(failed.conversationsTable, []);
+});
+
+Deno.test("an accepted text closes its hold as sent, with Twilio's id", async () => {
+  const r = await run({ body: MANUAL, holds: ON });
+  const [a] = r.holds.attempts;
+  assertEquals([a.channel, a.kind, a.conversationId, a.staffUserId], ["sms", "typed", "conv-sms-1", "staff-user-1"]);
+  assertEquals([a.closedAs, a.providerId], ["sent", "SM123"]);
+  assertEquals(r.json.warnings, []);
+});
+
+for (const twilio of ["network", "server_error", "non_json", "no_sid"] as const) {
+  Deno.test(`an unclear answer (${twilio}) leaves the hold open, and the next text is refused`, async () => {
+    const first = await run({ body: MANUAL, twilio, holds: ON });
+    assertEquals(first.json.outcome, "unknown");
+    assertEquals(first.holds.attempts[0].closedAs, null);
+    const second = await run({ body: MANUAL, holds: { on: true, attempts: first.holds.attempts } });
+    assertEquals([second.status, second.json.outcome, second.json.code], [409, "not_sent", "reply_held"]);
+    assertEquals(second.twilioCalls.length, 0);
+  });
+}
+
+for (const twilio of ["reject", "stop", "rate_limited"] as const) {
+  Deno.test(`a clear refusal (${twilio}) closes the hold`, async () => {
+    const r = await run({ body: MANUAL, twilio, holds: ON });
+    assertEquals(r.holds.attempts[0].closedAs, "not_sent");
+  });
+}
+
+Deno.test("a new number has its thread created first, so an unclear text holds it", async () => {
+  const body = { mode: "manual", to: "07700 900555", text: "Hi" };
+  const first = await run({ body, conversations: [], humans: [], twilio: "network", holds: ON });
+  assertEquals(first.json.outcome, "unknown");
+  assertEquals(first.conversationsTable.length, 1);
+  assertEquals(first.holds.attempts[0].conversationId, first.conversationsTable[0].id);
+  const second = await run({ body, conversations: first.conversationsTable, humans: [], holds: { on: true, attempts: first.holds.attempts } });
+  assertEquals([second.json.code, second.twilioCalls.length], ["reply_held", 0]);
+});
+
+Deno.test("a new number whose thread cannot be created is not texted while holds are on", async () => {
+  const r = await run({ body: { mode: "manual", to: "07700 900555", text: "Hi" }, conversations: [], humans: [], conversationCreateFails: true, holds: ON });
+  assertEquals([r.json.code, r.twilioCalls.length], ["reply_hold_check_failed", 0]);
+});
+
+Deno.test("a thread with no customer is held for the customer named in the request", async () => {
+  const r = await run({ body: MANUAL, conversations: [SMS_CONV({ human_id: null })], holds: ON });
+  assertEquals([r.holds.attempts[0].humanId, r.holds.attempts[0].conversationId], ["h-1", null]);
+});
+
+Deno.test("Stop, or no answer from the database: no text is sent and the customer is not left held", async () => {
+  for (const [holds, code] of [
+    [{ on: true, stoppedByStaff: true }, "reply_stopped"],
+    [{ on: true, faults: { take_staff_reply_permission: "lost" } }, "reply_hold_check_failed"],
+  ] as [HoldOptions, string][]) {
+    const r = await run({ body: MANUAL, holds });
+    assertEquals([r.json.code, r.twilioCalls.length, r.holds.attempts[0].closedAs], [code, 0, "not_sent"]);
+  }
+  const noClaim = await run({ body: MANUAL, holds: { on: true, faults: { claim_staff_reply: "error" } } });
+  assertEquals([noClaim.status, noClaim.json.outcome, noClaim.twilioCalls.length], [503, "not_sent", 0]);
+});
+
+Deno.test("sent, but the hold could not be closed: still a success, with a warning", async () => {
+  const r = await run({ body: MANUAL, holds: { on: true, faults: { settle_staff_reply: "error" } } });
+  assertEquals([r.json.ok, r.json.warnings, r.twilioCalls.length], [true, ["hold_not_released"], 1]);
+});
+
+Deno.test("template texts still go while a customer is held", async () => {
+  const first = await run({ body: MANUAL, twilio: "network", holds: ON });
+  const r = await run({ body: TEMPLATE, holds: { on: true, attempts: first.holds.attempts } });
+  assertEquals([r.json.ok, r.twilioCalls.length, r.holds.calls], [true, 1, []]);
 });

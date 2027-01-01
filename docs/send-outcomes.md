@@ -56,6 +56,24 @@ joins `error`, `reason` and `detail` into the toast.
 | `provider_rejected` | 502 | `not_sent` |
 | `delivery_outcome_unknown` | 502 | `unknown` |
 
+### Staff reply holds
+
+Typed replies and AI drafts can also be refused by a
+[staff reply hold](staff-reply-holds.md). All of these are `not_sent` unless
+stated.
+
+| `code` | Status | Meaning |
+|---|---|---|
+| `reply_held` | 409 | An earlier reply to this customer is still unclear. |
+| `conversation_changed` | 409 | The customer wrote, or someone replied, since staff loaded the screen. |
+| `reply_stopped` | 409 | Staff pressed Stop, or the sender was too slow. |
+| `app_out_of_date` | 409 | The request has no request ID or token, more than seven days after switch-on. |
+| `request_mismatch` | 409 | The request ID belongs to a different reply. |
+| `reply_already_handled` | 200 or 409 | A repeated request ID. `ok: true` if the first one was sent; otherwise `not_sent` or `unknown`. Never sent again. |
+| `bad_request_id` | 400 | The request ID is not a UUID, or the token is not text. |
+| `customer_not_found` | 404 | No such customer or conversation. |
+| `reply_hold_check_failed` | 503 | The database could not be asked. |
+
 The opt-out gates keep their own statuses and `reason`s (409, 503
 `opt_out_check_failed`); the 503 now also says `outcome: "not_sent"`.
 
@@ -67,6 +85,7 @@ The opt-out gates keep their own statuses and `reason`s (409, 503
 | `conversation_not_updated` | The row was written; the conversation's `last_outbound_at` did not move. |
 | `conversation_unavailable` | No conversation to record on (the send had none and one could not be created). |
 | `draft_supersede_failed` | A staff reply went, but older AI drafts could not be superseded. |
+| `hold_not_released` | The reply went, but its hold could not be closed, so the customer may still show as held. |
 | `conversation_not_completed` | A booking confirmation went, but the conversation could not be closed. |
 | identity codes | See below. |
 
