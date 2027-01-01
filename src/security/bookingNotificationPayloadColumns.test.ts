@@ -78,6 +78,7 @@ const FORWARDED_UNUSED: Record<string, string> = {
   created_by_role: "staff attribution — role label",
   deposit_amount: "financial — deposit value",
   deposit_due_by: "financial — deposit deadline",
+  deposit_method: "financial — deposit tender category only, unused by customer notification functions",
   deposit_reference: "financial — payment reference string",
   dog_name_snapshot: "customer data — dog name captured at booking time",
   notes: "FREE TEXT — staff notes on the booking. See the sensitivity test.",

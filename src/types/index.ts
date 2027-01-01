@@ -119,6 +119,7 @@ export interface Booking {
   pickupBy: string;
   payment: string;
   depositAmount?: number | null;
+  depositMethod?: string | null;
   /** Deposit-required workflow (owner tagged; DB-stamped, read-only here). */
   depositRequired?: boolean;
   depositReference?: string | null;

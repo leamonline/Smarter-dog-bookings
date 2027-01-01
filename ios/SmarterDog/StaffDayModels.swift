@@ -43,8 +43,10 @@ struct StaffBookingRow: Decodable, Equatable, Sendable {
     var payment: String? = nil
     var payment_method: String? = nil
     var paid_amount: Double? = nil
+    var paid_at: String? = nil
     var price_override: Double? = nil
     var deposit_amount: Double? = nil
+    var deposit_method: String? = nil
     var deposit_required: Bool? = nil
     var deposit_received_at: String? = nil
     var staff_revision: Int? = nil
@@ -53,7 +55,7 @@ struct StaffBookingRow: Decodable, Equatable, Sendable {
     /// The columns to select, so the client and the tests agree.
     static let select = "id,booking_date,slot,service,status,cancel_reason,dog_id,checked_in_at,ready_at,completed_at,"
         + "reminder_confirmed_at,reminder_confirmed_source,confirmation_channel,notes,dog_name_snapshot,breed_snapshot,owner_name_snapshot,group_id,"
-        + "size,addons,payment,payment_method,paid_amount,price_override,deposit_amount,deposit_required,deposit_received_at,staff_revision,"
+        + "size,addons,payment,payment_method,paid_amount,paid_at,price_override,deposit_amount,deposit_method,deposit_required,deposit_received_at,staff_revision,"
         + "notification_log(trigger_type,status,sent_at,created_at,human_id)"
 }
 
@@ -97,6 +99,8 @@ struct StaffDayRead: Equatable, Sendable {
     var humans: [StaffHumanRow]
     var setting: StaffDaySettingRow?
     var configPricing: StaffPricingConfig? = nil
+    /// Nil if not requested or unavailable. An empty response means zero receipts.
+    var receipts: [StaffCheckoutReceipt]? = nil
 }
 
 /// One day, ready to draw.
@@ -115,8 +119,9 @@ struct StaffDaySnapshot: Equatable, Sendable {
     var cancelled: [StaffDayRow] = []
     /// Completed dogs on the day (settled and unsettled), most recently collected first.
     var collectedRows: [StaffCollectedRow] = []
-    /// Total recorded takings (£) for settled countable bookings on the day.
-    var takingsTotal: Double = 0
+    /// Dated receipts are independent of the appointment list.
+    var takings: StaffTakingsSummary? = nil
+    var takingsTotal: Double? { takings?.total }
 }
 
 enum StaffDaySelector {
@@ -160,8 +165,10 @@ enum StaffDaySelector {
                 payment: nonEmpty(row.payment),
                 paymentMethod: nonEmpty(row.payment_method),
                 paidAmount: row.paid_amount,
+                paidAt: row.paid_at,
                 priceOverride: row.price_override,
                 depositAmount: row.deposit_amount,
+                depositMethod: row.deposit_method,
                 customPrice: dog?.custom_price,
                 staffRevision: row.staff_revision,
                 depositRequired: row.deposit_required == true,
@@ -229,7 +236,7 @@ enum StaffDaySelector {
             copy.depositPaid = pricing.depositPaid
             return copy
         }
-        let takings = StaffCheckout.buildTakings(bookings: bookings, configPricing: read.configPricing)
+        let takings = read.receipts.map { StaffCheckout.buildTakings(receipts: $0, date: date) }
         let collected = StaffCheckout.collectedRows(bookings: bookings, date: date, configPricing: read.configPricing)
         return StaffDaySnapshot(
             date: date,
@@ -240,7 +247,7 @@ enum StaffDaySelector {
             goneHome: countable.filter { $0.status == StaffDayStack.completed }.count,
             cancelled: StaffDayStack.cancelledRows(bookings: bookings, date: date),
             collectedRows: collected,
-            takingsTotal: takings.total
+            takings: takings
         )
     }
 
@@ -253,8 +260,8 @@ enum StaffDaySelector {
         if snapshot.goneHome > 0 {
             parts.append("\(snapshot.goneHome) gone home")
         }
-        if snapshot.takingsTotal > 0 {
-            parts.append("\(StaffCheckout.money(snapshot.takingsTotal)) taken")
+        if let amount = snapshot.takingsTotal, amount > 0 {
+            parts.append("\(StaffCheckout.money(amount)) taken")
         }
         return parts.joined(separator: " · ")
     }
@@ -283,9 +290,7 @@ enum StaffDaySelector {
         if let time = timeText(row.time) { parts.append(time) }
         parts.append(dogName(row.booking))
         parts.append(row.tone.label)
-        if row.stage == .ready && row.amountDue > 0 {
-            parts.append("\(StaffCheckout.money(row.amountDue)) due")
-        }
+        if let balance = row.balanceText { parts.append(balance) }
         if !row.safety.isEmpty { parts.append("Warning: \(row.safety.joined(separator: ", "))") }
         if !row.subtitle.isEmpty { parts.append(row.subtitle) }
         if !row.booking.ownerName.isEmpty { parts.append("Owner \(row.booking.ownerName)") }

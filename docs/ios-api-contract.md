@@ -109,6 +109,7 @@ embedded `notification_log(trigger_type,status,sent_at,created_at,human_id)` (th
 |---|---|---|
 | Sign in | Auth email + password, then `staff_profiles` | `is_staff()` on anything sensitive |
 | Today | read `bookings`, `dogs`, `humans`, `day_settings` for the London date | Status changes are updates to `bookings`. Legal moves are the same set the website uses |
+| Daily receipts | `staff_checkout_receipts(p_start, p_end)` | Staff only. Pass the same London date for each argument. Includes payments for appointments on other days |
 | Card on the counter Terminal | `POST /functions/v1/square-terminal` | Body `{ action: config | open }`, `{ action: find, bookingId }`, `{ action: start, bookingId, amountPence }`, `{ action: status | cancel | checked, checkoutId }`. Staff JWT. The server, not the app, settles the booking once Square confirms. Switched off until `SQUARE_TERMINAL_ENABLED=true`; sandbox unless `SQUARE_ENVIRONMENT=production`. See [square-terminal.md](square-terminal.md) |
 | Diary | read `bookings`, `dogs`, `humans`, `day_settings`, `salon_config` for one Monday-to-Sunday week | Read only, apart from the Today moves in its appointment sheet. Seat layout is the website's `getSeatStatesForSlot`; the database stays the authority |
 | Bookings calendar | `bookings`, `day_settings`, `get_open_days`, `get_slot_occupancy`, `get_blocked_seats` | Extra slots live on `day_settings.extra_slots`. Closures are written with the seat blocks in one update |
@@ -116,11 +117,20 @@ embedded `notification_log(trigger_type,status,sent_at,created_at,human_id)` (th
 | Customers and dogs | `humans`, `dogs`; directory search `search_humans_directory`, `search_dogs_directory` | Merge is `merge_humans` |
 | Inbox | `whatsapp_conversations`, `whatsapp_messages`; send with `whatsapp-send` and `sms-send` | Staff JWT. Opt-out is per phone number |
 | Reminders | `notify-booking-reminder` (one booking, or the cron), `reminder-send` (the modal) | See [Push](#push). The modal's WhatsApp / SMS / email buttons are unchanged while push is off |
-| Reports | read bookings and payments already loaded for staff | The report maths stays in the app, as on the website |
+| Reports | More opens the staff website | Today shows one day of receipts. Use the website to review the weekly cash-up |
 | Settings | `salon_config`, `day_settings`, holidays RPCs (`get_staff_holidays`, `save_salon_holiday`) | Owner-only where the website is owner-only |
 | Invite a colleague | `staff-invite` | Owners only |
 | Signup queue | `approve_customer_signup`, `reject_customer_signup` | Join the Pack |
 | Push registration | `register-device-token` | Same function as customers. The stored role will be `staff` |
+
+### Staff checkout and dated receipts
+
+The #1638 client requires the [receipt migration](../supabase/migrations/20261229203000_staff_checkout_receipts.sql) before rollout. This is a repository contract, with no claim about hosted installation.
+
+1. Today and Diary read the appointment price, recorded deposit and outstanding balance. For a £60 visit with a £15 deposit, the cash and card buttons offer £45. An edited amount changes the sum taken. A booking marked `Deposit Paid` without a usable amount needs a staff check on the website before payment.
+2. A manual checkout saves the amount actually taken in `paid_amount` in pounds alongside `payment_method`, `payment` and `status`, guarded by `staff_revision`. The database supplies `paid_at`. The Terminal receives 4,500 pence for the same example and the server settles the payment. A deposit covering the full price leaves only the handover action. Handover and its undo omit payment fields.
+3. Collected lists completed visits by appointment date, including unpaid ones. It shows the current calculated price separately from the recorded deposit and balance payment. Missing evidence stays unknown. The appointment record uses `deposit_method`, `deposit_received_at`, `payment_method` and `paid_at` where available. A timestamp alone cannot establish a deposit.
+4. Today reads daily takings independently of the diary, including days with no appointments. The RPC returns `bookingId`, `day`, `kind` (deposit or balance), `amount` in pounds, `method` and `evidence`. The app totals dated `recorded` and `verified` entries by method, including a separate bucket for an unknown method. It shows a count of excluded items needing review. A missing or failed receipt read shows **Unavailable** and keeps the appointment list. Payment and undo refresh the receipts.
 
 ## Row Level Security
 
@@ -305,6 +315,7 @@ filters or writes. An embedded `notification_log(...)` select is written
 | `send_app_message` | `ios/SmarterDog/MessengerClient.swift` | `p_body` |
 | `set_customer_dog_groom_preferences` | `ios/SmarterDog/SupabaseDogsClient.swift` | `p_dog_id`, `p_text` |
 | `set_customer_dog_photo` | `ios/SmarterDog/DogPhotoClient.swift` | `p_dog_id`, `p_photo_path` |
+| `staff_checkout_receipts` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `p_end`, `p_start` |
 | `update_customer_dog` | `ios/SmarterDog/SupabaseDogsClient.swift` | `p_breed`, `p_dob`, `p_dog_id`, `p_name`, `p_size` |
 
 ### Tables
@@ -315,8 +326,8 @@ filters or writes. An embedded `notification_log(...)` select is written
 | `app_messages` | `ios/SmarterDog/MessengerClient.swift` | `body`, `conversation_id`, `created_at`, `id`, `sender` |
 | `bookings` | `ios/SmarterDog/SupabaseBookingClient.swift` | `booking_date`, `created_at`, `deposit_amount`, `deposit_required`, `dog_id`, `group_id`, `id`, `service`, `slot`, `status` |
 | `bookings` | `ios/SmarterDog/SupabaseHomeClient.swift` | `booking_date`, `dog_id`, `group_id`, `id`, `service`, `slot`, `status` |
-| `bookings` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `addons`, `booking_date`, `breed_snapshot`, `cancel_reason`, `checked_in_at`, `completed_at`, `confirmation_channel`, `deposit_amount`, `deposit_received_at`, `deposit_required`, `dog_id`, `dog_name_snapshot`, `group_id`, `id`, `notes`, `notification_log.created_at`, `notification_log.human_id`, `notification_log.sent_at`, `notification_log.status`, `notification_log.trigger_type`, `owner_name_snapshot`, `paid_amount`, `payment`, `payment_method`, `price_override`, `ready_at`, `reminder_confirmed_at`, `reminder_confirmed_source`, `service`, `size`, `slot`, `staff_revision`, `status` |
-| `bookings` | `ios/SmarterDog/SupabaseStaffDiaryClient.swift` | `addons`, `booking_date`, `breed_snapshot`, `cancel_reason`, `checked_in_at`, `completed_at`, `confirmation_channel`, `deposit_amount`, `deposit_received_at`, `deposit_required`, `dog_id`, `dog_name_snapshot`, `group_id`, `id`, `notes`, `notification_log.created_at`, `notification_log.human_id`, `notification_log.sent_at`, `notification_log.status`, `notification_log.trigger_type`, `owner_name_snapshot`, `paid_amount`, `payment`, `payment_method`, `price_override`, `ready_at`, `reminder_confirmed_at`, `reminder_confirmed_source`, `service`, `size`, `slot`, `staff_revision`, `status` |
+| `bookings` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `addons`, `booking_date`, `breed_snapshot`, `cancel_reason`, `checked_in_at`, `completed_at`, `confirmation_channel`, `deposit_amount`, `deposit_method`, `deposit_received_at`, `deposit_required`, `dog_id`, `dog_name_snapshot`, `group_id`, `id`, `notes`, `notification_log.created_at`, `notification_log.human_id`, `notification_log.sent_at`, `notification_log.status`, `notification_log.trigger_type`, `owner_name_snapshot`, `paid_amount`, `paid_at`, `payment`, `payment_method`, `price_override`, `ready_at`, `reminder_confirmed_at`, `reminder_confirmed_source`, `service`, `size`, `slot`, `staff_revision`, `status` |
+| `bookings` | `ios/SmarterDog/SupabaseStaffDiaryClient.swift` | `addons`, `booking_date`, `breed_snapshot`, `cancel_reason`, `checked_in_at`, `completed_at`, `confirmation_channel`, `deposit_amount`, `deposit_method`, `deposit_received_at`, `deposit_required`, `dog_id`, `dog_name_snapshot`, `group_id`, `id`, `notes`, `notification_log.created_at`, `notification_log.human_id`, `notification_log.sent_at`, `notification_log.status`, `notification_log.trigger_type`, `owner_name_snapshot`, `paid_amount`, `paid_at`, `payment`, `payment_method`, `price_override`, `ready_at`, `reminder_confirmed_at`, `reminder_confirmed_source`, `service`, `size`, `slot`, `staff_revision`, `status` |
 | `day_settings` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `is_open`, `setting_date` |
 | `day_settings` | `ios/SmarterDog/SupabaseStaffDiaryClient.swift` | `closures`, `extra_slots`, `is_open`, `overrides`, `setting_date` |
 | `dogs` | `ios/SmarterDog/SupabaseBookingClient.swift` | `breed`, `id`, `is_pregnant`, `name`, `photo_path`, `size` |

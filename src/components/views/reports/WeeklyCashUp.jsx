@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 
+import { useSalonPricing } from "../../../contexts/SalonContext";
 import { SERVICES } from "../../../constants/index";
 import { getDefaultOpenForDate } from "../../../engine/utils";
 import { resolveBookingDisplay } from "../../../engine/bookingRules";
@@ -8,6 +9,7 @@ import { toDateStr } from "../../../supabase/transforms";
 import { fmtSlot } from "../../../hooks/useReportsData";
 import { useDaySettings } from "../../../supabase/hooks/useDaySettings";
 import { Badge, ErrorBanner, SectionLabel, LoadingBlock } from "../../ui/index.js";
+import { ReceiptSummary } from "../ReceiptSummary.jsx";
 import { useWeeklyCashUp } from "./useWeeklyCashUp.js";
 
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -81,6 +83,12 @@ function CashUpDayCard({ day, meta }) {
                     {display.owner} · {service}
                     {slot ? ` · ${slot}` : ""}
                   </div>
+                  <div className="text-caption text-ink-muted tabular-nums">
+                    Deposit {row.amountDue == null ? "unknown" : money(row.booking.depositAmount ?? 0)}
+                    {row.status === "paid"
+                      ? ` · Balance recorded ${row.booking.paidAmount == null ? "unknown" : money(row.booking.paidAmount)}`
+                      : row.amountDue == null ? " · Check payment" : ` · Due ${money(row.amountDue)}`}
+                  </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="font-bold text-slate-800 tabular-nums">
@@ -120,6 +128,7 @@ function CashUpDayCard({ day, meta }) {
 }
 
 export function WeeklyCashUp() {
+  const configPricing = useSalonPricing();
   const [weekOffset, setWeekOffset] = useState(0);
 
   const weekStart = useMemo(() => {
@@ -168,10 +177,11 @@ export function WeeklyCashUp() {
   );
 
   const cashUp = useMemo(
-    () => buildWeeklyCashUp(openDates.map((d) => d.dateStr), bookingsByDate, dogs),
-    [openDates, bookingsByDate, dogs],
+    () => buildWeeklyCashUp(openDates.map((d) => d.dateStr), bookingsByDate, dogs, configPricing),
+    [openDates, bookingsByDate, dogs, configPricing],
   );
 
+  const hasUnknownBalances = cashUp.days.some(day => day.rows.some(row => row.amountDue == null));
   const metaByDate = useMemo(
     () => Object.fromEntries(openDates.map((d) => [d.dateStr, d])),
     [openDates],
@@ -240,11 +250,15 @@ export function WeeklyCashUp() {
         <div className="text-caption font-semibold text-white/90 mt-1.5">
           {loading
             ? `${isThisWeek ? "This week · starting" : "Week starting"} ${dates[0].full}`
-            : `${isThisWeek ? "This week" : "Week of"} · ${weekRangeLabel} · open days only`}
+            : `${isThisWeek ? "This week" : "Week of"} · ${weekRangeLabel} · appointment estimates for open days only`}
         </div>
       </div>
 
       <div className="p-4 sm:p-6 flex flex-col gap-3">
+        {!loading && !failed && (
+          <ReceiptSummary start={dates[0].dateStr} end={dates[6].dateStr} bookingsByDate={bookingsByDate}
+            nameFor={b => resolveBookingDisplay(b, dogs, humans).dogName} />
+        )}
         {loading ? (
           <LoadingBlock label="Loading this week’s cash-up…" className="min-h-64" />
         ) : failed ? (
@@ -255,10 +269,13 @@ export function WeeklyCashUp() {
           />
         ) : openDates.length === 0 ? (
           <div className="text-sm text-ink-muted">
-            The salon is closed every day this week — nothing to cash up.
+            The salon is closed every day this week. Receipts can still arrive.
           </div>
         ) : (
           <>
+            {hasUnknownBalances && (
+              <p className="text-sm text-brand-coral-text">Check deposits marked unknown. Amounts still to collect exclude those appointments.</p>
+            )}
             {cashUp.days.map((day) => (
               <CashUpDayCard
                 key={day.dateStr}

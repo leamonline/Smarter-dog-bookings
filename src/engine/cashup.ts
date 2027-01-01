@@ -1,5 +1,7 @@
 import {
   computeBookingPricing,
+  hasUnknownDeposit,
+  type PricingConfig,
   getDogByIdOrName,
   isCountableBooking,
 } from "./bookingRules";
@@ -8,17 +10,8 @@ import type { Booking, Dog } from "../types/index";
 /**
  * Pure, React-free cash-up builder for the weekly Cash-Up sheet.
  *
- * "Cash-up" here means **expected** takings, not reconciled till money: the app
- * only ever stores a *computed* price (service + add-ons, honouring a dog's
- * custom price) and a payment *status* (Paid in Full / Deposit Paid / Due at
- * Pick-up) plus an optional deposit. So every figure below is the expected
- * appointment value (`subtotal`) or the still-to-collect amount (`amountDue`),
- * derived through the single pricing source `computeBookingPricing` — never an
- * invented cash/card split.
- *
- * Only the dates passed in `openDates` are rendered; the caller filters the week
- * down to days the salon is open before calling this, so closed days never enter
- * a total (mirrors the open-days rule the analytics now use too).
+ * Keep booking-day estimates separate from the staff receipt report.
+ * Estimates use open days. Deposits and balances can arrive on any day.
  */
 
 export type PayStatus = "paid" | "deposit" | "due";
@@ -29,7 +22,7 @@ export interface CashUpRow {
   /** Expected appointment value (base price + add-ons, custom price honoured). */
   subtotal: number;
   /** Still to collect at pick-up (subtotal minus any deposit already paid). */
-  amountDue: number;
+  amountDue: number | null;
   status: PayStatus;
 }
 
@@ -91,6 +84,7 @@ export function buildWeeklyCashUp(
   openDates: string[],
   bookingsByDate: Record<string, Booking[]> | null | undefined,
   dogs: Record<string, Dog> | null | undefined,
+  configPricing?: PricingConfig,
 ): WeeklyCashUp {
   const byDate = bookingsByDate || {};
   const weekStatusBreakdown = emptyBreakdown();
@@ -118,6 +112,7 @@ export function buildWeeklyCashUp(
         depositAmount: booking.depositAmount,
         priceOverride: booking.priceOverride,
         customPrice: dog?.customPrice,
+        configPricing,
       });
 
       const status: PayStatus = pricing.isPaidInFull
@@ -127,14 +122,15 @@ export function buildWeeklyCashUp(
           : "due";
 
       dayTotal += pricing.subtotal;
-      dueTotal += pricing.amountDue;
+      const amountDue = hasUnknownDeposit(booking) ? null : pricing.amountDue;
+      dueTotal += amountDue ?? 0;
       addToBreakdown(statusBreakdown, status, pricing.subtotal);
       addToBreakdown(weekStatusBreakdown, status, pricing.subtotal);
 
       return {
         booking,
         subtotal: pricing.subtotal,
-        amountDue: pricing.amountDue,
+        amountDue,
         status,
       };
     });

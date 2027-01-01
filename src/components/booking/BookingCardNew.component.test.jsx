@@ -125,12 +125,18 @@ describe("BookingCardNew — appointment value & payment state", () => {
 
   it("keeps the full value as the main number AND shows the amount still due for a deposit-paid booking", () => {
     renderCard(
-      bookingFixture({ service: "full-groom", size: "small", payment: "Deposit Paid", depositAmount: null }),
+      bookingFixture({ service: "full-groom", size: "small", payment: "Deposit Paid", depositAmount: 10 }),
     );
     // Main number is the appointment value (£42), not the £32 still due.
     expect(screen.getByText("£42")).toBeInTheDocument();
     // Secondary figure tells the till what to collect.
     expect(screen.getByText(/£32 due/i)).toBeInTheDocument();
+  });
+
+  it("asks staff to check an unquantified deposit instead of guessing the balance", () => {
+    renderCard(bookingFixture({ status: "Ready for collection", payment: "Deposit Paid", depositAmount: null }));
+    expect(screen.getByText("Check deposit")).toBeInTheDocument();
+    expect(screen.queryByText(/£.+ due/i)).not.toBeInTheDocument();
   });
 
   it("shows the full value plus a 'Paid' chip for a paid-in-full booking", () => {

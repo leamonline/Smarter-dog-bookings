@@ -60,7 +60,7 @@ export function ServicesPaymentCard({
         currentDateStr={currentDateStr}
       />
       {!isEditing && booking.id && (
-        <PaymentHistoryPanel bookingId={booking.id} onRestored={onPaymentRestored} />
+        <PaymentHistoryPanel bookingId={booking.id} currentPrice={pricing.subtotal} onRestored={onPaymentRestored} />
       )}
     </PanelShell>
   );

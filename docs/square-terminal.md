@@ -6,8 +6,9 @@ Terminal is switched on,
 recording "card" on the booking. The customer taps, inserts or swipes there.
 When Square confirms the payment, the server marks the booking **Paid in Full**,
 method **card**, `paid_amount` = what Square took, and moves it from
-**Ready for collection** to **Completed**, in one write. That is the same write
-the manual check-out makes, so takings and reports need no change.
+**Ready for collection** to **Completed**, in one write. Manual checkout also records the amount actually taken.
+
+In the [#1638 checkout candidate](payment-history.md#balances-and-cash-up-in-the-1638-candidate), a £60 groom with £15 already received sends £45 (4,500 pence) to the reader. A fully covered appointment needs only handover. Keep the original deposit date and method. If the amounts disagree or a response is lost, check the existing attempt and refer it to Sam or Leam before taking anything else. The read-only report excludes conflicting confirmations. It does not resolve the Terminal hold or refund a charge. Track those controls separately in #1606 and #1645.
 
 Tips go into the figure on the phone first ("Change amount"), as the owner
 decided on 18 December 2026. Tipping on the Terminal is switched off, so the

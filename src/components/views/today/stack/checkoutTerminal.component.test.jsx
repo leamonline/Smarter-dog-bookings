@@ -7,6 +7,7 @@ import { act, render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { CheckoutChain } from "./CheckoutChain.jsx";
 import { SquareTerminalContext } from "./terminalContext.js";
+import { paymentState } from "../../../../engine/today";
 import { newTerminalAttempt } from "../../../../engine/squareTerminal";
 
 const BOOKING = "11111111-1111-4111-8111-111111111111";
@@ -58,6 +59,22 @@ describe("check-out with the card Terminal", () => {
     fireEvent.click(screen.getByLabelText("Card £42 on the Terminal — Biscuit"));
     expect(terminal.start).toHaveBeenCalledWith(BOOKING, 42);
     expect(onCollect).not.toHaveBeenCalled();
+  });
+
+  it("sends just £45 after a £15 deposit on a £60 appointment", () => {
+    const terminal = fakeTerminal();
+    const pricing = paymentState({ priceOverride: 60, payment: "Deposit Paid", depositAmount: 15 });
+    const { onCollect } = renderChain(terminal, { amountDue: pricing.amountDue });
+    fireEvent.click(screen.getByLabelText("Card £45 on the Terminal — Biscuit"));
+    expect(terminal.start).toHaveBeenCalledExactlyOnceWith(BOOKING, 45);
+    expect(onCollect).not.toHaveBeenCalled();
+  });
+
+  it.each([60, null])("offers no Terminal tender for a covered or unknown deposit (%s)", depositAmount => {
+    const terminal = fakeTerminal();
+    renderChain(terminal, { amountDue: paymentState({ priceOverride: 60, payment: "Deposit Paid", depositAmount }).amountDue });
+    expect(screen.queryByLabelText(/on the Terminal —/)).toBeNull();
+    expect(terminal.start).not.toHaveBeenCalled();
   });
 
   it("still records Cash at once", () => {

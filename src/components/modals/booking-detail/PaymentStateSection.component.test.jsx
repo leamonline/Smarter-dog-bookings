@@ -94,13 +94,14 @@ describe("PaymentStateSection", () => {
     expect(screen.queryByText(/−£/)).not.toBeInTheDocument();
   });
 
-  it("does not present a non-positive deposit as money paid", () => {
+  it.each([-5, 0, null])("requires verification of a missing or invalid deposit (%s)", (depositAmount) => {
     renderSection({
-      booking: { ...baseBooking, payment: "Deposit Paid", depositAmount: -5 },
+      booking: { ...baseBooking, payment: "Deposit Paid", depositAmount },
       pricing: { subtotal: 46, depositPaid: -5, amountDue: 51, isDepositPaid: true },
     });
 
-    expect(screen.getByText("£46 to pay")).toBeInTheDocument();
+    expect(screen.getByText(/check the deposit amount/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Record £/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/-?£5 paid/)).not.toBeInTheDocument();
   });
 
@@ -142,19 +143,29 @@ describe("PaymentStateSection", () => {
     expect(screen.queryByText("Paid £0")).not.toBeInTheDocument();
   });
 
-  it("falls back to the positive subtotal when a settled booking stores paidAmount zero", () => {
+  it("shows the recorded deposit method separately from the amount collected", () => {
+    renderSection({
+      booking: { ...baseBooking, payment: "Paid in Full", paymentMethod: "cash", paidAmount: 45,
+        depositAmount: 15, depositMethod: "bank_transfer" },
+      pricing: { subtotal: 60, amountDue: 0, isPaidInFull: true },
+    });
+    expect(screen.getByText("Deposit £15 · Bank transfer")).toBeInTheDocument();
+    expect(screen.getByText("Balance collected £45 · Cash")).toBeInTheDocument();
+  });
+
+  it.each([[null, /amount not recorded/], [0, /Recorded payment £0/]])("preserves a settled amount of %s", (paidAmount, label) => {
     renderSection({
       booking: {
         ...baseBooking,
         payment: "Paid in Full",
         paymentMethod: "card",
-        paidAmount: 0,
+        paidAmount,
       },
       pricing: { subtotal: 46, amountDue: 0, isPaidInFull: true },
     });
 
-    expect(screen.getByText("Paid £46 · Card")).toBeInTheDocument();
-    expect(screen.queryByText("Paid £0")).not.toBeInTheDocument();
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryByText("Paid £46 · Card")).not.toBeInTheDocument();
   });
 
   it("keeps every payment method enabled when recording fails", async () => {
@@ -193,24 +204,22 @@ describe("PaymentStateSection", () => {
     }
   });
 
-  it("records the full subtotal after collecting a deposit balance", async () => {
-    const onUpdate = vi.fn().mockResolvedValue({ id: "b1" });
-    const booking = { ...baseBooking, payment: "Deposit Paid", depositAmount: 10 };
-    renderSection({
-      booking,
-      pricing: { subtotal: 46, depositPaid: 10, amountDue: 36, isDepositPaid: true },
-      onUpdate,
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Record £36 card payment" }));
-
-    await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1));
-    expect(onUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ payment: "Paid in Full", paymentMethod: "card", paidAmount: 46 }),
-      "2026-07-13",
-      "2026-07-13",
-    );
-  });
+  it.each([["card", "card"], ["cash", "cash"], ["bank transfer", "bank_transfer"]])(
+    "retains the £15 deposit when recording £45 by %s",
+    async (label, paymentMethod) => {
+      const booking = { ...baseBooking, payment: "Deposit Paid", depositAmount: 15, depositMethod: "card" };
+      const row = { ...booking };
+      renderSection({
+        booking,
+        pricing: { subtotal: 60, depositPaid: 15, amountDue: 45, isDepositPaid: true },
+        onUpdate: async (updated) => Object.assign(row, updated),
+      });
+      fireEvent.click(screen.getByRole("button", { name: `Record £45 ${label} payment` }));
+      await waitFor(() => expect(row).toMatchObject({
+        payment: "Paid in Full", paymentMethod, paidAmount: 45, depositAmount: 15, depositMethod: "card",
+      }));
+    },
+  );
 
   it("gives every edit-mode payment control an accessible name and touch-safe focus styling", () => {
     renderEditingSection({

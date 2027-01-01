@@ -17,6 +17,13 @@ final class SupabaseStaffDayClient: StaffDayClient, Sendable {
 
     static let shared: SupabaseStaffDayClient? = SalonClient.shared.map { SupabaseStaffDayClient(supabase: $0) }
 
+    func loadReceipts(_ date: String) async -> [StaffCheckoutReceipt]? {
+        try? await supabase
+            .rpc("staff_checkout_receipts", params: ["p_start": date, "p_end": date])
+            .execute()
+            .value
+    }
+
     func loadDay(_ date: String) async throws -> StaffDayRead {
         async let bookingRows: [StaffBookingRow] = supabase
             .from("bookings")

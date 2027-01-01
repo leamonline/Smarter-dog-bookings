@@ -47,7 +47,7 @@ const changedEvent = {
 function renderPanel(onRestored = vi.fn(async () => {})) {
   render(
     <ToastProvider>
-      <PaymentHistoryPanel bookingId="booking-1" onRestored={onRestored} />
+      <PaymentHistoryPanel bookingId="booking-1" currentPrice={60} onRestored={onRestored} />
     </ToastProvider>,
   );
   return onRestored;
@@ -74,6 +74,19 @@ describe("PaymentHistoryPanel", () => {
     expect(screen.getByText("Paid in Full")).toBeInTheDocument();
     expect(screen.getByText("£46")).toBeInTheDocument();
     expect(screen.getByText("Card")).toBeInTheDocument();
+  });
+
+  it("separates the current price from saved amounts and retains unchanged deposits", () => {
+    historyState.events = [{
+      ...changedEvent,
+      before_values: { ...changedEvent.before_values, deposit_amount: 15 },
+      after_values: { ...changedEvent.after_values, deposit_amount: 15, paid_amount: 45 },
+    }];
+    renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Payment history" }));
+    expect(screen.getByText("Current appointment price £60")).toBeInTheDocument();
+    expect(screen.getByText("Saved amounts · Deposit £15 · Recorded payment £45")).toBeInTheDocument();
+    expect(screen.getByText(/Earlier payments may include the deposit/)).toBeInTheDocument();
   });
 
   it("requires a reason and restores against the latest event before refreshing", async () => {

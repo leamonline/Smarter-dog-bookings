@@ -649,19 +649,19 @@ export interface CollectedByMethod {
 
 export function computeCollectedByMethod(
   bookings: AnalyticsBooking[],
-  dogMap: DogCustomPriceMap,
   days: number,
   today: Date,
   isOpen: IsOpenDate,
 ): CollectedByMethod {
   const { todayStr, cutoffStr } = windowBounds(days, today);
   const paid = bookings.filter(
-    (b) => inCurrentWindow(b, cutoffStr, todayStr) && isOpen(b.booking_date) && b.payment === "Paid in Full",
+    (b) => inCurrentWindow(b, cutoffStr, todayStr) && isOpen(b.booking_date) && b.payment === "Paid in Full"
+      && b.paid_amount != null && Number.isFinite(b.paid_amount) && b.paid_amount > 0,
   );
   const acc: Record<string, { amount: number; count: number }> = {};
   let total = 0;
   for (const b of paid) {
-    const amount = b.paid_amount != null ? b.paid_amount : priceOf(b, dogMap);
+    const amount = Number(b.paid_amount);
     const method = b.payment_method || "unrecorded";
     (acc[method] ||= { amount: 0, count: 0 });
     acc[method].amount += amount;

@@ -82,15 +82,23 @@ describe("buildWeeklyCashUp", () => {
 
   it("treats a deposit-paid booking as the deposit bucket and nets the deposit off the amount due", () => {
     const bookings = {
-      "2026-06-01": [booking({ _dogId: "d1", payment: "Deposit Paid" })],
+      "2026-06-01": [booking({ _dogId: "d1", payment: "Deposit Paid", depositAmount: 10 })],
     };
     const result = buildWeeklyCashUp(["2026-06-01"], bookings, dogs);
     const row = result.days[0].rows[0];
     expect(row.subtotal).toBe(42);
-    expect(row.amountDue).toBe(32); // 42 − £10 default deposit
+    expect(row.amountDue).toBe(32); // 42 − £10 recorded deposit
     expect(row.status).toBe("deposit");
     expect(result.days[0].statusBreakdown.deposit).toEqual({ count: 1, amount: 42 });
     expect(result.weekDueTotal).toBe(32);
+  });
+
+  it("excludes unpriced deposit balances from the known due total", () => {
+    const date = "2030-07-08";
+    const rows = [booking({ payment: "Deposit Paid" }), booking({ payment: "Due at Pick-up" })];
+    const sheet = buildWeeklyCashUp([date], { [date]: rows }, dogs);
+    expect(sheet.days[0].rows[0].amountDue).toBeNull();
+    expect(sheet.weekDueTotal).toBe(42);
   });
 
   it("treats a paid-in-full booking as the paid bucket with nothing left to collect", () => {
@@ -103,6 +111,15 @@ describe("buildWeeklyCashUp", () => {
     expect(row.status).toBe("paid");
     expect(result.days[0].dueTotal).toBe(0);
     expect(result.days[0].statusBreakdown.paid).toEqual({ count: 1, amount: 42 });
+  });
+
+  it("uses the current configured estimate separately from the balance actually recorded", () => {
+    const day = "2030-07-08";
+    const paid = booking({ payment: "Paid in Full", depositAmount: 15, paidAmount: 45 });
+    const report = buildWeeklyCashUp([day], { [day]: [paid] }, {}, { "full-groom": { small: 6000 } });
+    expect(report.weekTotal).toBe(60);
+    expect(report.weekDueTotal).toBe(0);
+    expect(report.days[0].rows[0].booking).toMatchObject({ depositAmount: 15, paidAmount: 45 });
   });
 
   it("excludes cancelled bookings from every total", () => {
@@ -138,7 +155,7 @@ describe("buildWeeklyCashUp", () => {
           _dogId: "d2",
           size: "medium",
           service: "bath-and-brush",
-          payment: "Deposit Paid",
+          payment: "Deposit Paid", depositAmount: 10,
         }), // £42 deposit, £32 due
       ],
       "2026-06-02": [booking({ _dogId: "d1", addons: ["Flea Bath"] })], // £52 due

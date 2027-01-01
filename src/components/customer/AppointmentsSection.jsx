@@ -76,6 +76,8 @@ export function AppointmentsSection({
             const dogName = b.dog?.name ? titleCase(b.dog.name) : "your dog";
             const service = SERVICE_LABELS[b.service] || b.service;
             const price = paidLabelFor(b.paidAmount);
+            const deposit = b.payment === "Paid in Full" || b.payment === "Deposit Paid"
+              ? paidLabelFor(b.depositAmount) : null;
             return (
               <div key={b.id} className="portal-past-row">
                 <span className="portal-past-row-date">{formatDate(b.bookingDate)}</span>
@@ -83,7 +85,9 @@ export function AppointmentsSection({
                   {service}
                   <span className="text-[var(--color-ink-muted)] font-normal"> · {dogName}</span>
                 </span>
-                {price && <span className="portal-past-row-price">{price}</span>}
+                {(price || deposit) && <span className="portal-past-row-price">
+                  {deposit ? `Deposit ${deposit}${price ? ` · Balance recorded ${price}` : ""}` : price}
+                </span>}
               </div>
             );
           })}

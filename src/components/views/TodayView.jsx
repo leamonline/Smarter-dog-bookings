@@ -44,6 +44,7 @@ import { TodayEmptyState } from "./today/TodayEmptyState.jsx";
 import { addDaysStr } from "../../hooks/useUnpaidFortnight";
 import { MissingSizeNotice } from "./today/MissingSizeNotice.jsx";
 import { useBookingActions } from "./today/useBookingActions.ts";
+import { ReceiptSummary } from "./ReceiptSummary.jsx";
 import { EndOfDayFacts } from "./today/EndOfDayFacts.jsx";
 import { DayStack } from "./today/stack/DayStack.jsx";
 import { CollectedSummary } from "./today/stack/CollectedSummary.jsx";
@@ -180,32 +181,26 @@ export function TodayView({
     () => buildDaySummary(selectedBookings, dogs, configPricing),
     [selectedBookings, dogs, configPricing],
   );
-  const takings = useMemo(
-    () => buildTakingsByMethod(selectedBookings, dogs, configPricing),
-    [selectedBookings, dogs, configPricing],
-  );
-  // Every dog that has gone home, settled or not.
-  //
-  // Built from the COLLECTED bookings rather than the day's, because `takings`
-  // above counts every non-cancelled Paid-in-Full booking — including dogs that
-  // paid in advance and are still in the salon. Feeding that to a panel headed
-  // "Collected today" listed dogs that had not been collected, and would now
-  // put a total above a list that does not add up to it. Two questions, two
-  // selections: what is in the drawer, and who has left.
+  // Dogs that left and receipts dated today are independent selections.
   const collected = useMemo(
     () => selectCollected(selectedBookings, dateStr, now),
     [selectedBookings, dateStr, now],
   );
   const collectedTakings = useMemo(
-    () => buildTakingsByMethod(collected, dogs, configPricing),
-    [collected, dogs, configPricing],
+    () => buildTakingsByMethod(collected),
+    [collected],
   );
   const collectedRows = useMemo(
-    // The ledger has the paid amounts. For unsettled rows, use the same
-    // deposit, custom price and unknown-payment handling as the card.
-    () => buildCollectedRows(collected, collectedTakings).map((row) => (
-      row.settled ? row : { ...row, amount: paymentOf(row.booking).amountDue }
-    )),
+    () => buildCollectedRows(collected, collectedTakings).map((row) => {
+      const payment = paymentOf(row.booking);
+      const covered = payment.kind === "deposit" && payment.amountDue === 0;
+      return {
+        ...row, price: payment.subtotal, deposit: payment.depositPaid,
+        amount: row.settled ? row.amount : payment.kind === "paid" ? null : payment.amountDue,
+        settled: row.settled || covered,
+        label: covered ? "balance · deposit covers price" : row.label,
+      };
+    }),
     [collected, collectedTakings, paymentOf],
   );
   // Two folds into the built board, applied once so that the token's tier,
@@ -695,7 +690,7 @@ export function TodayView({
               {collectedRows.length > 0 && (
                 <CollectedSummary takings={collectedTakings} rows={collectedRows} resolve={resolve} />
               )}
-              <EndOfDayFacts summary={summary} takings={takings} capacityTotal={DAY_CAPACITY} />
+              <EndOfDayFacts summary={summary} capacityTotal={DAY_CAPACITY} />
             </section>
             <div data-wallet-background className="contents">
               <MissingSizeNotice dogs={dogsMissingSize} onOpenDog={onOpenDog} />
@@ -704,6 +699,10 @@ export function TodayView({
               )}
             </div>
           </>
+        )}
+
+        {!bookingsLoading && !bookingsError && (
+          <ReceiptSummary start={dateStr} bookingsByDate={bookingsByDate} nameFor={b => resolve(b).dogName} />
         )}
 
         {showAvailability && (

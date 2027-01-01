@@ -49,6 +49,11 @@ describe("AppointmentsSection — past prices", () => {
     expect(screen.queryByText("£42")).not.toBeInTheDocument();
   });
 
+  it("keeps the deposit apart from the recorded balance", () => {
+    renderPast([pastBooking({ depositAmount: 15, paidAmount: 45 })]);
+    expect(screen.getByText("Deposit £15 · Balance recorded £45")).toBeInTheDocument();
+  });
+
   it("shows no price at all when nothing was recorded", () => {
     renderPast([pastBooking({ paidAmount: null, payment: "Due at Pick-up" })]);
 
