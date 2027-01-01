@@ -142,6 +142,8 @@ The owner chose this route on 30 December 2026.
   reported finishing, may still go out.
 - It records the owner's account and name, the time, the reason, the checks made
   and the sender's last known state.
+- It does not ask for the password again. The owner decided this on 1 January
+  2027. The server still checks that the signed-in account is an owner.
 - The hold lifts, but the outcome stays "Unknown, owner accepted risk". It is
   never changed to sent or not sent.
 - An uncertain draft stays retired. Staff write a new reply.
@@ -149,6 +151,31 @@ The owner chose this route on 30 December 2026.
 
 The trade-off: if the owner is away, typed replies to that customer wait. Staff
 can still phone.
+
+#### History and deletion
+
+The owner decided this on 1 January 2027.
+
+- An open hold never expires.
+- Message words are deleted as soon as the hold ends.
+- The rest of an attempt's history is deleted automatically 90 days after the
+  attempt is settled or the owner accepts the risk. Meta can keep trying a
+  normal message for up to 30 days, so this leaves time to look into a late one.
+- If a customer is deleted, any open hold ends as "customer deleted", with the
+  outcome left unknown. Their name, number, message words and staff notes go
+  straight away. Only an anonymous record stays until the 90 days are up.
+
+#### Older versions
+
+The owner decided this on 1 January 2027.
+
+- Holds apply to every version from switch-on.
+- For seven days, website versions that send no request ID or freshness token
+  can still send when there is no hold. They do not get the newer-message check.
+- After seven days the server refuses those sends and asks staff to refresh.
+- The new iPhone Messages page gets no grace period. It is unreleased, so its
+  first release must send both. Other staff iPhone texts must be checked before
+  the cut-off is switched on.
 
 ### Scope
 
@@ -261,8 +288,9 @@ migration review.
   request.
 - Only signed receipts count as evidence.
 - Message words are cleared when the hold ends. Notes should not quote customers.
-- A shared or unlocked owner login would defeat the owner restriction.
-- History retention and customer deletion need a decision before the migration.
+- A shared or unlocked owner login would defeat the owner restriction. The owner
+  accepted this by choosing not to ask for the password again.
+- The 90-day clean-up and customer deletion rules above need database tests.
 
 ### Dependencies
 
@@ -317,7 +345,7 @@ protection, so review open holds first.
 
 ### Implementation sequence
 
-1. Agree the #1660 order and settle the open questions.
+1. Agree the #1660 order.
 2. Prove on staging whether SMS receipts can carry our reference.
 3. Database: attempts, holds, history, owner exit, merge handling and tests.
 4. Senders and receipts, with the switch off.
@@ -338,7 +366,9 @@ protection, so review open holds first.
   services are refused.
 - Staff cannot promote themselves to owner.
 - A receipt and an owner decision that land together are both kept.
-- Older website and iPhone versions are refused clearly.
+- Older versions cannot avoid a hold, and are refused clearly after seven days.
+- History is deleted after 90 days, open holds are not, and deleting a customer
+  removes their details at once.
 - Typed replies running beside the #1660 fallback.
 - Real iPhone behaviour, then staging with test numbers.
 
@@ -362,7 +392,8 @@ API contract, the generated reference and the operations runbook.
 - Every gate below is closed with linked evidence.
 - An unclear send blocks that customer on a second device and after a restart.
 - No tested path makes a second provider call for one attempt.
-- Only exact evidence or a recorded owner decision ends a hold.
+- Only exact evidence, a recorded owner decision or deleting the customer ends a
+  hold.
 - Staging and production evidence are recorded separately.
 
 #### Gates
@@ -385,7 +416,7 @@ API contract, the generated reference and the operations runbook.
 
 - [ ] Holds apply on every staff send route, including `send_app_message`.
 - [ ] Older versions get a clear refusal.
-- [ ] A cut-off is agreed for sends with no request ID or token.
+- [ ] The seven-day cut-off works, and no current staff send is caught by it.
 
 **Rollout**
 
@@ -396,15 +427,13 @@ API contract, the generated reference and the operations runbook.
 
 ### Open questions
 
-For the owner:
-
-1. Should the owner exit ask for the password again? Recommended: yes.
-2. How long is the history kept, and what happens when a customer is deleted?
-3. When should older clients that cannot send a request ID be refused?
+None for the owner at present. The password, history and older-version questions
+were decided on 1 January 2027 and are recorded above. The gates still need
+evidence.
 
 ## Checkpoint
 
 - **Revision and ownership:** draft plan written against `2615f45`. No
   implementation has started and no writer is assigned.
 - **Evidence:** source review and the synthetic handler test above.
-- **Next:** owner review and the open questions on #1694, then agree the #1660 order.
+- **Next:** owner review, then agree the #1660 order. Tracked on #1694.
