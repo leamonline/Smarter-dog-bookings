@@ -284,7 +284,7 @@ describe("BookingWizard deposit truthfulness", () => {
       /please send the £10 deposit by .* using reference SDG-7K3M to hold this appointment/i,
     );
     expect(notice).toHaveTextContent(
-      /if we can.t match it by then, the appointment will be released automatically/i,
+      /if you receive an overdue reminder, please pay within six hours/i,
     );
     expect(screen.queryByRole("heading", { name: "All booked in!" })).toBeNull();
     expect(screen.queryByText(/can.t wait to see/i)).toBeNull();

@@ -37,7 +37,7 @@ export interface DepositStateFields {
   status?: string | null;
 }
 
-/** Mirrors the auto-release sweep predicate (migration 20260714120000). */
+/** Display predicate only. The overdue workflow separately verifies payment and delivery. */
 export function isAwaitingDeposit(b: DepositStateFields): boolean {
   if (!b.depositRequired) return false;
   if (b.depositReceivedAt) return false;

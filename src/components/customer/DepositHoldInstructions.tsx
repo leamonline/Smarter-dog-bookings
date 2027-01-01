@@ -107,8 +107,8 @@ export function DepositHoldInstructions({
       <CopyDetails targets={copyTargets} />
       {deadline ? (
         <p style={paragraphStyle}>
-          If we can&apos;t match it by then, the appointment will be released
-          automatically.
+          If you receive an overdue reminder, please pay within six hours to keep your booking.
+          If payment is pending or you have already paid, contact us before paying again.
         </p>
       ) : (
         <p style={paragraphStyle}>

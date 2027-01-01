@@ -138,3 +138,6 @@ enabled = false
 
 [functions.waitlist-offers]
 verify_jwt = false
+
+[functions.deposit-reminder]
+verify_jwt = false
