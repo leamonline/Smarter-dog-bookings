@@ -3,6 +3,7 @@
 // the customer to a closed salon), but must still chase a confirmation or a
 // cancellation notice.
 import { assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { booking, inWorld, isoAgo, META_FAILED, notice, world } from "./fakeDatabase.ts";
 
 for (const [key, value] of Object.entries({
   SUPABASE_URL: "http://supabase.test",
@@ -12,62 +13,19 @@ for (const [key, value] of Object.entries({
 })) Deno.env.set(key, value);
 const { handleSmsFallback } = await import("../handler.ts?closedday");
 
-const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
-
-const CUSTOMER = {
-  id: "human-1", name: "Synthetic", phone: "+447700900777", email: null,
-  whatsapp: true, sms: true, whatsapp_opted_out: false, sms_opted_out: false, email_opted_out: false,
-};
-
-function row(trigger_type: string, status: string) {
-  return {
-    id: `log-${trigger_type}`,
-    booking_id: "booking-1", cancellation_event_id: "event-1",
-    human_id: "human-1",
-    message_text: "Hi Synthetic, a message about Bella.",
-    provider_message_id: null,
-    status,
-    trigger_type,
-    created_at: twoHoursAgo,
-  };
-}
-
 async function sweep(trigger_type: string, bookingStatus: string, dayIsOpen: boolean | null) {
-  const smsSends: unknown[] = [];
-  const oldFetch = globalThis.fetch;
-  globalThis.fetch = async (input, init) => {
-    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-    const method = init?.method ?? "GET";
-    const reply = (value: unknown, status = 200) => Response.json(value, { status });
-    if (url.pathname === "/rest/v1/notification_log") {
-      if (method === "GET") {
-        return reply(url.searchParams.get("trigger_type")?.endsWith("_sms_fallback") ? [] : [row(trigger_type, "failed")]);
-      }
-      if (method === "POST") return reply([{ id: "claim-0" }], 201);
-      return new Response(null, { status: 204 });
-    }
-    if (url.pathname === "/rest/v1/bookings") {
-      return reply([{ id: "booking-1", status: bookingStatus, cancellation_event_id: "event-1", booking_date: "2026-11-30" }]);
-    }
-    if (url.pathname === "/rest/v1/day_settings") {
-      return reply(dayIsOpen === null ? [] : [{ is_open: dayIsOpen }]);
-    }
-    if (url.pathname === "/rest/v1/humans") return reply([CUSTOMER]);
-    if (url.pathname.endsWith("/functions/v1/sms-send")) {
-      smsSends.push(init?.body);
-      return reply({ ok: true, twilio_sid: "SM-fallback" });
-    }
-    return reply([]);
-  };
-  try {
-    const response = await handleSmsFallback(
-      new Request("http://fallback.test", { method: "POST", headers: { Authorization: "Bearer test-webhook" } }),
-    );
-    assertEquals(response.status, 200);
-    return smsSends.length;
-  } finally {
-    globalThis.fetch = oldFetch;
-  }
+  const visit = booking({ status: bookingStatus, cancellation_event_id: "event-1" });
+  const w = world({
+    bookings: [visit],
+    notification_log: [notice({
+      trigger_type, status: "failed", error_message: META_FAILED, created_at: isoAgo(2),
+      cancellation_event_id: trigger_type === "cancelled" ? "event-1" : null,
+    })],
+    day_settings: dayIsOpen === null ? [] : [{ setting_date: visit.booking_date, is_open: dayIsOpen }],
+  });
+  const response = await inWorld(w, () => handleSmsFallback(new Request("http://fallback.test", { method: "POST", headers: { Authorization: "Bearer test-webhook" } })));
+  assertEquals(response.status, 200);
+  return w.sms.length;
 }
 
 Deno.test("a failed reminder for a closed day is not texted", async () => {

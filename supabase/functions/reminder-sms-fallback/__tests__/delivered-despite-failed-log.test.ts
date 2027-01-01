@@ -3,6 +3,7 @@
 // 131026 to a message it then delivers; the log row stays 'failed', and the
 // fallback used to trust it without asking whatsapp_messages.
 import { assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { inWorld, isoAgo, notice, type Row, world } from "./fakeDatabase.ts";
 
 for (const [key, value] of Object.entries({
   SUPABASE_URL: "http://supabase.test",
@@ -12,55 +13,16 @@ for (const [key, value] of Object.entries({
 })) Deno.env.set(key, value);
 const { handleSmsFallback } = await import("../handler.ts?delivered-despite-failed");
 
-const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
-
-const SMS_CUSTOMER = {
-  id: "human-1", name: "Synthetic", phone: "+447700900777", email: null,
-  whatsapp: true, sms: true, whatsapp_opted_out: false, sms_opted_out: false, email_opted_out: false,
-};
-
-const failedReminder = {
-  id: "log-rem",
-  booking_id: "booking-1",
-  human_id: "human-1",
-  message_text: "Hi Synthetic, a reminder that Bella is booked in tomorrow at 9:00am.",
-  provider_message_id: "wamid.REMINDER" as string | null,
-  status: "failed",
-  trigger_type: "reminder",
-  created_at: twoHoursAgo,
-};
+const failedReminder: Row = notice({ provider_message_id: "wamid.REMINDER", status: "failed", created_at: isoAgo(2) });
 
 async function sweep(messages: { meta_message_id: string; status: string }[], row = failedReminder) {
-  const smsCalls: unknown[] = [];
-  const oldFetch = globalThis.fetch;
-  globalThis.fetch = async (input, init) => {
-    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-    const method = init?.method ?? "GET";
-    const reply = (value: unknown, status = 200) => Response.json(value, { status });
-    if (url.pathname === "/rest/v1/notification_log") {
-      // The lookup for an earlier, unconfirmed SMS chase (trigger *_sms_fallback) finds nothing here.
-      if (method === "GET") return reply(url.searchParams.get("trigger_type")?.endsWith("_sms_fallback") ? [] : [row]);
-      if (method === "POST") return reply([{ id: "claim-0" }], 201);
-      return new Response(null, { status: 204 });
-    }
-    if (url.pathname === "/rest/v1/whatsapp_messages") return reply(messages);
-    if (url.pathname === "/rest/v1/bookings") return reply([{ id: "booking-1", status: "Reconfirmed" }]);
-    if (url.pathname === "/rest/v1/humans") return reply([SMS_CUSTOMER]);
-    if (url.pathname.endsWith("/functions/v1/sms-send")) {
-      smsCalls.push(init?.body);
-      return reply({ ok: true, twilio_sid: "SM-fallback" });
-    }
-    return reply([]);
-  };
-  try {
-    const response = await handleSmsFallback(
-      new Request("http://fallback.test", { method: "POST", headers: { Authorization: "Bearer test-webhook" } }),
-    );
-    assertEquals(response.status, 200);
-    return { json: await response.json(), smsCalls };
-  } finally {
-    globalThis.fetch = oldFetch;
-  }
+  const w = world({
+    notification_log: [{ ...row }],
+    whatsapp_messages: messages.map((m) => ({ ...m, direction: "outbound" })),
+  });
+  const response = await inWorld(w, () => handleSmsFallback(new Request("http://fallback.test", { method: "POST", headers: { Authorization: "Bearer test-webhook" } })));
+  assertEquals(response.status, 200);
+  return { json: await response.json(), smsCalls: w.sms };
 }
 
 Deno.test("a 'failed' log row whose WhatsApp Meta shows as read is not chased by SMS", async () => {

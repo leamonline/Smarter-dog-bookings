@@ -66,6 +66,7 @@ describe("Workstream 4 outbound messaging contracts", () => {
   it("reminder-sms-fallback includes booking_date in group keys and filters unconfirmed lookup by human_id", () => {
     const src = readFileSync("supabase/functions/reminder-sms-fallback/handler.ts", "utf8");
     expect(src).toContain("booking_date");
-    expect(src).toContain('.eq("human_id", humanId)');
+    const checks = readFileSync("supabase/functions/reminder-sms-fallback/eligibility.ts", "utf8");
+    expect(checks).toContain('.eq("human_id", humanId)');
   });
 });

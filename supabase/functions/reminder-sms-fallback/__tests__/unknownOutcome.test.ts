@@ -6,6 +6,7 @@
 // error_message starting "outcome unknown:" (notification_log.status has no
 // room for a fourth value, and migrations are applied by hand).
 import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { inWorld, notice, type Row, world } from "./fakeDatabase.ts";
 
 for (const [key, value] of Object.entries({
   SUPABASE_URL: "http://supabase.test",
@@ -15,25 +16,8 @@ for (const [key, value] of Object.entries({
 })) Deno.env.set(key, value);
 const { handleSmsFallback } = await import("../handler.ts?unknown-outcome");
 
-const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
-
-const CUSTOMER = {
-  id: "human-1", name: "Synthetic", phone: "+447700900777", email: null,
-  whatsapp: true, sms: true, whatsapp_opted_out: false, sms_opted_out: false, email_opted_out: false,
-};
-
-const failedReminder = (over: Record<string, unknown> = {}) => ({
-  id: "log-rem",
-  booking_id: "booking-1",
-  human_id: "human-1",
-  message_text: "Hi Synthetic, a reminder that Bella is booked in tomorrow at 9:00am.",
-  provider_message_id: null as string | null,
-  status: "failed",
-  trigger_type: "reminder",
-  created_at: twoHoursAgo,
-  error_message: "Delivery failed — check provider logs" as string | null,
-  ...over,
-});
+const failedReminder = (over: Row = {}): Row =>
+  notice({ provider_message_id: null, status: "failed", error_message: "Delivery failed — check provider logs", ...over });
 
 interface Sweep {
   rows: Record<string, unknown>[];
@@ -43,57 +27,29 @@ interface Sweep {
 }
 
 async function sweep({ rows, priorClaims = [], smsSend = "ok" }: Sweep) {
-  const calls: { method: string; path: string; body: unknown; search: string }[] = [];
-  const oldFetch = globalThis.fetch;
-  const oldError = console.error;
-  console.error = () => {};
-  globalThis.fetch = async (input, init) => {
-    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-    const method = init?.method ?? "GET";
-    const body = init?.body ? JSON.parse(String(init.body)) : null;
-    calls.push({ method, path: url.pathname, body, search: decodeURIComponent(url.search) });
-    const reply = (value: unknown, status = 200) => Response.json(value, { status });
-    if (url.pathname === "/rest/v1/notification_log") {
-      if (method === "GET") {
-        return reply(url.searchParams.get("trigger_type")?.endsWith("_sms_fallback") ? priorClaims : rows);
-      }
-      if (method === "POST") return reply((body as unknown[]).map((_, i) => ({ id: `claim-${i}` })), 201);
-      return new Response(null, { status: 204 });
-    }
-    if (url.pathname === "/rest/v1/whatsapp_messages") return reply([]);
-    if (url.pathname === "/rest/v1/bookings") return reply([{ id: "booking-1", status: "Reconfirmed" }]);
-    if (url.pathname === "/rest/v1/humans") return reply([CUSTOMER]);
-    if (url.pathname.endsWith("/functions/v1/sms-send")) {
+  const w = world({ notification_log: [...rows, ...priorClaims] }, {
+    onSms: () => {
       switch (smsSend) {
-        case "ok": return reply({ ok: true, twilio_sid: "SM-fallback" });
-        case "unknown_body": return reply({ ok: false, outcome: "unknown", code: "delivery_outcome_unknown", error: "x" }, 502);
-        case "server_error": return reply({}, 500);
+        case "unknown_body":
+          return Response.json({ ok: false, outcome: "unknown", code: "delivery_outcome_unknown", error: "x" }, { status: 502 });
+        case "server_error": return Response.json({}, { status: 500 });
         case "no_answer": throw new TypeError("connection reset");
-        case "not_sent": return reply({ ok: false, outcome: "not_sent", code: "provider_rejected", error: "send failed" }, 502);
+        case "not_sent":
+          return Response.json({ ok: false, outcome: "not_sent", code: "provider_rejected", error: "send failed" }, { status: 502 });
+        default: return Response.json({ ok: true, twilio_sid: "SM-fallback" });
       }
-    }
-    return reply([]);
+    },
+  });
+  const response = await inWorld(w, () => handleSmsFallback(new Request("http://fallback.test", { method: "POST", headers: { Authorization: "Bearer test-webhook" } })));
+  assertEquals(response.status, 200);
+  const on = (method: string) => w.calls.filter((c) => c.method === method && c.path === "/rest/v1/notification_log");
+  return {
+    json: await response.json(),
+    calls: w.calls,
+    finalPatch: on("PATCH").at(-1)?.body as Record<string, unknown> | undefined,
+    smsCalls: w.sms,
+    claims: on("POST"),
   };
-  try {
-    const response = await handleSmsFallback(
-      new Request("http://fallback.test", { method: "POST", headers: { Authorization: "Bearer test-webhook" } }),
-    );
-    assertEquals(response.status, 200);
-    const json = await response.json();
-    const finalPatch = calls.filter((c) => c.method === "PATCH" && c.path === "/rest/v1/notification_log").at(-1)?.body as
-      | Record<string, unknown>
-      | undefined;
-    return {
-      json,
-      calls,
-      finalPatch,
-      smsCalls: calls.filter((c) => c.path.endsWith("/functions/v1/sms-send")),
-      claims: calls.filter((c) => c.method === "POST" && c.path === "/rest/v1/notification_log"),
-    };
-  } finally {
-    globalThis.fetch = oldFetch;
-    console.error = oldError;
-  }
 }
 
 Deno.test("a WhatsApp row marked 'outcome unknown' is never chased by SMS", async () => {
@@ -138,21 +94,23 @@ Deno.test("a definite refusal by sms-send is logged as a plain failure (so the n
 Deno.test("the next hourly run does not text again after an unconfirmed chase", async () => {
   const r = await sweep({
     rows: [failedReminder()],
-    priorClaims: [{ id: "claim-earlier" }],
+    priorClaims: [notice({
+      id: "claim-earlier", channel: "sms", trigger_type: "reminder_sms_fallback", provider_message_id: null,
+      status: "failed", error_message: "outcome unknown: the provider's answer was lost",
+    })],
   });
   assertEquals(r.smsCalls.length, 0, "no second text");
   assertEquals(r.claims.length, 0, "no new claim either");
   assertEquals(r.json.sms_sent, 0);
 });
 
-Deno.test("the earlier-chase lookup asks for this trigger's marked rows for these bookings only", async () => {
+Deno.test("earlier attempts are looked up for these bookings before the claim and again after it", async () => {
   const r = await sweep({ rows: [failedReminder()] });
-  const lookup = r.calls.find((c) => c.method === "GET" && c.path === "/rest/v1/notification_log" && c.search.includes("_sms_fallback"));
-  assert(lookup, "the lookup ran before any claim");
-  assert(lookup.search.includes("trigger_type=eq.reminder_sms_fallback"));
-  assert(lookup.search.includes("error_message=like.outcome+unknown:%"));
-  assert(lookup.search.includes("booking_id=in.(booking-1)"));
-  const lookupIndex = r.calls.indexOf(lookup);
+  const isLookup = (c: { method: string; path: string; search: string }) =>
+    c.method === "GET" && c.path === "/rest/v1/notification_log" &&
+    c.search.includes("trigger_type=in.(reminder,reminder_sms_fallback)") && c.search.includes("booking_id=in.(booking-1)");
   const claimIndex = r.calls.findIndex((c) => c.method === "POST" && c.path === "/rest/v1/notification_log");
-  assert(lookupIndex < claimIndex, "checked before claiming");
+  const sendIndex = r.calls.findIndex((c) => c.path.endsWith("/sms-send"));
+  assert(r.calls.slice(0, claimIndex).some(isLookup), "checked before claiming");
+  assert(r.calls.slice(claimIndex, sendIndex).some(isLookup), "checked again before sending");
 });

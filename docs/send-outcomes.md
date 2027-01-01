@@ -121,6 +121,20 @@ action belongs to it, so it is skipped.
   re-claim a booking after an *unconfirmed* chase of its own, because a failed
   claim row normally lets the next run try again. Trade-off: a reminder that
   genuinely did not arrive stays unsent until staff look at the failed row.
+- **Only a definite failure is texted** (#1660). The same rule covers every
+  uncertain send (`isUncertainDeliveryLogMessage`): a lost answer, an accept with
+  no receipt, and a send cut off part-way and closed by the reaper. Time passing
+  is not evidence. A reminder, confirmation or cancellation that WhatsApp accepted
+  but has not confirmed after six hours raises one "Delivery not confirmed:" staff
+  to-do. Its log row stays `sent` with a `Delivery unconfirmed:` note, which keeps
+  the slot held and stops the to-do repeating.
+- **Checked twice.** `reminder-sms-fallback/eligibility.ts` reads the receipt,
+  bookings, moves since the notice, closure, recipient, SMS STOP and earlier
+  attempts before the claim and again after it. If any of it has changed or cannot
+  be read, the claim is released and nothing is sent. Rows that were one WhatsApp
+  message share one text; separate visits on the same day are judged separately.
+  If one dog in a message has since been cancelled or moved, its wording is out of
+  date, so it is not resent.
 - Which rows count as "may have gone" is one function,
   `failedSendMayHaveGone`: a 5xx with no outcome, a call that got no answer
   (status 0), or an `ok: true` that named no message. A 4xx or an explicit
