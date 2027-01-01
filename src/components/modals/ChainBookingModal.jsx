@@ -67,6 +67,9 @@ export function ChainBookingModal({
   // ── Chain of booked appointments ──
   const [chain, setChain] = useState([]);
   const [creating, setCreating] = useState(false);
+  // Set when a confirm saved only some (or none) of the chain:
+  // { attempted, links } where `links` are the ones still to save.
+  const [unsaved, setUnsaved] = useState(null);
 
   // ── First appointment: date + slot ──
   const preferredSlot = lastBooking?.slot || "09:00";
@@ -263,18 +266,27 @@ export function ChainBookingModal({
     // Remove this item and everything after it (chain is sequential)
     setChain((prev) => prev.slice(0, idx));
     setSlotPickerFor(null);
+    setUnsaved(null);
   }, []);
 
   const handleDone = async () => {
     if (chain.length === 0) return;
     setCreating(true);
+    setUnsaved(null);
 
     if (onUpdateDog && customPrice !== defaultPrice) {
       await onUpdateDog(dog.id || dog.name, { customPrice });
     }
 
-    await onCreateChain(chain);
+    const unsavedLinks = await onCreateChain(chain);
     setCreating(false);
+    if (unsavedLinks.length > 0) {
+      // Keep only what still needs saving, so confirming again cannot
+      // re-send the appointments that are already in the diary.
+      setChain(unsavedLinks);
+      setUnsaved({ attempted: chain.length, links: unsavedLinks });
+      return;
+    }
     toast.show(
       `Created ${chain.length} booking${chain.length === 1 ? "" : "s"} — nice one`,
       "success",
@@ -331,6 +343,29 @@ export function ChainBookingModal({
       }
     >
       <div className="px-4 pt-4 pb-2">
+        {unsaved && (
+          <div
+            role="alert"
+            className="mb-3 p-3 rounded-tile bg-red-50 border border-red-200 text-body text-red-900"
+          >
+            <p className="font-bold">
+              {unsaved.attempted - unsaved.links.length} of {unsaved.attempted}{" "}
+              appointments saved. Not saved:
+            </p>
+            <ul className="mt-1 list-disc pl-5">
+              {unsaved.links.map((link) => (
+                <li key={`${link.dateStr}-${link.slot}`}>
+                  {formatDate(link.date)} at {link.slot}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1">
+              Check the diary, then confirm again or remove them and pick
+              another time.
+            </p>
+          </div>
+        )}
+
         {/* Service & Price */}
         <SectionCard title="Service & Price">
           <div className="flex items-center gap-3 py-1">

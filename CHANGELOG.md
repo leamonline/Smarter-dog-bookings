@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — recurring bookings save for the right dog
+
+- Recurring Bookings on a dog's card now always saves for that dog. Before, if two dogs shared a name, the appointments could be saved for the other one. The dog's last booking, which fills in the service and time, no longer comes from a namesake either.
+- If any date cannot be saved, the dialog stays open and lists those dates instead of saying every booking was created. Confirming again sends only the dates still to save.
+
 ## Unreleased — booking app: deposit refund wording
 
 - The customer's deposit instructions and the WhatsApp message staff copy no longer call the £10 deposit non-refundable. Both now match the public Terms: at least 24 hours' notice gives a choice of a full refund or account credit, and with less notice the deposit is normally kept. How the app handles refunds has not changed (#1658, #1640).

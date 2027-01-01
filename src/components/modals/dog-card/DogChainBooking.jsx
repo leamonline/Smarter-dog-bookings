@@ -1,5 +1,6 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { BOOKING_STATUS } from "../../../constants/index";
+import { logger } from "../../../lib/logger";
 
 // Lazy so the chain-booking bundle is only fetched when staff actually
 // open the flow — viewing a dog never pays for it.
@@ -9,22 +10,28 @@ const ChainBookingModal = lazy(() =>
 
 /**
  * The dog's most recent booking — gates the "Recurring Bookings" button
- * and seeds the chain modal's defaults.
+ * and seeds the chain modal's defaults. Matched by id only: dogs share
+ * names, and a namesake's booking must not open or seed this dog's series.
  */
 export function findLastBooking(dog, bookingsByDate) {
-  if (!dog?.id && !dog?.name) return null;
-  const allBookings = Object.values(bookingsByDate || {}).flat();
-  const dogBookings = allBookings.filter(
-    (b) => b.dog_id === dog.id || b.dogName === dog.name,
-  );
-  if (dogBookings.length === 0) return null;
-  return dogBookings.sort((a, b) => (b.booking_date || "").localeCompare(a.booking_date || ""))[0] || null;
+  if (!dog?.id) return null;
+  const dates = Object.keys(bookingsByDate || {}).sort().reverse();
+  for (const date of dates) {
+    const booking = bookingsByDate[date]?.find((b) => b._dogId === dog.id);
+    if (booking) return booking;
+  }
+  return null;
 }
 
 /**
  * Sibling modal wrapper for the chain-booking flow. Mounted by the dog
  * card only after staff press "Recurring Bookings"; maps each confirmed
  * chain link to a handleAdd booking insert under one shared group_id.
+ *
+ * Each link is its own insert, so some can be refused while others save.
+ * handleAdd resolves to null for a refused save. onCreateChain hands the
+ * links that did not save back to the modal, which must not report success
+ * for them.
  */
 export function DogChainBooking({
   dog,
@@ -34,6 +41,10 @@ export function DogChainBooking({
   onUpdateDog,
   handleAdd,
 }) {
+  // One id for as long as the dialog is open, so retrying a refused date
+  // joins the series its siblings were already saved under.
+  const [chainId] = useState(() => crypto.randomUUID());
+
   return (
     <Suspense fallback={null}>
       <ChainBookingModal
@@ -42,11 +53,13 @@ export function DogChainBooking({
         onClose={onClose}
         onUpdateDog={onUpdateDog}
         onCreateChain={async (chain) => {
-          const chainId = crypto.randomUUID();
+          const unsaved = [];
           for (const link of chain) {
-            await handleAdd({
+            const booking = {
               dogName: dog.name,
-              dog_id: dog.id,
+              // `_dogId` is the field useBookings reads. Without it the save
+              // falls back to the first loaded dog with this name.
+              _dogId: dog.id,
               breed: dog.breed,
               size: link.size,
               service: link.service,
@@ -63,8 +76,18 @@ export function DogChainBooking({
               ...(link.staffCapacityOverride
                 ? { staff_capacity_override: true }
                 : {}),
-            }, link.dateStr);
+            };
+            try {
+              const saved = await handleAdd(booking, link.dateStr);
+              if (!saved) unsaved.push(link);
+            } catch (err) {
+              logger.error("Failed to save a recurring booking", err, {
+                tags: { component: "DogChainBooking", op: "createChain" },
+              });
+              unsaved.push(link);
+            }
           }
+          return unsaved;
         }}
       />
     </Suspense>
