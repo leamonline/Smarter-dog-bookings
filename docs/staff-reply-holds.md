@@ -51,9 +51,10 @@ Nobody can read or write the tables directly, and time alone never closes a hold
   goes after 90 days.
 - Merging two customers moves a hold to the one that is kept.
 
-## Choices to review
+## Choices made while building
 
-These were settled while building and are not spelled out in the plan.
+The plan did not spell these out. The owner reviewed and accepted all of them on
+1 January 2027.
 
 - **A matched receipt does not close a hold by itself.** Staff confirm it.
 - **A sender has one minute** between claiming and taking permission.

@@ -442,7 +442,7 @@ evidence.
   iPhone code uses it. Gates stay open until their evidence covers the whole
   route.
 - **Changed while building:** see
-  [choices made in the database stage](../../staff-reply-holds.md#choices-to-review).
-- **Next:** owner review of the commands and who may use them, before the
-  senders (step 4). Step 2, the SMS receipt proof, needs its own approval.
+  [choices made in the database stage](../../staff-reply-holds.md#choices-made-while-building),
+  accepted by the owner on 1 January 2027.
+- **Next:** the senders (step 4), with the switch off. Step 2, the SMS receipt proof, needs its own approval.
   Tracked on #1694.
