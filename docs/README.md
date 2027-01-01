@@ -38,6 +38,7 @@ It does not duplicate those sources.
 | How are Emergency Rebooking invitations sent, retried and recovered? | [`emergency-rebooking.md`](emergency-rebooking.md) |
 | How does the customer portal stay on the current build (stale copies, leftover service workers)? | [`portal-freshness.md`](portal-freshness.md) |
 | How is the customer portal tested in a browser against a real local database? | [`customer-journey-tests.md`](customer-journey-tests.md) |
+| How is the SMS safety net rehearsed against a real local database? | [`sms-fallback-rehearsal.md`](sms-fallback-rehearsal.md) |
 | Which features are supported, enabled or deliberately unavailable? | [`interface-capability-truth.md`](interface-capability-truth.md) |
 | Which facts remain uncertain? | [`research/`](research/) |
 | Where are detailed behavioural contracts? | [`specifications/`](specifications/) and the domain references below |

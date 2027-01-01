@@ -24,7 +24,7 @@ import { registerResume } from "../refreshOnResume.js";
 import { logger } from "../../lib/logger";
 import type { Database } from "../database.types";
 import { META_UNDELIVERABLE, metaFailureSummary } from "../../../supabase/functions/_shared/deliveryStatus";
-import { isUnknownOutcomeLogMessage } from "../../../supabase/functions/_shared/sendOutcome";
+import { isUncertainDeliveryLogMessage, isUnknownOutcomeLogMessage } from "../../../supabase/functions/_shared/sendOutcome";
 import { isDeliveryUnconfirmed } from "../../../supabase/functions/_shared/twilioDelivery";
 
 type NotificationLogRow = Database["public"]["Tables"]["notification_log"]["Row"];
@@ -98,7 +98,7 @@ const TRIGGER_LABEL: Record<string, string> = {
 export { isUnknownOutcomeLogMessage };
 
 export function deliveryIsUncertain(error: string | null | undefined): boolean {
-  return isUnknownOutcomeLogMessage(error) || isDeliveryUnconfirmed(error);
+  return isUncertainDeliveryLogMessage(error);
 }
 
 export function triggerLabel(triggerType: string): string {

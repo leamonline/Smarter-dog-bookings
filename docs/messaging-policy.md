@@ -15,7 +15,8 @@ page is wrong.
    false, so consulting it silently suppressed reminders and fallbacks.)
 2. **WhatsApp preferred, SMS as the fallback.** WhatsApp is used where the
    customer is set up for it. SMS is used whenever WhatsApp is unavailable or
-   its delivery fails. "Set up for it" is the customer's
+   its delivery definitely fails. An accepted WhatsApp with no receipt is not a
+   failure: staff get a to-do instead ([send outcomes](send-outcomes.md#unknown-outcomes-elsewhere)). "Set up for it" is the customer's
    **preferred method of contact**: two pills on their profile, WhatsApp or SMS,
    stored as `humans.whatsapp` (true = WhatsApp, false = SMS). Everyone can be
    texted; the WhatsApp pill says they have WhatsApp and may be contacted there

@@ -109,6 +109,17 @@ export function isUnknownOutcomeLogMessage(message: string | null | undefined): 
   return typeof message === "string" && message.startsWith(UNKNOWN_OUTCOME_PREFIX);
 }
 
+/**
+ * Does a 'failed' log row really mean "we do not know"? Three writers use one:
+ * a lost provider answer, an accept with no receipt (twilioDelivery.ts), and the
+ * reaper closing a send that was cut off part-way (notification-pending-reaper).
+ * In each the message may have arrived, so none of them permits another send.
+ */
+export function isUncertainDeliveryLogMessage(message: string | null | undefined): boolean {
+  return isUnknownOutcomeLogMessage(message) ||
+    (typeof message === "string" && (message.startsWith("Delivery unconfirmed:") || message.startsWith("reaped:")));
+}
+
 export interface SendCallResult {
   ok: boolean;
   status: number;

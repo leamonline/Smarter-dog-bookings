@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — text fallback: only after a definite WhatsApp failure
+
+The hourly job that texts customers when a WhatsApp reminder, confirmation or cancellation fails no longer treats silence as failure. If WhatsApp accepted a message but has not confirmed it after six hours, staff get a to-do instead of the customer getting a possible second copy. Just before texting, the job checks the visit, the customer and earlier attempts again (#1660).
+
 ## Unreleased — recurring bookings save for the right dog
 
 - Recurring Bookings on a dog's card now always saves for that dog. Before, if two dogs shared a name, the appointments could be saved for the other one. The dog's last booking, which fills in the service and time, no longer comes from a namesake either.
