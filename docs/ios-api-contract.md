@@ -64,12 +64,14 @@ Being signed in is not enough to be staff: `is_staff()` is true only when
 ## Customer screens
 
 After a lost or incomplete create reply, BookGroomView offers a read-only appointment check.
-The model reads the customer's bookings for that date under RLS and verifies the
+The model reads the customer's bookings for that date from `customer_bookings` and verifies the
 [complete appointment](product/user-flows.md#new-booking-recovery) before showing a receipt.
 Closing the screen ends the in-memory check. The booking switch still controls creation.
 
-Reads of the customer's own dogs and bookings are normal table reads. Row Level
-Security hides everyone else's rows. Writes that create or change a booking go
+Customer screens read three views: `customer_profile`, `customer_dogs` and
+`customer_bookings`. Each returns only the signed-in customer's own rows, with a
+fixed list of columns. Do not read `humans`, `dogs` or `bookings` from a
+customer screen. Writes that create or change a booking go
 through the RPCs below. Do not insert into `bookings` from the app.
 
 | Screen | Call | Notes |
@@ -78,10 +80,10 @@ through the RPCs below. Do not insert into `bookings` from the app.
 | Join the Pack | `create_pending_customer`, `submit_customer_signup` | New customers wait for approval |
 | Finish profile | `complete_customer_profile` | Name, address and the rest of the record |
 | My details | `update_customer_contact_details` | Includes the WhatsApp / SMS preference (`humans.whatsapp`) |
-| My dogs | read `dogs`; `create_customer_dog`, `update_customer_dog` | Size is staff-confirmed. The app does not set the size the capacity engine trusts |
+| My dogs | read `customer_dogs`; `create_customer_dog`, `update_customer_dog` | Size is staff-confirmed. The app does not set the size the capacity engine trusts |
 | Dog photo | `set_customer_dog_photo` and the private `dog-photos` bucket | One folder per dog |
 | People who can drop off or collect | `list_customer_trusted_contacts`, `save_customer_trusted_contact`, `remove_customer_trusted_contact`, `list_customer_trusted_humans` | Customer-added people are not customer records and are not messaged |
-| Home / upcoming grooms | read `bookings` (and `dogs`) for this human | RLS. About 180 days back, then older pages, matching the website |
+| Home / upcoming grooms | read `customer_bookings` (and `customer_dogs`) | The views return only this customer. About 180 days back, then older pages, matching the website |
 | Pick a day and time | `get_open_days`, `get_slot_occupancy`, `get_occupancy_range`, `get_blocked_seats`, `get_immediate_slots`, `current_customer_booking_rules` | Same-day slots only when staff have flagged them, and only until 30 minutes before |
 | May this customer book in the app | `customer_app_booking_enabled()` returns boolean | The server-side switch (migration `20261214090000`). Off by default; the owner sets `app_booking_access.mode` to `off`, `named` (customers in `app_booking_testers`) or `everyone`. It decides only whether the confirm step shows. It is not a booking gate, so the RPC below and its database gates stay the authority |
 | Confirm a booking | `create_customer_booking_group` | The only customer insert. 1–4 dogs. The database takes the dog's size and runs the calendar, capacity and pregnancy gates. Any `payment` in the payload is ignored and stored as `Due at Pick-up` |
@@ -124,7 +126,7 @@ embedded `notification_log(trigger_type,status,sent_at,created_at,human_id)` (th
 
 ## Row Level Security
 
-- A customer sees their own `humans` row (`customer_user_id = auth.uid()`), their dogs, and bookings for those dogs. Another customer's rows do not come back. They are not an error; they are invisible.
+- A customer sees their own record (`customer_user_id = auth.uid()`), their dogs, and bookings for those dogs, through `customer_profile`, `customer_dogs` and `customer_bookings`. Another customer's rows do not come back. They are not an error; they are invisible.
 - A customer cannot insert a booking. `create_customer_booking_group` is `SECURITY DEFINER` and is the write. The three `BEFORE INSERT` gates (calendar, capacity, pregnancy) still run, and each bypasses only for `is_staff()`.
 - Staff (`is_staff()`) can read the salon tables the dashboard reads.
 - `device_tokens`: the signed-in user can select, insert, update and delete **only their own** rows. The `role` column has to match `is_staff()` (`customer` or `staff`). Anonymous users have no grant. The service role, used by the two new edge functions, bypasses RLS.
@@ -249,7 +251,7 @@ to `api.sandbox.push.apple.com`. TestFlight and App Store builds talk to
 The calls in the current Swift sources are [Calls the app makes](#calls-the-app-makes).
 Some lines below describe an earlier build.
 
-- Sign-in is in the app: `customer-phone-on-file`, password and SMS code, `link_customer_to_human`, and `staff_profiles`. Customer Home reads the customer's own `dogs` and `bookings` (today onwards) under RLS. The booking flow reads the availability calls and the customer's own `dogs`; its booking write, `create_customer_booking_group`, is sent from the customer screens only when `customer_app_booking_enabled()` says yes for that customer, and from the Debug-only live mode (`-liveBooking`), which refuses to run against anything but the staging project. That switch is off on every project until the owner turns it on. That call is sent as a plain web request, not through the Supabase library, so its answer can be read by `BookingWire` against recorded real answers (a single reviewed exception, enforced by `src/security/iosProjectIsolation.test.ts`). Cancelling, `cancel_customer_booking`, is sent only from the same Debug-only live mode ("My bookings"), through the same single plain web request; its answer is read by `CancelWire`. Dog and contact edits and `register-device-token` are not called yet.
+- Sign-in is in the app: `customer-phone-on-file`, password and SMS code, `link_customer_to_human`, and `staff_profiles`. Customer Home reads `customer_dogs` and `customer_bookings` (today onwards). The booking flow reads the availability calls and `customer_dogs`; its booking write, `create_customer_booking_group`, is sent from the customer screens only when `customer_app_booking_enabled()` says yes for that customer, and from the Debug-only live mode (`-liveBooking`), which refuses to run against anything but the staging project. That switch is off on every project until the owner turns it on. That call is sent as a plain web request, not through the Supabase library, so its answer can be read by `BookingWire` against recorded real answers (a single reviewed exception, enforced by `src/security/iosProjectIsolation.test.ts`). Cancelling, `cancel_customer_booking`, is sent only from the same Debug-only live mode ("My bookings"), through the same single plain web request; its answer is read by `CancelWire`. Dog and contact edits and `register-device-token` are not called yet.
 - No messenger tables and no unified inbox beyond the website's WhatsApp / SMS / email thread.
 - Square deposit charging: the deposit screen (`DepositPaymentView`) calls `square-deposit-charge` with the booking id and a single-use card token, never an amount or a card number. It is offered only in a Debug build started with `-sandboxDeposits`, using Square's sandbox test tokens. There is no customer-facing card form yet (see [ios-deposits.md](ios-deposits.md)).
 - Staff booking edits are still direct table writes under RLS.
@@ -270,7 +272,7 @@ call without affecting sign-in or booking.
 
 ## Calls the app makes
 
-Checked on 14 December 2026 against `ios/SmarterDog`.
+Checked on 1 January 2027 against `ios/SmarterDog`.
 [`iosApiContract.test.ts`](../src/security/iosApiContract.test.ts) reads those
 Swift sources and fails when this list drifts. A table or RPC has to be in
 [`database.types.ts`](../src/supabase/database.types.ts). An Edge Function has
@@ -313,20 +315,20 @@ filters or writes. An embedded `notification_log(...)` select is written
 |---|---|---|
 | `app_conversations` | `ios/SmarterDog/MessengerClient.swift` | `id` |
 | `app_messages` | `ios/SmarterDog/MessengerClient.swift` | `body`, `conversation_id`, `created_at`, `id`, `sender` |
-| `bookings` | `ios/SmarterDog/SupabaseBookingClient.swift` | `booking_date`, `created_at`, `deposit_amount`, `deposit_required`, `dog_id`, `group_id`, `id`, `service`, `slot`, `status` |
-| `bookings` | `ios/SmarterDog/SupabaseHomeClient.swift` | `booking_date`, `dog_id`, `group_id`, `id`, `service`, `slot`, `status` |
 | `bookings` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `addons`, `booking_date`, `breed_snapshot`, `cancel_reason`, `checked_in_at`, `completed_at`, `confirmation_channel`, `deposit_amount`, `deposit_received_at`, `deposit_required`, `dog_id`, `dog_name_snapshot`, `group_id`, `id`, `notes`, `notification_log.created_at`, `notification_log.human_id`, `notification_log.sent_at`, `notification_log.status`, `notification_log.trigger_type`, `owner_name_snapshot`, `paid_amount`, `payment`, `payment_method`, `price_override`, `ready_at`, `reminder_confirmed_at`, `reminder_confirmed_source`, `service`, `size`, `slot`, `staff_revision`, `status` |
 | `bookings` | `ios/SmarterDog/SupabaseStaffDiaryClient.swift` | `addons`, `booking_date`, `breed_snapshot`, `cancel_reason`, `checked_in_at`, `completed_at`, `confirmation_channel`, `deposit_amount`, `deposit_received_at`, `deposit_required`, `dog_id`, `dog_name_snapshot`, `group_id`, `id`, `notes`, `notification_log.created_at`, `notification_log.human_id`, `notification_log.sent_at`, `notification_log.status`, `notification_log.trigger_type`, `owner_name_snapshot`, `paid_amount`, `payment`, `payment_method`, `price_override`, `ready_at`, `reminder_confirmed_at`, `reminder_confirmed_source`, `service`, `size`, `slot`, `staff_revision`, `status` |
+| `customer_bookings` | `ios/SmarterDog/SupabaseBookingClient.swift` | `booking_date`, `created_at`, `deposit_amount`, `deposit_required`, `dog_id`, `group_id`, `id`, `service`, `slot`, `status` |
+| `customer_bookings` | `ios/SmarterDog/SupabaseHomeClient.swift` | `booking_date`, `dog_id`, `group_id`, `id`, `service`, `slot`, `status` |
+| `customer_dogs` | `ios/SmarterDog/SupabaseBookingClient.swift` | `breed`, `id`, `is_pregnant`, `name`, `photo_path`, `size` |
+| `customer_dogs` | `ios/SmarterDog/SupabaseDogsClient.swift` | `breed`, `customer_groom_preferences`, `dob`, `human_id`, `id`, `last_groomed_date`, `name`, `photo_path`, `reported_size`, `sex`, `size` |
+| `customer_dogs` | `ios/SmarterDog/SupabaseHomeClient.swift` | `breed`, `id`, `name`, `photo_path`, `size` |
+| `customer_profile` | `ios/SmarterDog/SupabaseDogsClient.swift` | `id` |
+| `customer_profile` | `ios/SmarterDog/SupabaseSessionClient.swift` | `approved_at`, `claims_human_id`, `id`, `signup_submitted_at` |
 | `day_settings` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `is_open`, `setting_date` |
 | `day_settings` | `ios/SmarterDog/SupabaseStaffDiaryClient.swift` | `closures`, `extra_slots`, `is_open`, `overrides`, `setting_date` |
-| `dogs` | `ios/SmarterDog/SupabaseBookingClient.swift` | `breed`, `id`, `is_pregnant`, `name`, `photo_path`, `size` |
-| `dogs` | `ios/SmarterDog/SupabaseDogsClient.swift` | `breed`, `customer_groom_preferences`, `dob`, `human_id`, `id`, `last_groomed_date`, `name`, `photo_path`, `reported_size`, `sex`, `size` |
-| `dogs` | `ios/SmarterDog/SupabaseHomeClient.swift` | `breed`, `id`, `name`, `photo_path`, `size` |
 | `dogs` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `alerts`, `breed`, `custom_price`, `human_id`, `id`, `is_pregnant`, `name` |
 | `dogs` | `ios/SmarterDog/SupabaseStaffDiaryClient.swift` | `alerts`, `breed`, `custom_price`, `human_id`, `id`, `is_pregnant`, `name` |
 | `human_trusted_contacts` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `human_id`, `relationship`, `trusted_id` |
-| `humans` | `ios/SmarterDog/SupabaseDogsClient.swift` | `id` |
-| `humans` | `ios/SmarterDog/SupabaseSessionClient.swift` | `approved_at`, `claims_human_id`, `id`, `signup_submitted_at` |
 | `humans` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `id`, `name`, `phone`, `sms_opted_out`, `surname`, `whatsapp`, `whatsapp_opted_out` |
 | `humans` | `ios/SmarterDog/SupabaseStaffDiaryClient.swift` | `id`, `name`, `phone`, `surname` |
 | `notification_log` | `ios/SmarterDog/SupabaseStaffDayClient.swift` | `booking_id`, `channel`, `created_at`, `error_message`, `human_id`, `provider_message_id`, `status`, `trigger_type` |
@@ -353,7 +355,7 @@ These are in the Swift sources and absent from
 names each one. Removing an entry there makes the absence fail CI.
 
 - `set_customer_dog_groom_preferences` — `SupabaseDogsClient.saveGroomPreferences` sends `p_dog_id` and `p_text`. `CustomerFeature.groomPreferencesEnabled` is false in every build, and the Swift source says the RPC is not in the database yet.
-- `dogs.customer_groom_preferences` — `SupabaseDogsClient.loadDogs` selects this column only when that same switch is on. `dogs.Row` has no such column.
+- `customer_dogs.customer_groom_preferences` — `SupabaseDogsClient.loadDogs` selects this column only when that same switch is on. `customer_dogs.Row` has no such column; adding it means adding it to the view too.
 
 ## Named internal TestFlight booking tools
 

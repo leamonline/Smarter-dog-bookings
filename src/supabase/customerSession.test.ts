@@ -13,7 +13,7 @@ it("blocks SDK API-key fallback, stale bearers and mismatched owners before disp
     accessToken: async () => bearer,
     global: { fetch: guard.fetch },
   });
-  const dogs = () => client.from("dogs").select("id").eq("human_id", "a");
+  const dogs = () => client.from("customer_dogs").select("id").eq("human_id", "a");
   const rules = () => client.rpc("current_customer_booking_rules");
   const session = { access_token: "synthetic" } as Session;
   expect((await dogs()).status).toBe(401);

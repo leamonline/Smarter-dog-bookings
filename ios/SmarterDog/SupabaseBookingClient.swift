@@ -16,7 +16,7 @@ final class SupabaseBookingClient: SalonBookingDataClient, SalonCancelClient, Ap
 
     func loadDogs() async throws -> [BookingDogRow] {
         try await supabase
-            .from("dogs")
+            .from("customer_dogs")
             .select("id,name,breed,size,is_pregnant,photo_path")
             .execute()
             .value
@@ -127,7 +127,7 @@ final class SupabaseBookingClient: SalonBookingDataClient, SalonCancelClient, Ap
     func reloadBooking(id: String) async -> BookingRow? {
         do {
             let rows: [BookingRow] = try await supabase
-                .from("bookings")
+                .from("customer_bookings")
                 .select("id,booking_date,slot,service,status,dog_id,group_id")
                 .eq("id", value: id)
                 .execute()
@@ -179,13 +179,13 @@ final class SupabaseBookingClient: SalonBookingDataClient, SalonCancelClient, Ap
 
     private static let bookedColumns = "id,booking_date,slot,service,status,deposit_required,deposit_amount"
 
-    /// Reads back bookings just created, for the confirmation and the deposit. Row Level Security
+    /// Reads back bookings just created, for the confirmation and the deposit. The view
     /// returns only this customer's. Nil when the read fails.
     func loadBookings(ids: [String]) async -> [BookedRow]? {
         guard !ids.isEmpty else { return [] }
         do {
             return try await supabase
-                .from("bookings")
+                .from("customer_bookings")
                 .select(Self.bookedColumns)
                 .in("id", values: ids)
                 .execute()
@@ -195,11 +195,11 @@ final class SupabaseBookingClient: SalonBookingDataClient, SalonCancelClient, Ap
         }
     }
 
-    /// Read the whole customer day under RLS so an extra group member is visible.
+    /// Read the whole customer day so an extra group member is visible.
     func findBookings(date: String) async -> [BookedRow]? {
         do {
             let result: PostgrestResponse<[BookedRow]> = try await supabase
-                .from("bookings")
+                .from("customer_bookings")
                 .select(Self.bookedColumns + ",dog_id,group_id,created_at", count: .exact)
                 .eq("booking_date", value: date)
                 .execute()

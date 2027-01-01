@@ -33,7 +33,7 @@ final class SupabaseDogsClient: SalonDogsClient, Sendable {
 
     func loadDogs() async throws -> [DogDetailRow] {
         try await supabase
-            .from("dogs")
+            .from("customer_dogs")
             .select(CustomerFeature.groomPreferencesEnabled
                 ? "id,name,breed,size,reported_size,dob,human_id,photo_path,sex,last_groomed_date,customer_groom_preferences"
                 : "id,name,breed,size,reported_size,dob,human_id,photo_path,sex,last_groomed_date")
@@ -43,7 +43,7 @@ final class SupabaseDogsClient: SalonDogsClient, Sendable {
 
     func ownHumanId() async throws -> String? {
         let rows: [IdRow] = try await supabase
-            .from("humans")
+            .from("customer_profile")
             .select("id")
             .limit(1)
             .execute()

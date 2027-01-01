@@ -22,7 +22,7 @@ export interface CustomerSignupGateResult {
 
 /**
  * Decides where a linked customer sits in the "Join the Pack" self-signup
- * lifecycle, by reading their OWN humans row (RLS customer_select_own_human).
+ * lifecycle, by reading their OWN record (the customer_profile view).
  *
  * The truth lives in two columns:
  *   • approved_at         — DEFAULT now() for every staff-created / existing
@@ -64,7 +64,7 @@ export function useCustomerSignupGate(
     setLoading(true);
     try {
       const { data, error } = await supabase
-        .from("humans")
+        .from("customer_profile")
         .select("approved_at, signup_submitted_at, claims_human_id")
         .eq("id", humanId)
         .single();

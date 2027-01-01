@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — customer screens read dedicated customer views
+
+- The customer portal, the iPhone customer screens, the ChatGPT connector and the card deposit check now read three new views, `customer_profile`, `customer_dogs` and `customer_bookings`. They hold the details customer screens use, with a fixed list of columns. Nothing looks different to customers or staff.
+
 ## Unreleased — text fallback: only after a definite WhatsApp failure
 
 The hourly job that texts customers when a WhatsApp reminder, confirmation or cancellation fails no longer treats silence as failure. If WhatsApp accepted a message but has not confirmed it after six hours, staff get a to-do instead of the customer getting a possible second copy. Just before texting, the job checks the visit, the customer and earlier attempts again (#1660).

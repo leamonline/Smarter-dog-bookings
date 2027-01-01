@@ -40,7 +40,7 @@ describe("OAuth Data API allowlist", () => {
 
   it("allows every table the customer MCP server reads", () => {
     const tables = [...server.matchAll(/`([a-z_]+)\?select=/g)].map((m) => m[1]);
-    expect(new Set(tables)).toEqual(new Set(["bookings"]));
+    expect(new Set(tables)).toEqual(new Set(["customer_bookings"]));
     for (const table of tables) expect(guard).toContain(`'/${table}'`);
   });
 });
