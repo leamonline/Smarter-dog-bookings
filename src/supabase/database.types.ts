@@ -4881,6 +4881,66 @@ export type Database = {
           },
         ]
       }
+      customer_bookings: {
+        Row: {
+          addons: string[] | null
+          booking_date: string | null
+          created_at: string | null
+          deposit_amount: number | null
+          deposit_due_by: string | null
+          deposit_received_at: string | null
+          deposit_reference: string | null
+          deposit_required: boolean | null
+          dog_breed: string | null
+          dog_id: string | null
+          dog_name: string | null
+          dog_size: string | null
+          group_id: string | null
+          human_id: string | null
+          id: string | null
+          paid_amount: number | null
+          payment: string | null
+          service: string | null
+          size: string | null
+          slot: string | null
+          staff_capacity_override: boolean | null
+          status: string | null
+          visit_id: string | null
+        }
+        Relationships: []
+      }
+      customer_dogs: {
+        Row: {
+          breed: string | null
+          dob: string | null
+          human_id: string | null
+          id: string | null
+          is_pregnant: boolean | null
+          last_groomed_date: string | null
+          name: string | null
+          photo_path: string | null
+          reported_size: string | null
+          sex: string | null
+          size: string | null
+        }
+        Relationships: []
+      }
+      customer_profile: {
+        Row: {
+          address: string | null
+          approved_at: string | null
+          blocked_slots: string[] | null
+          claims_human_id: string | null
+          deposit_required: boolean | null
+          id: string | null
+          name: string | null
+          policies_accepted_at: string | null
+          preferred_slots: string[] | null
+          signup_submitted_at: string | null
+          surname: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       activate_emergency_closure: { Args: { p_input: Json }; Returns: Json }

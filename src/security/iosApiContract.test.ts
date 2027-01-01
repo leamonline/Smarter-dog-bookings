@@ -50,10 +50,10 @@ const reviewedGaps: ReviewedGap[] = [
       "SupabaseDogsClient.saveGroomPreferences sends p_dog_id and p_text. CustomerFeature.groomPreferencesEnabled is false in every build, and the Swift source says the RPC is not in the database yet. It is absent from Database public Functions.",
   },
   {
-    symbol: "dogs.customer_groom_preferences",
+    symbol: "customer_dogs.customer_groom_preferences",
     kind: "column",
     reason:
-      "SupabaseDogsClient.loadDogs names dogs.customer_groom_preferences only on the true branch of CustomerFeature.groomPreferencesEnabled, which is false. dogs.Row in database.types.ts has no such column.",
+      "SupabaseDogsClient.loadDogs names customer_dogs.customer_groom_preferences only on the true branch of CustomerFeature.groomPreferencesEnabled, which is false. customer_dogs.Row in database.types.ts has no such column. Adding it means adding it to the view too.",
   },
 ];
 
@@ -682,6 +682,10 @@ function parseDatabaseTypes(source: string): DatabaseSurface {
   for (const entry of splitTypeEntries(extractBraceBlock(source, "\n    Tables: {"))) {
     tables.set(entry.name, rowColumns(entry.body));
   }
+  // Customers read views, which the app addresses exactly like tables.
+  for (const entry of splitTypeEntries(extractBraceBlock(source, "\n    Views: {"))) {
+    tables.set(entry.name, rowColumns(entry.body));
+  }
   const functions = new Map<string, RpcArg[]>();
   for (const entry of splitTypeEntries(extractBraceBlock(source, "\n    Functions: {"))) {
     functions.set(entry.name, rpcArguments(entry.body));
@@ -780,7 +784,8 @@ describe("iOS API contract", () => {
     ]);
     expect(types.functions.get("current_customer_booking_rules")).toEqual([]);
     expect(types.tables.get("bookings")?.has("id")).toBe(true);
-    expect(types.tables.get("dogs")?.has("customer_groom_preferences")).toBe(false);
+    expect(types.tables.get("customer_dogs")?.has("customer_groom_preferences")).toBe(false);
+    expect(types.tables.get("customer_bookings")?.has("notes")).toBe(false);
   });
 
   it("still sees the calls the inventory is there to protect", () => {
@@ -797,7 +802,7 @@ describe("iOS API contract", () => {
       "edge:sms-send:ios/SmarterDog/SupabaseStaffDayClient.swift",
       "table:bookings:ios/SmarterDog/SupabaseStaffDayClient.swift",
       "table:app_messages:ios/SmarterDog/MessengerClient.swift",
-      "table:dogs:ios/SmarterDog/SupabaseDogsClient.swift",
+      "table:customer_dogs:ios/SmarterDog/SupabaseDogsClient.swift",
     ]) {
       expect(keys.has(anchor), anchor).toBe(true);
     }

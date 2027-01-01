@@ -18,12 +18,12 @@ final class SupabaseHomeClient: SalonHomeClient, Sendable {
         let today = HomeSelector.londonDate(Date())
         let earliest = Self.daysBefore(today, days: 180)
         async let dogs: [DogRow] = supabase
-            .from("dogs")
+            .from("customer_dogs")
             .select("id,name,breed,size,photo_path")
             .execute()
             .value
         async let bookings: [BookingRow] = supabase
-            .from("bookings")
+            .from("customer_bookings")
             .select("id,booking_date,slot,service,status,dog_id,group_id")
             .gte("booking_date", value: earliest)
             .order("booking_date")

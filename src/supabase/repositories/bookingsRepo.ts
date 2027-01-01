@@ -505,12 +505,16 @@ export interface CustomerBookingSummary {
   dog: { name: string; breed: string; size: string | null } | null;
 }
 
+// Customer reads go through the customer_bookings view: the signed-in
+// customer's own rows, with a fixed list of columns.
+const CUSTOMER_BOOKINGS = "customer_bookings";
+
 const DEPOSIT_COLUMNS =
   "id, booking_date, slot, dog_id, group_id, status, payment, deposit_required, " +
   "deposit_received_at, deposit_amount, deposit_reference, deposit_due_by";
 
 const CUSTOMER_BOOKING_COLUMNS =
-  DEPOSIT_COLUMNS + ", size, service, visit_id, staff_capacity_override, paid_amount, dogs(name, breed, size)";
+  DEPOSIT_COLUMNS + ", size, service, visit_id, staff_capacity_override, paid_amount, dog_name, dog_breed, dog_size";
 
 interface DbCustomerBookingRow {
   id: string;
@@ -530,13 +534,16 @@ interface DbCustomerBookingRow {
   deposit_reference: string | null;
   deposit_due_by: string | null;
   paid_amount: number | null;
-  dogs: { name: string | null; breed: string | null; size: string | null } | null;
+  dog_name: string | null;
+  dog_breed: string | null;
+  dog_size: string | null;
 }
 
 type DbDepositRow = Pick<DbCustomerBookingRow,
   "id" | "booking_date" | "slot" | "dog_id" | "group_id" | "status" | "payment" |
-  "deposit_required" | "deposit_received_at" | "deposit_amount" | "deposit_reference" | "deposit_due_by"
-> & { dogs: { name: string | null } | null };
+  "deposit_required" | "deposit_received_at" | "deposit_amount" | "deposit_reference" | "deposit_due_by" |
+  "dog_name"
+>;
 
 function depositLine(row: DbDepositRow) {
   return {
@@ -552,7 +559,7 @@ function depositLine(row: DbDepositRow) {
     depositAmount: row.deposit_amount,
     depositReference: row.deposit_reference,
     depositDueBy: row.deposit_due_by,
-    dog: row.dogs ? { name: row.dogs.name ?? "" } : null,
+    dog: row.dog_name == null ? null : { name: row.dog_name },
   };
 }
 
@@ -564,17 +571,14 @@ function dbRowToCustomerBooking(row: DbCustomerBookingRow): CustomerBookingSumma
     visitId: row.visit_id ?? null,
     staffCapacityOverride: row.staff_capacity_override === true,
     paidAmount: row.paid_amount ?? null,
-    dog: row.dogs
-      ? {
-          name: row.dogs.name ?? "",
-          breed: row.dogs.breed ?? "",
-          size: row.dogs.size ?? null,
-        }
-      : null,
+    dog:
+      row.dog_name == null
+        ? null
+        : { name: row.dog_name, breed: row.dog_breed ?? "", size: row.dog_size ?? null },
   };
 }
 
-// Bookings for the customer's dogs from `sinceDate` forward (RLS scopes the
+// Bookings for the customer's dogs from `sinceDate` forward (the view scopes the
 // rows to the signed-in customer; the dog filter keeps the query honest).
 // Newest first, matching the dashboard's display order.
 export async function listCustomerBookings(
@@ -583,7 +587,7 @@ export async function listCustomerBookings(
 ): Promise<{ bookings: CustomerBookingSummary[]; error: Error | null }> {
   if (dogIds.length === 0) return { bookings: [], error: null };
   const { data, error } = await client
-    .from("bookings")
+    .from(CUSTOMER_BOOKINGS)
     .select(CUSTOMER_BOOKING_COLUMNS)
     .in("dog_id", dogIds)
     .gte("booking_date", sinceDate)
@@ -612,7 +616,7 @@ export async function listOlderCustomerBookings(
 ): Promise<{ bookings: CustomerBookingSummary[]; error: Error | null }> {
   if (dogIds.length === 0) return { bookings: [], error: null };
   let query = client
-    .from("bookings")
+    .from(CUSTOMER_BOOKINGS)
     .select(CUSTOMER_BOOKING_COLUMNS)
     .in("dog_id", dogIds);
 
@@ -646,7 +650,7 @@ export async function hasCustomerBookingsBefore(
 ): Promise<boolean> {
   if (dogIds.length === 0) return false;
   const { count, error } = await client
-    .from("bookings")
+    .from(CUSTOMER_BOOKINGS)
     .select("id", { count: "exact", head: true })
     .in("dog_id", dogIds)
     .lt("booking_date", beforeDate);
@@ -673,11 +677,11 @@ export interface DepositSettings {
   releaseHours: number;
 }
 
-/** Read the same deposit and settlement fields as the dashboard under customer RLS. */
+/** Read the same deposit and settlement fields as the dashboard, for the customer's own bookings. */
 export async function listDepositStamps(client: SupabaseClient, bookingIds: string[]) {
   const { data, error } = await client
-    .from("bookings")
-    .select(DEPOSIT_COLUMNS + ", dogs(name)")
+    .from(CUSTOMER_BOOKINGS)
+    .select(DEPOSIT_COLUMNS + ", dog_name")
     .in("id", bookingIds);
   const rows = ((data ?? []) as unknown as DbDepositRow[]).map(depositLine);
   return { rows, error: error ?? null };
@@ -819,9 +823,9 @@ export async function listSeatsOnDate(
 
 // Read the complete customer day so an extra member cannot disappear behind a dog filter.
 export async function listRecoveryDay(client: SupabaseClient, humanId: string, date: string) {
-  const { data, error, count } = await client.from("bookings")
-    .select("id,dog_id,booking_date,slot,service,status,group_id,created_at,dogs!inner(human_id)", { count: "exact" })
-    .eq("dogs.human_id", humanId)
+  const { data, error, count } = await client.from(CUSTOMER_BOOKINGS)
+    .select("id,dog_id,booking_date,slot,service,status,group_id,created_at", { count: "exact" })
+    .eq("human_id", humanId)
     .eq("booking_date", date);
   if (error || !data || count !== data.length) throw new Error("Appointment check unavailable");
   return data;

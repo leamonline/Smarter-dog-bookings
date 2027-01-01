@@ -155,7 +155,7 @@ final class SupabaseSessionClient: SalonSessionClient, Sendable {
             // Column names stay snake_case: supabase-swift 2.55.7's database
             // decoder does not rename JSON keys.
             let row: SignupRow? = try await supabase
-                .from("humans")
+                .from("customer_profile")
                 .select("approved_at,signup_submitted_at,claims_human_id")
                 .eq("id", value: humanId)
                 .maybeSingle()

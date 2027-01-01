@@ -137,12 +137,18 @@ export async function requestSizeCheck(client: SupabaseClient<Database>, dogId: 
   return !error && data === true;
 }
 
+/**
+ * Where a shared dog read comes from. Staff read the table. The customer
+ * portal must pass "customer_dogs": the customer's own dogs.
+ */
+export type DogSource = "dogs" | "customer_dogs";
+
 export async function listForHuman(
   client: SupabaseClient,
-  { humanId, signal }: { humanId: string; signal?: AbortSignal },
+  { humanId, signal, source = "dogs" }: { humanId: string; signal?: AbortSignal; source?: DogSource },
 ): Promise<{ dogs: CustomerDog[]; error: Error | null }> {
   let q = client
-    .from("dogs")
+    .from(source)
     .select("id, name, breed, size, reported_size, is_pregnant, dob, photo_path")
     .eq("human_id", humanId)
     .order("name");
@@ -158,14 +164,15 @@ export async function listForHuman(
 /**
  * The dog's current photo path, read back to settle a photo save whose
  * outcome is unknown (the request may have committed before its reply was
- * lost). Customers can read their own dogs, so RLS scopes this.
+ * lost). RLS scopes the staff read; the view scopes the customer one.
  */
 export async function getDogPhotoPath(
   client: SupabaseClient,
   dogId: string,
+  source: DogSource = "dogs",
 ): Promise<{ photoPath: string | null; error: Error | null }> {
   const { data, error } = await client
-    .from("dogs")
+    .from(source)
     .select("photo_path")
     .eq("id", dogId)
     .maybeSingle();

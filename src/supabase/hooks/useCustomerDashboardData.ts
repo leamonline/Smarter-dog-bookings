@@ -114,6 +114,7 @@ export function useCustomerDashboardData(
       try {
         const { dogs: dogRows, error: dogErr } = await listForHuman(client, {
           humanId: id,
+          source: "customer_dogs",
         });
         if (dogErr) throw dogErr;
         if (!isCurrent()) return;

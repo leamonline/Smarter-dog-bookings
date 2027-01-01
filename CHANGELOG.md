@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — customer screens read dedicated customer views
+
+- The customer portal, the iPhone customer screens, the ChatGPT connector and the card deposit check now read three new views, `customer_profile`, `customer_dogs` and `customer_bookings`. They hold the details customer screens use, with a fixed list of columns. Nothing looks different to customers or staff.
+
 ## Unreleased — recurring bookings save for the right dog
 
 - Recurring Bookings on a dog's card now always saves for that dog. Before, if two dogs shared a name, the appointments could be saved for the other one. The dog's last booking, which fills in the service and time, no longer comes from a namesake either.

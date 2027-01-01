@@ -125,7 +125,7 @@ describe("useCustomerDogPhoto", () => {
       const { photoPath, error } = await result.current.uploadDogPhoto(DOG, FILE);
       expect(error).toBeNull();
       expect(photoPath).toBe(mocks.bucket.upload.mock.calls[0][0]);
-      expect(mocks.getDogPhotoPath).toHaveBeenCalledWith(expect.anything(), DOG);
+      expect(mocks.getDogPhotoPath).toHaveBeenCalledWith(expect.anything(), DOG, "customer_dogs");
       expect(mocks.bucket.remove).not.toHaveBeenCalled();
     });
 

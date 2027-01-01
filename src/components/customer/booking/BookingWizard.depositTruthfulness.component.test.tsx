@@ -98,13 +98,13 @@ vi.mock("../../ui/ScribbleUnderline.jsx", () => ({
 import { BookingWizard } from "./BookingWizard";
 
 const stamp = {
-  id: "booking-1", dog_id: "dog-1", dogs: { name: "Alfie" },
+  id: "booking-1", dog_id: "dog-1", dog_name: "Alfie",
   booking_date: "2099-06-15", slot: "09:00", group_id: "new-group",
   status: "Booked", payment: "Due at Pick-up", deposit_received_at: null as string | null,
   deposit_required: true, deposit_reference: "SDG-7K3M",
   deposit_due_by: "2099-06-14T09:00:00Z", deposit_amount: 10 as number | null,
 };
-const sibling = { ...stamp, id: "booking-2", dog_id: "dog-2", dogs: { name: "Bea" } };
+const sibling = { ...stamp, id: "booking-2", dog_id: "dog-2", dog_name: "Bea" };
 let stored: typeof stamp[];
 
 function renderReceipt() {

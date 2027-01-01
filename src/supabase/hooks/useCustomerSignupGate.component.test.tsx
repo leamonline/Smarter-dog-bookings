@@ -51,7 +51,7 @@ describe("useCustomerSignupGate", () => {
     const { result } = renderHook(() => useCustomerSignupGate({ id: "h1" }));
     await waitFor(() => expect(result.current.loading).toBe(false));
 
-    expect(from).toHaveBeenCalledWith("humans");
+    expect(from).toHaveBeenCalledWith("customer_profile");
     expect(calls[0]).toEqual({
       method: "select",
       args: ["approved_at, signup_submitted_at, claims_human_id"],

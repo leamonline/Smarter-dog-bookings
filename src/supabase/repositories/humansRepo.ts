@@ -149,8 +149,8 @@ export interface HumanBookingRules {
 }
 
 /**
- * Per-human booking rules for the portal wizard (customers can SELECT their
- * own humans row). Returns null on any error — callers treat that as "no
+ * Per-human booking rules for the portal wizard, from the customer's own
+ * customer-safe profile view. Returns null on any error — callers treat that as "no
  * rules" and rely on the DB trigger as the authority.
  */
 export async function getBookingRules(
@@ -159,7 +159,7 @@ export async function getBookingRules(
 ): Promise<HumanBookingRules | null> {
   if (!client || !humanId) return null;
   const { data, error } = await client
-    .from("humans")
+    .from("customer_profile")
     .select("preferred_slots, blocked_slots, deposit_required")
     .eq("id", humanId)
     .maybeSingle();
