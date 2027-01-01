@@ -331,10 +331,10 @@ describe("DogCardModal characterisation", () => {
   describe("chain booking", () => {
     const bookings = {
       "2026-05-01": [
-        { dog_id: "dog-1", booking_date: "2026-05-01", service: "full-groom", size: "small", slot: "09:00" },
+        { _dogId: "dog-1", booking_date: "2026-05-01", service: "full-groom", size: "small", slot: "09:00" },
       ],
       "2026-06-01": [
-        { dog_id: "dog-1", booking_date: "2026-06-01", service: "full-groom", size: "small", slot: "10:00" },
+        { _dogId: "dog-1", booking_date: "2026-06-01", service: "full-groom", size: "small", slot: "10:00" },
       ],
     };
 
@@ -355,7 +355,7 @@ describe("DogCardModal characterisation", () => {
     });
 
     it("maps each chain link to a handleAdd call sharing one group_id", async () => {
-      const handleAdd = vi.fn(() => Promise.resolve());
+      const handleAdd = vi.fn((booking) => Promise.resolve(booking));
       renderModal({ bookingsByDate: bookings, handleAdd });
 
       fireEvent.click(screen.getByRole("button", { name: "Recurring Bookings" }));
@@ -369,7 +369,7 @@ describe("DogCardModal characterisation", () => {
       expect(secondDate).toBe("2026-07-15");
       expect(firstPayload).toEqual({
         dogName: "Bella",
-        dog_id: "dog-1",
+        _dogId: "dog-1",
         breed: "Cockapoo",
         size: "small",
         service: "full-groom",
