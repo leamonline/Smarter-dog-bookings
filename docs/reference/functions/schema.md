@@ -346,9 +346,9 @@ Ordered CREATE and DROP statements. Includes unique and partial predicates. Impl
 
 ### INDEX0058
 
-**`public.deposit_payments_one_live_per_booking`** · `supabase/migrations/20261212153400_square_deposit_payments.sql`
+**`public.deposit_payments_one_live_per_booking`** · `supabase/migrations/20270102010000_square_deposit_late_payments.sql`
 
-`create unique index if not exists deposit_payments_one_live_per_booking on public.deposit_payments (booking_id) where status in ('pending', 'completed', 'refund_due', 'refund_pending')`
+`create unique index deposit_payments_one_live_per_booking on public.deposit_payments (booking_id) where status in ('pending', 'completed')`
 
 ### INDEX0059
 

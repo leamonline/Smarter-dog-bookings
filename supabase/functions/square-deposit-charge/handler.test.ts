@@ -193,3 +193,40 @@ Deno.test("a declined nonce does not mark the booking paid", async () => {
   assertEquals(row()?.bookingPayment, null);
   assertEquals(row()?.squarePaymentId, null);
 });
+
+/** The handler around fixed database answers; records what Square was asked. */
+async function chargeWith(prepared: Record<string, unknown>, settled: Record<string, unknown>) {
+  const asked: Record<string, unknown>[] = [];
+  const { deps } = recordingDeps({ status: null, id: null, amountPence: null, currency: null, error: "x" });
+  const res = await createSquareDepositChargeHandler({
+    ...deps,
+    makeAdminClient: () => ({
+      rpc: (fn) => Promise.resolve({
+        data: fn === "prepare_square_deposit_charge"
+          ? { ok: true, deposit_payment_id: "pay-row", idempotency_key: "idem-1", status: "pending", square_payment_id: null, ...prepared }
+          : settled,
+        error: null,
+      }),
+    }),
+    createPayment: (input) => {
+      asked.push(input as unknown as Record<string, unknown>);
+      return Promise.resolve({ status: null, id: null, amountPence: null, currency: null, error: "x" });
+    },
+  })(post({ authorization: "Bearer token" }, { bookingId: BOOKING, sourceId: "cnon:new" }));
+  return { res, body: await res.json(), asked };
+}
+
+Deno.test("Square is given this attempt's own id, and told when an earlier try is unresolved", async () => {
+  for (const already_exists of [false, true]) {
+    const { res, body, asked } = await chargeWith({ already_exists }, { ok: true, status: "pending" });
+    assertEquals(asked, [{ sourceId: "cnon:new", idempotencyKey: "idem-1", referenceId: "pay-row", earlierAttempt: already_exists }]);
+    assertEquals([res.status, body.status], [200, "pending"]);
+  }
+});
+
+Deno.test("money that was taken and is going back is not reported as a declined card", async () => {
+  for (const status of ["refund_due", "refund_pending", "refunded", "forfeited"]) {
+    const { res, body } = await chargeWith({}, { ok: true, status });
+    assertEquals([res.status, body.ok, body.status], [409, false, status]);
+  }
+});

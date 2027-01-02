@@ -34,13 +34,34 @@ day is recorded as a no-show. A cancellation on any earlier day is not.
 A payment Square has not confirmed yet is left alone by a cancellation. When
 Square later confirms it, the rule above runs against the booking as it stands.
 
+## When Square's answer is late or unclear
+
+An attempt stays `pending` until something proves what happened to the money.
+
+- Each attempt has one idempotency key and sends its own `deposit_payments` id
+  as Square's `reference_id`, so a late answer is matched to that exact attempt.
+- A refusal only counts as "nothing taken" when it has to be about this payment.
+  A reused key, a conflict, or a refusal after an earlier try with no known
+  outcome leaves the attempt `pending`. A real card decline still settles it.
+- If Square confirms a payment already recorded as `failed`, it is recorded. It
+  becomes the deposit when the booking has none. If the booking already has one,
+  by card or bank transfer, or moved without it, the £10 is refunded.
+- Refunding a surplus £10 does not change the deposit the booking shows.
+- If staff undo a no-show, a late payment is judged by the reopened booking. A
+  second £10 is refunded even if the booking was closed when it was first sent.
+
+Nothing yet chases an attempt Square never confirms. It stays `pending`, which
+blocks a new charge and a staff waiver until someone checks Square.
+
 ## Turning it on
 
 Do this on the **sandbox** first. Production Square and the live database come
 last, and only after a sandbox payment and a sandbox refund have both worked.
 
 1. Apply migration `20261212153400_square_deposit_payments.sql` to the
-   database you are testing. Use the usual gated migration workflow. Merging
+   database you are testing, then
+   `20270102010000_square_deposit_late_payments.sql` and
+   `20270102020000_square_deposit_reopened_booking.sql`, in that order. Use the usual gated migration workflow. Merging
    this change does **not** apply it, and it must not be applied to production
    until you intend to. The table comment still refers to the original draft
    timestamp `20261208100000`. The pending migration was renamed to follow
@@ -118,6 +139,8 @@ the signed-in Supabase session. The amount is never sent. All decisions are in
 which Linux CI tests.
 
 - A declined card (HTTP 402): nothing was taken, the next try asks for a new token.
+- Money that was taken and is going back, or was kept (HTTP 409): the app says the
+  booking can't take a deposit now. It does not offer another card.
 - A reply that never arrives, or a server error: shown as "couldn't confirm",
   never as failed. The next tap re-sends the **same** token, so the server
   replays the earlier attempt instead of charging twice.

@@ -4,6 +4,11 @@
 
 Adds the records and permissions for stopping a second reply when the first one's outcome is unclear. It is off, and no screen or sender uses it yet, so nothing changes for staff or customers (#1694).
 
+## Unreleased — app deposits: each £10 is recorded once
+
+- Card deposits in the iPhone app are still switched off. Before they are turned on, an unclear answer from Square now stays open instead of counting as a declined card, and a payment Square confirms late is matched to the exact attempt.
+- If the deposit has already been paid another way, the extra £10 is refunded and the booking keeps the deposit it has.
+
 ## Unreleased — customer views replace direct table reads
 
 - Customers now read their details, dogs and appointments only through `customer_profile`, `customer_dogs` and `customer_bookings`. The older customer policies on `humans`, `dogs` and `bookings` are gone. Staff access is unchanged.
