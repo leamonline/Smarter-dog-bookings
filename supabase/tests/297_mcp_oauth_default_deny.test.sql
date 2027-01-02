@@ -1,7 +1,7 @@
 -- ADR 019 (#1588): OAuth client tokens are denied by default.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(25);
+select plan(26);
 
 set local session_replication_role = replica;
 insert into auth.users (id) values
@@ -90,7 +90,9 @@ set local request.path = '/notification_log';
 select throws_ok('select public.mcp_guard_api_request()', '42501', 'oauth_endpoint_denied', 'OAuth: unlisted table denied');
 set local request.method = 'POST';
 set local request.path = '/rpc/mcp_confirm_booking_action';
-select lives_ok('select public.mcp_guard_api_request()', 'OAuth: confirm RPC allowed');
+select throws_ok('select public.mcp_guard_api_request()', '42501', 'oauth_endpoint_denied', 'OAuth: confirm RPC denied');
+set local request.path = '/rpc/mcp_prepare_booking_action';
+select throws_ok('select public.mcp_guard_api_request()', '42501', 'oauth_endpoint_denied', 'OAuth: prepare RPC denied');
 set local request.path = '/rpc/get_slot_occupancy';
 select lives_ok('select public.mcp_guard_api_request()', 'OAuth: capacity read allowed');
 

@@ -30,12 +30,15 @@ describe("OAuth Data API allowlist", () => {
         "get_slot_occupancy",
         "get_blocked_seats",
         "get_immediate_slots",
-        "mcp_prepare_booking_action",
-        "mcp_confirm_booking_action",
         "mcp_revoke_customer_grant",
       ]),
     );
     for (const name of called) expect(guard).toContain(`'/rpc/${name}'`);
+  });
+
+  it("excludes write booking RPCs from the OAuth Data API guard", () => {
+    expect(guard).not.toContain("'/rpc/mcp_prepare_booking_action'");
+    expect(guard).not.toContain("'/rpc/mcp_confirm_booking_action'");
   });
 
   it("allows every table the customer MCP server reads", () => {

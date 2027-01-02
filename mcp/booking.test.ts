@@ -1,3 +1,4 @@
+import { generateKeyPairSync, sign } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -6,6 +7,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { bookingHandler } from "./booking.js";
+import { consentPageHandler } from "./consentPage.js";
+import { clearJwksCache, protectedResourceHandler } from "./oauth.js";
 
 const rows = [
   { setting_date: "2099-06-01", is_open: false, is_fully_booked: false },
@@ -655,5 +658,121 @@ it("logs strictly allowlisted PII-free JSON metadata for Vercel pre-parsed bodie
     expect(String(errorSpy.mock.calls[0][0])).not.toContain("secret@example.com");
   } finally {
     handleRequestSpy.mockRestore();
+  }
+});
+
+it("serves bookingHandler, protectedResourceHandler, and consentPageHandler together over real loopback TCP sockets", async () => {
+  clearJwksCache();
+  const kp = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const jwk = { ...kp.publicKey.export({ format: "jwk" }), kid: "loopback-k1", alg: "ES256", use: "sig" };
+  const supabaseUrl = "https://btjnxvgkpdbfrrqxvkfj.supabase.co";
+  const issuer = `${supabaseUrl}/auth/v1`;
+  const clientId = "loopback-client";
+  const nowSec = Math.floor(Date.now() / 1000);
+  const h = Buffer.from(JSON.stringify({ alg: "ES256", typ: "JWT", kid: "loopback-k1" })).toString("base64url");
+  const p = Buffer.from(JSON.stringify({
+    iss: issuer,
+    aud: "authenticated",
+    role: "authenticated",
+    sub: "loopback-user",
+    session_id: "loopback-sess",
+    client_id: clientId,
+    iat: nowSec - 10,
+    exp: nowSec + 300,
+  })).toString("base64url");
+  const s = sign("sha256", Buffer.from(`${h}.${p}`, "ascii"), { key: kp.privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url");
+  const token = `${h}.${p}.${s}`;
+
+  const env: NodeJS.ProcessEnv = {
+    MCP_CUSTOMER_ENABLED: "true",
+    MCP_CUSTOMER_AUTH_ENABLED: "true",
+    MCP_PUBLIC_ORIGIN: "https://staging.smarterdog.co.uk",
+    MCP_OAUTH_CLIENT_ID: clientId,
+    VITE_SUPABASE_URL: supabaseUrl,
+    VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_synthetic",
+  };
+  const upstreamFetch = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.endsWith("/.well-known/jwks.json")) return Response.json({ keys: [jwk] });
+    if (url.endsWith("/auth/v1/user")) return Response.json({ id: "loopback-user" });
+    return new Response("unexpected", { status: 404 });
+  });
+
+  const mcp = bookingHandler("customer", env, upstreamFetch);
+  const resource = protectedResourceHandler(env);
+  const consent = consentPageHandler(env);
+
+  const server = createServer((req, res) => {
+    const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+    if (pathname === "/.well-known/oauth-protected-resource/api/mcp/customer") {
+      return void resource(req, res);
+    }
+    if (pathname === "/oauth/consent") {
+      return void consent(req, res);
+    }
+    if (pathname === "/api/mcp/customer") {
+      return void mcp(req, res);
+    }
+    res.writeHead(404).end();
+  });
+
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing loopback address");
+  const base = `http://127.0.0.1:${address.port}`;
+
+  try {
+    // 1. Protected resource metadata endpoint
+    const metaRes = await fetch(`${base}/.well-known/oauth-protected-resource/api/mcp/customer`);
+    expect(metaRes.status).toBe(200);
+    expect(metaRes.headers.get("content-type")).toContain("application/json");
+    expect(await metaRes.json()).toMatchObject({
+      resource: "https://staging.smarterdog.co.uk/api/mcp/customer",
+      authorization_servers: [issuer],
+      scopes_supported: ["openid", "profile", "email"],
+    });
+
+    // 2. OAuth consent page endpoint
+    const consentRes = await fetch(`${base}/oauth/consent?authorization_id=auth-1`);
+    expect(consentRes.status).toBe(200);
+    expect(consentRes.headers.get("content-type")).toContain("text/html");
+    expect(consentRes.headers.get("x-frame-options")).toBe("DENY");
+    expect(consentRes.headers.get("content-security-policy")).toContain("script-src 'sha256-");
+    const consentHtml = await consentRes.text();
+    expect(consentHtml).toContain("Smarter Dog Grooming");
+
+    // 3. Unauthenticated MCP request returns 401 with RFC 9728 WWW-Authenticate
+    const unauthRes = await fetch(`${base}/api/mcp/customer`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    expect(unauthRes.status).toBe(401);
+    expect(unauthRes.headers.get("www-authenticate")).toContain(
+      'resource_metadata="https://staging.smarterdog.co.uk/.well-known/oauth-protected-resource/api/mcp/customer"',
+    );
+
+    // 4. Authenticated MCP tools/list exposes only the 9 read-only/disconnect tools
+    const listRes = await fetch(`${base}/api/mcp/customer`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
+    });
+    expect(listRes.status).toBe(200);
+    const listJson = (await listRes.json()) as { result: { tools: Array<{ name: string }> } };
+    const names = listJson.result.tools.map((t) => t.name);
+    expect(names).toHaveLength(9);
+    expect(names).toContain("get_profile");
+    expect(names).toContain("disconnect_account");
+    expect(names).not.toContain("prepare_booking");
+    expect(names).not.toContain("confirm_booking");
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });

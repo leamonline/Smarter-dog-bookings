@@ -5,7 +5,7 @@ export const LEGACY_BOOKING_WIDGET_URI = "ui://smarter-dog/booking-widget.html";
 export const BOOKING_WIDGET_MIME_TYPE = "text/html;profile=mcp-app";
 export const BOOKING_WIDGET_TITLE = "Smarter Dog Bookings";
 const BOOKING_WIDGET_DESCRIPTION =
-  "Smarter Dog interactive booking review and appointment status widget.";
+  "Smarter Dog read-only appointment status and account connection widget.";
 
 function createBookingWidgetMeta() {
   return {
@@ -248,22 +248,6 @@ export function renderBookingWidgetHtml(): string {
       try { window.openai.notifyIntrinsicHeight(height); } catch (_) {}
     }
   }
-  function formatExpiry(value) {
-    if (!value) return "shortly";
-    var parsed = new Date(String(value));
-    if (isNaN(parsed.getTime())) return String(value);
-    try {
-      var time = new Intl.DateTimeFormat("en-GB", {
-        timeZone: "Europe/London",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-      }).format(parsed);
-      return time + " UK time";
-    } catch (_) {
-      return String(value);
-    }
-  }
   function renderRows(items) {
     if (!Array.isArray(items) || items.length === 0) return "";
     return '<ul class="rows">' + items.map(function (item) {
@@ -314,38 +298,35 @@ export function renderBookingWidgetHtml(): string {
       html += '<h1>Temporarily unavailable</h1><div class="banner banner-error">' + esc(s.message || "We could not complete this check just now.") + "</div>";
       html += fallbackLink(s.portalUrl, "Continue in booking portal");
     } else if (state === "expired") {
-      html += '<h1>Confirmation expired</h1><div class="banner banner-warn">' + esc(s.message || "This review expired before confirmation. Please check times again.") + "</div>";
+      html += '<h1>Preview expired</h1><div class="banner banner-warn">' + esc(s.message || "This preview has expired. Please check availability again or open the booking portal.") + "</div>";
       html += fallbackLink(s.portalUrl, "Open booking portal");
     } else if (state === "conflict") {
-      html += '<h1>Appointment no longer available</h1><div class="banner banner-error">' + esc(s.message || "That slot changed while you were reviewing. Please choose another time.") + "</div>";
+      html += '<h1>Appointment no longer available</h1><div class="banner banner-error">' + esc(s.message || "That slot is no longer available. Please check other times in the booking portal.") + "</div>";
       html += fallbackLink(s.portalUrl, "Check other times");
     } else if (state === "review_create" || state === "review_reschedule" || state === "review_cancel") {
-      var title = state === "review_create" ? "Review your booking" : state === "review_reschedule" ? "Review your reschedule" : "Review cancellation";
-      html += '<span class="badge">Not yet confirmed</span><h1>' + title + "</h1>";
+      var title = state === "review_create" ? "Booking details (read-only)" : state === "review_reschedule" ? "Reschedule details (read-only)" : "Cancellation details (read-only)";
+      html += '<span class="badge">Not booked — read-only</span><h1>' + title + "</h1>";
       if (state === "review_reschedule" && s.previousDate) {
         html += "<p><strong>Current date:</strong> " + esc(s.previousDate) + "</p>";
       }
       if (s.date) html += "<p><strong>Date:</strong> " + esc(s.date) + (s.dropOffTime ? " · Drop-off " + esc(s.dropOffTime) : "") + "</p>";
       html += renderRows(s.dogs || s.rows);
       if (s.estimatedTotalLabel) html += '<p><strong>Estimated guide total:</strong> ' + esc(s.estimatedTotalLabel) + "</p>";
-      if (s.depositNotice) html += '<div class="banner banner-warn">' + esc(s.depositNotice) + "</div>";
       if (s.sameDayNoShowNotice) html += '<div class="banner banner-warn">' + esc(s.sameDayNoShowNotice) + "</div>";
-      html += '<p class="meta">No slot is held until you confirm in chat. Expires at ' + esc(formatExpiry(s.expiresAt)) + ".</p>";
+      html += '<p class="meta">Read-only preview — no slot is held or changed in chat. Please complete bookings and changes in the Smarter Dog booking portal.</p>';
+      html += fallbackLink(s.portalUrl, "Open booking portal");
     } else if (state === "booked" || state === "rescheduled") {
-      // A booking that still needs its deposit is saved, not confirmed.
-      var bookedWord = s.depositNotice ? "saved" : "confirmed";
-      html += '<div class="banner banner-ok"><strong>' + (state === "booked" ? "Booking " + bookedWord : "Appointment rescheduled") + "</strong></div>";
-      if (s.depositNotice) html += '<div class="banner banner-warn">' + esc(s.depositNotice) + "</div>";
-      if (s.replayed) html += '<p class="meta">Already ' + bookedWord + ' — returning your existing receipt (no duplicate created).</p>';
+      html += '<div class="banner banner-ok"><strong>' + (state === "booked" ? "Booking summary" : "Appointment rescheduled") + "</strong></div>";
+      if (s.replayed) html += '<p class="meta">Already recorded — returning your existing receipt (no duplicate created).</p>';
       if (s.date) html += "<p><strong>Date:</strong> " + esc(s.date) + "</p>";
       var listItems = s.dogs || s.rows;
       if (Array.isArray(listItems) && listItems.length > 0) {
         html += renderRows(listItems);
       } else if (Array.isArray(s.bookingIds) && s.bookingIds.length > 0) {
         var count = s.bookingIds.length;
-        var verb = state === "booked" ? bookedWord : "rescheduled";
-        html += "<p>" + esc(count) + " dog booking" + (count === 1 ? "" : "s") + " " + verb + ".</p>";
+        html += "<p>" + esc(count) + " dog booking" + (count === 1 ? "" : "s") + " recorded.</p>";
       }
+      html += '<p class="meta">To manage or change an appointment, use the Smarter Dog booking portal.</p>';
       html += fallbackLink(s.portalUrl, "Manage bookings");
     } else if (state === "cancelled") {
       html += '<div class="banner banner-ok"><strong>Appointment cancelled</strong></div>';
@@ -357,7 +338,7 @@ export function renderBookingWidgetHtml(): string {
       } else {
         html += "<p>Your visit has been cancelled.</p>";
       }
-      html += fallbackLink(s.portalUrl, "Book another appointment");
+      html += fallbackLink(s.portalUrl, "Open booking portal");
     } else if (state === "disconnected") {
       html += "<h1>Account disconnected</h1><p>" + esc(s.message || "AI assistant access to your Smarter Dog account has been revoked immediately.") + "</p>";
       html += fallbackLink(s.portalUrl, "Open booking portal");
