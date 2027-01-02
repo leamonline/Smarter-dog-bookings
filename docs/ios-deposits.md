@@ -47,6 +47,8 @@ An attempt stays `pending` until something proves what happened to the money.
   becomes the deposit when the booking has none. If the booking already has one,
   by card or bank transfer, or moved without it, the £10 is refunded.
 - Refunding a surplus £10 does not change the deposit the booking shows.
+- If staff undo a no-show, a late payment is judged by the reopened booking. A
+  second £10 is refunded even if the booking was closed when it was first sent.
 
 Nothing yet chases an attempt Square never confirms. It stays `pending`, which
 blocks a new charge and a staff waiver until someone checks Square.
@@ -58,7 +60,8 @@ last, and only after a sandbox payment and a sandbox refund have both worked.
 
 1. Apply migration `20261212153400_square_deposit_payments.sql` to the
    database you are testing, then
-   `20270102010000_square_deposit_late_payments.sql`. Use the usual gated migration workflow. Merging
+   `20270102010000_square_deposit_late_payments.sql` and
+   `20270102020000_square_deposit_reopened_booking.sql`, in that order. Use the usual gated migration workflow. Merging
    this change does **not** apply it, and it must not be applied to production
    until you intend to. The table comment still refers to the original draft
    timestamp `20261208100000`. The pending migration was renamed to follow
