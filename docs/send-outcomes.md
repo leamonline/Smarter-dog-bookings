@@ -38,7 +38,13 @@ Success:
 `recorded: false` means the message **went** but is not in the inbox. A warning
 is never a reason to resend. Clients should clear the composer and close the
 dialogue on `ok: true` (keeping the text invites a duplicate) and add a visible,
-non-blocking notice for any warning.
+non-blocking notice for any warning that staff can act on. The staff website shows
+nothing for two of them on typed replies and drafts:
+
+- `conversation_not_updated`: a database trigger has already set that time.
+- `conversation_human_conflict` by itself: two customers may share a number. It does
+  show one if this customer's number is missing or unusable, because then nothing
+  shows that it is the same number.
 
 Failure:
 

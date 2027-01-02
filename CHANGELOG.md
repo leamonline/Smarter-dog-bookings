@@ -2,7 +2,7 @@
 
 ## Unreleased — staff reply holds: database and senders, switched off
 
-- `whatsapp-send` and `sms-send` now ask the database before sending a reply staff typed or an AI draft, and report what happened. WhatsApp and text delivery receipts are matched to the reply they belong to. While holds are off, a reply is refused if the database cannot be asked, and Twilio is asked to send a receipt again if the hold records cannot be updated. Nothing else changes for staff or customers (#1694).
+- `whatsapp-send` and `sms-send` now ask the database before sending a reply staff typed or an AI draft, and report what happened. WhatsApp and text delivery receipts are matched to the reply they belong to. While holds are off, a reply is refused if the database cannot be asked, and Twilio is asked to send a receipt again if the hold records cannot be updated. A WhatsApp message that was delivered no longer shows as failed when both receipts arrive together. Nothing else changes for staff or customers (#1694).
 - Adds the records and permissions for stopping a second reply when the first one's outcome is unclear. No screen uses it yet (#1694).
 
 ## Unreleased — customer views replace direct table reads
