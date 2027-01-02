@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — the salon confirms a dog's size after a breed change
+
+- When a customer changes their dog's breed and the new one is normally a different size, the salon confirms the size before the dog can be booked online. The to-do and the dog card show the size the dog had before.
+- A breed of the same size changes nothing, and putting the original breed back restores the size. Existing bookings are not affected.
+
 ## Unreleased — app deposits: each £10 is recorded once
 
 - Card deposits in the iPhone app are still switched off. Before they are turned on, an unclear answer from Square now stays open instead of counting as a declined card, and a payment Square confirms late is matched to the exact attempt.

@@ -921,7 +921,7 @@ RLS · enabled · 20261122120000. Policies · [POLICY0042](functions/policies.md
 
 RLS · enabled · 20260330095231. Policies · [POLICY0047](functions/policies.md#policy0047) [POLICY0048](functions/policies.md#policy0048) [POLICY0049](functions/policies.md#policy0049) [POLICY0050](functions/policies.md#policy0050) [POLICY0051](functions/policies.md#policy0051) [POLICY0052](functions/policies.md#policy0052). Triggers · [TRIGGER0084](functions/triggers.md#trigger0084) [TRIGGER0085](functions/triggers.md#trigger0085) [TRIGGER0086](functions/triggers.md#trigger0086).
 
-- Columns · `age`, `alerts`, `archived_at`, `breed`, `colour`, `created_at`, `custom_price`, `dob`, `groom_notes`, `human_id`, `id`, `is_pregnant`, `last_groomed_date`, `microchip`, `name`, `neutered`, `photo_path`, `reported_size`, `sex`, `size`, `updated_at`, `vet`.
+- Columns · `age`, `alerts`, `archived_at`, `breed`, `colour`, `created_at`, `custom_price`, `dob`, `groom_notes`, `human_id`, `id`, `is_pregnant`, `last_groomed_date`, `microchip`, `name`, `neutered`, `photo_path`, `reported_size`, `sex`, `size`, `size_before_breed_change`, `updated_at`, `vet`.
 - Declared references · `public.humans`. Generated relationships · `humans`.
 - Explicit access changes · no object-specific statement matched.
 - Example client references · `ios/SmarterDog/StaffDayModels.swift`, `ios/SmarterDog/SupabaseBookingClient.swift`, `ios/SmarterDog/SupabaseDogsClient.swift`, `ios/SmarterDog/SupabaseHomeClient.swift`, `ios/SmarterDog/SupabaseStaffDayClient.swift`. Test references · `e2e-customer/new-booking.spec.ts`, `e2e-customer/sign-in.spec.ts`, `e2e/accessibility.spec.ts`, `e2e/adaptive-layout.spec.ts`, `e2e/directories.spec.ts`.
@@ -932,6 +932,7 @@ RLS · enabled · 20260330095231. Policies · [POLICY0047](functions/policies.md
 - `add column if not exists sex text check (sex in ('male', 'female'))` · 20260609140000
 - `add constraint dogs_custom_price_positive check (custom_price is null or custom_price > 0)` · 20260710150000
 - `add constraint dogs_reported_size_check check (reported_size is null or reported_size in ('small', 'medium', 'large'))` · 20260712115759
+- `add column size_before_breed_change text constraint dogs_size_before_breed_change_check check (size_before_breed_change is null or size_before_breed_change in ('small', 'medium', 'large'))` · 20270102030000
 
 ### TABLE0048
 

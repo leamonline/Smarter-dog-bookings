@@ -4588,7 +4588,7 @@ The migration pass splits statements outside literals, folds replacements, drops
 | RPC0078 | `public.derive_canonical_dog_size(text)` | [functions/database-2](functions/database-2.md#rpc0078) |
 | RPC0079 | `public.dismiss_delivery_failure(uuid)` | [functions/database-2](functions/database-2.md#rpc0079) |
 | RPC0080 | `public.dispatch_square_deposit_refund()` | [functions/database-2](functions/database-2.md#rpc0080) |
-| RPC0081 | `public.dog_size_check_todo_text(text,text,text,text)` | [functions/database-2](functions/database-2.md#rpc0081) |
+| RPC0081 | `public.dog_size_check_todo_text(text,text,text,text,text)` | [functions/database-2](functions/database-2.md#rpc0081) |
 | RPC0082 | `public.dogs_size_check_todo()` | [functions/database-2](functions/database-2.md#rpc0082) |
 | RPC0083 | `public.emergency_rebooking_delivery(uuid,text,jsonb)` | [functions/database-2](functions/database-2.md#rpc0083) |
 | RPC0084 | `public.emergency_rebooking_issue_invitation(uuid,text,int,text,uuid,uuid)` | [functions/database-2](functions/database-2.md#rpc0084) |

@@ -10,7 +10,9 @@ This page covers what happens while a customer waits for that confirmation:
 who is told what, and how the request reaches staff and is cleared. Migration
 `20261008120000_dog_size_check_todo` holds the database side;
 `20261010210000_dog_size_check_refresh` corrects its refresh paths and adds the
-index behind `salon_todos.dog_id`.
+index behind `salon_todos.dog_id`. Migration
+`20270102030000_customer_breed_change_size_review` sends a size back to staff when the
+owner's breed change questions it.
 
 ## The key point: nothing here sets a size
 
@@ -18,6 +20,27 @@ No code path in this feature writes `dogs.size` from customer input. It adds a
 staff to-do and some wording. The booking gates, the capacity engine, pricing
 and `create_customer_booking_group` (which still raises `dog_size_unconfirmed`
 for an unsized dog) are unchanged.
+
+## When the owner changes the breed
+
+A breed change can leave a known size alone or send it back to staff. It never
+replaces one size with another.
+
+| On record | New breed is normally | Result |
+|---|---|---|
+| A size | The same size | The size stays. Staff are not asked |
+| A size | A different size, not recognised, or blank | The size is cleared and staff are asked to confirm it |
+| No size, cleared by an earlier breed change | The size the dog had before | That size comes back and the request closes |
+| No size, cleared by an earlier breed change | Anything else | Still waiting for staff |
+| Never had a size | Recognised | The dog takes the breed's size, as when it is first added |
+
+The cleared size is kept in `dogs.size_before_breed_change`. The to-do and the
+dog card show it, so staff are not left with only the owner's estimate. It means
+something only while `dogs.size` is empty and is never used for capacity or
+price. Existing bookings keep the size they were saved with.
+
+Staff changing a breed in the dog card are unaffected: they see and choose the
+size on the same form.
 
 ## When a request is raised
 
@@ -54,6 +77,11 @@ index). Repeats refresh the text rather than stacking.
 The to-do list shows only this stored text, so it is kept current: renaming the
 dog or the owner, correcting the breed, or moving the dog to another owner
 (including `merge_humans`) rewrites it, and a moved dog takes its to-do with it.
+
+When the owner changed the breed, it also gives the size the dog had:
+
+> Confirm size: Rex (Chihuahua) — Jane Smith thinks small. They were large
+> before the breed was changed. They can't book online until it's set.
 
 It is an ordinary `general` task, so staff tick it off like any other.
 
@@ -97,6 +125,8 @@ about how quickly staff will confirm.
 - A refresh locks the dog row before updating, so it serialises behind a
   tick-off or an owner move and then writes only what is still open.
 
+`supabase/tests/306_customer_breed_change_keeps_size_decision.test.sql` covers
+the owner's breed changes.
 `supabase/tests/239_dog_size_check_todo.test.sql` covers the lifecycle;
 `supabase/tests/240_dog_size_check_race.test.sql` covers the races with two
 real database sessions, and `241_dog_size_check_refresh_race.test.sql` the

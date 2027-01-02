@@ -190,6 +190,7 @@ export function useDogMutations({
         colour: savedRow.colour || null,
         size: savedRow.size || null,
         reportedSize: savedRow.reported_size || null,
+        sizeBeforeBreedChange: savedRow.size_before_breed_change || null,
         archivedAt: savedRow.archived_at ?? null,
         humanId: owner ? owner.fullName : savedRow.human_id,
         _humanId: savedRow.human_id || owner?.id || null,
