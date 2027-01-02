@@ -115,7 +115,8 @@ it("renders all booking widget states safely without script injection", () => {
   expect(win.document.querySelector("a")).toBeNull();
 
   pushState({ widgetState: "expired" });
-  expect(win.document.body.textContent).toContain("Confirmation expired");
+  expect(win.document.body.textContent).toContain("Preview expired");
+  expect(win.document.body.textContent).not.toContain("Confirmation expired");
 
   pushState({ widgetState: "conflict" });
   expect(win.document.body.textContent).toContain("Appointment no longer available");
@@ -130,8 +131,10 @@ it("renders all booking widget states safely without script injection", () => {
     expiresAt: "2099-06-01T08:02:00Z",
   });
   expect(win.document.querySelector("img")).toBeNull();
-  expect(win.document.body.textContent).toContain("Not yet confirmed");
-  expect(win.document.body.textContent).toContain("£10 deposit applies.");
+  expect(win.document.body.textContent).toContain("Not booked — read-only");
+  expect(win.document.body.textContent).toContain("no slot is held or changed in chat");
+  expect(win.document.body.textContent).not.toContain("confirm in chat");
+  expect(win.document.body.textContent).not.toContain("£10 deposit applies.");
 
   pushState({
     widgetState: "review_cancel",
@@ -140,7 +143,7 @@ it("renders all booking widget states safely without script injection", () => {
   expect(win.document.body.textContent).toContain("Cancelling today counts as a no-show.");
 
   pushState({ widgetState: "booked", date: "2099-06-01", replayed: true, portalUrl: "https://staging.smarterdog.co.uk/book" });
-  expect(win.document.body.textContent).toContain("Booking confirmed");
+  expect(win.document.body.textContent).toContain("Booking summary");
   expect(win.document.body.textContent).toContain("no duplicate created");
 
   pushState({
@@ -150,8 +153,9 @@ it("renders all booking widget states safely without script injection", () => {
     depositNotice: "<img src=x onerror=alert(1)>£10 deposit needed.",
   });
   expect(win.document.querySelector("img")).toBeNull();
-  expect(win.document.querySelector(".banner-warn")?.textContent).toContain("£10 deposit needed.");
-  expect(win.document.querySelector("#app")?.textContent).toContain("Booking saved");
+  expect(win.document.querySelector(".banner-warn")).toBeNull();
+  expect(win.document.querySelector("#app")?.textContent).not.toContain("£10 deposit needed.");
+  expect(win.document.querySelector("#app")?.textContent).toContain("Booking summary");
   expect(win.document.querySelector("#app")?.textContent).not.toContain("confirmed");
 
   pushState({ widgetState: "cancelled", message: "Visit cancelled." });
@@ -225,7 +229,8 @@ it("completes the MCP Apps 2026-01-26 handshake before reporting size or renderi
   });
   expect(win.document.body.textContent).toContain("Biscuit");
   expect(win.document.body.textContent).toContain("09:00 · from £44");
-  expect(win.document.body.textContent).toContain("09:02 UK time");
+  expect(win.document.body.textContent).toContain("Read-only preview");
+  expect(win.document.body.textContent).not.toContain("confirm in chat");
   expect(posted[3]).toEqual({
     jsonrpc: "2.0",
     method: "ui/notifications/size-changed",
@@ -260,7 +265,7 @@ it("completes the MCP Apps 2026-01-26 handshake before reporting size or renderi
       },
     },
   });
-  expect(win.document.body.textContent).toContain("2 dog bookings confirmed.");
+  expect(win.document.body.textContent).toContain("2 dog bookings recorded.");
 
   dispatchFromParent({
     jsonrpc: "2.0",
@@ -430,7 +435,7 @@ it("shows a calm UK English fallback when retries exhaust and recovers cleanly o
         },
       },
     });
-    expect(appText()).toContain("Review your booking");
+    expect(appText()).toContain("Booking details (read-only)");
     expect(appText()).toContain("Biscuit");
     win.close();
   } finally {
@@ -464,7 +469,7 @@ it("handles unrecoverable JSON-RPC errors without overwriting rendered state", (
       error: { code: -32602, message: "Invalid params" },
     });
     const renderedText = rendered.win.document.getElementById("app")?.textContent ?? "";
-    expect(renderedText).toContain("Booking confirmed");
+    expect(renderedText).toContain("Booking summary");
     expect(renderedText).not.toContain("Unable to load the booking card right now.");
     rendered.win.close();
   } finally {
@@ -709,7 +714,7 @@ it("stops retries immediately on unrecoverable errors for superseded attempts an
       result: { protocolVersion: "2026-01-26" },
     });
     expect(rendered.posted.filter((m) => m.method === "ui/notifications/initialized")).toHaveLength(0);
-    expect(rendered.win.document.getElementById("app")?.textContent).toContain("Booking confirmed");
+    expect(rendered.win.document.getElementById("app")?.textContent).toContain("Booking summary");
     expect(rendered.win.document.getElementById("app")?.textContent).not.toContain(
       "Unable to load the booking card right now.",
     );

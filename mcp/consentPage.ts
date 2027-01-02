@@ -87,12 +87,39 @@ const CONSENT_SCRIPT = `(function () {
     return { phone: digits };
   }
 
-  function apiFetch(path, opts) {
+  async function apiFetch(path, opts) {
     var headers = Object.assign({ apikey: CFG.publishableKey }, (opts && opts.headers) || {});
     if (session && session.access_token) {
       headers.Authorization = "Bearer " + session.access_token;
     }
-    return fetch(CFG.supabaseUrl + path, Object.assign({}, opts, { headers: headers }));
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 10000);
+    try {
+      return await fetch(CFG.supabaseUrl + path, Object.assign({}, opts, {
+        headers: headers,
+        signal: controller.signal
+      }));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function verifyRevokeGrant(clientIdOrNull) {
+    try {
+      var revokeRes = await apiFetch("/rest/v1/rpc/mcp_revoke_customer_grant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ p_client_id: clientIdOrNull })
+      });
+      if (!revokeRes.ok) return { ok: false };
+      var count = await revokeRes.json();
+      if (typeof count !== "number" || !Number.isFinite(count) || !Number.isInteger(count) || count < 0) {
+        return { ok: false };
+      }
+      return { ok: true, revokedCount: count };
+    } catch (_) {
+      return { ok: false };
+    }
   }
 
   function isDeniedRedirectHost(hostname) {
@@ -268,7 +295,7 @@ const CONSENT_SCRIPT = `(function () {
     clear();
     var clientLabel = resolveClientLabel(authClientId, details);
     app.appendChild(el("h1", { text: "Connect Smarter Dog to " + clientLabel + "?" }));
-    app.appendChild(el("p", { text: "Signed in as " + (ctx.first_name || "Customer") + " · " + (Array.isArray(ctx.dogs) ? ctx.dogs.length : 0) + " registered dog(s)." }));
+    app.appendChild(el("p", { text: "Signed in to Smarter Dog · " + (Array.isArray(ctx.dogs) ? ctx.dogs.length : 0) + " registered dog(s)." }));
     var boxChildren = [
       el("strong", { text: clientLabel }),
       el("p", { className: "meta", text: "Read-only access: " + clientLabel + " may view salon services, prices, opening hours, availability, your dogs, and your upcoming appointments. It cannot book, reschedule, cancel, take payments, or edit your details — use smarterdog.co.uk/book for bookings and changes. Ordinary website permissions are blocked at the database layer." })
@@ -290,9 +317,50 @@ const CONSENT_SCRIPT = `(function () {
     app.appendChild(el("div", { className: "actions" }, [allowRead, denyBtn]));
   }
 
+  function renderRollbackUnconfirmed(targetClient, statusText) {
+    clear();
+    app.appendChild(el("h1", { text: "Account linking stopped" }));
+    app.appendChild(showBanner(
+      statusText || "Could not complete authorisation with the identity service, and automatic revocation of your temporary read-only access could not be confirmed. Try again below to disconnect.",
+      "error"
+    ));
+    var retryBtn = el("button", { type: "button", className: "btn btn-danger", text: "Retry disconnect" });
+    retryBtn.addEventListener("click", async function () {
+      retryBtn.disabled = true;
+      var retry = await verifyRevokeGrant(targetClient);
+      if (retry.ok) {
+        clear();
+        app.appendChild(el("h1", { text: "Access revoked" }));
+        app.appendChild(showBanner(
+          retry.revokedCount > 0
+            ? "Your temporary read-only access was revoked — no AI assistant access remains active."
+            : "No active AI assistant connection was found — no access remains active.",
+          "info"
+        ));
+        return;
+      }
+      renderRollbackUnconfirmed(
+        targetClient,
+        "Still could not confirm that temporary read-only access was revoked. Please try again."
+      );
+    });
+    app.appendChild(el("div", { className: "actions" }, [retryBtn]));
+  }
+
+  async function handlePostGrantFailure(targetClient) {
+    var rollback = await verifyRevokeGrant(targetClient);
+    if (rollback.ok) {
+      renderError("Could not complete authorisation with the identity service. Your temporary read-only access was revoked — no AI assistant access remains active.");
+      return;
+    }
+    renderRollbackUnconfirmed(targetClient);
+  }
+
   async function approve(authClientId) {
     clear();
     app.appendChild(el("h1", { text: "Saving consent…" }));
+    var grantRecorded = false;
+    var targetClient = "";
     try {
       if (authClientId && CFG.deniedClientIds.indexOf(authClientId) !== -1) {
         renderError("This client is not permitted. Access was refused.");
@@ -310,7 +378,7 @@ const CONSENT_SCRIPT = `(function () {
       }
 
       var fallbackClientId = (!CFG.allowDcr && CFG.allowedClientIds.length === 1) ? CFG.allowedClientIds[0] : "";
-      var targetClient = authClientId || fallbackClientId;
+      targetClient = authClientId || fallbackClientId;
       if (!targetClient) {
         renderError("We could not verify which AI assistant is reconnecting, so access was not renewed. Remove Smarter Dog in your AI assistant and reconnect to grant fresh read-only access.");
         return;
@@ -328,6 +396,7 @@ const CONSENT_SCRIPT = `(function () {
         renderError("Could not record your consent. No access was granted.");
         return;
       }
+      grantRecorded = true;
       if (authDetails && authDetails.redirect_url) {
         safeRedirect(authDetails.redirect_url);
         return;
@@ -338,17 +407,20 @@ const CONSENT_SCRIPT = `(function () {
         body: JSON.stringify({ action: "approve" })
       });
       if (!consentRes.ok) {
-        await apiFetch("/rest/v1/rpc/mcp_revoke_customer_grant", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ p_client_id: targetClient })
-        });
-        renderError("Could not complete authorisation with the identity service. Access was revoked.");
+        await handlePostGrantFailure(targetClient);
         return;
       }
       var data = await consentRes.json();
+      if (!data || typeof data !== "object" || typeof data.redirect_url !== "string" || !data.redirect_url) {
+        await handlePostGrantFailure(targetClient);
+        return;
+      }
       safeRedirect(data.redirect_url);
     } catch (_) {
+      if (grantRecorded) {
+        await handlePostGrantFailure(targetClient);
+        return;
+      }
       renderError("Could not complete authorisation. No access was granted.");
     }
   }
@@ -377,34 +449,43 @@ const CONSENT_SCRIPT = `(function () {
     renderError("Access declined. Close this window to return to your AI assistant.");
   }
 
-  function renderDisconnect(ctx) {
+  function renderDisconnect(_ctx) {
     clear();
     app.appendChild(el("h1", { text: "AI assistant connection" }));
-    app.appendChild(el("p", { text: "Signed in as " + (ctx.first_name || "Customer") + ". Disconnect to revoke AI assistant access immediately." }));
+    app.appendChild(el("p", { text: "Signed in to Smarter Dog. Disconnect to revoke AI assistant access immediately." }));
+    var errorSlot = el("div");
+    app.appendChild(errorSlot);
     var btn = el("button", { type: "button", className: "btn btn-danger", text: "Disconnect AI assistant" });
     btn.addEventListener("click", async function () {
       btn.disabled = true;
-      try {
-        var revokeRes = await apiFetch("/rest/v1/rpc/mcp_revoke_customer_grant", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ p_client_id: null })
-        });
-        if (!revokeRes.ok) {
-          renderError("Could not revoke AI assistant access. Please try again.");
-          return;
-        }
-      } catch (_) {
-        renderError("Could not revoke AI assistant access. Please try again.");
+      while (errorSlot.firstChild) errorSlot.removeChild(errorSlot.firstChild);
+      var revoke = await verifyRevokeGrant(null);
+      if (!revoke.ok) {
+        errorSlot.appendChild(showBanner("Could not verify that AI assistant access was revoked. Please try again.", "error"));
+        btn.disabled = false;
         return;
       }
+      var localLogoutOk = false;
       try {
-        await apiFetch("/auth/v1/logout?scope=local", { method: "POST" });
-      } catch (_) {}
+        var logoutRes = await apiFetch("/auth/v1/logout?scope=local", { method: "POST" });
+        localLogoutOk = Boolean(logoutRes && logoutRes.ok);
+      } catch (_) {
+        localLogoutOk = false;
+      }
       session = null;
       clear();
       app.appendChild(el("h1", { text: "Disconnected" }));
-      app.appendChild(el("p", { text: "AI assistant access to your Smarter Dog account has been revoked." }));
+      app.appendChild(el("p", {
+        text: revoke.revokedCount > 0
+          ? "AI assistant access to your Smarter Dog account has been revoked."
+          : "No active AI assistant connection was found — your account is already disconnected."
+      }));
+      if (!localLogoutOk) {
+        app.appendChild(showBanner(
+          "Your AI assistant access is revoked, but this browser window could not finish signing out locally. Close this tab or sign out on smarterdog.co.uk/book.",
+          "info"
+        ));
+      }
     });
     app.appendChild(btn);
   }
@@ -484,6 +565,7 @@ export function renderConsentPage(env: NodeJS.ProcessEnv = process.env): {
   .btn-danger { background: #9f2d2d; color: #fff; }
   .banner { padding: 10px 12px; border-radius: 8px; margin: 12px 0; font-size: 14px; }
   .banner-error { background: #fdf1f1; color: #9f2d2d; border: 1px solid #e3b3b3; }
+  .banner-info { background: #f0f5f4; color: #193f39; border: 1px solid #b9cec9; }
 </style>
 </head>
 <body>
