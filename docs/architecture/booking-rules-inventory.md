@@ -337,10 +337,22 @@ lines 1614–1654;
 lines 159–186). This stamp does nothing once the visit-policy runtime is
 active, and it skips a `visit_v1` row.
 
-`run_legacy_deposit_auto_release` cancels a still-unpaid legacy booking after
-`deposit_due_by` (same visit migration, lines 1710–1737), on an hourly
-schedule (lines 1747–1751). It does not run when the visit-policy runtime is
+`run_legacy_deposit_auto_release` runs hourly and, despite its name, releases
+nothing. For each unpaid legacy booking past `deposit_due_by` and dated today or
+later, it raises one staff to-do, and ticks it off once the booking is paid or
+cancelled
+([20261228090000](../../supabase/migrations/20261228090000_flag_overdue_deposits.sql)).
+Staff decide whether to cancel. It does not run when the visit-policy runtime is
 active.
+
+While a deposit is outstanding the customer gets a deposit request (SMS, or
+email) instead of a confirmation
+([depositRequest.ts](../../supabase/functions/notify-booking-confirmed/depositRequest.ts)).
+Marking the deposit received sends the ordinary confirmation.
+A reschedule that cancels and rebooks moves a received transfer onto the
+replacement for the same dog, in the same transaction, as it already does for
+Square money
+([20261228100000](../../supabase/migrations/20261228100000_carry_bank_deposit_on_reschedule.sql)).
 
 A second no-show in the recorded window turns `humans.deposit_required` on
 and does not turn it off

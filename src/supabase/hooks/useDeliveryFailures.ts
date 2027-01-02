@@ -90,6 +90,7 @@ const LOOKBACK_DAYS = 120;
 const TRIGGER_LABEL: Record<string, string> = {
   day_closure: "Day closure notice",
   confirmed: "Confirmation",
+  deposit_request: "Deposit request",
   reminder: "Reminder",
   ready: "Ready-for-collection",
   cancelled: "Cancellation",

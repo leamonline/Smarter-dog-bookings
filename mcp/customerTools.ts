@@ -185,7 +185,7 @@ function savedDepositNotice(bookingIds: string[], rows: SavedDepositRow[] | null
     const deadline = formatDepositDeadline(d.dueBy);
     return `Please pay the ${formatPounds(d.amountPence / 100)} deposit${deadline ? ` by ${deadline}` : ""} to hold this appointment.`;
   });
-  return `${owed.join(" ")} If we can't match it by then, the appointment will be released automatically. The payment details and reference are at ${portalUrl}.`;
+  return `${owed.join(" ")} We'll confirm once we've matched it, and check with you if we can't find it. The payment details and reference are at ${portalUrl}.`;
 }
 
 /** Refusals about the dog or the account. Another time would not help, or might not. */

@@ -21,7 +21,7 @@ export function BookingReceipt({ receipt, onClose, onBookAnother, onRebook }) {
   const [title, detail] = receipt.suppressed
     ? ["Confirmation not requested", "You chose to create this booking without messaging the customer."]
     : receipt.awaitingDeposit
-      ? ["Confirmation held for deposit", "The standard confirmation is not sent while the booking awaits its deposit."]
+      ? ["Confirmation held for deposit", "We send the deposit details automatically. The confirmation follows once you mark it received."]
       : receipt.noRecipient
         ? ["No confirmation sent", `There's no usable phone number or email for ${receipt.ownerName}, so no message was sent.`]
       : status.sample

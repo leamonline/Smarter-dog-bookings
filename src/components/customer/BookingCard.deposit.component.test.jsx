@@ -123,7 +123,7 @@ describe("BookingCard — awaiting deposit", () => {
       /please send the £10 deposit by .* using reference SDG-7K3M to hold this appointment/i,
     );
     expect(notice).toHaveTextContent(
-      /if we can.t match it by then, the appointment will be released automatically/i,
+      /if we can.t find it by then, we.ll check with you/i,
     );
     expect(screen.queryByText(/confirmed once your deposit arrives/i)).toBeNull();
     expect(notice).toHaveTextContent(

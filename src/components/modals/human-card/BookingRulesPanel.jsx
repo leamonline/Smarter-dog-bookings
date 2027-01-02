@@ -11,7 +11,7 @@ import { SALON_SLOTS } from "../../../constants/salon";
 //  • blocked slots: DB-enforced for non-staff (trigger, migration
 //    20260714120000); staff can still book them deliberately
 //  • deposit required: every booking for this customer is created awaiting
-//    a bank-transfer deposit (unique reference, 12h hold, then auto-release)
+//    a bank-transfer deposit (unique reference, 12h to pay, then flagged for staff)
 // A slot can't be both preferred and blocked — picking one clears the other.
 
 function SlotRow({ kind, selected, onToggle, disabled, activeClasses }) {

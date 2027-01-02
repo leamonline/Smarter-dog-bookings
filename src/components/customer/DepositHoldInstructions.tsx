@@ -107,8 +107,8 @@ export function DepositHoldInstructions({
       <CopyDetails targets={copyTargets} />
       {deadline ? (
         <p style={paragraphStyle}>
-          If we can&apos;t match it by then, the appointment will be released
-          automatically.
+          We&apos;ll confirm the appointment once we&apos;ve matched your
+          deposit. If we can&apos;t find it by then, we&apos;ll check with you.
         </p>
       ) : (
         <p style={paragraphStyle}>

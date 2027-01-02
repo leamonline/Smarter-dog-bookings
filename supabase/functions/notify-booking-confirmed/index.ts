@@ -15,6 +15,7 @@ import {
   bookingConfirmationSkipReason,
   resolveConfirmationChannel,
 } from "../_shared/recipients.ts";
+import { DEPOSIT_AWAITING_SKIP_REASON, sendDepositRequest } from "./depositRequest.ts";
 
 // ── Environment variables ──────────────────────────────────────────────────
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -88,6 +89,16 @@ serve(async (req) => {
     // an explicit staff suppression, this keeps a deposit-held appointment
     // from receiving "booked in / see you then" before staff match payment.
     const skipReason = bookingConfirmationSkipReason(booking);
+    if (skipReason === DEPOSIT_AWAITING_SKIP_REASON) {
+      const result = await sendDepositRequest(booking.id, {
+        supabase: createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY),
+        invokeInternal,
+        sendEmail,
+        requestId: log.requestId,
+        log,
+      });
+      return Response.json({ deposit_request: result });
+    }
     if (skipReason) {
       return new Response(`Skipped: ${skipReason}`, { status: 200 });
     }
@@ -108,6 +119,20 @@ serve(async (req) => {
     if (dogError || !dog) {
       log.error("dog_lookup_failed", { code: dogError?.code }, dogError ? { err: dogError } : {});
       return new Response("Dog lookup failed", { status: 500 });
+    }
+
+    // 2b. Marking a deposit received re-fires this function. Wait until every
+    //     dog in the visit is paid before saying they are all booked in.
+    if (payload?.type === "UPDATE" && booking.group_id) {
+      const { data: siblings, error: siblingError } = await supabase
+        .from("bookings")
+        .select("status, confirmation_channel, deposit_required, deposit_received_at, payment")
+        .eq("group_id", booking.group_id);
+      if (siblingError) return new Response("Group lookup failed", { status: 500 });
+      const unpaid = (siblings ?? []).some((b: Record<string, unknown>) =>
+        b.status === "Booked" && bookingConfirmationSkipReason(b) === DEPOSIT_AWAITING_SKIP_REASON
+      );
+      if (unpaid) return new Response("Skipped: another dog is awaiting deposit", { status: 200 });
     }
 
     // 3. Resolve dog names + booking IDs (all dogs in the group, or just this one)
