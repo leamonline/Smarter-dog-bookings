@@ -1,5 +1,45 @@
 # Migration history
 
+## App deposits recorded once (#1708) — production applied 2 January 2027
+
+A card deposit is matched to the exact attempt that was sent to Square, a payment
+confirmed late is recorded, and a surplus payment is refunded without changing the
+deposit the booking already has. Card deposits stay switched off: this changed no flag.
+The rules are in [ios-deposits.md](ios-deposits.md#when-squares-answer-is-late-or-unclear).
+Times are UTC.
+
+| | First file | Second file |
+|---|---|---|
+| Migration | `20270102010000_square_deposit_late_payments.sql` | `20270102020000_square_deposit_reopened_booking.sql` |
+| Staging | 2 January 10:14, [run 53283084061](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/53283084061), from `1315ccce` | 2 January 10:44, [run 53286144599](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/53286144599), from `72adf2ec` |
+| Production | 2 January 10:56, [run 53286750914](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/53286750914), from `72adf2ec` | Same run |
+| Merged | 2 January 10:57, `fcdfa7ba`, [#1708](https://github.com/leamonline/Smarter-dog-bookings/pull/1708) | Same merge |
+
+The second file corrects the first for a booking that is closed and reopened while a
+charge is unresolved. It is separate because staging already had the first.
+
+File SHA-256 (then with trailing whitespace trimmed):
+
+- First: `9e39880813b3ce30acda5cbce8ef1bbd519fea7869464d4dcfc928b7171b2707` (`314f981803985748ed5676c42e0795d1a9707737ece961aae7f31d5854162f95`)
+- Second: `dac47303cf9b7c3bd30f9c9519f46957a29a4234a47d68f8e9bc1662fe4fe052` (`eafda1b4652bace1056299e022ac3405910fac1993212ec6347e8a3a4c4ebae0`)
+
+Every run verified the ledger. The production postcondition returned true: five function
+bodies, the index and the refund trigger matched the reviewed files, and neither `anon`
+nor `authenticated` can run those functions. On staging, 27 checks with synthetic bookings
+passed in a transaction that was rolled back. Merging then deployed all 39 Edge Functions.
+Not tested: a payment, decline or refund through Square's sandbox, or an iPhone.
+
+**To undo it**, revert the merge first, which restores the Edge Functions. They work with
+the newer database rules, so the migrations can stay. To restore the database as well, wait
+until no `deposit_payments` row is `pending` and no surplus refund is open beside a live
+deposit. Then add a new migration with these definitions from `20261212153400`:
+
+- functions `prepare_square_deposit_charge`, `settle_square_deposit_charge`,
+  `settle_square_deposit_refund`, `deposit_payment_for_square_event` and
+  `apply_square_deposit_on_booking_status`
+- index `deposit_payments_one_live_per_booking`, dropped first
+- trigger `trg_dispatch_square_deposit_refund`
+
 ## Customer views (#1700, #1705) — production applied 1 and 2 January 2027
 
 Customers read `customer_profile`, `customer_dogs` and `customer_bookings`. Direct
