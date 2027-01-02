@@ -454,6 +454,12 @@ evidence.
   receipt arriving while the result was being saved, and two replies under way for
   customers who were then merged or linked. Three races were added. Differences
   that apply with holds off are listed in each pull request.
+- **Third independent review, 2 January 2027:** eleven findings. In the database:
+  Stop could leave a draft approved that never went, and a second reply could follow
+  a settled one after a merge. Both failed new tests first and are fixed. So are two
+  of the suspected deadlocks, which were reproduced with real connections, and one
+  more case found while testing: two replies to one unlinked number. 36 database
+  checks and four races cover them.
 - **Staging:** the [test plan](2027-01-02-staff-reply-holds-staging.md) is a draft
   for the owner's approval. Nothing has been run.
 - **Next:** the senders (step 4), with the switch off. Step 2, the SMS receipt proof, needs its own approval.

@@ -20,7 +20,8 @@ insert into auth.users (id) values ('$staff');
 insert into public.staff_profiles (user_id, role, display_name) values ('$staff', 'staff', 'Race Staff');
 insert into public.humans (id, name, surname, phone) values
   ('$(id 1)','Synthetic','Race one','07700 900621'), ('$(id 2)','Synthetic','Race two','07700 900622'),
-  ('$(id 3)','Synthetic','Race three','07700 900623');
+  ('$(id 3)','Synthetic','Race three','07700 900623'), ('$(id 4)','Synthetic','Race four','07700 900625');
+insert into public.dogs (id, name, breed, size, human_id) values ('$(id 31)','Race dog','Mixed','small','$(id 4)');
 insert into public.whatsapp_conversations (id, phone_e164, channel, human_id) values
   ('$(id 11)','+447700900621','whatsapp','$(id 1)'),
   ('$(id 13)','+447700900624','whatsapp',null), ('$(id 14)','+447700900624','sms',null);
@@ -31,14 +32,18 @@ cleanup() {
     update smarter_dog_private.staff_reply_hold_settings set enabled_at = null;
     delete from smarter_dog_private.staff_reply_attempts where staff_user_id = '$staff';
     delete from public.whatsapp_conversations where id in ('$(id 11)','$(id 13)','$(id 14)');
-    delete from public.humans where id in ('$(id 1)','$(id 2)','$(id 3)');
+    delete from public.dogs where id = '$(id 31)';
+    delete from public.humans where id in ('$(id 1)','$(id 2)','$(id 3)','$(id 4)');
     delete from public.staff_profiles where user_id = '$staff';
     delete from auth.users where id = '$staff';
     commit;" >/dev/null
   rm -rf "$OUT"
 }
 trap cleanup EXIT
-reset() { sql "delete from smarter_dog_private.staff_reply_attempts where staff_user_id = '$staff';"; }
+reset() {
+  sql "delete from smarter_dog_private.staff_reply_attempts where staff_user_id = '$staff';
+    update public.whatsapp_conversations set human_id = null where id = '$(id 13)';"
+}
 
 claim() { # channel, request, customer, thread
   echo "select public.claim_staff_reply('$1','typed','Race',$2,null,$3,$4,'$staff',null)->>'state';"
@@ -152,6 +157,57 @@ permit() { echo "select 'permitted:' || public.take_staff_reply_permission((sele
 race "$(permit "$(id 102)")" "$(permit "$(id 103)")"
 did_wait 'two permissions'; check a '^permitted:true$' 'the first may go'; check b '^permitted:false$' 'the second may not'
 echo 'Two replies already on their way to one customer: one goes.'
+
+# The first of those is over before the second asks.
+reset
+sql "insert into smarter_dog_private.staff_reply_attempts (request_id, channel, kind, human_id, conversation_id, staff_user_id, body) values
+  ('$(id 102)','whatsapp','typed','$(id 1)','$(id 11)','$staff','Race'), ('$(id 103)','sms','typed','$(id 1)',null,'$staff','Race');"
+settle="select public.settle_staff_reply((select id from smarter_dog_private.staff_reply_attempts where request_id='$(id 102)'),'accepted','wamid.race3')->>'closed_as';"
+race "$(permit "$(id 102)") $settle" "$(permit "$(id 103)")"
+did_wait 'settled, then permission'; check a '^sent$' 'the first went'; check b '^permitted:false$' 'the second may not follow it'
+echo 'One sent and settled while the other waits: the other does not go.'
+
+# The same for a number with no customer, whose WhatsApp and text threads are separate rows.
+reset
+sql "insert into smarter_dog_private.staff_reply_attempts (request_id, channel, kind, conversation_id, staff_user_id, body) values
+  ('$(id 102)','whatsapp','typed','$(id 13)','$staff','Race'), ('$(id 103)','sms','typed','$(id 14)','$staff','Race');"
+race "$(permit "$(id 102)")" "$(permit "$(id 103)")"
+did_wait 'two permissions on one number'; check a '^permitted:true$' 'the first may go'; check b '^permitted:false$' 'the second may not'
+echo 'Two replies on their way to one unlinked number: one goes.'
+
+# Stop uses up an ID whose claim is still on its way and has the thread.
+reset
+race "select 1 from public.humans where id='$(id 1)' for no key update; select 1 from public.whatsapp_conversations where id='$(id 11)' for update; select pg_sleep(0.7); $(claim whatsapp "$req" null "'$(id 11)'")" \
+  "$as_staff select public.stop_staff_reply($req,'whatsapp','$(id 1)','$(id 11)')->>'state';"
+did_wait 'stop and an unfinished claim'; check a '^claimed$' 'the claim is not broken'; check b '^stopped$' 'and staff still stop it'
+echo 'Stop against a claim that has not finished: stopped, no deadlock.'
+
+# A number is linked while its result waits for the thread, and the customer is then deleted.
+# The deletion has reached the hold, and waits for a dog, when the thread is let go.
+reset
+sql "$(claim whatsapp "$req" null "'$(id 13)'")" >/dev/null
+attempt="$(sql "select id from smarter_dog_private.staff_reply_attempts where request_id=$req")"
+sql "select public.take_staff_reply_permission('$attempt');" >/dev/null
+waits() { # application name, until it waits for a lock
+  for _ in {1..60}; do
+    [[ "$(sql "select count(*) from pg_stat_activity where application_name='$1' and wait_event_type='Lock'")" == 1 ]] && return
+    sleep 0.05
+  done
+  echo "FAILED: $1 did not wait"; exit 1
+}
+sql "begin; select 1 from public.whatsapp_conversations where id='$(id 13)' for key share; select pg_sleep(2); commit;" >/dev/null & pids=($!)
+sql "begin; select 1 from public.dogs where id='$(id 31)' for update; select pg_sleep(3); commit;" >/dev/null & pids+=($!)
+sleep 0.3
+PGAPPNAME=sd-reply-settle sql "select public.settle_staff_reply('$attempt','unknown')->>'state';" >"$OUT/a" 2>&1 & pids+=($!)
+waits sd-reply-settle
+sql "update public.whatsapp_conversations set human_id='$(id 4)' where id='$(id 13)';"
+PGAPPNAME=sd-reply-delete sql "delete from public.humans where id='$(id 4)'; select 'deleted';" >"$OUT/b" 2>&1 & pids+=($!)
+waits sd-reply-delete
+wait "${pids[@]}" || true
+check a '^recorded$\|^ignored$' 'the result is saved'; check b '^deleted$' 'the customer is deleted'
+[[ "$(sql "select closed_as from smarter_dog_private.staff_reply_attempts where id='$attempt'")" == customer_deleted ]] \
+  || { echo 'FAILED: the hold outlived its customer'; exit 1; }
+echo 'Linked, then deleted, while a result waits: no deadlock.'
 
 reset
 merge="$as_staff select public.merge_humans('$(id 2)','$(id 1)');"
