@@ -110,7 +110,7 @@ async function run(scenario: Scenario) {
   const conversationsTable = conversations.map((r) => ({ ...r }));
   const draftsTable = drafts.map((r) => ({ ...r }));
   const messagesTable: Row[] = [];
-  const holds = fakeHolds(scenario.holds);
+  const holds = fakeHolds(scenario.holds, { messages: messagesTable, drafts: draftsTable });
   const metaCalls: unknown[] = [];
 
   const oldFetch = globalThis.fetch;
@@ -184,6 +184,7 @@ async function run(scenario: Scenario) {
         const row = parsed as Row;
         // The foreign key: a message needs a conversation that exists.
         if (!conversationsTable.some((c) => c.id === row.conversation_id)) return reply({ message: "fk violation", code: "23503" }, 409);
+        if (messagesTable.some((m) => m.meta_message_id === row.meta_message_id)) return reply({ message: "duplicate key", code: "23505" }, 409);
         messagesTable.push(row);
         return reply([{ id: "msg-1" }], 201);
       }
@@ -516,6 +517,30 @@ Deno.test("Stop pressed before permission: nothing is sent, and a draft goes bac
   assertEquals([typed.status, typed.json.code, typed.metaCalls.length], [409, "reply_stopped", 0]);
   const draft = await run({ body: APPROVE, drafts: [DRAFT()], holds: { on: true, stoppedByStaff: true } });
   assertEquals([draft.json.code, draft.metaCalls.length, draft.draftsTable[0].state], ["reply_stopped", 0, "pending"]);
+});
+
+Deno.test("the chat row the database wrote with the result is kept: one row, no warning, and a failure stays a failure", async () => {
+  const r = await run({ body: MANUAL, holds: { on: true, failedReceiptFirst: true } });
+  assertEquals([r.json.ok, r.json.recorded, r.json.warnings], [true, true, []]);
+  assertEquals(r.messagesTable.map((m) => [m.content, m.status]), [["See you at 9", "failed"]]);
+});
+
+Deno.test("a draft Meta refuses goes back for review only if the database agrees it did not go", async () => {
+  const refused = await run({ body: APPROVE, meta: "reject", drafts: [DRAFT()], holds: ON });
+  assertEquals([refused.holds.attempts[0].closedAs, refused.draftsTable[0].state], ["not_sent", "pending"]);
+  const conflict = await run({ body: APPROVE, meta: "reject", drafts: [DRAFT()], holds: { on: true, receiptSaysSent: true } });
+  assertEquals([conflict.holds.attempts[0].closedAs, conflict.draftsTable[0].state], [null, "approved"]);
+  const again = await run({ body: APPROVE, drafts: conflict.draftsTable, holds: { on: true, attempts: conflict.holds.attempts } });
+  assertEquals([again.json.ok, again.metaCalls.length], [undefined, 0]);
+});
+
+Deno.test("a stopped sender does not undo a newer approval of the same draft", async () => {
+  const newer = { state: "approved", decided_by: "staff-user-2", decided_at: "2027-01-01T10:00:00.000Z" };
+  const r = await run({
+    body: APPROVE, drafts: [DRAFT()],
+    holds: { on: true, stoppedByStaff: true, onNotSent: (draft) => draft && Object.assign(draft, newer) },
+  });
+  assertEquals([r.metaCalls.length, r.draftsTable[0].state, r.draftsTable[0].decided_by], [0, "approved", "staff-user-2"]);
 });
 
 Deno.test("a claim the database cannot answer: nothing is sent, and the draft stays pending", async () => {

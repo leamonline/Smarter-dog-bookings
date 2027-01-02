@@ -34,6 +34,14 @@ export interface Refusal {
   body: Record<string, unknown>;
 }
 
+/**
+ * PostgreSQL's "that row already exists". When a hold ends as sent, the database
+ * writes the reply into the chat itself, with what the receipts say so far. The
+ * sender still writes its own row, for when holds are off or the result could
+ * not be saved, and being told it is already there is a success.
+ */
+export const ALREADY_IN_CHAT = "23505";
+
 export interface ReplyHold {
   /** Our reference, for the provider to return on receipts. Null while holds are off. */
   reference: string | null;
@@ -46,7 +54,7 @@ export interface ReplyHold {
 
 export type ClaimResult =
   | { ok: true; hold: ReplyHold }
-  /** The request names no customer or thread, and holds are on. Find one and claim again. */
+  /** Holds are on and the request names no thread to show one in. Make one and claim again. */
   | { ok: false; needsThread: true }
   | { ok: false; needsThread?: false; refusal: Refusal };
 
@@ -177,9 +185,9 @@ export async function claimStaffReply(db: HoldDb, claim: ReplyClaim): Promise<Cl
     p_staff_user_id: claim.staffUserId ?? null,
     p_draft_id: claim.draftId ?? null,
   });
-  if (!data && code === "22023" && !claim.humanId && !claim.conversationId) return { ok: false, needsThread: true };
-
   const answer = (data ?? {}) as Record<string, unknown>;
+  const namesNobody = !data && code === "22023" && !claim.humanId && !claim.conversationId;
+  if (namesNobody || answer.state === "thread_required") return { ok: false, needsThread: true };
   if (answer.state === "disabled") return { ok: true, hold: HOLDS_OFF };
   if (answer.state === "claimed" && typeof answer.attempt_id === "string") {
     return { ok: true, hold: openHold(db, answer.attempt_id) };

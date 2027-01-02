@@ -54,7 +54,7 @@ import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
 import { isRecipientUnsubscribed, isSmsOptedOutOnNumber, recordSmsStop } from "../_shared/smsStop.ts";
 import { ProviderNotConfiguredError, UNKNOWN_OUTCOME_TEXT } from "../_shared/sendOutcome.ts";
 import { type IdentityDb, observeSendIdentity } from "../_shared/sendIdentity.ts";
-import { claimStaffReply, HOLD_CHECK_FAILED, type HoldDb, HOLDS_OFF, type Refusal, type ReplyHold } from "../_shared/staffReplyHold.ts";
+import { ALREADY_IN_CHAT, claimStaffReply, HOLD_CHECK_FAILED, type HoldDb, HOLDS_OFF, type Refusal, type ReplyHold } from "../_shared/staffReplyHold.ts";
 import { createLogger, type Logger, resolveRequestId } from "../_shared/log.ts";
 import {
   EMERGENCY_ATTEMPT_INACTIVE,
@@ -232,14 +232,15 @@ async function recordOutbound(
     sent_at: sentAt,
     channel: "sms",
   });
-  if (error) console.error("sms-send: recordOutbound failed:", error);
+  const recorded = !error || error.code === ALREADY_IN_CHAT;
+  if (!recorded) console.error("sms-send: recordOutbound failed:", error);
 
   const { error: convError } = await supabase
     .from("whatsapp_conversations")
     .update({ last_outbound_at: sentAt })
     .eq("id", conversationId);
   if (convError) console.error("sms-send: conversation update failed:", convError);
-  return { recorded: !error, conversationUpdated: !convError };
+  return { recorded, conversationUpdated: !convError };
 }
 
 function unknownOutcome(req: Request): Response {
@@ -252,9 +253,10 @@ function unknownOutcome(req: Request): Response {
 }
 
 /**
- * Claim a typed text. The hold belongs to the thread's customer, or to the
- * customer named in the request when the thread has none. A new number has
- * neither, so its thread is created first, and only when holds are on.
+ * Claim a typed text for the customer staff chose and the thread it will appear
+ * in; the database refuses a pair that does not share a number. A first text has
+ * no thread, so one is made before it goes, and only when holds are on: an
+ * unclear text must be somewhere staff can find it.
  */
 async function claimTypedText(
   supabase: SupabaseClient,
@@ -270,25 +272,22 @@ async function claimTypedText(
     console.error("sms-send: thread lookup for the hold failed:", error.code);
     return { refusal: HOLD_CHECK_FAILED };
   }
-  const claimFor = (target: { conversationId?: string; humanId?: string }) =>
+  const claimFor = (conversationId: string | null) =>
     claimStaffReply(supabase as unknown as HoldDb, {
       channel: "sms",
       kind: "typed",
       body: body.text.trim(),
-      ...target,
+      conversationId,
+      humanId: body.human_id ?? null,
       staffUserId,
       requestId: body.request_id,
       freshnessToken: body.freshness_token,
     });
-  let claim = await claimFor(
-    thread && (thread.human_id || !body.human_id)
-      ? { conversationId: thread.id }
-      : body.human_id ? { humanId: body.human_id } : {},
-  );
+  let claim = await claimFor(thread?.id ?? null);
   if (!claim.ok && claim.needsThread) {
-    const conversationId = await resolveOrCreateConversation(supabase, phoneE164, null);
+    const conversationId = await resolveOrCreateConversation(supabase, phoneE164, body.human_id ?? null);
     if (!conversationId) return { refusal: HOLD_CHECK_FAILED };
-    claim = await claimFor({ conversationId });
+    claim = await claimFor(conversationId);
   }
   if (claim.ok) return { hold: claim.hold };
   return { refusal: claim.needsThread ? HOLD_CHECK_FAILED : claim.refusal };
