@@ -5,6 +5,11 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(59);
+
+-- Customers cannot read these tables (20261224120000), so a check on what was
+-- saved, made while acting as a customer, reads through this instead.
+create function pg_temp.saved_bookings() returns setof public.bookings
+  language sql stable security definer as 'select * from public.bookings';
 \ir fixtures/ensure_local_vault_secrets.psql
 
 -- ── Fixtures ────────────────────────────────────────────────────────
@@ -292,7 +297,7 @@ select throws_ok(
 set local role authenticated;
 select throws_ok(
   format($f$ select public.visit_actionability(%L, 'cancel', now()) $f$,
-    (select visit_id from public.bookings
+    (select visit_id from pg_temp.saved_bookings()
       where id = '14500000-0000-4000-8000-000000000101')),
   '42501', null, 'the timestamp-taking helper is not callable by customers');
 reset role;

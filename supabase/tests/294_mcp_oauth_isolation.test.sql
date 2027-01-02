@@ -127,7 +127,7 @@ select throws_ok(
 
 -- Direct Customer A website session retains normal reads (incl. salon_config).
 set local request.jwt.claims = '{"sub":"15880000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}';
-select is((select count(*) from public.dogs), 3::bigint, 'website Customer A sees all 3 of their own dogs');
+select is((select count(*) from public.customer_dogs), 3::bigint, 'website Customer A sees all 3 of their own dogs');
 select is((select count(*) from public.salon_config), 1::bigint, 'website Customer A retains existing salon_config read');
 select is(
   (public.mcp_get_customer_context() ->> 'approved')::boolean,
@@ -142,9 +142,9 @@ select is(
 
 -- ── 3. Ungranted OAuth token sees nothing ────────────────────────────
 set local request.jwt.claims = '{"sub":"15880000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated","client_id":"chatgpt-staging-client"}';
-select is((select count(*) from public.humans), 0::bigint, 'ungranted OAuth token sees 0 humans');
-select is((select count(*) from public.dogs), 0::bigint, 'ungranted OAuth token sees 0 dogs');
-select is((select count(*) from public.bookings), 0::bigint, 'ungranted OAuth token sees 0 bookings');
+select is((select count(*) from public.customer_profile), 0::bigint, 'ungranted OAuth token sees 0 humans');
+select is((select count(*) from public.customer_dogs), 0::bigint, 'ungranted OAuth token sees 0 dogs');
+select is((select count(*) from public.customer_bookings), 0::bigint, 'ungranted OAuth token sees 0 bookings');
 select is((select count(*) from public.salon_config), 0::bigint, 'ungranted OAuth token blocked from salon_config');
 select throws_ok(
   $$ select * from public.mcp_record_customer_consent('chatgpt-staging-client', 'write', 3600) $$,
@@ -168,8 +168,8 @@ select is(
 );
 
 set local request.jwt.claims = '{"sub":"15880000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated","client_id":"chatgpt-staging-client"}';
-select is((select count(*) from public.humans), 1::bigint, 'read-granted OAuth A sees only own human row');
-select is((select count(*) from public.dogs), 3::bigint, 'read-granted OAuth A sees only own 3 dogs (0 from B)');
+select is((select count(*) from public.customer_profile), 1::bigint, 'read-granted OAuth A sees only own human row');
+select is((select count(*) from public.customer_dogs), 3::bigint, 'read-granted OAuth A sees only own 3 dogs (0 from B)');
 select is((select count(*) from public.salon_config), 0::bigint, 'read-granted OAuth A still blocked from salon_config');
 select is((select count(*) from public.customer_trusted_contacts), 0::bigint, 'read-granted OAuth A blocked from trusted contacts');
 select is((select count(*) from public.waitlist_entries), 0::bigint, 'read-granted OAuth A blocked from waitlist_entries');
@@ -236,7 +236,7 @@ select is(
   'confirmed 2-dog booking returns 2 booking IDs'
 );
 select is(
-  (select count(*) from public.bookings where booking_date = date '2099-06-01' and status = 'Booked' and payment = 'Due at Pick-up' and group_id is not null),
+  (select count(*) from public.customer_bookings where booking_date = date '2099-06-01' and status = 'Booked' and payment = 'Due at Pick-up' and group_id is not null),
   2::bigint,
   'actual 2-row group persisted in public.bookings with shared group_id and Due at Pick-up'
 );
@@ -246,7 +246,7 @@ select is(
   'duplicate confirmation replays stored receipt without creating extra rows'
 );
 select is(
-  (select count(*) from public.bookings where booking_date = date '2099-06-01' and status = 'Booked'),
+  (select count(*) from public.customer_bookings where booking_date = date '2099-06-01' and status = 'Booked'),
   2::bigint,
   'duplicate confirmation leaves exactly 2 rows in bookings'
 );
@@ -283,14 +283,14 @@ select throws_ok(
   'pregnant dog fails the 2-dog create'
 );
 select is(
-  (select count(*) from public.bookings where booking_date = date '2099-06-02'),
+  (select count(*) from public.customer_bookings where booking_date = date '2099-06-02'),
   0::bigint,
   'failed 2-dog create rolls back valid dog 1 atomically'
 );
 
 -- Reschedule the 2-dog group from 2099-06-01 to 2099-06-08.
 select id as first_booking_id
-  from public.bookings
+  from public.customer_bookings
  where booking_date = date '2099-06-01' and status = 'Booked'
  order by id
  limit 1 \gset
@@ -318,14 +318,14 @@ select is(
   'reschedule moves both dogs to 2099-06-08'
 );
 select is(
-  (select count(*) from public.bookings where booking_date = date '2099-06-08' and status = 'Booked'),
+  (select count(*) from public.customer_bookings where booking_date = date '2099-06-08' and status = 'Booked'),
   2::bigint,
   '2 new rows exist on 2099-06-08 after reschedule'
 );
 
 -- Cancel the moved 2-dog group.
 select id as moved_booking_id
-  from public.bookings
+  from public.customer_bookings
  where booking_date = date '2099-06-08' and status = 'Booked'
  order by id
  limit 1 \gset
@@ -345,7 +345,7 @@ select is(
   'cancel_customer_booking via MCP cancels whole 2-dog group'
 );
 select is(
-  (select count(*) from public.bookings where booking_date = date '2099-06-08' and status = 'Cancelled'),
+  (select count(*) from public.customer_bookings where booking_date = date '2099-06-08' and status = 'Cancelled'),
   2::bigint,
   'both moved dogs are persisted as Cancelled'
 );
@@ -382,12 +382,12 @@ select is(
   'same-day cancellation succeeds via MCP'
 );
 select is(
-  (select status from public.bookings where id = '15880000-0000-4000-8000-000000000302'),
+  (select status from public.customer_bookings where id = '15880000-0000-4000-8000-000000000302'),
   'No-show',
   'ADR 015: same-day customer cancellation via MCP saves status No-show'
 );
 select ok(
-  (select deposit_required from public.humans where id = '15880000-0000-4000-8000-000000000011'),
+  (select deposit_required from public.customer_profile where id = '15880000-0000-4000-8000-000000000011'),
   'ADR 015: 2nd no-show inside 12 months turns on humans.deposit_required via trigger'
 );
 
@@ -406,7 +406,7 @@ select is(
   1,
   'mcp_revoke_customer_grant revokes the active grant'
 );
-select is((select count(*) from public.dogs), 0::bigint, 'revoked OAuth token sees 0 dogs immediately');
+select is((select count(*) from public.customer_dogs), 0::bigint, 'revoked OAuth token sees 0 dogs immediately');
 select throws_ok(
   format($$ select public.mcp_confirm_booking_action(%L::uuid, repeat('2', 64)) $$, :'pre_revoke_conf_id'),
   '42501',
