@@ -9,6 +9,10 @@ import { SalonProvider } from "../../../contexts/SalonContext";
 import { ToastProvider } from "../../../contexts/ToastContext.jsx";
 import { useBookings } from "../../../supabase/hooks/useBookings";
 import { DogChainBooking, findLastBooking } from "./DogChainBooking.jsx";
+// DogChainBooking loads this with lazy(). Importing it here means it is ready
+// before any test starts, so a slow first import can't use up a query's
+// one-second limit.
+import "../ChainBookingModal.jsx";
 
 vi.mock("../../../supabase/client", () => ({
   get supabase() {
