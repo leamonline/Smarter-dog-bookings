@@ -448,5 +448,7 @@ evidence.
   requests, all reproduced with failing tests and fixed on the branch each
   belongs to. The database tests are in `303_staff_reply_hold_review.test.sql`,
   and an eighth race was added.
+- **Staging:** the [test plan](2027-01-02-staff-reply-holds-staging.md) is a draft
+  for the owner's approval. Nothing has been run.
 - **Next:** the senders (step 4), with the switch off. Step 2, the SMS receipt proof, needs its own approval.
   Tracked on #1694.
