@@ -6,6 +6,13 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(45);
 
+-- Customers cannot read these tables (20261224120000), so a check on what was
+-- saved, made while acting as a customer, reads through this instead.
+create function pg_temp.saved_humans() returns setof public.humans
+  language sql stable security definer as 'select * from public.humans';
+create function pg_temp.saved_dogs() returns setof public.dogs
+  language sql stable security definer as 'select * from public.dogs';
+
 set local session_replication_role = replica;
 
 insert into auth.users (id) values
@@ -167,7 +174,7 @@ select ok(
      and source = 'self_signup'
      and signup_submitted_at is null
      and archived_at is null
-   from public.humans
+   from pg_temp.saved_humans()
    where id = '10000000-0000-4000-8000-000000000001'),
   'the contact-details RPC changes permitted fields only'
 );
@@ -181,7 +188,7 @@ select lives_ok(
 );
 
 select is(
-  (select postcode from public.humans
+  (select postcode from pg_temp.saved_humans()
    where id = '10000000-0000-4000-8000-000000000001'),
   'BB2 2BB'::text,
   'the contact-details RPC applies an explicitly supplied postcode'
@@ -208,7 +215,7 @@ select ok(
      and source = 'self_signup'
      and signup_submitted_at is null
      and archived_at is null
-   from public.humans
+   from pg_temp.saved_humans()
    where id = '10000000-0000-4000-8000-000000000001'),
   'the profile-completion RPC changes permitted fields only'
 );
@@ -222,7 +229,7 @@ select lives_ok(
 );
 
 select is(
-  (select postcode from public.humans
+  (select postcode from pg_temp.saved_humans()
    where id = '10000000-0000-4000-8000-000000000001'),
   'CC3 3CC'::text,
   'the profile-completion RPC applies an explicitly supplied postcode'
@@ -259,7 +266,7 @@ select lives_ok(
 
 select ok(
   (select size = 'medium' and reported_size = 'small'
-   from public.dogs
+   from pg_temp.saved_dogs()
    where human_id = '10000000-0000-4000-8000-000000000010'
      and name = 'Customer Pup'),
   'create_customer_dog derives authoritative size from the canonical breed, not reported_size'
@@ -274,7 +281,7 @@ select lives_ok(
 );
 
 select is(
-  (select size from public.dogs
+  (select size from pg_temp.saved_dogs()
    where human_id = '10000000-0000-4000-8000-000000000010'
      and name = 'Small Cross'),
   'small'::text,
@@ -290,7 +297,7 @@ select lives_ok(
 );
 
 select is(
-  (select size from public.dogs
+  (select size from pg_temp.saved_dogs()
    where human_id = '10000000-0000-4000-8000-000000000010'
      and name = 'Medium Cross'),
   'medium'::text,
@@ -306,7 +313,7 @@ select lives_ok(
 );
 
 select is(
-  (select size from public.dogs
+  (select size from pg_temp.saved_dogs()
    where human_id = '10000000-0000-4000-8000-000000000010'
      and name = 'Mixed Cross'),
   'medium'::text,
@@ -322,7 +329,7 @@ select lives_ok(
 );
 
 select is(
-  (select size from public.dogs
+  (select size from pg_temp.saved_dogs()
    where human_id = '10000000-0000-4000-8000-000000000010'
      and name = 'Large Cross'),
   null::text,
@@ -338,7 +345,7 @@ select lives_ok(
 );
 
 select is(
-  (select size from public.dogs
+  (select size from pg_temp.saved_dogs()
    where human_id = '10000000-0000-4000-8000-000000000010'
      and name = 'Unknown Cross'),
   null::text,
@@ -355,7 +362,7 @@ select lives_ok(
 
 select ok(
   (select size is null and reported_size = 'small'
-   from public.dogs
+   from pg_temp.saved_dogs()
    where human_id = '10000000-0000-4000-8000-000000000010'
      and name = 'Unknown Breed'),
   'an unknown breed cannot promote customer-reported size to authoritative size'
@@ -377,7 +384,7 @@ set local role authenticated;
 
 select lives_ok(
   $$ select * from public.update_customer_dog(
-       (select id from public.dogs
+       (select id from pg_temp.saved_dogs()
         where human_id = '10000000-0000-4000-8000-000000000010'
           and name = 'Customer Pup'),
        'Customer Pup Renamed', 'Poodle', 'small', '2020-01'
@@ -386,7 +393,7 @@ select lives_ok(
 );
 
 select is(
-  (select size from public.dogs
+  (select size from pg_temp.saved_dogs()
    where human_id = '10000000-0000-4000-8000-000000000010'
      and name = 'Customer Pup Renamed'),
   'large'::text,
@@ -395,7 +402,7 @@ select is(
 
 select lives_ok(
   $$ select * from public.update_customer_dog(
-       (select id from public.dogs
+       (select id from pg_temp.saved_dogs()
         where human_id = '10000000-0000-4000-8000-000000000010'
           and name = 'Customer Pup Renamed'),
        'Customer Pup Renamed', 'Poodle', 'large', '2020-01'
@@ -405,7 +412,7 @@ select lives_ok(
 
 select ok(
   (select size = 'large' and reported_size = 'large'
-   from public.dogs
+   from pg_temp.saved_dogs()
    where human_id = '10000000-0000-4000-8000-000000000010'
      and name = 'Customer Pup Renamed'),
   'a changed customer-reported size cannot overwrite or clear a staff-confirmed size'
@@ -435,7 +442,7 @@ select lives_ok(
 
 select ok(
   (select d.size = 'medium' and d.reported_size = 'small'
-   from public.dogs d
+   from pg_temp.saved_dogs() d
    where d.human_id = '10000000-0000-4000-8000-000000000020'
      and d.name = 'Signup Pup'),
   'self-signup derives a recognised breed from the canonical mapping'
@@ -443,7 +450,7 @@ select ok(
 
 select ok(
   (select d.size = 'small' and d.reported_size = 'large'
-   from public.dogs d
+   from pg_temp.saved_dogs() d
    where d.human_id = '10000000-0000-4000-8000-000000000020'
      and d.name = 'Signup Cross'),
   'self-signup derives an approved two-small-parent cross server-side'
@@ -451,7 +458,7 @@ select ok(
 
 select ok(
   (select d.size is null and d.reported_size = 'small'
-   from public.dogs d
+   from pg_temp.saved_dogs() d
    where d.human_id = '10000000-0000-4000-8000-000000000020'
      and d.name = 'Review Pup'),
   'self-signup leaves an unknown breed unconfirmed for staff review'
@@ -515,7 +522,7 @@ set local role authenticated;
 select throws_ok(
   $$ select * from public.create_customer_booking_group(
        jsonb_build_array(jsonb_build_object(
-         'dog_id', (select id from public.dogs
+         'dog_id', (select id from pg_temp.saved_dogs()
                     where human_id = '10000000-0000-4000-8000-000000000010'
                       and name = 'Unknown Breed'),
          'slot', '09:00',
@@ -544,7 +551,7 @@ select throws_ok(
              'service', 'full-groom'
            )
          )
-         from public.dogs d
+         from pg_temp.saved_dogs() d
          where d.human_id = '10000000-0000-4000-8000-000000000010'
            and d.name = 'Customer Pup Renamed'
        ),
