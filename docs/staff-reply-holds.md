@@ -5,8 +5,8 @@ that customer another one until the outcome is known. It covers typed replies
 and AI drafts on WhatsApp, SMS and in-app messages, on every device. Reminders,
 notices and templates are never held.
 
-**Status:** database and senders written, switched off. No website or iPhone
-code uses it yet. Plan: [staff reply holds](plans/active/2026-12-30-staff-reply-holds.md),
+**Status:** database, senders and staff website written, switched off. The
+iPhone app does not use it yet. Plan: [staff reply holds](plans/active/2026-12-30-staff-reply-holds.md),
 tracked on #1694.
 
 Code: `supabase/migrations/20270102120000_staff_reply_holds.sql`. Tests:
@@ -14,7 +14,9 @@ Code: `supabase/migrations/20270102120000_staff_reply_holds.sql`. Tests:
 `supabase/tests/303_staff_reply_hold_review.test.sql` and
 `scripts/verify-staff-reply-holds-concurrency.sh`. Senders:
 `supabase/functions/_shared/staffReplyHold.ts`, used by `whatsapp-send`,
-`sms-send`, `whatsapp-agent` and `twilio-status`.
+`sms-send`, `whatsapp-agent` and `twilio-status`. Website:
+`src/supabase/staffReplies.ts` (sending and reading), `src/engine/staffReplyHold.ts`
+(wording), `useStaffReplyHolds.ts`, `StaffReplyHoldCard.jsx` and `OpenReplyHolds.jsx`.
 
 ## How a reply goes out
 
@@ -116,6 +118,55 @@ These apply with holds on or off:
 
 **Release order:** apply the migration before deploying these senders. Without
 it, every typed reply and AI draft is refused.
+
+## What the website does
+
+- **Sending.** Every typed reply and approved draft carries a request ID and the
+  token for the messages on screen. The token is read before the messages, so it
+  can never vouch for one that staff have not seen. If it cannot be read within
+  three seconds the thread still opens. An in-app reply is then refused until it
+  can be read. A WhatsApp or text reply goes without it and the server decides.
+- **A new text** asks about the customer staff chose and the thread for that
+  number together. If its answer is lost, staff are taken to the thread that holds it.
+- **After a reply**, the thread and its token are read again before the buttons
+  unlock. Otherwise a second message sent straight after would be refused.
+- **Pressing Send again** on the same words after a lost answer uses the same ID,
+  however long staff wait, so it asks about the first reply and does not send
+  another. The ID is dropped only when the server says it is finished with. If the
+  first reply did go, staff are told so, and writing the same words again then
+  sends a new message. A text started in the New message window and repeated from its
+  chat counts as the same reply. A late answer only ever finishes its own reply.
+- **The ID is kept in the page only** and is lost on a refresh, because keeping it
+  would mean storing who the reply was for and what it said. The unsent words go too.
+  If the first reply is still unclear, the hold stops a second. If it went, the chat
+  shows it, but nothing stops staff typing the same words again.
+- **If the conversation changed**, it reloads and the unsent words stay.
+- **A reply that went with a warning** is a success: the box clears, and a second
+  message says what to check and not to send it again. That covers a reply that may
+  not show in the chat, may not have arrived, is still held, went to a different
+  number or someone else's chat, or left older suggested replies waiting. A late "last reply" time and a shared number are not
+  mentioned, as neither needs anything doing.
+- **"Replies to check"** above the chat list shows every open hold with its card,
+  including one on a customer with no chat in the list. It appears only while
+  there is one, or when it could not look, and it looks again every minute.
+- **Changing customer while something is saving** never reloads or clears the
+  customer now on screen. Staff cannot pick someone else in the New message window
+  while a message is going, and a late answer names the number it was for.
+- **The card** sits above the reply box. It shows the words, channel, sender and
+  time, then three separate facts: our system, the provider and delivery. It also
+  lists other messages sent since, such as a reminder. Staff see only the actions
+  they can take, and the database checks each one again.
+- **Holds are read again** when the thread opens, after each reply, when the app
+  wakes, and every 15 seconds while one is open. If they cannot be read, the last
+  known ones stay and the thread says so.
+
+Limits:
+
+- The rows in the inbox list do not mark held customers.
+- "Also sent since" covers the messages in the open thread.
+- A hold still open when the switch is turned off keeps its card. Stop then
+  answers that holds are off.
+- Customers' text replies are not stored, so they never count as a change.
 
 ## Who can do what
 

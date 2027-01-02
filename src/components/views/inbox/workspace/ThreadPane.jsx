@@ -22,6 +22,7 @@ import { BookingCreatedCard } from "../thread/BookingCreatedCard.jsx";
 import { ComposePanel } from "../thread/ComposePanel.jsx";
 import { DraftPanel } from "../thread/DraftPanel.jsx";
 import { FlowBookingCard } from "../thread/FlowBookingCard.jsx";
+import { StaffReplyHoldCard } from "../thread/StaffReplyHoldCard.jsx";
 import { StaffBookedNote } from "../thread/StaffBookedNote.jsx";
 import { staffBookingNotes } from "../thread/staffBookingNotes";
 import { flowSummariesForThread } from "../../../../engine/flowSessionSummary";
@@ -95,6 +96,10 @@ export function ThreadPane({
   onChooseReplyChannel,
   smsChoiceAvailable,
   replyNote = null,
+  // Replies whose outcome is unclear, from useStaffReplyHolds (#1694).
+  replyHolds = null,
+  isOwner = false,
+  onHoldAction,
 }) {
   const threadScrollRef = useRef(null);
   const composeRef = useRef(null);
@@ -522,6 +527,28 @@ export function ThreadPane({
         >
           <ArrowDown size={14} aria-hidden="true" /> Latest messages
         </Button>
+      )}
+
+      {(replyHolds?.holds.length > 0 || replyHolds?.loadFailed) && (
+        // Not in the group that hides while typing: this is why a reply may be refused.
+        <div className="thread-holds max-h-[45%] min-h-0 shrink overflow-y-auto overscroll-contain">
+          {replyHolds.holds.map((hold) => (
+            <StaffReplyHoldCard
+              key={hold.attemptId}
+              hold={hold}
+              messages={messages}
+              isOwner={isOwner}
+              busy={replyHolds.busy}
+              onAction={onHoldAction}
+            />
+          ))}
+          {replyHolds.loadFailed && (
+            <p role="status" className="border-t border-slate-200 bg-white px-4 py-2 text-sm text-brand-ink">
+              We couldn’t check whether an earlier reply is still unclear.
+              <Button variant="link" size="sm" onClick={() => void replyHolds.refresh()}>Check again</Button>
+            </p>
+          )}
+        </div>
       )}
 
       {reviewCount > 0 && (

@@ -47,6 +47,8 @@ export function ConversationPane({
   onCancelSelecting,
   onBulkAction,
   bulkBusy = false,
+  // Something to settle before replying, shown above the list (#1694).
+  notice = null,
 }) {
   const { labels: waitingTimes, scheduleUnavailable } = useInboxWaitingTimes(conversations);
   const openButtonRefs = useRef([]);
@@ -190,6 +192,7 @@ export function ConversationPane({
             ) : null}
           </>
         )}
+        {notice}
         {scheduleUnavailable && (
           <p role="status" className="mt-1.5 text-xs font-medium text-ink-muted">
             Waiting times unavailable – opening hours didn&apos;t load

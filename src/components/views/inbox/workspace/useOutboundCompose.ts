@@ -7,8 +7,8 @@
  * send it closes and selects the freshly-upserted conversation so staff land
  * straight in the thread; if the row hasn't arrived yet, realtime brings it.
  */
-import { useCallback, useState } from "react";
-import type { Toast } from "./useInboxActionHandlers";
+import { useCallback, useRef, useState } from "react";
+import { announceSent, type Toast } from "./useInboxActionHandlers";
 
 export interface OutboundConversation {
   id: string;
@@ -24,6 +24,10 @@ export interface OutboundPayload {
 export interface OutboundSendResult {
   ok?: boolean;
   reason?: string | null;
+  code?: string;
+  notice?: string;
+  /** The thread that holds a text which may or may not have gone. */
+  heldIn?: string;
   /** The refreshed list the send returned, when it did. */
   conversations?: OutboundConversation[];
 }
@@ -56,11 +60,17 @@ export function useOutboundCompose<T extends OutboundConversation>({
   // Bumped to ask the reply box to focus after a deep-link opens a thread.
   const [composeFocusSignal, setComposeFocusSignal] = useState(0);
 
+  // Which opening of the composer a send came from. A slow answer must not close,
+  // or navigate away from, one staff have since opened for somebody else.
+  const sessionRef = useRef(0);
+
   const openCompose = useCallback((humanId: string | null = null) => {
+    sessionRef.current += 1;
     setComposeInitialHumanId(humanId);
     setComposeOpen(true);
   }, []);
   const closeCompose = useCallback(() => {
+    sessionRef.current += 1;
     setComposeOpen(false);
     setComposeInitialHumanId(null);
   }, []);
@@ -87,28 +97,44 @@ export function useOutboundCompose<T extends OutboundConversation>({
       );
       const sent = channel === "whatsapp" ? "Template sent" : "SMS sent";
       if (match) {
-        toast.show(`${sent} — opening the thread.`, "success");
+        announceSent(toast, res, `${sent} — opening the thread.`);
         selectConversation(match.id);
       } else {
-        toast.show(`${sent}. The thread will appear in the inbox shortly.`, "success");
+        announceSent(toast, res, `${sent}. The thread will appear in the inbox shortly.`);
       }
     },
     [conversations, selectConversation, toast],
   );
 
+  /** For an answer that came after staff moved on: say who it was about, and nothing else. */
+  const reportLate = useCallback((payload: OutboundPayload, res: SendResult, sent: string) => {
+    const about = payload.phoneE164 ? ` to ${payload.phoneE164}` : "";
+    if (res?.ok) announceSent(toast, res, `${sent}${about}.`);
+    else if (res?.reason) toast.show(`Your earlier message${about}: ${res.reason}`, "error");
+  }, [toast]);
+
   const handleComposeSent = useCallback(async (payload: OutboundPayload) => {
+    const session = sessionRef.current;
     const res = await sendOutboundTemplate(payload);
-    if (res?.ok) landInThread(payload, res, "whatsapp");
+    if (session !== sessionRef.current) reportLate(payload, res, "Template sent");
+    else if (res?.ok) landInThread(payload, res, "whatsapp");
     else if (res?.reason) toast.show(`Could not send: ${res.reason}`, "error");
     return res;
-  }, [sendOutboundTemplate, landInThread, toast]);
+  }, [sendOutboundTemplate, landInThread, reportLate, toast]);
 
   const handleComposeSMSSent = useCallback(async (payload: OutboundPayload) => {
+    const session = sessionRef.current;
     const res = await sendOutboundSMS(payload);
-    if (res?.ok) landInThread(payload, res, "sms");
-    else if (res?.reason) toast.show(`Could not send SMS: ${res.reason}`, "error");
+    if (session !== sessionRef.current) reportLate(payload, res, "SMS sent");
+    else if (res?.ok) landInThread(payload, res, "sms");
+    else if (res?.heldIn && res.conversations?.some((c) => c.id === res.heldIn)) {
+      // It may have gone. The thread shows the hold, with the words in it.
+      setComposeOpen(false);
+      toast.show(res.reason ?? "This text may or may not have been sent.", "error");
+      selectConversation(res.heldIn);
+    } else if (res?.reason) toast.show(`Could not send SMS: ${res.reason}`, "error");
     return res;
-  }, [sendOutboundSMS, landInThread, toast]);
+  }, [sendOutboundSMS, landInThread, reportLate, selectConversation, toast]);
 
   return {
     composeOpen,

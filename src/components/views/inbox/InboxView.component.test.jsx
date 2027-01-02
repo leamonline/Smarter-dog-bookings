@@ -73,6 +73,11 @@ vi.mock("./workspace/ThreadPane.jsx", async (importOriginal) => {
   };
 });
 
+vi.mock("../../../supabase/hooks/useStaffReplyHolds", () => ({
+  useStaffReplyHolds: () => globalThis.__staffReplyHoldsMock
+    ?? { holds: [], loadFailed: false, busy: false, act: vi.fn(), refresh: vi.fn() },
+}));
+
 const { InboxView } = await import("./InboxView.jsx");
 
 function baseState(overrides = {}) {
@@ -1288,5 +1293,43 @@ describe("InboxView select several chats", () => {
     expect(screen.getByRole("button", { name: "Mark 0 as done" })).toBeDisabled();
     fireEvent.click(row("Hannah Cole"));
     expect(screen.getByRole("button", { name: "Mark 1 as done" })).toBeEnabled();
+  });
+});
+
+describe("InboxView with a held reply", () => {
+  const conversation = {
+    id: "conv-held", channel: "whatsapp", human_id: "h1", phone_e164: "+447700900111",
+    last_inbound_at: hoursAgo(1), state: "human_takeover", humans: { name: "Jo", surname: "Bennett" },
+  };
+  const hold = {
+    attemptId: "a1", requestId: "r1", channel: "whatsapp", kind: "typed", humanId: "h1", conversationId: "conv-held",
+    body: "See you at 10", staffName: "Sam", createdAt: hoursAgo(1), sender: "claimed", provider: "not_called",
+    delivery: "unknown", canStop: true, canConfirm: false, ownerExitFrom: null, history: [],
+  };
+  afterEach(() => { globalThis.__staffReplyHoldsMock = undefined; });
+
+  it("sends the token for the messages on screen, and keeps the words when the reply is refused", async () => {
+    const sendManualReply = vi.fn(async () => ({ ok: false, code: "reply_held", reason: "An earlier reply is unclear." }));
+    renderInbox(baseState({
+      conversations: [conversation], selectedId: conversation.id, selectedConversation: conversation,
+      replyToken: "seen-1", sendManualReply,
+    }));
+    const box = screen.getByRole("textbox", { name: "Write a reply" });
+    fireEvent.change(box, { target: { value: "Are you coming?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(screen.getByText("An earlier reply is unclear.")).toBeInTheDocument());
+    expect(sendManualReply).toHaveBeenCalledWith({ text: "Are you coming?", freshnessToken: "seen-1" });
+    expect(box).toHaveValue("Are you coming?");
+  });
+
+  it("says the outcome aloud and returns focus to the reply box when a hold ends", async () => {
+    const act = vi.fn(async () => ({ ok: true, closed: true, message: "Reply stopped. Nothing was sent." }));
+    globalThis.__staffReplyHoldsMock = { holds: [hold], loadFailed: false, busy: false, act, refresh: vi.fn() };
+    renderInbox(baseState({
+      conversations: [conversation], selectedId: conversation.id, selectedConversation: conversation,
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop this reply" }));
+    expect(await screen.findByText("Reply stopped. Nothing was sent.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Write a reply" })).toHaveFocus());
   });
 });

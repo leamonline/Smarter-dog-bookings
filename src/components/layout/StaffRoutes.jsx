@@ -267,6 +267,7 @@ export function StaffRoutes({ data, nav, ui }) {
           onShowCalendarDate={handleDatePick}
           onWhatsappReenabled={humansApi.markWhatsappReenabled}
           dailyDogCap={salonConfig?.dailyDogCap}
+          isOwner={isOwner}
         />
       } />
       <Route path="/whatsapp" element={<Navigate to="/inbox" replace />} />

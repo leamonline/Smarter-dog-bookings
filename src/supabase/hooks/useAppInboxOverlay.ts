@@ -24,6 +24,7 @@ import {
   type UnifiedThreadMessage,
 } from "../appInbox";
 import type { InboxMessage } from "./inbox/inboxTypes";
+import { fetchReplyToken, replyNeedsReload } from "../staffReplies";
 
 /** The sentence above the composer. An SMS row that also has the app must
  *  not claim the reply is going on WhatsApp when it is not going in the app. */
@@ -93,6 +94,9 @@ export function useAppInboxOverlay<C extends OverlayConversation, M>({
   const [unified, setUnified] = useState<UnifiedInboxRow[] | null>(null);
   const [thread, setThread] = useState<InboxMessage[] | null>(null);
   const [threadFor, setThreadFor] = useState<string | null>(null);
+  // Set together with `thread`, which it vouches for (#1694).
+  const [threadToken, setThreadToken] = useState<string | null>(null);
+  const [repliesTried, setRepliesTried] = useState(0);
   const [threadError, setThreadError] = useState<string | null>(null);
   const [listReady, setListReady] = useState(false);
   const [sending, setSending] = useState(false);
@@ -134,6 +138,9 @@ export function useAppInboxOverlay<C extends OverlayConversation, M>({
     if (!enabled || !db || !selectedId) return;
     if (!humanId && !whatsappId) return;
     const requested = selectedId;
+    // First, so it can never vouch for a message that is not shown.
+    const token = await fetchReplyToken(db, { humanId, conversationId: whatsappId });
+    if (request !== threadRequestRef.current) return;
     const { data, error } = await db.rpc("list_staff_unified_thread", {
       p_human_id: humanId,
       p_whatsapp_conversation_id: whatsappId,
@@ -150,6 +157,7 @@ export function useAppInboxOverlay<C extends OverlayConversation, M>({
     setThreadError(null);
     setThread(((data as UnifiedThreadMessage[] | null) ?? []).map(toInboxMessage));
     setThreadFor(requested);
+    setThreadToken(token);
   }, [db, enabled, selectedId, humanId, whatsappId]);
 
   const loadListRef = useRef(loadList);
@@ -269,23 +277,31 @@ export function useAppInboxOverlay<C extends OverlayConversation, M>({
     void loadThread();
   }, [loadList, loadThread]);
 
-  const sendAppReply = useCallback(async ({ text }: { text?: string | null } = {}) => {
+  /** A WhatsApp or text reply goes through the other hook, but this thread and
+   *  its token are the ones on screen, so they are read again too (#1694). The
+   *  thread on screen now, not the one the reply was sent from. */
+  const afterReply = useCallback(async (result: { ok?: boolean; outcome?: string; code?: string }) => {
+    if (active && replyNeedsReload(result)) await loadThreadRef.current();
+  }, [active]);
+
+  const sendAppReply = useCallback(async ({ text, freshnessToken }: { text?: string | null; freshnessToken?: string | null } = {}) => {
     if (!db) return { ok: false, reason: "Not connected" };
     if (sendingRef.current) return { ok: false, reason: "Already sending" };
     sendingRef.current = true;
     setSending(true);
     try {
-      const result = await sendAppReplyWithClient(db, selectedRow?.human_id, text);
-      if (result.ok) {
-        await loadThread();
-        await loadList();
+      const result = await sendAppReplyWithClient(db, selectedRow?.human_id, text, freshnessToken);
+      setRepliesTried((count) => count + 1);
+      if (replyNeedsReload(result)) {
+        await loadThreadRef.current();
+        await loadListRef.current();
       }
       return result;
     } finally {
       sendingRef.current = false;
       setSending(false);
     }
-  }, [db, selectedRow?.human_id, loadThread, loadList]);
+  }, [db, selectedRow?.human_id]);
 
   const loadingThread = Boolean((appOnly || mixed) && !threadReady && !threadError);
 
@@ -300,6 +316,9 @@ export function useAppInboxOverlay<C extends OverlayConversation, M>({
       threadError: null as string | null,
       sending: false,
       listReady: true,
+      replyToken: undefined as string | null | undefined,
+      repliesTried,
+      afterReply,
       sendAppReply,
       refresh,
     };
@@ -315,6 +334,10 @@ export function useAppInboxOverlay<C extends OverlayConversation, M>({
     threadError,
     sending,
     listReady,
+    // Undefined while the WhatsApp thread is what staff are looking at.
+    replyToken: threadReady ? threadToken : undefined,
+    repliesTried,
+    afterReply,
     sendAppReply,
     refresh,
   };

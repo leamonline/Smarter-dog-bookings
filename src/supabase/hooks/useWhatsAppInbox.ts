@@ -62,6 +62,7 @@ import type {
 } from "./inbox/inboxTypes";
 import { fetchConversationDetail, fetchConversationsList, type Client } from "./inbox/inboxFetchers";
 import { isAppThreadId } from "../appInbox";
+import { useReplyFollowUp } from "./inbox/useReplyFollowUp";
 
 // The shapes and pure helpers moved to ./inbox/ (Debt 6); they stay exported
 // from here so existing importers and tests are unchanged.
@@ -193,9 +194,9 @@ export function useWhatsAppInbox({ includeBookingWorkspaceData = false }: { incl
   // because they don't share state with the rest of the inbox; only
   // refreshList() is shared, and they call it explicitly so the
   // newly-upserted conversation surfaces immediately.
-  const { sendOutboundSMS, sendOutboundTemplate } = useOutboundSender({
-    refreshList,
-  });
+  const replies = useReplyFollowUp({ selectedIdRef });
+  const { setReplyToken, refreshDetailRef } = replies;
+  const { sendOutboundSMS, sendOutboundTemplate } = useOutboundSender({ refreshList, ...replies });
 
   // Conversation state-transition callbacks (takeover / release /
   // resolve / reopen) — extracted because they're a coherent
@@ -257,7 +258,7 @@ export function useWhatsAppInbox({ includeBookingWorkspaceData = false }: { incl
       setActionInFlight,
       setDraft,
       setConversations,
-      selectedIdRef,
+      ...replies,
     });
 
   useEffect(() => {
@@ -322,6 +323,7 @@ export function useWhatsAppInbox({ includeBookingWorkspaceData = false }: { incl
       setDraft(detail.draft);
       setBookingActions(detail.bookingActions);
       setLinkedBookings(detail.linkedBookings);
+      setReplyToken(detail.replyToken);
       setDetailError(null);
     } catch (err) {
       if (selectedIdRef.current !== conversationId) return;
@@ -334,7 +336,8 @@ export function useWhatsAppInbox({ includeBookingWorkspaceData = false }: { incl
       controller.abort();
       if (selectedIdRef.current === conversationId) setLoadingDetail(false);
     }
-  }, []);
+  }, [setReplyToken]);
+  refreshDetailRef.current = refreshDetail;
 
   const selectConversation = useCallback(async (
     conversationId: string | null,
@@ -346,6 +349,7 @@ export function useWhatsAppInbox({ includeBookingWorkspaceData = false }: { incl
     setDraft(null);
     setBookingActions([]);
     setLinkedBookings([]);
+    setReplyToken(null);
     setDogNames([]);
     setDogNamesById({});
     setDetailError(null);
@@ -423,7 +427,7 @@ export function useWhatsAppInbox({ includeBookingWorkspaceData = false }: { incl
       setDogNames([]);
       setDogNamesById({});
     }
-  }, [refreshDetail, conversations]);
+  }, [refreshDetail, conversations, setReplyToken]);
 
   useEffect(() => registerResume(() => {
     if (!supabase) return;
@@ -579,6 +583,8 @@ export function useWhatsAppInbox({ includeBookingWorkspaceData = false }: { incl
     attachedActions,
     loadingDetail,
     detailError,
+    replyToken: replies.replyToken,
+    repliesTried: replies.repliesTried,
     // actions
     selectConversation,
     approveDraft,

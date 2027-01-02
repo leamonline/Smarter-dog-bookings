@@ -50,6 +50,7 @@ import { panelSubtitle } from "../customer-context/panelText";
 import { displayName } from "../helpers.js";
 import { SelectionSummary } from "./SelectionSummary.jsx";
 import { ConversationPane } from "./ConversationPane.jsx";
+import { OpenReplyHolds } from "./OpenReplyHolds.jsx";
 import { InboxWorkspaceShell } from "./InboxWorkspaceShell.jsx";
 import { ThreadPane } from "./ThreadPane.jsx";
 import { buildDiaryDates } from "./inboxWorkspaceModel.js";
@@ -63,6 +64,8 @@ import { useOutboundCompose } from "./useOutboundCompose";
 import { isAppInboxEnabled } from "../../../../lib/appInboxFlag";
 import { isAppThreadId } from "../../../../supabase/appInbox";
 import { useAppInboxOverlay } from "../../../../supabase/hooks/useAppInboxOverlay";
+import { useStaffReplyHolds } from "../../../../supabase/hooks/useStaffReplyHolds";
+import { replySentMessage } from "../../../../engine/staffReplyHold";
 
 function toLocalDateStr(date) {
   return [
@@ -79,6 +82,7 @@ export function InboxView({
   onNewBooking,
   onShowCalendarDate,
   dailyDogCap: dailyDogCapProp,
+  isOwner = false,
 } = {}) {
   const inbox = useWhatsAppInbox({ includeBookingWorkspaceData: true });
   const {
@@ -287,8 +291,44 @@ export function InboxView({
       && candidate.human_id === humanId && candidate.phone_e164 === selectedConversation.phone_e164)
     : null;
 
+  // The token that vouches for the messages staff are looking at: the app
+  // overlay's when it is showing its own thread, otherwise the WhatsApp one.
+  const replyToken = appInbox.replyToken === undefined ? inbox.replyToken : appInbox.replyToken;
+  const { approveDraft: approveInboxDraft, sendManualReply: sendInboxReply } = inbox;
+  const { afterReply } = appInbox;
+  const withReplyToken = useCallback((send) => async (opts) => {
+    const res = await send({ ...opts, freshnessToken: replyToken });
+    await afterReply(res ?? {});
+    return res;
+  }, [replyToken, afterReply]);
+  const inboxWithToken = useMemo(() => ({
+    ...inbox,
+    approveDraft: withReplyToken(approveInboxDraft),
+    sendManualReply: withReplyToken(sendInboxReply),
+  }), [inbox, approveInboxDraft, sendInboxReply, withReplyToken]);
+  const sendThreadSms = withReplyToken(sendOutboundSMS);
+
+  const completionQueueRef = useRef(null);
+  const replyHolds = useStaffReplyHolds({
+    humanId,
+    conversationId: isAppThreadId(selectedId) ? null : selectedId,
+    refreshKey: `${messages.length}|${inbox.repliesTried}|${appInbox.repliesTried}`,
+  });
+  const { act: actOnHold } = replyHolds;
+  const handleHoldAction = useCallback(async (action, hold, words) => {
+    const res = await actOnHold(action, hold, words);
+    // Staff may have opened another customer while it was saving.
+    const moved = completionQueueRef.current?.selectedId !== selectedId;
+    const about = moved && hold.customerName ? `${hold.customerName}: ` : "";
+    // What did not work is said on the card. Once the card has gone, say it here.
+    if (res.ok || res.closed || moved) toast.show(`${about}${res.message}`, res.ok ? "success" : "error");
+    // The button that had focus went with the card.
+    if (res.closed && !moved) requestAnimationFrame(() => composerTextareaRef.current?.focus());
+    return res;
+  }, [actOnHold, selectedId, toast]);
+
   const actions = useInboxActionHandlers({
-    inbox,
+    inbox: inboxWithToken,
     selectedId,
     selectedConversation,
     toast,
@@ -297,13 +337,13 @@ export function InboxView({
     actionInFlight,
     setActionInFlight,
     sendSmsReply: smsAlternative
-      ? ({ text }) => dispatchSmsRetry(smsAlternative, smsAlternative.id, text, sendOutboundSMS)
+      ? ({ text }) => dispatchSmsRetry(smsAlternative, smsAlternative.id, text, sendThreadSms)
       : undefined,
     sendSms: ({ text }) => dispatchSmsRetry(
       selectedConversation,
       selectedId,
       text,
-      sendOutboundSMS,
+      sendThreadSms,
     ),
   });
 
@@ -318,9 +358,9 @@ export function InboxView({
       return { ok: false, reason: replyNote || "Still checking where this reply will go." };
     }
     if (replyChannel === "app") {
-      const res = await sendAppReply(opts);
+      const res = await sendAppReply({ ...opts, freshnessToken: replyToken });
       if (res?.ok) {
-        toast.show("Reply sent", "success");
+        toast.show(replySentMessage(res, "Reply sent"), "success");
         if (selectedId) workspaceActions.clearDraft(selectedId);
       }
       return res;
@@ -338,6 +378,7 @@ export function InboxView({
     canChooseChannel,
     replyChannel,
     replyNote,
+    replyToken,
     selectedConversation,
     sendAppReply,
     selectedId,
@@ -369,7 +410,6 @@ export function InboxView({
     onComposeForHuman: composeForHuman,
   });
 
-  const completionQueueRef = useRef(null);
   completionQueueRef.current = { selectedId, conversations: list.displayedConversations };
 
   const handleResolveConversation = useCallback(async () => {
@@ -440,6 +480,15 @@ export function InboxView({
       searchFailed={list.searchFailed}
       listError={listError}
       refreshList={refreshList}
+      notice={(
+        <OpenReplyHolds
+          conversations={conversations}
+          isOwner={isOwner}
+          refreshKey={`${inbox.repliesTried}|${appInbox.repliesTried}|${replyHolds.holds.map((hold) => hold.attemptId).join()}`}
+          onOpenChat={workspaceActions.selectConversation}
+          onSettled={replyHolds.refresh}
+        />
+      )}
       searchQuery={list.searchQuery}
       onSearchQueryChange={list.setSearchQuery}
       onClearSearch={list.clearSearch}
@@ -512,6 +561,9 @@ export function InboxView({
       conversation={selectedConversation}
       messages={messages}
       draft={draft}
+      replyHolds={replyHolds}
+      isOwner={isOwner}
+      onHoldAction={handleHoldAction}
       bookingActions={bookingActions}
       linkedBookings={linkedBookings}
       attachedActions={attachedActions}

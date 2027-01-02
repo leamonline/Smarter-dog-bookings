@@ -62,7 +62,7 @@ All of these run as the signed-in user. `authenticated` may call them. `anon` ma
 | Function | Who | What it does |
 |---|---|---|
 | `send_app_message(p_body text, p_human_id uuid default null)` | Customer or staff | Stores one message, at most 2,000 characters. A customer’s human id is ignored and the message is filed on their own record. Staff must pass the customer’s human id. Once [staff reply holds](staff-reply-holds.md) are switched on, a staff send is refused while that customer is held, and always from seven days after switch-on. Customers are never held. |
-| `send_staff_app_reply(p_request_id uuid, p_token text, p_human_id uuid, p_body text)` | Staff | Stores one reply and its request ID together, so a repeat never stores a second copy. Not used by any screen yet. See [staff reply holds](staff-reply-holds.md). |
+| `send_staff_app_reply(p_request_id uuid, p_token text, p_human_id uuid, p_body text)` | Staff | Stores one reply and its request ID together, so a repeat never stores a second copy. Used by the staff website. See [staff reply holds](staff-reply-holds.md). |
 | `mark_app_messages_read(p_conversation_id uuid)` | Customer or staff | Staff mark the customer’s messages read. A customer marks staff messages read, and only on their own conversation. |
 | `list_staff_unified_inbox()` | Staff | One row per customer, with `channels` of `whatsapp`, `sms` and/or `app`, plus a row for each WhatsApp number with no customer. |
 | `list_staff_unified_thread(p_human_id uuid, p_whatsapp_conversation_id uuid)` | Staff | The messages, oldest first, latest 200, each with a `channel`. |

@@ -11,15 +11,15 @@ export const SEND_FUNCTION_PATH = "whatsapp-send";
 
 /** The outcome shape every inbox action returns. */
 export type InboxActionResult<T = object> =
-  | ({ ok: true } & T)
-  | { ok: false; reason: string };
+  | ({ ok: true; code?: string } & T)
+  | { ok: false; reason: string; outcome?: string; code?: string };
 
 /**
  * What supabase-js hands back for a failed edge-function invoke: an Error
  * whose `context` is the Response, so the JSON body must be read off it.
  * Typed structurally so tests can pass a plain object.
  */
-interface FunctionErrorLike {
+export interface FunctionErrorLike {
   message?: string;
   context?: { status?: number; json?: () => Promise<unknown> };
 }
@@ -31,7 +31,12 @@ interface FunctionErrorLike {
  */
 export const SESSION_EXPIRED_MESSAGE = "Your login has expired. Please sign in again.";
 
-interface FunctionErrorBody {
+export interface FunctionErrorBody {
+  /** This request ID is finished with. Staff reply holds: docs/staff-reply-holds.md. */
+  closed?: boolean;
+  /** The send functions add these: see docs/send-outcomes.md. */
+  outcome?: unknown;
+  code?: unknown;
   error?: unknown;
   reason?: unknown;
   detail?: unknown;
@@ -51,21 +56,26 @@ export async function parseSupabaseFunctionError(
   fallbackMessage: string,
 ): Promise<string> {
   if (error.context?.status === 401) return SESSION_EXPIRED_MESSAGE;
-  let detail = error.message ?? fallbackMessage;
+  return describeFunctionError(error, await readFunctionErrorBody(error), fallbackMessage);
+}
+
+/** The JSON body of a failed invoke, or null. It can be read only once. */
+export async function readFunctionErrorBody(error: FunctionErrorLike): Promise<FunctionErrorBody | null> {
   try {
-    const errorBody = (await error.context?.json?.()) as FunctionErrorBody | null | undefined;
-    if (errorBody) {
-      const parts = [
-        errorBody.error,
-        errorBody.reason,
-        errorBody.detail,
-      ].filter(Boolean);
-      if (parts.length) detail = parts.join(": ");
-    }
+    return ((await error.context?.json?.()) as FunctionErrorBody | null | undefined) ?? null;
   } catch {
-    /* fall through */
+    return null;
   }
-  return detail;
+}
+
+export function describeFunctionError(
+  error: FunctionErrorLike,
+  body: FunctionErrorBody | null,
+  fallbackMessage: string,
+): string {
+  if (error.context?.status === 401) return SESSION_EXPIRED_MESSAGE;
+  const parts = [body?.error, body?.reason, body?.detail].filter(Boolean);
+  return parts.length ? parts.join(": ") : error.message ?? fallbackMessage;
 }
 
 /** The slice of a Supabase client the session retry needs. */

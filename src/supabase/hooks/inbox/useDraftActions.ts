@@ -19,10 +19,11 @@
 // isolation. Takes setters + refs from the monolith — same plumbing
 // pattern as useAIModeControls / useBookingActionDecisions.
 import { useCallback } from "react";
-import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { supabase } from "../../client";
 import { logger } from "../../../lib/logger";
-import { invokeWithSessionRetry, parseSupabaseFunctionError, SEND_FUNCTION_PATH } from "./helpers";
+import { NO_ANSWER, sendReplyThroughFunction } from "../../staffReplies";
+import { SEND_FUNCTION_PATH } from "./helpers";
 
 /** The draft fields this hook reads; the thread holds the full whatsapp_drafts row. */
 export interface PendingDraft {
@@ -38,12 +39,14 @@ export interface DraftConversation {
 /** whatsapp-send's JSON body: `error` on a handled failure, otherwise the send result. */
 interface SendFunctionResponse {
   error?: string;
+  code?: string;
+  warnings?: string[];
   [key: string]: unknown;
 }
 
 export type DraftActionResult =
-  | { ok: true; result?: SendFunctionResponse | null }
-  | { ok: false; reason?: string; detail?: unknown };
+  | { ok: true; code?: string; notice?: string; result?: SendFunctionResponse | null }
+  | { ok: false; reason?: string; outcome?: string; code?: string; detail?: unknown };
 
 export interface UseDraftActionsArgs<D extends PendingDraft, C extends DraftConversation> {
   draft: D | null | undefined;
@@ -52,13 +55,21 @@ export interface UseDraftActionsArgs<D extends PendingDraft, C extends DraftConv
   setActionInFlight: (inFlight: boolean) => void;
   setDraft: Dispatch<SetStateAction<D | null>>;
   setConversations: Dispatch<SetStateAction<C[]>>;
-  selectedIdRef: MutableRefObject<string | null | undefined>;
+  /** For the messages on screen; a caller showing a different set passes its own. */
+  replyToken?: string | null;
+  /** Runs before the buttons unlock, so the next reply starts from a fresh thread. */
+  afterReply?: (result: DraftActionResult) => Promise<void> | void;
 }
 
 export interface UseDraftActionsResult {
-  approveDraft: (args?: { editedText?: string | null }) => Promise<DraftActionResult>;
+  approveDraft: (args?: { editedText?: string | null; freshnessToken?: string | null }) => Promise<DraftActionResult>;
   rejectDraft: (args?: { reason?: string | null }) => Promise<DraftActionResult>;
-  sendManualReply: (args?: { text?: string | null }) => Promise<DraftActionResult>;
+  sendManualReply: (args?: { text?: string | null; freshnessToken?: string | null }) => Promise<DraftActionResult>;
+}
+
+/** A send that threw after it started may have gone. */
+function sendFailure(err: unknown, started: boolean): DraftActionResult {
+  return started ? { ok: false, outcome: "unknown", reason: NO_ANSWER } : failure(err);
 }
 
 function failure(err: unknown): DraftActionResult {
@@ -72,48 +83,57 @@ export function useDraftActions<D extends PendingDraft, C extends DraftConversat
   setActionInFlight,
   setDraft,
   setConversations,
-  selectedIdRef,
+  replyToken,
+  afterReply,
 }: UseDraftActionsArgs<D, C>): UseDraftActionsResult {
-  const approveDraft = useCallback(async ({ editedText }: { editedText?: string | null } = {}): Promise<DraftActionResult> => {
-    if (!draft || actionInFlight) {
-      return { ok: false, reason: "no draft or action in flight" };
-    }
+  const sendReply = useCallback(async (
+    body: Record<string, unknown>,
+    freshnessToken: string | null | undefined,
+    op: string,
+    onSent?: () => void,
+  ): Promise<DraftActionResult> => {
     setActionInFlight(true);
+    let started = false;
     try {
-      if (!supabase) throw new Error("Not connected");
-      const { data, error } = await invokeWithSessionRetry<SendFunctionResponse>(supabase, SEND_FUNCTION_PATH, {
-        body: {
-          mode: "draft",
-          draft_id: draft.id,
-          ...(editedText ? { edited_text: editedText } : {}),
-        },
-      });
-
-      if (error) {
-        // A non-2xx (an opt-out refusal, say) arrives as a FunctionsHttpError
-        // whose own message is generic; the reason is in the response body.
-        return { ok: false, reason: await parseSupabaseFunctionError(error, "Send failed"), detail: data };
+      let result: DraftActionResult;
+      try {
+        if (!supabase) throw new Error("Not connected");
+        started = true;
+        const { data, ...answer } = await sendReplyThroughFunction<SendFunctionResponse>(
+          supabase, SEND_FUNCTION_PATH, body, { freshnessToken, fallback: "Send failed" },
+        );
+        result = answer.ok ? { ...answer, result: data } : { ...answer, detail: data };
+      } catch (err) {
+        logger.error(`${op} failed`, err, { tags: { hook: "useDraftActions", op } });
+        result = sendFailure(err, started);
       }
-      if (data?.error) {
-        return { ok: false, reason: data.error, detail: data };
-      }
-
-      setDraft(null);
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === selectedIdRef.current ? { ...c, has_pending_draft: false } : c,
-        ),
-      );
-      return { ok: true, result: data };
-    } catch (err) {
-      logger.error("approveDraft failed", err, {
-        tags: { hook: "useDraftActions", op: "approveDraft" },
-      });
-      return failure(err);
+      if (result.ok) onSent?.();
+      await afterReply?.(result);
+      return result;
     } finally {
       setActionInFlight(false);
     }
-  }, [draft, actionInFlight, setActionInFlight, setDraft, setConversations, selectedIdRef]);
+  }, [setActionInFlight, afterReply]);
+
+  const approveDraft = useCallback(async (
+    { editedText, freshnessToken = replyToken }: { editedText?: string | null; freshnessToken?: string | null } = {},
+  ): Promise<DraftActionResult> => {
+    if (!draft || actionInFlight) {
+      return { ok: false, reason: "no draft or action in flight" };
+    }
+    return sendReply(
+      { mode: "draft", draft_id: draft.id, ...(editedText ? { edited_text: editedText } : {}) },
+      freshnessToken,
+      "approveDraft",
+      () => {
+        // Staff may be looking at the next customer's draft by now.
+        setDraft((shown) => (shown?.id === draft.id ? null : shown));
+        setConversations((prev) =>
+          prev.map((c) => (c.id === selectedId ? { ...c, has_pending_draft: false } : c)),
+        );
+      },
+    );
+  }, [draft, actionInFlight, selectedId, replyToken, sendReply, setDraft, setConversations]);
 
   const rejectDraft = useCallback(async ({ reason }: { reason?: string | null } = {}): Promise<DraftActionResult> => {
     if (!draft || actionInFlight) return { ok: false };
@@ -131,11 +151,10 @@ export function useDraftActions<D extends PendingDraft, C extends DraftConversat
         .eq("id", draft.id)
         .eq("state", "pending");
       if (error) throw error;
-      setDraft(null);
+      // As in approveDraft: staff may have moved to another customer.
+      setDraft((shown) => (shown?.id === draft.id ? null : shown));
       setConversations((prev) =>
-        prev.map((c) =>
-          c.id === selectedIdRef.current ? { ...c, has_pending_draft: false } : c,
-        ),
+        prev.map((c) => (c.id === selectedId ? { ...c, has_pending_draft: false } : c)),
       );
       return { ok: true };
     } catch (err) {
@@ -146,42 +165,22 @@ export function useDraftActions<D extends PendingDraft, C extends DraftConversat
     } finally {
       setActionInFlight(false);
     }
-  }, [draft, actionInFlight, setActionInFlight, setDraft, setConversations, selectedIdRef]);
+  }, [draft, actionInFlight, selectedId, setActionInFlight, setDraft, setConversations]);
 
-  const sendManualReply = useCallback(async ({ text }: { text?: string | null } = {}): Promise<DraftActionResult> => {
+  const sendManualReply = useCallback(async (
+    { text, freshnessToken = replyToken }: { text?: string | null; freshnessToken?: string | null } = {},
+  ): Promise<DraftActionResult> => {
     if (!selectedId || actionInFlight) {
       return { ok: false, reason: "no conversation selected or action in flight" };
     }
     const trimmed = typeof text === "string" ? text.trim() : "";
     if (!trimmed) return { ok: false, reason: "empty message" };
-
-    setActionInFlight(true);
-    try {
-      if (!supabase) throw new Error("Not connected");
-      const { data, error } = await invokeWithSessionRetry<SendFunctionResponse>(supabase, SEND_FUNCTION_PATH, {
-        body: {
-          mode: "manual",
-          conversation_id: selectedId,
-          text: trimmed,
-        },
-      });
-
-      if (error) {
-        return { ok: false, reason: await parseSupabaseFunctionError(error, "Send failed"), detail: data };
-      }
-      if (data?.error) {
-        return { ok: false, reason: data.error, detail: data };
-      }
-      return { ok: true, result: data };
-    } catch (err) {
-      logger.error("sendManualReply failed", err, {
-        tags: { hook: "useDraftActions", op: "sendManualReply" },
-      });
-      return failure(err);
-    } finally {
-      setActionInFlight(false);
-    }
-  }, [selectedId, actionInFlight, setActionInFlight]);
+    return sendReply(
+      { mode: "manual", conversation_id: selectedId, text: trimmed },
+      freshnessToken,
+      "sendManualReply",
+    );
+  }, [selectedId, actionInFlight, replyToken, sendReply]);
 
   return { approveDraft, rejectDraft, sendManualReply };
 }

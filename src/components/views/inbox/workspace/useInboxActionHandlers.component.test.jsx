@@ -299,3 +299,16 @@ it("checks the reply window again when a WhatsApp retry is confirmed", async () 
   });
   expect(manual).not.toHaveBeenCalled();
 });
+
+it.each(["sendDraft", "sendSmsDraft"])("%s: a reply that went with a warning clears the box and shows a separate notice", async (action) => {
+  const went = vi.fn(async () => ({ ok: true, notice: "That reply was sent, but it may not show in the chat." }));
+  const toast = { show: vi.fn() };
+  const clearDraft = vi.fn();
+  const { result } = renderHook(() => useInboxActionHandlers({
+    inbox: inboxStub(went), selectedId: "c1", toast, clearDraft, sendSms: went,
+  }));
+  await act(async () => { await result.current[action]({ text: "Hello" }); });
+  expect(clearDraft).toHaveBeenCalledWith("c1");
+  expect(toast.show.mock.calls.map((call) => call[1])).toEqual(["success", "info"]);
+  expect(went).toHaveBeenCalledTimes(1);
+});

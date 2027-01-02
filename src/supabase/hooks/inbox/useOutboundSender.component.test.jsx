@@ -68,6 +68,7 @@ describe("useOutboundSender", () => {
         to: "+447700900111",
         text: "Hi Sarah",
         human_id: "h1",
+        request_id: expect.any(String),
       },
     });
     expect(refreshList).toHaveBeenCalledTimes(1);
@@ -94,6 +95,7 @@ describe("useOutboundSender", () => {
         text: "See you at 9",
         human_id: "h1",
         conversation_id: "conv-sms",
+        request_id: expect.any(String),
       },
     });
   });
@@ -120,8 +122,25 @@ describe("useOutboundSender", () => {
         text: "See you at 9",
         human_id: "human-1",
         conversation_id: "conv-sms",
+        request_id: expect.any(String),
       },
     });
+  });
+
+  it("asks about a new message whose answer was lost when the same words are sent again from its chat", async () => {
+    const lost = { data: null, error: { message: "Failed to send a request", context: new TypeError("Failed to fetch") } };
+    const stub = makeStub({ invokeResult: lost });
+    setSupabase(stub);
+    const { result } = renderHook(() => useOutboundSender({ refreshList: vi.fn() }));
+    const sent = () => stub.functions.invoke.mock.calls.map((call) => call[1].body.request_id);
+    await act(async () => {
+      await result.current.sendOutboundSMS({ humanId: "h1", phoneE164: "+44 7700 900144", text: "Ready at 3 " });
+      await result.current.sendOutboundSMS({ humanId: null, phoneE164: "+447700900144", text: "Ready at 3", conversationId: "conv-sms", freshnessToken: "t2" });
+      await result.current.sendOutboundSMS({ humanId: "h1", phoneE164: "+447700900145", text: "Ready at 3" });
+      await result.current.sendOutboundSMS({ humanId: "h1", phoneE164: "+447700900144", text: "Ready at 4" });
+    });
+    expect(sent()[1]).toBe(sent()[0]);
+    expect(new Set(sent()).size).toBe(3);
   });
 
   it("sendOutboundSMS surfaces the function error's structured detail", async () => {
@@ -147,6 +166,67 @@ describe("useOutboundSender", () => {
       reason: "twilio_rate_limited: try later",
     });
     expect(refreshList).not.toHaveBeenCalled();
+  });
+
+  /** A database with one SMS thread for the number, and these open holds. */
+  function composeStub({ invokeResult, threadId = "shared-thread", holds = [] } = {}) {
+    const stub = makeStub({ invokeResult });
+    const asked = {};
+    const query = {
+      select: () => query,
+      eq: (column, value) => { asked[column] = value; return query; },
+      maybeSingle: async () => ({ data: threadId ? { id: threadId } : null, error: null }),
+    };
+    stub.from = vi.fn(() => query);
+    stub.rpc = vi.fn(async (name) => ({ data: name === "list_staff_reply_holds" ? holds : "fresh", error: null }));
+    setSupabase(stub);
+    return { stub, asked };
+  }
+
+  it("takes the token for the customer staff chose and the thread sms-send will use, together", async () => {
+    const { stub, asked } = composeStub();
+    const { result } = renderHook(() => useOutboundSender({ refreshList: vi.fn() }));
+    await act(async () => {
+      await result.current.sendOutboundSMS({ humanId: "h1", phoneE164: "07700 900111", text: "New message" });
+    });
+    expect(asked).toEqual({ channel: "sms", phone_e164: "+447700900111" });
+    expect(stub.rpc).toHaveBeenCalledWith("get_staff_reply_token", { p_human_id: "h1", p_conversation_id: "shared-thread" });
+    expect(stub.functions.invoke.mock.calls[0][1].body).toMatchObject({ human_id: "h1", freshness_token: "fresh" });
+  });
+
+  it("says which thread holds a first text whose answer was lost", async () => {
+    composeStub({
+      threadId: null,
+      invokeResult: { data: null, error: { message: "Failed to fetch", context: new TypeError("Failed to fetch") } },
+      holds: [{ attempt_id: "a1", conversation_id: "new-thread" }],
+    });
+    const list = [{ id: "new-thread" }];
+    const { result } = renderHook(() => useOutboundSender({ refreshList: async () => list }));
+    let res;
+    await act(async () => {
+      res = await result.current.sendOutboundSMS({ humanId: "h1", phoneE164: "07700 900111", text: "First text" });
+    });
+    expect(res).toMatchObject({ ok: false, outcome: "unknown", heldIn: "new-thread", conversations: list });
+  });
+
+  it("passes on the notice of a text that went with a warning", async () => {
+    setSupabase(makeStub({ invokeResult: { data: { ok: true, warnings: ["message_not_recorded"] }, error: null } }));
+    const { result } = renderHook(() => useOutboundSender({ refreshList: vi.fn() }));
+    let res;
+    await act(async () => { res = await result.current.sendOutboundSMS({ phoneE164: "+447700900111", text: "Hi", freshnessToken: "seen" }); });
+    expect(res).toMatchObject({ ok: true, notice: expect.stringContaining("may not show") });
+  });
+
+  it("uses the token it is given for a reply in an open thread", async () => {
+    const stub = makeStub();
+    stub.rpc = vi.fn();
+    setSupabase(stub);
+    const { result } = renderHook(() => useOutboundSender({ refreshList: vi.fn() }));
+    await act(async () => {
+      await result.current.sendOutboundSMS({ humanId: "h1", phoneE164: "+447700900111", text: "In the thread", freshnessToken: "seen" });
+    });
+    expect(stub.rpc).not.toHaveBeenCalled();
+    expect(stub.functions.invoke.mock.calls[0][1].body.freshness_token).toBe("seen");
   });
 
   it("sendOutboundTemplate rejects when template is missing", async () => {
