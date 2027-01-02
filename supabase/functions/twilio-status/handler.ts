@@ -33,6 +33,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isValidTwilioSignature } from "../_shared/twilioSignature.ts";
 import { applySmsStatus } from "../_shared/smsDelivery.ts";
+import { type HoldDb, recordReplyReceipt } from "../_shared/staffReplyHold.ts";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -85,12 +86,18 @@ export async function handleTwilioStatus(req: Request, deps: TwilioStatusDeps = 
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
+    // Staff reply holds (#1694) first: a sender that is still saving this text
+    // then either finds this receipt, or has already written the message that the
+    // next step updates.
+    const held = await recordReplyReceipt(client as HoldDb, { channel: "sms", providerId: sid, status, errorCode: params.ErrorCode });
     const result = await applySmsStatus(client, {
       sid,
       status,
       errorCode: params.ErrorCode || null,
       to: params.To || null,
     });
+    // Answering 500 makes Twilio send the receipt again. Both steps are safe to repeat.
+    if (!held) throw new Error("the staff reply hold could not be updated");
     console.log(`twilio-status: ${sid} ${status} -> ${result.outcome} (matched=${result.matched})`);
     return json({ ok: true, ...result });
   } catch (err) {

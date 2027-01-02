@@ -3,6 +3,7 @@
 // read when _shared/twilio.ts loads, so this lives in its own file with no
 // TWILIO_MESSAGING_SERVICE_SID / TWILIO_SMS_FROM.
 import { assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { fakeHolds } from "../../_shared/testSupport/fakeHolds.ts";
 
 for (const [key, value] of Object.entries({
   SUPABASE_URL: "http://supabase.test",
@@ -27,6 +28,8 @@ Deno.test("a missing SMS sender: not sent, 'provider_not_configured', no request
     const single = (new Headers(init?.headers).get("accept") ?? "").includes("vnd.pgrst.object");
     if (url.pathname === "/rest/v1/rpc/is_staff") return Promise.resolve(Response.json(true));
     if (url.pathname === "/auth/v1/user") return Promise.resolve(Response.json({ id: "u", aud: "authenticated", role: "authenticated" }));
+    const held = fakeHolds().http(url.pathname, typeof init?.body === "string" ? JSON.parse(init.body) : null);
+    if (held) return Promise.resolve(held);
     return Promise.resolve(Response.json(single ? null : []));
   };
   try {

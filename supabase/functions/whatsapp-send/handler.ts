@@ -112,6 +112,7 @@ import {
 } from "../_shared/sendOutcome.ts";
 import { type IdentityDb, observeSendIdentity } from "../_shared/sendIdentity.ts";
 import { createLogger, type Logger, resolveRequestId } from "../_shared/log.ts";
+import { alreadyInChat, type ChatDb, claimStaffReply, HOLD_CHECK_FAILED, type HoldDb, HOLDS_OFF, type ReplyHold, type Settled } from "../_shared/staffReplyHold.ts";
 
 // One logger per request, so every line from this request (including those
 // written by helper functions that only receive `req`) shares one request id.
@@ -153,13 +154,19 @@ const ALLOWED_ORIGINS = buildAllowedOrigins("WHATSAPP_SEND_ALLOWED_ORIGINS");
 const corsFor = (req: Request) =>
   buildCorsHeaders(req, ALLOWED_ORIGINS, { allowInternalSecret: true });
 
-interface DraftMode {
+/** From the staff screen: see docs/staff-reply-holds.md. */
+interface StaffReplyFields {
+  request_id?: string;
+  freshness_token?: string;
+}
+
+interface DraftMode extends StaffReplyFields {
   mode: "draft";
   draft_id: string;
   edited_text?: string;
 }
 
-interface ManualMode {
+interface ManualMode extends StaffReplyFields {
   mode: "manual";
   conversation_id: string;
   text: string;
@@ -347,16 +354,20 @@ async function callMeta(body: unknown): Promise<MetaSendSuccess> {
  */
 function providerFailure(req: Request, err: unknown, where: string): Response {
   logFor(req).error("provider_send_failed", { step: where, outcome: "failed" }, { err });
+  const settled = (err as { settled?: Settled } | null)?.settled;
+  if (settled?.instead) return json(req, settled.instead.body, settled.instead.status);
+  const ended = settled?.closed ? { closed: true } : {};
   if (err instanceof ProviderNotConfiguredError) {
     return json(req, {
       ok: false,
       outcome: "not_sent",
       code: "provider_not_configured",
       error: "WhatsApp isn't set up on the server, so nothing was sent.",
+      ...ended,
     }, 500);
   }
   if (err instanceof ProviderRejectedError) {
-    return json(req, { ok: false, outcome: "not_sent", code: "provider_rejected", error: "Meta send failed" }, 502);
+    return json(req, { ok: false, outcome: "not_sent", code: "provider_rejected", error: "Meta send failed", ...ended }, 502);
   }
   return json(req, {
     ok: false,
@@ -364,6 +375,37 @@ function providerFailure(req: Request, err: unknown, where: string): Response {
     code: "delivery_outcome_unknown",
     error: UNKNOWN_OUTCOME_TEXT,
   }, 502);
+}
+
+/**
+ * The one provider call for a free-text reply, inside its hold: permission is
+ * taken last, and the answer is saved before anything else happens. Returns a
+ * response when the reply was stopped; throws as callMeta does, with how the hold
+ * ended on the error.
+ */
+async function callMetaWithHold(
+  req: Request,
+  hold: ReplyHold,
+  phone: string,
+  text: string,
+): Promise<{ stopped: Response } | { metaRes: MetaSendSuccess; released: boolean }> {
+  const stopped = await hold.permit();
+  if (stopped) return { stopped: json(req, stopped.body, stopped.status) };
+  let metaRes: MetaSendSuccess;
+  try {
+    metaRes = await callMeta({
+      messaging_product: "whatsapp",
+      to: toMetaTo(phone),
+      type: "text",
+      text: { body: text },
+      // Meta returns this on every receipt for the message.
+      ...(hold.reference ? { biz_opaque_callback_data: hold.reference } : {}),
+    });
+  } catch (err) {
+    const settled = await hold.settle(canUndoAfter(err) ? "refused" : "unknown");
+    throw hold.reference ? Object.assign(err as Error, { settled }) : err;
+  }
+  return { metaRes, released: (await hold.settle("accepted", metaRes.messages[0].id)).closed };
 }
 
 /** Only a definite refusal lets the caller undo its claim: after an unknown outcome the message may be out. */
@@ -404,14 +446,15 @@ async function recordOutbound(
     status: "sent",
     sent_at: sentAt,
   });
-  if (error) console.error("recordOutbound failed:", error);
+  const recorded = !error || await alreadyInChat(supabase as unknown as ChatDb, error, conversationId, metaMessageId);
+  if (!recorded) console.error("recordOutbound failed:", error);
 
   const { error: convError } = await supabase
     .from("whatsapp_conversations")
     .update({ last_outbound_at: sentAt })
     .eq("id", conversationId);
   if (convError) console.error("recordOutbound conversation update failed:", convError);
-  return { sentAt, recorded: !error, conversationUpdated: !convError };
+  return { sentAt, recorded, conversationUpdated: !convError };
 }
 
 /**
@@ -912,62 +955,86 @@ async function handleDraftMode(
     return json(req, { error: "empty message body" }, 400);
   }
 
-  const { data: claimed, error: claimErr } = await supabase
-    .from("whatsapp_drafts")
-    .update({
-      state: body.edited_text ? "sent_after_edit" : "approved",
-      edited_text: body.edited_text ?? null,
-      decided_by: userId ?? null,
-      decided_at: new Date().toISOString(),
-    })
-    .eq("id", draft.id)
-    .eq("state", "pending")
-    .select("id")
-    .single();
+  // Before the draft is used, so a held draft stays pending.
+  const claim = await claimStaffReply(supabase as unknown as HoldDb, {
+    channel: "whatsapp",
+    kind: "draft",
+    body: textToSend,
+    conversationId: conv.id,
+    phone: conv.phone_e164,
+    staffUserId: userId,
+    draftId: draft.id,
+    requestId: body.request_id,
+    freshnessToken: body.freshness_token,
+  });
+  if (!claim.ok) {
+    const refusal = claim.needsThread ? HOLD_CHECK_FAILED : claim.refusal;
+    return json(req, refusal.body, refusal.status);
+  }
+  const { hold } = claim;
 
-  if (claimErr || !claimed) {
-    if (claimErr) console.error("whatsapp-send: draft claim error:", claimErr.message);
-    return json(
-      req,
-      { error: "draft already claimed by another request" },
-      409,
-    );
+  // With a hold, permission uses the draft, in the same step that stops anyone
+  // pressing Stop.
+  if (!hold.reference) {
+    const { data: claimed, error: claimErr } = await supabase
+      .from("whatsapp_drafts")
+      .update({
+        state: body.edited_text ? "sent_after_edit" : "approved",
+        edited_text: body.edited_text ?? null,
+        decided_by: userId ?? null,
+        decided_at: new Date().toISOString(),
+      })
+      .eq("id", draft.id)
+      .eq("state", "pending")
+      .select("id")
+      .single();
+
+    if (claimErr || !claimed) {
+      if (claimErr) console.error("whatsapp-send: draft claim error:", claimErr.message);
+      return json(
+        req,
+        { error: "draft already claimed by another request" },
+        409,
+      );
+    }
   }
 
-  let metaRes: MetaSendSuccess;
+  let sent: Awaited<ReturnType<typeof callMetaWithHold>>;
   try {
-    metaRes = await callMeta({
-      messaging_product: "whatsapp",
-      to: toMetaTo(conv.phone_e164),
-      type: "text",
-      text: { body: textToSend },
-    });
+    sent = await callMetaWithHold(req, hold, conv.phone_e164, textToSend);
   } catch (err) {
     // Only a definite "not sent" hands the draft back for another approval.
     // After an unknown outcome the message may be out: the draft stays claimed
     // (approved / sent_after_edit) so nobody can approve it a second time and
-    // send the customer a duplicate.
+    // send the customer a duplicate. While holds are on the database does this
+    // itself, because a receipt may already have shown that the reply did go.
     if (canUndoAfter(err)) {
-      await supabase
-        .from("whatsapp_drafts")
-        .update({
-          state: "pending",
-          edited_text: null,
-          decided_by: null,
-          decided_at: null,
-        })
-        .eq("id", draft.id);
+      if (!hold.reference) {
+        await supabase
+          .from("whatsapp_drafts")
+          .update({
+            state: "pending",
+            edited_text: null,
+            decided_by: null,
+            decided_at: null,
+          })
+          .eq("id", draft.id);
+      }
     } else {
       console.error(`whatsapp-send draft mode: draft ${draft.id} left claimed: the send outcome is unknown`);
     }
     return providerFailure(req, err, "draft mode");
   }
+  // The database has decided whether the draft is offered again.
+  if ("stopped" in sent) return sent.stopped;
+  const { metaRes } = sent;
 
   const metaMessageId = metaRes.messages?.[0]?.id ?? null;
 
   const rec = await recordOutbound(supabase, conv.id, metaMessageId, textToSend, outboundRaw(metaRes, userId, "text"));
-  const extra: string[] = [];
-  if (userId && rec.sentAt && !(await supersedeDraftsAfterStaffReply(supabase, conv.id, rec.sentAt, draft.id))) {
+  const extra: string[] = sent.released ? [] : ["hold_not_released"];
+  // With a hold, the database does this when the hold ends, up to the moment of permission.
+  if (userId && !hold.reference && rec.sentAt && !(await supersedeDraftsAfterStaffReply(supabase, conv.id, rec.sentAt, draft.id))) {
     extra.push("draft_supersede_failed");
   }
 
@@ -1036,23 +1103,41 @@ async function handleManualMode(
     );
   }
 
-  let metaRes: MetaSendSuccess;
-  try {
-    metaRes = await callMeta({
-      messaging_product: "whatsapp",
-      to: toMetaTo(conv.phone_e164),
-      type: "text",
-      text: { body: text },
+  // Only text a member of staff typed. The automatic senders that use this mode
+  // (booking acknowledgements and menus) are notices, which are never held.
+  let hold = HOLDS_OFF;
+  if (userId) {
+    const claim = await claimStaffReply(supabase as unknown as HoldDb, {
+      channel: "whatsapp",
+      kind: "typed",
+      body: text,
+      conversationId: conv.id,
+      phone: conv.phone_e164,
+      staffUserId: userId,
+      requestId: body.request_id,
+      freshnessToken: body.freshness_token,
     });
+    if (!claim.ok) {
+      const refusal = claim.needsThread ? HOLD_CHECK_FAILED : claim.refusal;
+      return json(req, refusal.body, refusal.status);
+    }
+    hold = claim.hold;
+  }
+
+  let sent: Awaited<ReturnType<typeof callMetaWithHold>>;
+  try {
+    sent = await callMetaWithHold(req, hold, conv.phone_e164, text);
   } catch (err) {
     return providerFailure(req, err, "manual mode");
   }
+  if ("stopped" in sent) return sent.stopped;
+  const { metaRes } = sent;
 
   const metaMessageId = metaRes.messages?.[0]?.id ?? null;
 
   const rec = await recordOutbound(supabase, conv.id, metaMessageId, text, outboundRaw(metaRes, userId, "text"));
-  const extra: string[] = [];
-  if (userId && rec.sentAt && !(await supersedeDraftsAfterStaffReply(supabase, conv.id, rec.sentAt))) {
+  const extra: string[] = sent.released ? [] : ["hold_not_released"];
+  if (userId && !hold.reference && rec.sentAt && !(await supersedeDraftsAfterStaffReply(supabase, conv.id, rec.sentAt))) {
     extra.push("draft_supersede_failed");
   }
 

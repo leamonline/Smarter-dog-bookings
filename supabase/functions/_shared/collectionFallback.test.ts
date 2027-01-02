@@ -87,6 +87,7 @@ function memoryDb(tables: Record<string, Row[]>, failOn: (table: string, op: str
         update: (p: Row) => ((patch = p), b),
         select: () => b,
         eq: (c: string, v: unknown) => (preds.push((r) => r[c] === v), b),
+        not: (c: string, _in: string, list: string) => (preds.push((r) => !list.slice(1, -1).split(",").includes(r[c])), b),
         neq: (c: string, v: unknown) => (preds.push((r) => r[c] !== v), b),
         gte: (c: string, v: string) => (preds.push((r) => r[c] >= v), b),
         lt: (c: string, v: string) => (preds.push((r) => r[c] < v), b),

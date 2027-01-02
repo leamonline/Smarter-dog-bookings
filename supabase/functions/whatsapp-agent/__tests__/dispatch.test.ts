@@ -22,6 +22,7 @@ import {
   assertEquals,
   assertStringIncludes,
 } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { fakeHolds } from "../../_shared/testSupport/fakeHolds.ts";
 
 // Module-scope env reads in handler.ts run at import time — set
 // everything it dereferences with `!` first.
@@ -29,6 +30,7 @@ Deno.env.set("SUPABASE_URL", "http://supabase.test");
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "service-role-test-key");
 Deno.env.set("ANTHROPIC_API_KEY", "anthropic-test-key");
 Deno.env.set("AGENT_CALLBACK_SECRET", "agent-secret");
+Deno.env.set("SEND_INTERNAL_SECRET", "test-send");
 
 interface RecordedCall {
   method: string;
@@ -691,4 +693,101 @@ Deno.test("marks the event failed (but answers 200) when processing throws", asy
     typeof patch?.error_message === "string" && patch.error_message.length > 0,
     "failure reason must be recorded on the event row",
   );
+});
+
+Deno.test("a receipt that carries our reference reaches the staff reply holds, even when it is out of date", async () => {
+  const holds = fakeHolds();
+  const statuses = [
+    { id: "wamid.ref", status: "sent", timestamp: "1750000000", biz_opaque_callback_data: "attempt-1" },
+    { id: "wamid.plain", status: "sent", timestamp: "1750000000" },
+  ];
+  resetStub(
+    eventSelect(eventRow({ payload: { entry: [{ changes: [{ value: { statuses } }] }] } })),
+    eventUpdate,
+    (call) => holds.http(call.path, call.body) ?? undefined,
+    // Already delivered, so an older "sent" receipt changes nothing on the message.
+    (call) =>
+      call.method === "GET" && call.path === "/rest/v1/whatsapp_messages"
+        ? json([{ status: "delivered", delivered_at: "2026-12-01T09:00:00Z", read_at: null }])
+        : undefined,
+  );
+  const res = await handleAgentRequest(agentRequest({ event_id: "event-1" }));
+  assertEquals(res.status, 200);
+  assertEquals(holds.receipts, [{ channel: "whatsapp", providerId: "wamid.ref", status: "sent", reference: "attempt-1" }]);
+  assertEquals(calls.filter((c) => c.method === "PATCH" && c.path === "/rest/v1/whatsapp_messages"), []);
+});
+
+// Two webhook events can be handled at the same moment. `meanwhile` is what the
+// other one saves after this one has read the chat row and before it writes.
+async function deliver(status: Record<string, unknown>, message: Record<string, unknown>, meanwhile: Record<string, unknown> = {}) {
+  const row: Record<string, unknown> = { id: "m1", content: "[template:ready_for_collection_v2] Busby · 5", conversation_id: "c1", sent_at: new Date().toISOString(), ...message };
+  const log: Record<string, unknown> = { status: "sent" };
+  const texts: unknown[] = [];
+  const receipts: unknown[] = [];
+  let read = false;
+  const matches = (call: RecordedCall) =>
+    [...new URLSearchParams(call.search)].every(([key, raw]) => {
+      if (raw.startsWith("in.")) return raw.slice(4, -1).split(",").includes(String(row[key]));
+      if (raw.startsWith("not.in.")) return !raw.slice(8, -1).split(",").includes(String(row[key]));
+      if (raw.startsWith("neq.")) return String(row[key]) !== raw.slice(4);
+      return !(raw.startsWith("eq.") && key === "status") || String(row[key]) === raw.slice(3);
+    });
+  resetStub(
+    eventSelect(eventRow({ payload: { entry: [{ changes: [{ value: { statuses: [{ id: "wamid.x", timestamp: "1750000000", ...status }] } }] }] } })),
+    eventUpdate,
+    (call) => {
+      if (call.path.endsWith("/record_staff_reply_receipt")) { receipts.push(row.status); return json("matched"); }
+      if (call.path.endsWith("/sms-send")) { texts.push(call.body); return json({ ok: true }); }
+      if (call.path === "/rest/v1/whatsapp_conversations" && call.method === "GET") return json([{ id: "c1", phone_e164: "+447700900123", human_id: "h1" }]);
+      if (call.path === "/rest/v1/notification_log" && call.method === "PATCH") { Object.assign(log, call.body); return json([]); }
+      if (call.path !== "/rest/v1/whatsapp_messages") return undefined;
+      // Other collection notices in the thread: none.
+      if (new URLSearchParams(call.search).has("content")) return json([]);
+      if (call.method === "GET") {
+        const seen = { ...row };
+        if (!read) Object.assign(row, meanwhile);
+        read = true;
+        return json([seen]);
+      }
+      const hit = matches(call);
+      if (hit) Object.assign(row, call.body);
+      return json(hit ? [{ ...row }] : []);
+    },
+  );
+  assertEquals((await handleAgentRequest(agentRequest({ event_id: "event-1" }))).status, 200);
+  return { row, log, texts, receipts };
+}
+const FAILED = { status: "failed", errors: [{ code: 131026, title: "Message undeliverable" }] };
+const REPLY = { content: "See you at 9", status: "sent" };
+
+Deno.test("a delivery that loses to a failure is put to the hold again, which corrects the chat", async () => {
+  const delivered = { status: "delivered", biz_opaque_callback_data: "attempt-1" };
+  assertEquals((await deliver(delivered, REPLY, { status: "failed" })).receipts, ["sent", "failed"]);
+  assertEquals((await deliver(delivered, { ...REPLY, status: "failed" })).receipts, ["failed", "failed"]);
+  assertEquals((await deliver(delivered, REPLY)).receipts, ["sent"]);
+  assertEquals((await deliver({ ...FAILED, biz_opaque_callback_data: "attempt-1" }, REPLY)).receipts, ["sent"]);
+});
+
+Deno.test("a failure that was read before the delivery was saved cannot overwrite it, text the customer or mark the log", async () => {
+  for (const reached of ["delivered", "read"]) {
+    for (const message of [REPLY, { status: "sent" }]) {
+      const r = await deliver(FAILED, message, { status: reached });
+      assertEquals([r.row.status, r.row.error_message, r.log.status, r.texts.length], [reached, undefined, "sent", 0]);
+    }
+  }
+});
+
+Deno.test("a read receipt is not taken back by a delivery receipt that was read first", async () => {
+  const r = await deliver({ status: "delivered" }, REPLY, { status: "read" });
+  assertEquals(r.row.status, "read");
+});
+
+Deno.test("receipts that come in order still move the message on, and a real failure still does everything it did", async () => {
+  assertEquals((await deliver({ status: "delivered" }, REPLY)).row.status, "delivered");
+  assertEquals((await deliver({ status: "read" }, { ...REPLY, status: "delivered" })).row.status, "read");
+  const failed = await deliver(FAILED, { status: "sent" });
+  assertEquals([failed.row.status, failed.log.status, failed.texts.length], ["failed", "failed", 1]);
+  assertEquals(JSON.parse(String(failed.row.error_message))[0].code, 131026);
+  // Meta repeats receipts: no second text.
+  assertEquals((await deliver(FAILED, { status: "failed" })).texts.length, 0);
 });

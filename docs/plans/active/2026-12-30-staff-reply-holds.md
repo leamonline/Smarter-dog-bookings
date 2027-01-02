@@ -436,14 +436,19 @@ evidence.
 - **Revision and ownership:** the database stage (step 3) is written on
   `claude/1694-staff-reply-holds-db`, from `b3340ff`. #1660 is settled: it
   merged first, in #1699.
-- **Evidence, 1 January 2027, local database only:** the full pgTAP suite and
+- **Evidence for the database stage, 1 January 2027, local database only:** the full pgTAP suite and
   the seven races in `scripts/verify-staff-reply-holds-concurrency.sh` pass.
-  Nothing has been applied to staging or production, and no sender, website or
-  iPhone code uses it. Gates stay open until their evidence covers the whole
+  Nothing has been applied to staging or production, and no website or iPhone
+  code uses it. Gates stay open until their evidence covers the whole
   route.
 - **Changed while building:** see
   [choices made in the database stage](../../staff-reply-holds.md#choices-made-while-building),
   accepted by the owner on 1 January 2027.
+- **Senders (step 4), 1 January 2027:** written on
+  `claude/1694-staff-reply-holds-senders`, stacked on the database branch. The
+  Deno tests pass, and the real senders and receipt handlers were run against a
+  local database with fake providers. The staff in-app send is not claimed by a
+  sender: `send_staff_app_reply` does it in the database.
 - **Independent review, 1 January 2027:** eight findings on the three draft pull
   requests, all reproduced with failing tests and fixed on the branch each
   belongs to. The database tests are in `303_staff_reply_hold_review.test.sql`,
@@ -464,5 +469,5 @@ evidence.
   after the third review: isolation is shown with evidence before every part, each
   part starts and ends with holds off, and nothing paused restarts by itself. It is a
   draft for the owner's approval. Nothing has been run.
-- **Next:** the senders (step 4), with the switch off. Step 2, the SMS receipt proof, needs its own approval.
+- **Next:** the website (step 5), with the switch off. Step 2, the SMS receipt proof, needs its own approval.
   Tracked on #1694.

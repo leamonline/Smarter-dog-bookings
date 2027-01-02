@@ -306,6 +306,9 @@ AI-initiated send that passes the five above:
    master switch for AI sends) must be `true`.
 7. `humans.ai_whatsapp_allowed` must be `true` for the customer.
 
+Once [staff reply holds](staff-reply-holds.md) are switched on, a draft for a
+held customer is also refused, and stays pending for staff.
+
 ## Customer opt-out
 
 A WhatsApp opt-out belongs to the **number**. The contract (#990, #1016):

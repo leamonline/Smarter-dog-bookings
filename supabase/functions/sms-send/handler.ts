@@ -52,8 +52,10 @@ import { timingSafeEqualHeader } from "../_shared/webhook-auth.ts";
 import { sendSms, normaliseUkPhone } from "../_shared/twilio.ts";
 import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
 import { isRecipientUnsubscribed, isSmsOptedOutOnNumber, recordSmsStop } from "../_shared/smsStop.ts";
+import { applySmsStatus } from "../_shared/smsDelivery.ts";
 import { ProviderNotConfiguredError, UNKNOWN_OUTCOME_TEXT } from "../_shared/sendOutcome.ts";
 import { type IdentityDb, observeSendIdentity } from "../_shared/sendIdentity.ts";
+import { alreadyInChat, type ChatDb, claimStaffReply, HOLD_CHECK_FAILED, type HoldDb, HOLDS_OFF, type Refusal, type ReplyHold } from "../_shared/staffReplyHold.ts";
 import { createLogger, type Logger, resolveRequestId } from "../_shared/log.ts";
 import {
   EMERGENCY_ATTEMPT_INACTIVE,
@@ -101,6 +103,9 @@ interface ManualMode {
   text: string;
   conversation_id?: string;
   human_id?: string | null;
+  /** See docs/staff-reply-holds.md. */
+  request_id?: string;
+  freshness_token?: string;
 }
 
 interface TemplateMode {
@@ -228,14 +233,37 @@ async function recordOutbound(
     sent_at: sentAt,
     channel: "sms",
   });
-  if (error) console.error("sms-send: recordOutbound failed:", error);
+  const recorded = !error || await alreadyInChat(supabase as unknown as ChatDb, error, conversationId, twilioSid);
+  if (!recorded) console.error("sms-send: recordOutbound failed:", error);
 
   const { error: convError } = await supabase
     .from("whatsapp_conversations")
     .update({ last_outbound_at: sentAt })
     .eq("id", conversationId);
   if (convError) console.error("sms-send: conversation update failed:", convError);
-  return { recorded: !error, conversationUpdated: !convError };
+  return { recorded, conversationUpdated: !convError };
+}
+
+/**
+ * Twilio's callback came before this text was in the chat, so twilio-status had
+ * nothing to match. Do now what it would have done: the reason, and a STOP. Safe to
+ * repeat, and never a reason to call the text unsent.
+ */
+async function applyEarlyFailure(
+  supabase: SupabaseClient,
+  sid: string,
+  to: string,
+  early: { status: string; errorCode: string | null },
+): Promise<boolean> {
+  for (let tries = 0; tries < 2; tries++) {
+    try {
+      const { matched } = await applySmsStatus(supabase, { sid, status: early.status, errorCode: early.errorCode, to });
+      return matched;
+    } catch (err) {
+      console.error("sms-send: early delivery failure not recorded:", err instanceof Error ? err.message : String(err));
+    }
+  }
+  return false;
 }
 
 function unknownOutcome(req: Request): Response {
@@ -247,12 +275,54 @@ function unknownOutcome(req: Request): Response {
   }, 502);
 }
 
+/**
+ * Claim a typed text for the customer staff chose and the thread it will appear
+ * in; the database refuses them unless they share the number being texted. A first
+ * text has no thread, so one is made before it goes, and only when holds are on and
+ * the number has been checked: an unclear text must be somewhere staff can find it.
+ */
+async function claimTypedText(
+  supabase: SupabaseClient,
+  body: ManualMode,
+  phoneE164: string,
+  staffUserId: string,
+): Promise<{ hold: ReplyHold } | { refusal: Refusal }> {
+  // A thread the request names is the database's to check, and never swapped for another.
+  const { data: thread, error } = body.conversation_id
+    ? { data: { id: body.conversation_id }, error: null }
+    : await supabase.from("whatsapp_conversations").select("id")
+      .eq("phone_e164", phoneE164).eq("channel", "sms").maybeSingle();
+  if (error) console.error("sms-send: thread lookup for the hold failed:", error.code);
+  const claimFor = (conversationId: string | null) =>
+    claimStaffReply(supabase as unknown as HoldDb, {
+      channel: "sms",
+      kind: "typed",
+      body: body.text.trim(),
+      conversationId,
+      humanId: body.human_id ?? null,
+      phone: phoneE164,
+      staffUserId,
+      requestId: body.request_id,
+      freshnessToken: body.freshness_token,
+    });
+  let claim = await claimFor(thread?.id ?? null);
+  // Without the thread a claim can only say that holds are off, when the text goes.
+  if (!claim.ok && claim.needsThread && !error) {
+    const conversationId = await resolveOrCreateConversation(supabase, phoneE164, body.human_id ?? null);
+    if (!conversationId) return { refusal: HOLD_CHECK_FAILED };
+    claim = await claimFor(conversationId);
+  }
+  if (claim.ok) return { hold: claim.hold };
+  return { refusal: claim.needsThread ? HOLD_CHECK_FAILED : claim.refusal };
+}
+
 async function handleSend(
   req: Request,
   supabase: SupabaseClient,
   body: SendBody,
   markAccepted?: (providerId: string | null) => Promise<void>,
   beforeProvider?: () => Promise<boolean>,
+  staffUserId?: string,
 ): Promise<Response> {
   if (!body.to) return json(req, { error: "to is required" }, 400);
   if (!body.text || !body.text.trim()) {
@@ -314,10 +384,25 @@ async function handleSend(
     }, 409);
   }
 
+  // Only text a member of staff typed. Templates and notices are never held.
+  let hold = HOLDS_OFF;
+  if (body.mode === "manual" && staffUserId) {
+    const claim = await claimTypedText(supabase, body, phoneE164, staffUserId);
+    if ("refusal" in claim) return json(req, claim.refusal.body, claim.refusal.status);
+    hold = claim.hold;
+  }
+  const stopped = await hold.permit();
+  if (stopped) return json(req, stopped.body, stopped.status);
+
   let twilioResult;
   try {
     twilioResult = await sendSms(phoneE164, body.text.trim());
   } catch (err) {
+    const { instead, closed } = await hold.settle(err instanceof ProviderNotConfiguredError ? "refused" : "unknown");
+    if (instead) {
+      logFor(req).error("send_not_accepted", {}, { err });
+      return json(req, instead.body, instead.status);
+    }
     if (err instanceof ProviderNotConfiguredError) {
       logFor(req).error("provider_not_configured", { outcome: "not_sent" }, { err });
       return json(req, {
@@ -325,6 +410,7 @@ async function handleSend(
         outcome: "not_sent",
         code: "provider_not_configured",
         error: "Twilio not configured",
+        ...(hold.reference && closed ? { closed: true } : {}),
       }, 500);
     }
     // Anything else (a network failure or timeout after the request went) means
@@ -334,26 +420,38 @@ async function handleSend(
     return unknownOutcome(req);
   }
 
+  const settled = await hold.settle(
+    twilioResult.outcome === "rejected" ? "refused" : twilioResult.outcome,
+    twilioResult.sid,
+  );
+  const ended = hold.reference && settled.closed ? { closed: true } : {};
+
   if (!twilioResult.ok && isRecipientUnsubscribed(twilioResult.errorCode)) {
     // The number has texted STOP to us. Record it on the customer records on
     // that number and flag staff to check which channels are permitted. We do
     // not try to text it another way: a STOP is never overridden automatically
     // (_shared/channelPolicy.ts).
     await recordSmsStop(supabase, phoneE164);
+    if (settled.instead) return json(req, settled.instead.body, settled.instead.status);
     return json(
       req,
       {
         error: "recipient opted out",
-        ...(isDeliveryAttempt(body) ? { outcome: "not_sent" } : {}),
+        ...(isDeliveryAttempt(body) || hold.reference ? { outcome: "not_sent" } : {}),
+        ...ended,
         detail: "This number has asked us to stop texting. Texts to them are now switched off and the team has been flagged to check which channels they're happy with.",
       },
       409,
     );
   }
 
+  if (settled.instead) {
+    logFor(req).error("send_not_accepted", { code: twilioResult.errorCode ?? String(twilioResult.status), status: twilioResult.status });
+    return json(req, settled.instead.body, settled.instead.status);
+  }
   if (twilioResult.outcome === "rejected") {
     logFor(req).error("provider_send_failed", { code: twilioResult.errorCode ?? String(twilioResult.status), status: twilioResult.status, outcome: "failed" });
-    return json(req, { ok: false, outcome: "not_sent", code: "provider_rejected", error: "send failed" }, 502);
+    return json(req, { ok: false, outcome: "not_sent", code: "provider_rejected", error: "send failed", ...ended }, 502);
   }
   if (twilioResult.outcome === "unknown") {
     // A 5xx, an unreadable answer, or a 2xx with no message sid.
@@ -391,7 +489,10 @@ async function handleSend(
 
   // Stable codes for what did not go perfectly AFTER the text went out. A
   // warning is never a reason to resend.
-  const warnings: string[] = [];
+  const warnings: string[] = settled.closed ? [] : ["hold_not_released"];
+  if (settled.early && twilioResult.sid && !await applyEarlyFailure(supabase, twilioResult.sid, phoneE164, settled.early)) {
+    warnings.push("delivery_not_recorded");
+  }
   if (!conversationId) warnings.push("conversation_unavailable");
   if (!rec.recorded) warnings.push("message_not_recorded");
   else if (!rec.conversationUpdated) warnings.push("conversation_not_updated");
@@ -491,7 +592,7 @@ export async function handleSendRequest(req: Request): Promise<Response> {
       }, (data, status) => json(req, data, status),
       (markAccepted) => handleSend(req, supabase, body, markAccepted));
     }
-    return await handleSend(req, supabase, parsed);
+    return await handleSend(req, supabase, parsed, undefined, undefined, auth.userId);
   } catch (err) {
     logFor(req).error("unhandled_error", {}, { err });
     return json(req, { error: "internal error" }, 500);

@@ -11,6 +11,7 @@
 // `in` filters PostgREST would, so a wrong filter supersedes the wrong rows
 // here exactly as it would in the database.
 import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { fakeHolds } from "../../_shared/testSupport/fakeHolds.ts";
 
 for (const [key, value] of Object.entries({
   SUPABASE_URL: "http://supabase.test",
@@ -110,6 +111,8 @@ async function run({ body, staff, drafts = [], heldBy = [], metaFails = false, s
       return reply({ messaging_product: "whatsapp", contacts: [], messages: [{ id: "wamid.staff" }] });
     }
     if (url.pathname === "/auth/v1/user") return reply({ id: "staff-user-1", aud: "authenticated", role: "authenticated" });
+    const held = fakeHolds().http(url.pathname, parsed);
+    if (held) return held;
     if (url.pathname === "/rest/v1/rpc/is_staff") return reply(true);
     if (url.pathname === "/rest/v1/humans") return reply([{ id: "h-1", phone: "07700 900123", whatsapp_opted_out: false }]);
     if (url.pathname === "/rest/v1/whatsapp_booking_actions") {

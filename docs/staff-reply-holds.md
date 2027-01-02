@@ -5,14 +5,16 @@ that customer another one until the outcome is known. It covers typed replies
 and AI drafts on WhatsApp, SMS and in-app messages, on every device. Reminders,
 notices and templates are never held.
 
-**Status:** database only and switched off. No sender, website or iPhone code
-uses it yet. Plan: [staff reply holds](plans/active/2026-12-30-staff-reply-holds.md),
+**Status:** database and senders written, switched off. No website or iPhone
+code uses it yet. Plan: [staff reply holds](plans/active/2026-12-30-staff-reply-holds.md),
 tracked on #1694.
 
 Code: `supabase/migrations/20270102120000_staff_reply_holds.sql`. Tests:
 `supabase/tests/302_staff_reply_holds.test.sql`,
 `supabase/tests/303_staff_reply_hold_review.test.sql` and
-`scripts/verify-staff-reply-holds-concurrency.sh`.
+`scripts/verify-staff-reply-holds-concurrency.sh`. Senders:
+`supabase/functions/_shared/staffReplyHold.ts`, used by `whatsapp-send`,
+`sms-send`, `whatsapp-agent` and `twilio-status`.
 
 ## How a reply goes out
 
@@ -54,6 +56,66 @@ can mean the customer has asked for no more texts.
 The result also tells the sender how the attempt ended. That is what staff are told,
 because it can differ from what the provider told the sender: staff may have
 confirmed a receipt meanwhile.
+
+## What the senders do
+
+Only a reply typed by signed-in staff (`manual` mode) and an AI draft are
+claimed. An automatic sender that uses `manual` mode, such as a booking
+acknowledgement, is a notice and is not held.
+
+- **If the database cannot be asked, nothing is sent.** This is also true while
+  holds are off, because the sender cannot know that they are off.
+- **The database decides what happens to a draft.** A held, stopped or refused
+  one goes back for review. If a receipt says it went and the sender says it was
+  refused, it stays approved, so it cannot be sent twice, and staff are told the
+  outcome is unknown. With a hold, the sender never changes the draft itself.
+  While holds are on the database also clears the older drafts a reply answers, so
+  one that arrives while the reply is going stays.
+- **A text names the customer staff chose and its thread**, also on a number that
+  two customers share. A first text creates its thread before sending, so there
+  is somewhere to show the hold. This happens only while holds are on.
+- **A reply whose number is not its conversation's, or for a first text the
+  customer's, is refused** while holds are on, because the hold would protect the
+  wrong customer. No thread is made and nothing is recorded. While they are off it
+  still goes, with a warning. If the customer's saved number is out of date, staff
+  correct it first.
+- **Staff are told what the database says happened**, not only what the provider
+  said. See [send outcomes](send-outcomes.md#staff-reply-holds).
+- **`closed: true` in an answer** means that the request ID is finished with. A
+  "not sent" without it is about that request only, and an earlier one with the
+  same ID may have gone.
+- **An SMS receipt is saved to the hold before the chat**, so a failure that
+  arrives while the sender is still working is not lost. The sender then records
+  its reason, and the STOP if that is what it was.
+- **WhatsApp receipts** carry our reference, so they match even when Meta's
+  answer was lost. **SMS receipts match by Twilio's message ID only.** A text
+  whose answer was lost has no ID, so it needs the owner exit.
+- A WhatsApp receipt that cannot be saved is not retried, which leaves the hold
+  in place. An SMS one answers 500, and Twilio retries it if
+  `TWILIO_STATUS_CALLBACK_URL` is set up to (see `twilio-status/handler.ts`).
+
+Clients may send `request_id` (a UUID, one per reply) and `freshness_token`
+(from `get_staff_reply_token`). The answers are in
+[send outcomes](send-outcomes.md#staff-reply-holds).
+
+With holds off, a delivery failure that arrives before the message has been
+written to the chat still shows as sent, as it did before this work.
+
+If the sender is stopped, or cannot reach the database twice, after a text has
+failed early, that failure and its STOP are not recorded. The hold stays open, and
+Twilio refuses the next text to that number, which records the STOP then.
+
+These apply with holds on or off:
+
+- A WhatsApp failure can no longer replace "delivered" or "read" saved at the same
+  moment. A failure that loses that way has no other effect: no fallback text, no
+  change to the notification log. When the failure is saved first, it stays, as
+  before, unless the message is a held reply. Then the database corrects it.
+- "That message is already saved" counts as recorded only when the saved row is this
+  message in this chat.
+
+**Release order:** apply the migration before deploying these senders. Without
+it, every typed reply and AI draft is refused.
 
 ## Who can do what
 
@@ -124,5 +186,5 @@ The plan did not spell these out. The owner reviewed and accepted all of them on
 An operator sets `smarter_dog_private.staff_reply_hold_settings.enabled_at`. That
 time also starts the seven days in which older website versions still work.
 Setting it back to null stops new holds and keeps the records. Do not switch it
-on until the senders and the website use these commands, and never without the
+on until the website uses these commands, and never without the
 owner's approval.

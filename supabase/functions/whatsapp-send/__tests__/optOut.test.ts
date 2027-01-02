@@ -3,6 +3,7 @@
 // gate only the notify-* callers checked the flag through recipients.ts; staff
 // template/compose sends and the agent's own modes did not.
 import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { fakeHolds } from "../../_shared/testSupport/fakeHolds.ts";
 
 for (const [key, value] of Object.entries({
   SUPABASE_URL: "http://supabase.test",
@@ -158,6 +159,8 @@ async function run({ body, staff = false, auth, humans = [], humansByPhone, conv
     }
     if (url.pathname === "/auth/v1/user") return reply({ id: "staff-user-1", aud: "authenticated", role: "authenticated" });
     if (url.pathname === "/rest/v1/rpc/is_staff") return reply(auth !== "nonstaff");
+    const held = fakeHolds().http(url.pathname, init?.body ? JSON.parse(String(init.body)) : null);
+    if (held) return held;
     if (url.pathname === "/rest/v1/humans") {
       if (humans === "error") return reply({ message: "connection reset" }, 500);
       const byPhone = /^(in|match)\./.test(url.searchParams.get("phone") ?? "");

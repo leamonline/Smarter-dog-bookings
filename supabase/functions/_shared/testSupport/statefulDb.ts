@@ -7,6 +7,8 @@
 // arguments a writer was handed. That is what catches ordering races and half-applied
 // retries. Test support only: nothing deployed imports it.
 
+import { fakeHolds, type HoldOptions } from "./fakeHolds.ts";
+
 export type Row = Record<string, any>;
 export interface Fixture {
   message?: { id: string; status: string; content: string; conversation_id: string | null; error_message?: string | null } | null;
@@ -18,6 +20,7 @@ export interface Fixture {
   failNextUpdateOn?: string;
   /** Fail the next INSERT on this table (then behave normally). */
   failNextInsertOn?: string;
+  holds?: HoldOptions;
   /** Fail the next SELECT on this table (then behave normally). */
   failNextSelectOn?: string;
   /** Runs just before the first UPDATE on a table, to model a concurrent callback landing in between. */
@@ -43,7 +46,9 @@ export function fake(fx: Fixture) {
   let nextId = 1;
   const calls: string[] = []; // every table touched, so a test can assert "nothing was read or written"
 
+  const holds = fakeHolds(fx.holds);
   const client = {
+    rpc: holds.rpc,
     from(table: string) {
       calls.push(table);
       const filters: Array<(r: Row) => boolean> = [];
@@ -104,5 +109,5 @@ export function fake(fx: Fixture) {
       return q;
     },
   };
-  return { client, db, writes, calls, todos: () => writes.filter((w) => w.table === "salon_todos" && w.op === "insert") };
+  return { client, db, writes, calls, receipts: holds.receipts, todos: () => writes.filter((w) => w.table === "salon_todos" && w.op === "insert") };
 }
