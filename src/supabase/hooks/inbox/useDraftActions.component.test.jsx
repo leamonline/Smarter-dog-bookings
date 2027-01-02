@@ -123,7 +123,7 @@ describe("useDraftActions", () => {
         decided_at: expect.any(String),
       }),
     );
-    expect(setDraft).toHaveBeenCalledWith(null);
+    expect(setDraft.mock.calls[0][0]({ id: "d-1" })).toBeNull();
   });
 
   it("rejectDraft accepts null reason for self-explanatory rejects", async () => {
