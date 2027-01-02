@@ -257,8 +257,8 @@ async function applyEarlyFailure(
 ): Promise<boolean> {
   for (let tries = 0; tries < 2; tries++) {
     try {
-      await applySmsStatus(supabase, { sid, status: early.status, errorCode: early.errorCode, to });
-      return true;
+      const { matched } = await applySmsStatus(supabase, { sid, status: early.status, errorCode: early.errorCode, to });
+      return matched;
     } catch (err) {
       console.error("sms-send: early delivery failure not recorded:", err instanceof Error ? err.message : String(err));
     }
