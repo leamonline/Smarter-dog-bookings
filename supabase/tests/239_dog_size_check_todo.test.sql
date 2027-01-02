@@ -9,6 +9,11 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(35);
 
+-- Customers cannot read these tables (20261224120000), so a check on what was
+-- saved, made while acting as a customer, reads through this instead.
+create function pg_temp.saved_dogs() returns setof public.dogs
+  language sql stable security definer as 'select * from public.dogs';
+
 set local session_replication_role = replica;
 
 insert into auth.users (id) values
@@ -100,7 +105,7 @@ set local role authenticated;
 
 select lives_ok(
   $$ select * from public.update_customer_dog(
-       (select id from public.dogs where name = 'Bramble'), 'Bramble', 'Pug x Labrador', 'large', null) $$,
+       (select id from pg_temp.saved_dogs() where name = 'Bramble'), 'Bramble', 'Pug x Labrador', 'large', null) $$,
   'the customer can change their estimate'
 );
 
@@ -135,7 +140,7 @@ select throws_ok(
 );
 
 select is(
-  (select size from public.dogs where name = 'Bramble'),
+  (select size from pg_temp.saved_dogs() where name = 'Bramble'),
   null::text,
   'none of this sets dogs.size'
 );
@@ -169,7 +174,7 @@ set local role authenticated;
 
 select lives_ok(
   $$ select * from public.update_customer_dog(
-       (select id from public.dogs where name = 'Bramble'), 'Bramble Rose', 'Pug x Labrador', 'large', null) $$,
+       (select id from pg_temp.saved_dogs() where name = 'Bramble'), 'Bramble Rose', 'Pug x Labrador', 'large', null) $$,
   'the customer can rename a dog that is waiting'
 );
 

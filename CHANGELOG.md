@@ -5,6 +5,12 @@
 - `whatsapp-send` and `sms-send` now ask the database before sending a reply staff typed or an AI draft, and report what happened. WhatsApp and text delivery receipts are matched to the reply they belong to. While holds are off, staff and customers see no change, except that a reply is refused if the database cannot be asked (#1694).
 - Adds the records and permissions for stopping a second reply when the first one's outcome is unclear. No screen uses it yet (#1694).
 
+## Unreleased — customer views replace direct table reads
+
+- Customers now read their details, dogs and appointments only through `customer_profile`, `customer_dogs` and `customer_bookings`. The older customer policies on `humans`, `dogs` and `bookings` are gone. Staff access is unchanged.
+- Messages, waitlist, deposits, calendar links, trusted people and notifications check ownership through those views. ChatGPT may ask for `customer_bookings` only.
+- A browser tab or iPhone build from before the customer views shows no dogs or appointments until it is refreshed or updated.
+
 ## Unreleased — customer screens read dedicated customer views
 
 - The customer portal, the iPhone customer screens, the ChatGPT connector and the card deposit check now read three new views, `customer_profile`, `customer_dogs` and `customer_bookings`. They hold the details customer screens use, with a fixed list of columns. Nothing looks different to customers or staff.

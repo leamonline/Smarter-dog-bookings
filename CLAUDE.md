@@ -310,8 +310,8 @@ dive: [docs/capacity-engine.md](docs/capacity-engine.md).
   from `dogs.size`). Staff INSERT directly via RLS. Don't re-add a customer INSERT policy.
 - **Customers read views, not tables.** Anything acting as a customer (the portal, the iPhone customer
   screens, the ChatGPT connector, `square-deposit-charge`) reads `customer_profile`, `customer_dogs` and
-  `customer_bookings`, not `humans`, `dogs` or `bookings`. The views hold only columns meant for customers;
-  pgTAP 302 pins their column lists.
+  `customer_bookings`. The views hold only columns meant for customers. `humans`, `dogs` and `bookings`
+  have no customer read policy, so do not add one. pgTAP 302 and 303 pin both.
 - **Every non-staff booking insert passes three `BEFORE INSERT` gates on `bookings`** — calendar
   (`enforce_booking_calendar`), capacity (`validate_booking_capacity`), and pregnancy
   (`enforce_dog_not_pregnant`) — each bypassing on `is_staff()`. All raise **P0001**, and since
