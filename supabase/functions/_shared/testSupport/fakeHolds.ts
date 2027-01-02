@@ -39,6 +39,8 @@ export interface HoldOptions {
   endedMeanwhile?: "sent" | "risk_accepted" | "customer_deleted";
   /** A text failure, with its code, that came before the text was known. */
   earlyFailure?: string;
+  /** The thread was deleted while the text was going, so there is no chat to write it in. */
+  threadDeleted?: boolean;
   /** An earlier approval of the same draft turns out to have gone: permission is refused and the draft stays used. */
   draftAlreadyWent?: boolean;
   /** Runs when a receipt is saved, to model a sender finishing at that moment. */
@@ -68,7 +70,7 @@ export function fakeHolds(options: HoldOptions = {}, tables: HoldTables = {}) {
   const end = (a: FakeAttempt, as: "sent" | "not_sent") => {
     a.closedAs = as;
     if (as === "sent") {
-      if (!tables.messages?.some((m) => m.meta_message_id === a.providerId)) {
+      if (!options.threadDeleted && !tables.messages?.some((m) => m.meta_message_id === a.providerId)) {
         tables.messages?.push({
           conversation_id: a.conversationId, direction: "outbound", meta_message_id: a.providerId, content: a.body,
           channel: a.channel, status: options.failedReceiptFirst ? "failed" : "sent",

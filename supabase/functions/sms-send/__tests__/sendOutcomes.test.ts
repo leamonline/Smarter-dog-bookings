@@ -517,6 +517,11 @@ Deno.test("a STOP that Twilio reports before the text is in the chat is still re
   assertEquals([ordinary.messagesTable[0].status, ordinary.humansTable[0].sms_opted_out, ordinary.todosTable.length], ["failed", false, 0]);
 });
 
+Deno.test("an early failure that matches nothing in the chat is a warning, not silence", async () => {
+  const r = await run({ body: MANUAL, messageInsertFails: true, holds: { on: true, earlyFailure: "21610", threadDeleted: true } });
+  assertEquals([r.json.ok, (r.json.warnings as string[]).includes("delivery_not_recorded")], [true, true]);
+});
+
 Deno.test("a message ID that is already in another chat does not count as recorded in this one", async () => {
   const messages = [{ conversation_id: "conv-other", direction: "outbound", meta_message_id: "SM123", content: "Something else" }];
   for (const holds of [undefined, ON]) {
