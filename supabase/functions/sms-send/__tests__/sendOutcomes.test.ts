@@ -34,6 +34,7 @@ interface Scenario {
   messageInsertFails?: boolean;
   conversationUpdateFails?: boolean;
   conversationCreateFails?: boolean;
+  conversationReadFails?: boolean;
   holds?: HoldOptions;
 }
 
@@ -115,6 +116,7 @@ async function run(scenario: Scenario) {
         for (const row of hit) Object.assign(row, parsed);
         return reply(hit.map((row) => ({ id: row.id })));
       }
+      if (scenario.conversationReadFails) return reply({ message: "connection dropped" }, 500);
       return reply(filtered(conversationsTable, p));
     }
     if (url.pathname === "/rest/v1/whatsapp_messages") {
@@ -413,4 +415,33 @@ Deno.test("template texts still go while a customer is held", async () => {
   const first = await run({ body: MANUAL, twilio: "network", holds: ON });
   const r = await run({ body: TEMPLATE, holds: { on: true, attempts: first.holds.attempts } });
   assertEquals([r.json.ok, r.twilioCalls.length, r.holds.calls], [true, 1, []]);
+});
+
+// ── Second review, 2 January 2027 ───────────────────────────────────
+
+Deno.test("with holds on, a text whose number is not its conversation's is refused: the hold would protect the wrong customer", async () => {
+  const conversations = [SMS_CONV({ phone_e164: "+447700900999" })];
+  const r = await run({ body: { ...MANUAL, human_id: undefined }, conversations, holds: ON });
+  assertEquals([r.status, r.json.outcome, r.json.code, r.twilioCalls.length], [409, "not_sent", "number_mismatch", 0]);
+  assertEquals(r.holds.attempts.map((a) => a.closedAs), ["not_sent"]);
+  const off = await run({ body: { ...MANUAL, human_id: undefined }, conversations });
+  assertEquals([off.json.ok, off.json.warnings], [true, ["conversation_phone_mismatch"]]);
+});
+
+Deno.test("with holds off, a thread that cannot be read does not stop a text", async () => {
+  const r = await run({ body: MANUAL, conversationReadFails: true });
+  assertEquals([r.json.ok, r.twilioCalls.length], [true, 1]);
+  const on = await run({ body: MANUAL, conversationReadFails: true, holds: ON });
+  assertEquals([on.json.code, on.twilioCalls.length], ["reply_hold_check_failed", 0]);
+});
+
+Deno.test("an answer says when this reply's ID is finished with, and only then", async () => {
+  const body = { ...MANUAL, request_id: "7b0e5c1e-6b1f-4f5e-9d55-0a3f1f3c2d12" };
+  const refused = await run({ body, twilio: "reject", holds: ON });
+  assertEquals([refused.json.outcome, refused.json.closed], ["not_sent", true]);
+  const unclear = await run({ body, twilio: "network", holds: ON });
+  assertEquals(unclear.json.closed, undefined);
+  // The next press cannot reach the database. That says nothing about the first.
+  const lost = await run({ body, holds: { on: true, faults: { claim_staff_reply: "error" } } });
+  assertEquals([lost.json.outcome, lost.json.closed], ["not_sent", undefined]);
 });
