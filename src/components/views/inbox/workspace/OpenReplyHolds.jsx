@@ -54,7 +54,7 @@ export function OpenReplyHolds({ conversations, isOwner = false, refreshKey, onO
             <div className="flex items-start justify-between gap-3 px-4 py-3">
               <div>
                 <h2 id={titleId} ref={titleRef} tabIndex={-1} className="font-display text-lg font-bold text-brand-ink">Replies to check</h2>
-                <p className="text-sm text-ink-muted">These may or may not have been sent.</p>
+                <p className="text-sm text-ink-muted">Settle these before you reply to the customer again.</p>
               </div>
               <Button variant="quiet" size="sm" onClick={() => setOpen(false)}>Close</Button>
             </div>
