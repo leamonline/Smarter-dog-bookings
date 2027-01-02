@@ -2,7 +2,7 @@
 --
 -- Verifies:
 --   1. Website sessions cannot grant 'write', NULL or '' via
---      public.mcp_record_customer_consent(), while 'read' (explicit or default)
+--      public.mcp_record_customer_consent(), while explicit 'read'
 --      remains allowed.
 --   2. A legacy pre-existing 'write' grant row still fails closed with
 --      42501 / oauth_write_disabled on mcp_prepare_booking_action and
@@ -144,9 +144,9 @@ select throws_ok(
 );
 
 select is(
-  (select permission_level from public.mcp_record_customer_consent('client-c1')),
+  (select permission_level from public.mcp_record_customer_consent('client-c1', 'read', 3600)),
   'read',
-  'website session default permission grants read for Customer A client-c1'
+  'website session grants read for Customer A client-c1'
 );
 select is(
   (select permission_level from public.mcp_record_customer_consent('client-c2', 'read', 3600)),

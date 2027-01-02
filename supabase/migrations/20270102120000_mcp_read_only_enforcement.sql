@@ -71,7 +71,7 @@ grant execute on function public.mcp_guard_api_request()
 -- 2. Restrict consent recording strictly to 'read' grants.
 create or replace function public.mcp_record_customer_consent(
   p_client_id text,
-  p_permission_level text default 'read',
+  p_permission_level text,
   p_ttl_seconds integer default 86400
 )
 returns table (
