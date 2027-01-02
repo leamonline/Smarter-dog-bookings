@@ -30,7 +30,7 @@ Deno.test("a charge asks Square for £10 and does not run without a token", asyn
   Deno.env.delete("SQUARE_LOCATION_ID");
   let called = false;
   const blocked = await createSquarePayment(
-    { sourceId: "cnon:card-nonce-ok", idempotencyKey: "key-1", bookingId: "booking-1" },
+    { sourceId: "cnon:card-nonce-ok", idempotencyKey: "key-1", referenceId: "row-1", earlierAttempt: false },
     () => {
       called = true;
       return Promise.resolve(jsonResponse({}));
@@ -51,7 +51,8 @@ Deno.test("a charge asks Square for £10 and does not run without a token", asyn
     {
       sourceId: "cnon:card-nonce-ok",
       idempotencyKey: "key-1",
-      bookingId: "11111111-1111-4111-8111-111111111111",
+      referenceId: "11111111-1111-4111-8111-111111111111",
+      earlierAttempt: false,
     },
     (url, init) => {
       sentUrl = String(url);
@@ -116,13 +117,13 @@ Deno.test("repeated Square server errors leave the charge unresolved, not failed
       return Promise.resolve(jsonResponse({ errors: [{ code: "INTERNAL_SERVER_ERROR" }] }, 503));
     }) as unknown as typeof fetch;
     const charge = await createSquarePayment(
-      { sourceId: "cnon:x", idempotencyKey: "k", bookingId: "b" },
+      { sourceId: "cnon:x", idempotencyKey: "k", referenceId: "b", earlierAttempt: false },
       fetchImpl,
     );
     assertEquals(calls, 2);
     assertEquals(charge.status, null);
     const refused = await createSquarePayment(
-      { sourceId: "cnon:x", idempotencyKey: "k", bookingId: "b" },
+      { sourceId: "cnon:x", idempotencyKey: "k", referenceId: "b", earlierAttempt: false },
       (() => Promise.resolve(jsonResponse({ errors: [{ code: "CARD_DECLINED" }] }, 402))) as unknown as typeof fetch,
     );
     assertEquals(refused.status, "FAILED");
@@ -149,7 +150,7 @@ Deno.test("only the staging sandbox uses its designated GBP location", async () 
       Deno.env.set("SQUARE_ENVIRONMENT", environment);
       let sent = "";
       await createSquarePayment(
-        { sourceId: "cnon:card-nonce-ok", idempotencyKey: "test", bookingId: "test" },
+        { sourceId: "cnon:card-nonce-ok", idempotencyKey: "test", referenceId: "test", earlierAttempt: false },
         (_, init) => {
           sent = JSON.parse(String(init?.body)).location_id;
           return Promise.resolve(jsonResponse({}));
@@ -164,4 +165,64 @@ Deno.test("only the staging sandbox uses its designated GBP location", async () 
       else Deno.env.set(key, value);
     });
   }
+});
+
+const NEW = { sourceId: "cnon:x", idempotencyKey: "k", referenceId: "row-1", earlierAttempt: false };
+
+/** Run one charge against a list of answers; null means the connection dropped. */
+async function charge(input: typeof NEW, answers: ([number, unknown] | null)[]) {
+  const keys = ["SQUARE_ACCESS_TOKEN", "SQUARE_LOCATION_ID"];
+  const saved = keys.map((key) => Deno.env.get(key));
+  keys.forEach((key) => Deno.env.set(key, "test"));
+  const sent: Record<string, unknown>[] = [];
+  try {
+    const result = await createSquarePayment(input, ((_url: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)));
+      const answer = answers[sent.length - 1];
+      return answer ? Promise.resolve(jsonResponse(answer[1], answer[0])) : Promise.reject(new Error("dropped"));
+    }) as unknown as typeof fetch);
+    return { result, sent };
+  } finally {
+    keys.forEach((key, i) => saved[i] === undefined ? Deno.env.delete(key) : Deno.env.set(key, saved[i]!));
+  }
+}
+
+const errors = (category: string, code: string) => ({ errors: [{ category, code }] });
+
+Deno.test("Square is told which attempt this is, not which booking", async () => {
+  const { sent } = await charge(NEW, [[200, {}]]);
+  assertEquals(sent[0].reference_id, "row-1");
+});
+
+Deno.test("a reused key never reads as a decline: the first payment may have gone through", async () => {
+  const reused = errors("INVALID_REQUEST_ERROR", "IDEMPOTENCY_KEY_REUSED");
+  for (const earlierAttempt of [false, true]) {
+    const { result } = await charge({ ...NEW, earlierAttempt }, [[400, reused]]);
+    assertEquals(result.status, null);
+  }
+});
+
+Deno.test("a refusal settles a first attempt but not one with an earlier unknown outcome", async () => {
+  for (const answer of [
+    [400, errors("INVALID_REQUEST_ERROR", "BAD_REQUEST")],
+    [401, errors("AUTHENTICATION_ERROR", "UNAUTHORIZED")],
+    [400, errors("PAYMENT_METHOD_ERROR", "CARD_TOKEN_EXPIRED")],
+  ] as [number, unknown][]) {
+    assertEquals((await charge(NEW, [answer])).result.status, "FAILED");
+    assertEquals((await charge({ ...NEW, earlierAttempt: true }, [answer])).result.status, null);
+    // The connection dropped on the first try, so this refusal is about the second.
+    assertEquals((await charge(NEW, [null, answer])).result.status, null);
+  }
+});
+
+Deno.test("two requests at once leave the outcome unknown", async () => {
+  assertEquals((await charge(NEW, [[409, errors("API_ERROR", "CONFLICT")]])).result.status, null);
+});
+
+Deno.test("a real decline is a decline, even on a later try", async () => {
+  const declined = errors("PAYMENT_METHOD_ERROR", "CARD_DECLINED");
+  assertEquals((await charge({ ...NEW, earlierAttempt: true }, [[402, declined]])).result.status, "FAILED");
+  const withPayment = { ...errors("PAYMENT_METHOD_ERROR", "CVV_FAILURE"), payment: { id: "pay_f", status: "FAILED" } };
+  const { result } = await charge({ ...NEW, earlierAttempt: true }, [[400, withPayment]]);
+  assertEquals([result.status, result.id], ["FAILED", "pay_f"]);
 });

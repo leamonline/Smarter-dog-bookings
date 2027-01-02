@@ -18,3 +18,5 @@ bash "$SCRIPT_DIR/verify-waitlist-concurrency.sh"
 bash "$SCRIPT_DIR/verify-square-terminal-concurrency.sh"
 
 bash "$SCRIPT_DIR/verify-staff-reply-holds-concurrency.sh"
+
+bash "$SCRIPT_DIR/verify-square-deposit-concurrency.sh"

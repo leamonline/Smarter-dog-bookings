@@ -69,7 +69,7 @@ afterwards. A file already applied to staging cannot be edited, so any later fix
 new migration.
 
 1. Dispatch "Apply named migrations to staging" from `main`, naming
-   `20270101213000_staff_reply_holds.sql` and the #1703 head.
+   `20270102120000_staff_reply_holds.sql` and the #1703 head.
 2. Read back the ledger checksum, the grants on all four private tables, and that
    `enabled_at` is null. From this moment the trigger on outgoing chat rows is on,
    whatever the switch says. Add one outgoing synthetic chat row and check that it is

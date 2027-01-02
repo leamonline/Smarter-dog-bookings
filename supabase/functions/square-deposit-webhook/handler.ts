@@ -95,7 +95,8 @@ export function createSquareDepositWebhookHandler(deps: WebhookDeps = defaultDep
       if (found.error) return json({ ok: false, reason: "could not record the payment" }, 500);
       const paymentId = found.data?.deposit_payment_id;
       const status = found.data?.status;
-      if (!paymentId || (status !== "pending" && status !== "waived")) {
+      // "failed" is our reading of an earlier reply. Square may still have taken the money.
+      if (!paymentId || (status !== "pending" && status !== "waived" && status !== "failed")) {
         return json({ ok: true, ignored: true });
       }
       const money = asRecord(payment?.amount_money);
