@@ -5136,6 +5136,7 @@ export type Database = {
           p_draft_id?: string
           p_human_id?: string
           p_kind: string
+          p_phone?: string
           p_request_id?: string
           p_staff_user_id?: string
           p_token?: string
@@ -5919,6 +5920,7 @@ export type Database = {
       record_staff_reply_receipt: {
         Args: {
           p_channel: string
+          p_error_code?: string
           p_provider_id: string
           p_reference?: string
           p_status: string

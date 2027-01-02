@@ -21,12 +21,16 @@ Code: `supabase/migrations/20270101213000_staff_reply_holds.sql`. Tests:
 1. **Claim.** The sender asks for the customer. If a hold is open, or the
    conversation has moved on since staff loaded the screen, it is refused. It
    moves on when the customer writes, or when any staff reply is settled as sent
-   or as unknown. A reply that was not sent does not count.
+   or as unknown. A reply that was not sent does not count. The sender also names
+   the number it will use, which must be the conversation's, or for a first text
+   the customer's. Otherwise nothing is recorded and nothing is sent.
 2. **Permission.** Immediately before calling WhatsApp or the SMS provider, the
    sender takes permission. It can be taken once. Staff can press Stop until
-   then. A sender that has been paused for a minute is refused. So is one whose
-   customer has, through a link or a merge, become someone already waiting on
-   another reply, and one whose draft turns out to have gone already.
+   then. The same step marks an AI draft as used, so Stop comes before both or
+   after both. A sender that has been paused for a minute is refused. So is one
+   whose draft is no longer waiting or turns out to have gone already, and one that
+   is the second reply to the same person after a link or a merge. That holds even
+   when the first has already been settled, unless it was refused.
 3. **Result.** A clear yes or no closes the hold. Anything else leaves it open.
 
 A reply belongs to the customer staff chose and the thread it appears in. The
@@ -37,13 +41,21 @@ hold is found from either one. A WhatsApp or SMS claim with no thread is answere
 
 - **Sent:** the reply is written to the chat once, as sent, delivered or not
   delivered, whichever the receipts say. The sender's own write then finds it there.
-- **Not sent:** an approved draft goes back for review, or is superseded if the
+- **Not sent:** a draft that had been used goes back for review, or is superseded if the
   customer has written since or the chat was closed. It is never offered again
   while another attempt with the same draft went or may have gone.
 
 A result and a receipt for the same message take turns, so a delivery failure that
 arrives while the result is being saved is never lost. If a receipt says delivered
 after one said failed, delivered wins, in the hold and in the chat.
+
+A text can fail before the database knows which reply it was. The failure and its
+code are kept, and handed to the sender with its result. The code matters because it
+can mean the customer has asked for no more texts.
+
+The result also tells the sender how the attempt ended. That is what staff are told,
+because it can differ from what the provider told the sender: staff may have
+confirmed a receipt meanwhile.
 
 ## What the senders do
 
@@ -136,9 +148,19 @@ The plan did not spell these out. The owner reviewed and accepted all of them on
 - **Two customers who share a phone number are held separately**, as the plan
   holds by customer. A thread with that number and no customer counts for both.
 - **Two replies can be under way for one customer only after a link or a merge.**
-  The first to ask for permission goes and the other is refused.
+  The first to ask for permission goes and the other is refused, unless the first
+  was refused by the provider.
 - **Staff names stay** in the history until its 90 days are up, including after a
   customer is deleted.
+
+## Known limits
+
+- **Deleting a customer while their chat is busy** can make PostgreSQL cancel one
+  of the two as a deadlock. This happens without holds too, because other triggers
+  take the same rows in another order. Nothing is half-saved. The sender reports its
+  result a second time. If both fail, the customer stays held for staff to settle.
+- **The chat trigger is always on.** It makes an incoming message wait for its
+  conversation before it is stored, with holds on or off.
 
 ## Switching it on and off
 
