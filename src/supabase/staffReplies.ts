@@ -9,7 +9,7 @@
  * Protocol: docs/staff-reply-holds.md.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ALREADY_HANDLED, type StaffReplyHold, type StaffReplyHoldEvent } from "../engine/staffReplyHold";
+import { ALREADY_HANDLED, sentNotice, type StaffReplyHold, type StaffReplyHoldEvent } from "../engine/staffReplyHold";
 import { logger } from "../lib/logger";
 import {
   describeFunctionError,
@@ -17,7 +17,7 @@ import {
   readFunctionErrorBody,
   type FunctionErrorLike,
 } from "./hooks/inbox/helpers";
-import { getStaffReplyToken, listStaffReplyHolds, sendAppMessage, sendStaffAppReply } from "./rpc";
+import { getStaffReplyToken, listStaffReplyHolds, sendStaffAppReply } from "./rpc";
 
 // ── Request IDs ──────────────────────────────────────────────
 // Kept while the outcome is unclear, so pressing Send again on the same words
@@ -66,9 +66,10 @@ export function replyNeedsReload(result: { ok?: boolean; outcome?: string; code?
 const TOKEN_TIMEOUT_MS = 3_000;
 
 /**
- * Null when it cannot be had. The reply then goes without the newer-message
- * check, which the server allows only for the first seven days after switch-on.
- * A slow answer must never keep staff from reading the thread.
+ * Null when it cannot be had. A slow answer must never keep staff from reading
+ * the thread. An in-app reply is then refused here. A WhatsApp or text reply goes
+ * without the newer-message check, which the server allows while holds are off
+ * and for the first seven days after.
  */
 export async function fetchReplyToken(
   client: unknown,
@@ -91,12 +92,12 @@ export async function fetchReplyToken(
 
 // ── WhatsApp and SMS ─────────────────────────────────────────
 /** Send through an edge function with this reply's own ID and the screen's token. */
-export async function sendReplyThroughFunction<T extends { error?: string; code?: string }>(
+export async function sendReplyThroughFunction<T extends { error?: string; code?: string; warnings?: string[] }>(
   client: Parameters<typeof invokeWithSessionRetry>[0],
   fn: string,
   body: Record<string, unknown>,
   { freshnessToken, fallback }: { freshnessToken?: string | null; fallback: string },
-): Promise<{ ok: true; code?: string; data: T | null } | (ReplyFailure & { data?: T | null })> {
+): Promise<{ ok: true; code?: string; notice?: string; data: T | null } | (ReplyFailure & { data?: T | null })> {
   const key = JSON.stringify([fn, body]);
   const { data, error } = await invokeWithSessionRetry<T>(client, fn, {
     body: {
@@ -107,7 +108,8 @@ export async function sendReplyThroughFunction<T extends { error?: string; code?
   });
   if (!error && !data?.error) {
     unsettled.delete(key);
-    return { ok: true, ...(data?.code ? { code: data.code } : {}), data };
+    const notice = sentNotice(data?.warnings);
+    return { ok: true, ...(data?.code ? { code: data.code } : {}), ...(notice ? { notice } : {}), data };
   }
   if (!error) return { ok: false, reason: data?.error ?? fallback, data };
 
@@ -120,9 +122,9 @@ export async function sendReplyThroughFunction<T extends { error?: string; code?
   const serverError = status !== undefined && status >= 500;
   const lost = !answer && (serverError || (status === undefined && !failed.context?.json));
   const outcome = answer?.outcome ?? (lost || serverError ? "unknown" : undefined);
-  // "Already handled" ends this ID too: another press is a new reply, which a
-  // hold still refuses if the first one is unclear.
-  if (outcome === "not_sent" || code === ALREADY_HANDLED) unsettled.delete(key);
+  // Only a clear "not sent" ends this ID. While the first reply is unclear, every
+  // press keeps asking about it: a late receipt may be settling it right now.
+  if (outcome === "not_sent") unsettled.delete(key);
   return {
     ok: false,
     reason: OWN_WORDS[code ?? ""]
@@ -165,20 +167,15 @@ export async function sendReplyInApp(
     describeError: (message: string) => string;
   },
 ): Promise<{ ok: true; code?: string } | ReplyFailure> {
+  // The older command takes no request ID, so a lost answer could store it twice.
+  if (!freshnessToken) return { ok: false, outcome: "not_sent", ...APP_ANSWERS.upgrade_required };
   const db = client as SupabaseClient;
   const key = JSON.stringify(["app", humanId, text]);
   const failure = (error: RpcFailure): ReplyFailure => {
     if (wasLost(error)) return { ok: false, outcome: "unknown", reason: NO_ANSWER };
-    const held = APP_ANSWERS[error.message.replace(/^staff_reply_/, "")];
-    return held && error.message.startsWith("staff_reply_")
-      ? { ok: false, outcome: "not_sent", ...held }
-      : { ok: false, reason: describeError(error.message) };
+    return { ok: false, reason: describeError(error.message) };
   };
   try {
-    if (!freshnessToken) {
-      const { error } = await sendAppMessage(db, { body: text, humanId });
-      return error ? failure(error) : { ok: true };
-    }
     const { data, error } = await sendStaffAppReply(db, {
       requestId: requestIdFor(key), token: freshnessToken, humanId, body: text,
     });
@@ -205,6 +202,7 @@ interface HoldRow {
   kind: StaffReplyHold["kind"];
   human_id: string | null;
   conversation_id: string | null;
+  customer_name?: string | null;
   body: string | null;
   staff_name: string | null;
   created_at: string;
@@ -225,6 +223,7 @@ export function toStaffReplyHold(row: HoldRow): StaffReplyHold {
     kind: row.kind,
     humanId: row.human_id,
     conversationId: row.conversation_id,
+    customerName: row.customer_name ?? null,
     body: row.body,
     staffName: row.staff_name,
     createdAt: row.created_at,

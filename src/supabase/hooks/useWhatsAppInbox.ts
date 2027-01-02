@@ -194,7 +194,7 @@ export function useWhatsAppInbox({ includeBookingWorkspaceData = false }: { incl
   // because they don't share state with the rest of the inbox; only
   // refreshList() is shared, and they call it explicitly so the
   // newly-upserted conversation surfaces immediately.
-  const replies = useReplyFollowUp({ conversations, selectedIdRef });
+  const replies = useReplyFollowUp({ selectedIdRef });
   const { setReplyToken, refreshDetailRef } = replies;
   const { sendOutboundSMS, sendOutboundTemplate } = useOutboundSender({ refreshList, ...replies });
 

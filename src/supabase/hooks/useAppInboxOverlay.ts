@@ -278,10 +278,11 @@ export function useAppInboxOverlay<C extends OverlayConversation, M>({
   }, [loadList, loadThread]);
 
   /** A WhatsApp or text reply goes through the other hook, but this thread and
-   *  its token are the ones on screen, so they are read again too (#1694). */
+   *  its token are the ones on screen, so they are read again too (#1694). The
+   *  thread on screen now, not the one the reply was sent from. */
   const afterReply = useCallback(async (result: { ok?: boolean; outcome?: string; code?: string }) => {
-    if (active && replyNeedsReload(result)) await loadThread();
-  }, [active, loadThread]);
+    if (active && replyNeedsReload(result)) await loadThreadRef.current();
+  }, [active]);
 
   const sendAppReply = useCallback(async ({ text, freshnessToken }: { text?: string | null; freshnessToken?: string | null } = {}) => {
     if (!db) return { ok: false, reason: "Not connected" };
@@ -292,15 +293,15 @@ export function useAppInboxOverlay<C extends OverlayConversation, M>({
       const result = await sendAppReplyWithClient(db, selectedRow?.human_id, text, freshnessToken);
       setRepliesTried((count) => count + 1);
       if (replyNeedsReload(result)) {
-        await loadThread();
-        await loadList();
+        await loadThreadRef.current();
+        await loadListRef.current();
       }
       return result;
     } finally {
       sendingRef.current = false;
       setSending(false);
     }
-  }, [db, selectedRow?.human_id, loadThread, loadList]);
+  }, [db, selectedRow?.human_id]);
 
   const loadingThread = Boolean((appOnly || mixed) && !threadReady && !threadError);
 

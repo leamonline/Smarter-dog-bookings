@@ -78,7 +78,7 @@ describe("useDraftActions", () => {
     expect(stub.functions.invoke).toHaveBeenCalledWith("whatsapp-send", {
       body: { mode: "draft", draft_id: "d-1", edited_text: "edited", request_id: expect.any(String) },
     });
-    expect(setDraft).toHaveBeenCalledWith(null);
+    expect(setDraft.mock.calls[0][0]({ id: "d-1" })).toBeNull();
     expect(setConversations).toHaveBeenCalledTimes(1);
   });
 
@@ -247,5 +247,22 @@ describe("useDraftActions", () => {
     await act(async () => { outcome = await result.current.approveDraft(); });
     expect(outcome).toMatchObject({ ok: false, code: "reply_held", reason: "An earlier reply is unclear." });
     expect(setDraft).not.toHaveBeenCalled();
+  });
+
+  it("passes on the notice of a reply that went with a warning", async () => {
+    const { result } = setup({ stub: makeStub({ invokeResult: { data: { ok: true, warnings: ["hold_not_released"] }, error: null } }) });
+    let res;
+    await act(async () => { res = await result.current.sendManualReply({ text: "Went with a warning" }); });
+    expect(res).toMatchObject({ ok: true, notice: expect.stringContaining("still held") });
+  });
+
+  it("an approval that finishes after staff move on leaves the next customer's draft alone", async () => {
+    const { result, setDraft, setConversations } = setup();
+    await act(async () => { await result.current.approveDraft(); });
+    const next = { id: "d-2" };
+    expect(setDraft.mock.calls[0][0](next)).toBe(next);
+    expect(setDraft.mock.calls[0][0]({ id: "d-1" })).toBeNull();
+    const rows = [{ id: "c-1", has_pending_draft: true }, { id: "c-2", has_pending_draft: true }];
+    expect(setConversations.mock.calls[0][0](rows).map((row) => row.has_pending_draft)).toEqual([false, true]);
   });
 });

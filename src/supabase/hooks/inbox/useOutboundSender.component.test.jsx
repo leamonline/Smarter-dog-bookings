@@ -152,19 +152,53 @@ describe("useOutboundSender", () => {
     expect(refreshList).not.toHaveBeenCalled();
   });
 
-  it("takes the token for the thread sms-send will use, even when it belongs to someone else on that number", async () => {
-    const stub = makeStub();
-    stub.rpc = vi.fn(() => Promise.resolve({ data: "fresh", error: null }));
+  /** A database with one SMS thread for the number, and these open holds. */
+  function composeStub({ invokeResult, threadId = "shared-thread", holds = [] } = {}) {
+    const stub = makeStub({ invokeResult });
+    const asked = {};
+    const query = {
+      select: () => query,
+      eq: (column, value) => { asked[column] = value; return query; },
+      maybeSingle: async () => ({ data: threadId ? { id: threadId } : null, error: null }),
+    };
+    stub.from = vi.fn(() => query);
+    stub.rpc = vi.fn(async (name) => ({ data: name === "list_staff_reply_holds" ? holds : "fresh", error: null }));
     setSupabase(stub);
-    const { result } = renderHook(() => useOutboundSender({
-      refreshList: vi.fn(),
-      findSmsThread: () => ({ id: "shared-thread", human_id: "h2" }),
-    }));
+    return { stub, asked };
+  }
+
+  it("takes the token for the customer staff chose and the thread sms-send will use, together", async () => {
+    const { stub, asked } = composeStub();
+    const { result } = renderHook(() => useOutboundSender({ refreshList: vi.fn() }));
     await act(async () => {
       await result.current.sendOutboundSMS({ humanId: "h1", phoneE164: "07700 900111", text: "New message" });
     });
-    expect(stub.rpc).toHaveBeenCalledWith("get_staff_reply_token", { p_human_id: undefined, p_conversation_id: "shared-thread" });
-    expect(stub.functions.invoke.mock.calls[0][1].body.freshness_token).toBe("fresh");
+    expect(asked).toEqual({ channel: "sms", phone_e164: "+447700900111" });
+    expect(stub.rpc).toHaveBeenCalledWith("get_staff_reply_token", { p_human_id: "h1", p_conversation_id: "shared-thread" });
+    expect(stub.functions.invoke.mock.calls[0][1].body).toMatchObject({ human_id: "h1", freshness_token: "fresh" });
+  });
+
+  it("says which thread holds a first text whose answer was lost", async () => {
+    composeStub({
+      threadId: null,
+      invokeResult: { data: null, error: { message: "Failed to fetch", context: new TypeError("Failed to fetch") } },
+      holds: [{ attempt_id: "a1", conversation_id: "new-thread" }],
+    });
+    const list = [{ id: "new-thread" }];
+    const { result } = renderHook(() => useOutboundSender({ refreshList: async () => list }));
+    let res;
+    await act(async () => {
+      res = await result.current.sendOutboundSMS({ humanId: "h1", phoneE164: "07700 900111", text: "First text" });
+    });
+    expect(res).toMatchObject({ ok: false, outcome: "unknown", heldIn: "new-thread", conversations: list });
+  });
+
+  it("passes on the notice of a text that went with a warning", async () => {
+    setSupabase(makeStub({ invokeResult: { data: { ok: true, warnings: ["message_not_recorded"] }, error: null } }));
+    const { result } = renderHook(() => useOutboundSender({ refreshList: vi.fn() }));
+    let res;
+    await act(async () => { res = await result.current.sendOutboundSMS({ phoneE164: "+447700900111", text: "Hi", freshnessToken: "seen" }); });
+    expect(res).toMatchObject({ ok: true, notice: expect.stringContaining("may not show") });
   });
 
   it("uses the token it is given for a reply in an open thread", async () => {

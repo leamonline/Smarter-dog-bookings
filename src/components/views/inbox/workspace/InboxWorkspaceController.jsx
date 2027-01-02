@@ -50,6 +50,7 @@ import { panelSubtitle } from "../customer-context/panelText";
 import { displayName } from "../helpers.js";
 import { SelectionSummary } from "./SelectionSummary.jsx";
 import { ConversationPane } from "./ConversationPane.jsx";
+import { OpenReplyHolds } from "./OpenReplyHolds.jsx";
 import { InboxWorkspaceShell } from "./InboxWorkspaceShell.jsx";
 import { ThreadPane } from "./ThreadPane.jsx";
 import { buildDiaryDates } from "./inboxWorkspaceModel.js";
@@ -307,6 +308,7 @@ export function InboxView({
   }), [inbox, approveInboxDraft, sendInboxReply, withReplyToken]);
   const sendThreadSms = withReplyToken(sendOutboundSMS);
 
+  const completionQueueRef = useRef(null);
   const replyHolds = useStaffReplyHolds({
     humanId,
     conversationId: isAppThreadId(selectedId) ? null : selectedId,
@@ -315,12 +317,15 @@ export function InboxView({
   const { act: actOnHold } = replyHolds;
   const handleHoldAction = useCallback(async (action, hold, words) => {
     const res = await actOnHold(action, hold, words);
+    // Staff may have opened another customer while it was saving.
+    const moved = completionQueueRef.current?.selectedId !== selectedId;
+    const about = moved && hold.customerName ? `${hold.customerName}: ` : "";
     // What did not work is said on the card. Once the card has gone, say it here.
-    if (res.ok || res.closed) toast.show(res.message, res.ok ? "success" : "error");
+    if (res.ok || res.closed || moved) toast.show(`${about}${res.message}`, res.ok ? "success" : "error");
     // The button that had focus went with the card.
-    if (res.closed) requestAnimationFrame(() => composerTextareaRef.current?.focus());
+    if (res.closed && !moved) requestAnimationFrame(() => composerTextareaRef.current?.focus());
     return res;
-  }, [actOnHold, toast]);
+  }, [actOnHold, selectedId, toast]);
 
   const actions = useInboxActionHandlers({
     inbox: inboxWithToken,
@@ -405,7 +410,6 @@ export function InboxView({
     onComposeForHuman: composeForHuman,
   });
 
-  const completionQueueRef = useRef(null);
   completionQueueRef.current = { selectedId, conversations: list.displayedConversations };
 
   const handleResolveConversation = useCallback(async () => {
@@ -476,6 +480,15 @@ export function InboxView({
       searchFailed={list.searchFailed}
       listError={listError}
       refreshList={refreshList}
+      notice={(
+        <OpenReplyHolds
+          conversations={conversations}
+          isOwner={isOwner}
+          refreshKey={`${inbox.repliesTried}|${appInbox.repliesTried}|${replyHolds.holds.map((hold) => hold.attemptId).join()}`}
+          onOpenChat={workspaceActions.selectConversation}
+          onSettled={replyHolds.refresh}
+        />
+      )}
       searchQuery={list.searchQuery}
       onSearchQueryChange={list.setSearchQuery}
       onClearSearch={list.clearSearch}

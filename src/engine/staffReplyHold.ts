@@ -24,6 +24,8 @@ export interface StaffReplyHold {
   kind: "typed" | "draft";
   humanId: string | null;
   conversationId: string | null;
+  /** The customer's name, or the number when nobody is linked to it. */
+  customerName: string | null;
   body: string | null;
   staffName: string | null;
   createdAt: string;
@@ -45,6 +47,22 @@ export const ALREADY_HANDLED = "reply_already_handled";
 /** What to tell staff when a send comes back as done. */
 export function replySentMessage(result: { code?: string } | null | undefined, sent: string): string {
   return result?.code === ALREADY_HANDLED ? "That reply had already been sent" : sent;
+}
+
+/**
+ * A reply that went, but left something for staff to know. Never a reason to
+ * send again. Null for warnings staff can do nothing about.
+ * Codes: docs/send-outcomes.md.
+ */
+export function sentNotice(warnings: readonly string[] | null | undefined): string | null {
+  const notShown = warnings?.some((code) => code === "message_not_recorded" || code === "conversation_unavailable");
+  const stillHeld = warnings?.includes("hold_not_released");
+  if (!notShown && !stillHeld) return null;
+  const what = [
+    notShown ? "may not show in the chat" : "",
+    stillHeld ? "is still held, so other replies to this customer will be refused until you settle it" : "",
+  ].filter(Boolean).join(", and it ");
+  return `That reply was sent, but it ${what}. Don’t send it again.`;
 }
 
 const CHANNEL_NAMES: Record<HoldChannel, string> = { whatsapp: "WhatsApp", sms: "Text message", app: "App message" };

@@ -329,17 +329,20 @@ describe("toInboxMessage", () => {
 });
 
 describe("sendAppReplyWithClient", () => {
-  it("asks send_app_message to store the trimmed reply for that customer", async () => {
-    const rpc = vi.fn().mockResolvedValue({ error: null });
+  it("asks the database to store the trimmed reply for that customer, with its own ID", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { state: "stored" }, error: null });
     const result = await sendAppReplyWithClient(
       { rpc },
       "alice",
       "  See you Wednesday  ",
+      "seen",
     );
     expect(result).toEqual({ ok: true });
-    expect(rpc).toHaveBeenCalledWith("send_app_message", {
-      p_body: "See you Wednesday",
+    expect(rpc).toHaveBeenCalledWith("send_staff_app_reply", {
+      p_request_id: expect.any(String),
+      p_token: "seen",
       p_human_id: "alice",
+      p_body: "See you Wednesday",
     });
   });
 
@@ -352,7 +355,7 @@ describe("sendAppReplyWithClient", () => {
 
   it("turns a database refusal into a sentence staff can read", async () => {
     const rpc = vi.fn().mockResolvedValue({ error: { message: "message_too_long" } });
-    const result = await sendAppReplyWithClient({ rpc }, "alice", "Hello");
+    const result = await sendAppReplyWithClient({ rpc }, "alice", "Hello", "seen");
     expect(result).toEqual({
       ok: false,
       reason: plainAppSendError("message_too_long"),

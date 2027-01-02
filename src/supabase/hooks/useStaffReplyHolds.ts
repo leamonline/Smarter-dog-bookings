@@ -1,10 +1,11 @@
 /**
- * The open reply holds for the customer on screen, and what staff can do about
- * them (#1694). Rules: docs/staff-reply-holds.md.
+ * The open reply holds for the customer on screen, or for everyone, and what
+ * staff can do about them (#1694). Rules: docs/staff-reply-holds.md.
  *
  * The hold records cannot be read directly, so there is no realtime feed. They
  * are read again when the thread changes, after each send (`refreshKey`), when
- * the app wakes, and every 15 seconds while one is open.
+ * the app wakes, and every 15 seconds while one is open. The list for everyone
+ * also looks once a minute for a new one, which another device may have made.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StaffReplyHold } from "../../engine/staffReplyHold";
@@ -20,6 +21,7 @@ import {
 import { fetchStaffReplyHolds } from "../staffReplies";
 
 const POLL_MS = 15_000;
+const LOOK_FOR_NEW_MS = 60_000;
 
 export type HoldAction = "stop" | "confirm" | "note" | "askOwner" | "acceptRisk";
 
@@ -61,12 +63,14 @@ const OWNER_ONLY: HoldActionResult = { ok: false, message: "Only the owner can d
 export interface UseStaffReplyHoldsArgs {
   humanId?: string | null;
   conversationId?: string | null;
+  /** Every open hold, whoever it is for. */
+  all?: boolean;
   /** Any change reads the holds again. */
   refreshKey?: unknown;
 }
 
-export function useStaffReplyHolds({ humanId, conversationId, refreshKey }: UseStaffReplyHoldsArgs) {
-  const target = humanId || conversationId ? `${humanId ?? ""}|${conversationId ?? ""}` : null;
+export function useStaffReplyHolds({ humanId, conversationId, all = false, refreshKey }: UseStaffReplyHoldsArgs) {
+  const target = all ? "all" : humanId || conversationId ? `${humanId ?? ""}|${conversationId ?? ""}` : null;
   const [state, setState] = useState<{ target: string | null; holds: StaffReplyHold[]; failed: boolean }>(
     { target: null, holds: [], failed: false },
   );
@@ -79,7 +83,7 @@ export function useStaffReplyHolds({ humanId, conversationId, refreshKey }: UseS
   const refresh = useCallback(async () => {
     const request = ++requestRef.current;
     if (!supabase || !target) return;
-    const holds = await fetchStaffReplyHolds(supabase, { humanId, conversationId });
+    const holds = await fetchStaffReplyHolds(supabase, all ? {} : { humanId, conversationId });
     if (request !== requestRef.current) return;
     setState((previous) => ({
       target,
@@ -88,7 +92,10 @@ export function useStaffReplyHolds({ humanId, conversationId, refreshKey }: UseS
       holds: holds ?? (previous.target === target ? previous.holds : []),
       failed: holds === null,
     }));
-  }, [target, humanId, conversationId]);
+  }, [target, all, humanId, conversationId]);
+  // Staff may have moved to another customer while an action was saving.
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
 
   useEffect(() => { void refresh(); }, [refresh, refreshKey]);
   useEffect(() => registerResume(() => { void refresh(); }), [refresh]);
@@ -96,12 +103,12 @@ export function useStaffReplyHolds({ humanId, conversationId, refreshKey }: UseS
   const current = state.target === target ? state : { holds: [], failed: false };
   const watching = current.holds.length > 0;
   useEffect(() => {
-    if (!watching) return undefined;
+    if (!watching && !all) return undefined;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void refresh();
-    }, POLL_MS);
+    }, watching ? POLL_MS : LOOK_FOR_NEW_MS);
     return () => window.clearInterval(timer);
-  }, [watching, refresh]);
+  }, [watching, all, refresh]);
 
   const act = useCallback(async (
     action: HoldAction,
@@ -132,11 +139,11 @@ export function useStaffReplyHolds({ humanId, conversationId, refreshKey }: UseS
     } catch {
       return FAILED;
     } finally {
-      await refresh();
+      await refreshRef.current();
       busyRef.current = false;
       setBusy(false);
     }
-  }, [refresh]);
+  }, []);
 
   return { holds: current.holds, loadFailed: current.failed, busy, act, refresh };
 }

@@ -23,6 +23,8 @@ export interface InboxActionResult {
   ok?: boolean;
   reason?: string | null;
   code?: string;
+  /** It went, but staff should know something about it. */
+  notice?: string;
   replyText?: string | null;
   summary?: string | null;
   ids?: string[];
@@ -47,7 +49,18 @@ export interface InboxActions {
 }
 
 export interface Toast {
-  show(message: string, variant?: string, action?: () => void): void;
+  show(message: string, variant?: string, action?: (() => void) | { label: string; onClick: () => void }): void;
+}
+
+/** Say a reply went, and say separately anything staff should know about it. */
+export function announceSent(
+  toast: Toast,
+  result: { code?: string; notice?: string } | null | undefined,
+  sent: string,
+) {
+  toast.show(replySentMessage(result, sent), "success");
+  // A button keeps it up for longer than a plain confirmation.
+  if (result?.notice) toast.show(result.notice, "info", { label: "OK", onClick: () => {} });
 }
 
 export interface UseInboxActionHandlersOptions {
@@ -103,7 +116,7 @@ export function useInboxActionHandlers({
 
   const handleApproveDraft = useCallback(async (opts?: unknown) => {
     const res = await approveDraft(opts);
-    if (res?.ok) toast.show(replySentMessage(res, "Reply sent"), "success");
+    if (res?.ok) announceSent(toast, res, "Reply sent");
     return res;
   }, [approveDraft, toast]);
 
@@ -115,7 +128,7 @@ export function useInboxActionHandlers({
 
   const handleSendManualReply = useCallback(async (opts?: unknown) => {
     const res = await sendManualReply(opts);
-    if (res?.ok) toast.show(replySentMessage(res, "Reply sent"), "success");
+    if (res?.ok) announceSent(toast, res, "Reply sent");
     return res;
   }, [sendManualReply, toast]);
 
@@ -146,7 +159,7 @@ export function useInboxActionHandlers({
     try {
       const res = await send({ text });
       if (res?.ok) {
-        toast.show(replySentMessage(res, "SMS sent"), "success");
+        announceSent(toast, res, "SMS sent");
         if (selectedId) clearDraft(selectedId);
       }
       return res;
@@ -181,7 +194,7 @@ export function useInboxActionHandlers({
       setActionInFlight?.(true);
       try {
         const res = await sendSms({ text });
-        if (res?.ok) toast.show(replySentMessage(res, "SMS sent"), "success");
+        if (res?.ok) announceSent(toast, res, "SMS sent");
         else if (res?.reason) toast.show(res.reason, "error");
         return res;
       } finally {

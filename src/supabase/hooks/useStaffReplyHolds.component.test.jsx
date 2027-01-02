@@ -95,6 +95,41 @@ describe("useStaffReplyHolds", () => {
     expect(result.current.holds).toEqual([]);
   });
 
+  it("a slow action for the last customer does not hide this one's hold, or stop watching it", async () => {
+    vi.useFakeTimers();
+    let finish;
+    const reads = [];
+    db.rpc = vi.fn(async (name, args) => {
+      if (name === "add_staff_reply_note") return new Promise((resolve) => { finish = resolve; });
+      reads.push(args.p_human_id);
+      return { data: [row({ attempt_id: args.p_human_id, human_id: args.p_human_id })], error: null };
+    });
+    const { result, rerender } = show();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    let note;
+    act(() => { note = result.current.act("note", result.current.holds[0], "words"); });
+    rerender({ humanId: "h2", conversationId: "c2", refreshKey: 0 });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => { finish({ data: { state: "noted" }, error: null }); await note; });
+    expect(result.current.holds.map((hold) => hold.attemptId)).toEqual(["h2"]);
+    reads.length = 0;
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(reads).toEqual(["h2"]);
+  });
+
+  it("lists every open hold when asked for all of them, and keeps looking for new ones", async () => {
+    vi.useFakeTimers();
+    let open = [];
+    const asked = [];
+    db.rpc = vi.fn(async (_name, args) => { asked.push(args); return { data: open, error: null }; });
+    const { result } = show({ humanId: null, conversationId: null, all: true });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    open = [row({ customer_name: "Ann Lee" })];
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(result.current.holds).toMatchObject([{ customerName: "Ann Lee" }]);
+    expect(asked[0]).toEqual({ p_human_id: undefined, p_conversation_id: undefined });
+  });
+
   it("looks again after each reply, on waking, and every 15 seconds only while one is open", async () => {
     vi.useFakeTimers();
     const fake = fakeDatabase();

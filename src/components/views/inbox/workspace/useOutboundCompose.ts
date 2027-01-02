@@ -8,7 +8,7 @@
  * straight in the thread; if the row hasn't arrived yet, realtime brings it.
  */
 import { useCallback, useState } from "react";
-import type { Toast } from "./useInboxActionHandlers";
+import { announceSent, type Toast } from "./useInboxActionHandlers";
 
 export interface OutboundConversation {
   id: string;
@@ -24,6 +24,10 @@ export interface OutboundPayload {
 export interface OutboundSendResult {
   ok?: boolean;
   reason?: string | null;
+  code?: string;
+  notice?: string;
+  /** The thread that holds a text which may or may not have gone. */
+  heldIn?: string;
   /** The refreshed list the send returned, when it did. */
   conversations?: OutboundConversation[];
 }
@@ -87,10 +91,10 @@ export function useOutboundCompose<T extends OutboundConversation>({
       );
       const sent = channel === "whatsapp" ? "Template sent" : "SMS sent";
       if (match) {
-        toast.show(`${sent} — opening the thread.`, "success");
+        announceSent(toast, res, `${sent} — opening the thread.`);
         selectConversation(match.id);
       } else {
-        toast.show(`${sent}. The thread will appear in the inbox shortly.`, "success");
+        announceSent(toast, res, `${sent}. The thread will appear in the inbox shortly.`);
       }
     },
     [conversations, selectConversation, toast],
@@ -106,9 +110,14 @@ export function useOutboundCompose<T extends OutboundConversation>({
   const handleComposeSMSSent = useCallback(async (payload: OutboundPayload) => {
     const res = await sendOutboundSMS(payload);
     if (res?.ok) landInThread(payload, res, "sms");
-    else if (res?.reason) toast.show(`Could not send SMS: ${res.reason}`, "error");
+    else if (res?.heldIn && res.conversations?.some((c) => c.id === res.heldIn)) {
+      // It may have gone. The thread shows the hold, with the words in it.
+      setComposeOpen(false);
+      toast.show(res.reason ?? "This text may or may not have been sent.", "error");
+      selectConversation(res.heldIn);
+    } else if (res?.reason) toast.show(`Could not send SMS: ${res.reason}`, "error");
     return res;
-  }, [sendOutboundSMS, landInThread, toast]);
+  }, [sendOutboundSMS, landInThread, selectConversation, toast]);
 
   return {
     composeOpen,

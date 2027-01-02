@@ -6,7 +6,7 @@ import {
 
 const hold: StaffReplyHold = {
   attemptId: "a1", requestId: "r1", channel: "whatsapp", kind: "typed",
-  humanId: "h1", conversationId: "c1", body: "See you at 10", staffName: "Sam",
+  humanId: "h1", conversationId: "c1", customerName: "Ann Lee", body: "See you at 10", staffName: "Sam",
   createdAt: "2027-01-01T10:00:00Z", sender: "finished", provider: "unknown", delivery: "unknown",
   canStop: false, canConfirm: false, ownerExitFrom: "2027-01-01T10:10:00Z", history: [],
 };

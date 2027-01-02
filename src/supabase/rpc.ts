@@ -1305,19 +1305,6 @@ export function updateStaffBookingVisit(
   });
 }
 
-// In-app messages (migration 20261122170000). Customers omit humanId.
-// Staff pass the customer's human id. Replying here does not send WhatsApp.
-
-export function sendAppMessage(
-  client: SupabaseClient,
-  params: { body: string; humanId?: string | null },
-) {
-  return client.rpc("send_app_message", {
-    p_body: params.body,
-    p_human_id: params.humanId ?? undefined,
-  });
-}
-
 // Staff reply holds (migration 20270101213000). The database decides who may do
 // what; docs/staff-reply-holds.md has the rules.
 

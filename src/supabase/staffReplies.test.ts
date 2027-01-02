@@ -48,14 +48,25 @@ describe("request IDs", () => {
     expect(ids()[1]).not.toBe(ids()[0]);
   });
 
-  it("starts afresh after a clear no, and after being told the ID is used up", async () => {
+  it("starts afresh after a clear no, including for a reply that was stopped earlier", async () => {
     const { send, ids } = sender(
       httpError(409, { outcome: "not_sent", code: "reply_held", error: "Held." }),
-      httpError(409, { outcome: "unknown", code: "reply_already_handled", error: "Tried already." }),
+      httpError(409, { outcome: "not_sent", code: "reply_already_handled", error: "Stopped earlier." }),
       ok,
     );
     await send(); await send(); await send();
     expect(new Set(ids()).size).toBe(3);
+  });
+
+  it("keeps asking about the first reply until its outcome is known, so a late receipt cannot lead to a second", async () => {
+    const { send, ids } = sender(
+      lost,
+      httpError(409, { outcome: "unknown", code: "reply_already_handled", error: "Tried already." }),
+      { data: { ok: true, code: "reply_already_handled" }, error: null },
+    );
+    await send(); await send();
+    expect(await send()).toMatchObject({ ok: true, code: "reply_already_handled" });
+    expect(new Set(ids()).size).toBe(1);
   });
 
   it("does not let yesterday's lost reply swallow the same words today", async () => {
@@ -98,6 +109,27 @@ describe("answers", () => {
   });
 });
 
+describe("a reply that went with a warning", () => {
+  const went = (...warnings: string[]) => sender({ data: { ok: true, warnings }, error: null }).send();
+
+  it.each([
+    ["message_not_recorded", /may not show/],
+    ["conversation_unavailable", /may not show/],
+    ["hold_not_released", /still held/],
+  ])("%s is still sent, with a notice that says not to send it again", async (warning, says) => {
+    const result = await went(warning);
+    expect(result).toMatchObject({ ok: true, notice: expect.stringMatching(says) });
+    expect((result as { notice: string }).notice).toMatch(/Don’t send it again/);
+  });
+
+  it("says both when both happen, and nothing for a warning staff can do nothing about", async () => {
+    const both = await went("hold_not_released", "message_not_recorded") as { notice: string };
+    expect(both.notice).toMatch(/may not show/);
+    expect(both.notice).toMatch(/still held/);
+    expect(await went("conversation_not_updated", "human_phone_mismatch")).not.toHaveProperty("notice");
+  });
+});
+
 describe("in the app", () => {
   const send = (rpc: unknown, freshnessToken: string | null = "seen", text = words()) =>
     sendReplyInApp({ rpc }, { humanId: "h1", text, freshnessToken, describeError: (message) => `plain: ${message}` });
@@ -110,10 +142,24 @@ describe("in the app", () => {
     });
   });
 
-  it("goes the older way without one, and still understands a hold", async () => {
-    const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "P0001", message: "staff_reply_held" } });
-    expect(await send(rpc, null)).toMatchObject({ ok: false, code: "reply_held", outcome: "not_sent" });
-    expect(rpc.mock.calls[0][0]).toBe("send_app_message");
+  it("sends nothing without a token, and asks for a reload", async () => {
+    const rpc = vi.fn();
+    const result = await send(rpc, null);
+    expect(result).toMatchObject({ ok: false, code: "app_out_of_date", outcome: "not_sent" });
+    expect(replyNeedsReload(result)).toBe(true);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("keeps the ID of a lost reply when the next token cannot be had", async () => {
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: null, error: { code: "", message: "TypeError: Failed to fetch" } })
+      .mockResolvedValueOnce({ data: { state: "handled", closed_as: "sent" }, error: null });
+    const text = words();
+    await send(rpc, "seen", text);
+    await send(rpc, null, text);
+    expect(await send(rpc, "seen again", text)).toMatchObject({ ok: true, code: "reply_already_handled" });
+    expect(rpc.mock.calls.map((call) => call[0])).toEqual(["send_staff_app_reply", "send_staff_app_reply"]);
+    expect(rpc.mock.calls[1][1].p_request_id).toBe(rpc.mock.calls[0][1].p_request_id);
   });
 
   it.each([

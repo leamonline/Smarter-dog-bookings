@@ -40,11 +40,12 @@ export interface DraftConversation {
 interface SendFunctionResponse {
   error?: string;
   code?: string;
+  warnings?: string[];
   [key: string]: unknown;
 }
 
 export type DraftActionResult =
-  | { ok: true; code?: string; result?: SendFunctionResponse | null }
+  | { ok: true; code?: string; notice?: string; result?: SendFunctionResponse | null }
   | { ok: false; reason?: string; outcome?: string; code?: string; detail?: unknown };
 
 export interface UseDraftActionsArgs<D extends PendingDraft, C extends DraftConversation> {
@@ -127,15 +128,14 @@ export function useDraftActions<D extends PendingDraft, C extends DraftConversat
       freshnessToken,
       "approveDraft",
       () => {
-        setDraft(null);
+        // Staff may be looking at the next customer's draft by now.
+        setDraft((shown) => (shown?.id === draft.id ? null : shown));
         setConversations((prev) =>
-          prev.map((c) =>
-            c.id === selectedIdRef.current ? { ...c, has_pending_draft: false } : c,
-          ),
+          prev.map((c) => (c.id === selectedId ? { ...c, has_pending_draft: false } : c)),
         );
       },
     );
-  }, [draft, actionInFlight, replyToken, sendReply, setDraft, setConversations, selectedIdRef]);
+  }, [draft, actionInFlight, selectedId, replyToken, sendReply, setDraft, setConversations]);
 
   const rejectDraft = useCallback(async ({ reason }: { reason?: string | null } = {}): Promise<DraftActionResult> => {
     if (!draft || actionInFlight) return { ok: false };

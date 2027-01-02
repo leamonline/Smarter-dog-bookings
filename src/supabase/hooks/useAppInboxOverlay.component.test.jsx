@@ -144,6 +144,35 @@ describe("useAppInboxOverlay thread loads", () => {
     expect(result.current.replyToken).toBe("token-3");
   });
 
+  it.each(["afterReply", "sendAppReply"])("%s for the last customer leaves this one's thread and token in place", async (kind) => {
+    let finish;
+    const client = {
+      ...deferredClient([]),
+      rpc: (name, args) => {
+        if (name === "send_staff_app_reply") return new Promise((resolve) => { finish = () => resolve({ data: { state: "stored" }, error: null }); });
+        const data = name === "get_staff_reply_token" ? `token:${args.p_human_id}`
+          : name === "list_staff_unified_thread" ? [threadRow(`message:${args.p_human_id}`)] : [];
+        return Promise.resolve({ data, error: null });
+      },
+    };
+    const { result, rerender } = renderHook(
+      ({ selectedId }) => useAppInboxOverlay({ enabled: true, conversations: [appA, appB], messages: [], selectedId, client }),
+      { initialProps: { selectedId: appA.id } },
+    );
+    await waitFor(() => expect(result.current.replyToken).toBe("token:human-a"));
+    const old = result.current;
+    let sending;
+    if (kind === "sendAppReply") act(() => { sending = old.sendAppReply({ text: "Hello", freshnessToken: "token:human-a" }); });
+    rerender({ selectedId: appB.id });
+    await waitFor(() => expect(result.current.replyToken).toBe("token:human-b"));
+    await act(async () => {
+      if (sending) { finish(); await sending; } else await old.afterReply({ ok: true });
+    });
+    expect(result.current.loadingThread).toBe(false);
+    expect(result.current.replyToken).toBe("token:human-b");
+    expect(result.current.messages.map((message) => message.id)).toEqual(["message:human-b"]);
+  });
+
   it("only offers Retry on a failed message the open conversation owns", async () => {
     const calls = [];
     const client = deferredClient(calls);
