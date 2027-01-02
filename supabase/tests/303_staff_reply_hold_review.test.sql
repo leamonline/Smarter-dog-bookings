@@ -2,7 +2,7 @@
 -- Numbers in the headings are that review's. Synthetic data, rolled back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(56);
+select plan(73);
 
 create function pg_temp.i(n int) returns uuid language sql immutable as
   $$ select ('30300000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -216,6 +216,77 @@ reset role;
 select is((select count(*) from public.salon_todos where text like 'Reply check: staff need the owner%' and human_id = pg_temp.i(3)), 1::bigint, 'the to-do follows the kept customer');
 delete from public.humans where id = pg_temp.i(3);
 select is((select count(*) from public.salon_todos where text like 'Reply check: staff need the owner%' and human_id is distinct from pg_temp.i(4)), 0::bigint, 'and goes when they are deleted');
+
+-- ── Second review, 2 January 2027
+select pg_temp.clear();
+insert into public.whatsapp_drafts (id, conversation_id, proposed_text, intent, confidence, state) values
+  (pg_temp.i(61), pg_temp.i(15), 'D', 'other', 0.5, 'pending'), (pg_temp.i(62), pg_temp.i(15), 'D', 'other', 0.5, 'pending'),
+  (pg_temp.i(63), pg_temp.i(15), 'D', 'other', 0.5, 'pending'), (pg_temp.i(64), pg_temp.i(15), 'D', 'other', 0.5, 'approved');
+
+-- H2. The first approval was refused, the second has begun, then the first turns out to have gone.
+select pg_temp.claim(601,'whatsapp',null,15,null,92,61);
+select pg_temp.approve(61);
+select pg_temp.send(601, 'refused');
+select is(pg_temp.claim(602,'whatsapp',null,15,null,93,61), 'claimed', 'a refused draft is approved again');
+select public.record_staff_reply_receipt('whatsapp','wamid.r601','delivered', pg_temp.a(601)::text);
+select public.settle_staff_reply(pg_temp.a(602), 'not_attempted');
+select is(pg_temp.draft(61), 'approved', 'a late receipt for the first keeps it out of review');
+
+select pg_temp.claim(603,'whatsapp',null,15,null,92,62);
+select pg_temp.approve(62);
+select pg_temp.send(603, 'refused');
+select pg_temp.claim(604,'whatsapp',null,15,null,93,62);
+select pg_temp.approve(62);
+select public.record_staff_reply_receipt('whatsapp','wamid.r603','accepted', pg_temp.a(603)::text);
+select is(public.take_staff_reply_permission(pg_temp.a(604)), false, 'the second approval may not send what has gone');
+select is(pg_temp.draft(62), 'approved', 'and its draft stays used');
+
+select pg_temp.claim(606,'whatsapp',null,15,null,93,64);
+select lives_ok($$ select public.settle_staff_reply(pg_temp.a(606), 'draft_taken') $$, 'a sender whose draft was taken by someone else');
+select is(pg_temp.draft(64), 'approved', 'leaves their approval alone');
+select is((select closed_as from smarter_dog_private.staff_reply_attempts where id = pg_temp.a(606)), 'not_sent', 'and holds nothing');
+
+-- M1. Refused, then a receipt says it was accepted but not delivered.
+select pg_temp.clear();
+select pg_temp.claim(607,'whatsapp',null,15,null,92,63);
+select pg_temp.approve(63);
+select pg_temp.send(607, 'refused');
+create function pg_temp.todos() returns bigint language sql stable as $$ select count(*) from public.salon_todos where text like 'Reply check: new evidence%' $$;
+create temp table before_todos as select pg_temp.todos() as n;
+select public.record_staff_reply_receipt('whatsapp','wamid.r607','failed', pg_temp.a(607)::text);
+select public.record_staff_reply_receipt('whatsapp','wamid.r607','failed', pg_temp.a(607)::text);
+select is(pg_temp.todos() - (select n from before_todos), 1::bigint, 'staff are told once');
+select is(pg_temp.draft(63), 'pending', 'the customer did not get it, so the draft can still be used');
+
+-- M2. Delivered after failed, once the reply is in the chat.
+select pg_temp.clear();
+select pg_temp.claim(608,'whatsapp',4,14);
+select pg_temp.send(608, 'accepted', 'wamid.r608');
+update public.whatsapp_messages set status = 'failed', error_message = '[]' where meta_message_id = 'wamid.r608';
+select public.record_staff_reply_receipt('whatsapp','wamid.r608','failed', pg_temp.a(608)::text);
+select public.record_staff_reply_receipt('whatsapp','wamid.r608','delivered', pg_temp.a(608)::text);
+select is((select concat_ws('|', status, error_message, delivered_at is not null) from public.whatsapp_messages where meta_message_id = 'wamid.r608'),
+  'delivered|t', 'the chat agrees that it arrived');
+
+-- H4. Two customers, each with a reply on its way, turn out to be one person.
+select pg_temp.clear();
+select is(pg_temp.claim(609,'whatsapp',4,14), 'claimed', 'one customer has a reply on its way');
+select public.take_staff_reply_permission(pg_temp.a(609));
+select is(pg_temp.claim(610,'whatsapp',null,15), 'claimed', 'so has a number with no customer');
+set local session_replication_role = replica;
+insert into public.humans (id, name, surname, phone) values (pg_temp.i(5),'Synthetic','E','07700 900639');
+insert into public.whatsapp_conversations (id, phone_e164, channel, human_id) values (pg_temp.i(25),'+447700900639','sms',pg_temp.i(5));
+set local session_replication_role = origin;
+select is(pg_temp.claim(611,'sms',5,25), 'claimed', 'and another customer');
+update public.whatsapp_conversations set human_id = pg_temp.i(4) where id = pg_temp.i(15);
+select is(public.take_staff_reply_permission(pg_temp.a(610)), false, 'once the number is linked, its reply does not go');
+select is((select closed_as || '|' || (select facts ->> 'why' from smarter_dog_private.staff_reply_events e where e.attempt_id = a.id and kind = 'stopped')
+  from smarter_dog_private.staff_reply_attempts a where id = pg_temp.a(610)), 'not_sent|another_hold', 'and the history says why');
+select pg_temp.act_as(pg_temp.i(91));
+select public.merge_humans(pg_temp.i(4), pg_temp.i(5));
+reset role;
+select is(public.take_staff_reply_permission(pg_temp.a(611)), false, 'nor after a merge');
+select is((select closed_at from smarter_dog_private.staff_reply_attempts where id = pg_temp.a(609)), null, 'the first hold is still there');
 
 select * from finish();
 rollback;
