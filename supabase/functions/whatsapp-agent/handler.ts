@@ -2640,14 +2640,16 @@ async function handleStatus(supabase: SupabaseClient, received: MetaStatus) {
 
   // Staff reply holds (#1694). First, because the steps below stop early for a
   // receipt that arrives out of order. Losing one leaves the hold in place.
-  if (status.biz_opaque_callback_data) {
+  const tellHold = async () => {
+    if (!status.biz_opaque_callback_data) return;
     await recordReplyReceipt(supabase as unknown as HoldDb, {
       channel: "whatsapp",
       providerId: status.id,
       status: status.status,
       reference: status.biz_opaque_callback_data,
     });
-  }
+  };
+  await tellHold();
 
   const readRow = async () =>
     (await supabase
@@ -2662,8 +2664,11 @@ async function handleStatus(supabase: SupabaseClient, received: MetaStatus) {
     await saveStatus(supabase, status);
     // Another receipt may have been saved since the read above. What follows a
     // failure (a text, a to-do, the log) goes by what was stored in the end.
-    if (status.status === "failed") currentRow = await readRow();
+    if (status.status === "failed" || status.biz_opaque_callback_data) currentRow = await readRow();
   }
+  // Delivered is proof, and for a held reply the database corrects a chat row that
+  // says failed. That row may only just have been written, after it was first told.
+  if ((status.status === "delivered" || status.status === "read") && currentRow?.status === "failed") await tellHold();
 
   if (status.status === "failed" && status.errors?.some((error) => Number(error.code) === 131026) &&
       currentRow?.status !== "delivered" && currentRow?.status !== "read" &&

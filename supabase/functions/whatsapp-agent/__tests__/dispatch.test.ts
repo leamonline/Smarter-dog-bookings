@@ -723,6 +723,7 @@ async function deliver(status: Record<string, unknown>, message: Record<string, 
   const row: Record<string, unknown> = { id: "m1", content: "[template:ready_for_collection_v2] Busby · 5", conversation_id: "c1", sent_at: new Date().toISOString(), ...message };
   const log: Record<string, unknown> = { status: "sent" };
   const texts: unknown[] = [];
+  const receipts: unknown[] = [];
   let read = false;
   const matches = (call: RecordedCall) =>
     [...new URLSearchParams(call.search)].every(([key, raw]) => {
@@ -735,6 +736,7 @@ async function deliver(status: Record<string, unknown>, message: Record<string, 
     eventSelect(eventRow({ payload: { entry: [{ changes: [{ value: { statuses: [{ id: "wamid.x", timestamp: "1750000000", ...status }] } }] }] } })),
     eventUpdate,
     (call) => {
+      if (call.path.endsWith("/record_staff_reply_receipt")) { receipts.push(row.status); return json("matched"); }
       if (call.path.endsWith("/sms-send")) { texts.push(call.body); return json({ ok: true }); }
       if (call.path === "/rest/v1/whatsapp_conversations" && call.method === "GET") return json([{ id: "c1", phone_e164: "+447700900123", human_id: "h1" }]);
       if (call.path === "/rest/v1/notification_log" && call.method === "PATCH") { Object.assign(log, call.body); return json([]); }
@@ -753,10 +755,18 @@ async function deliver(status: Record<string, unknown>, message: Record<string, 
     },
   );
   assertEquals((await handleAgentRequest(agentRequest({ event_id: "event-1" }))).status, 200);
-  return { row, log, texts };
+  return { row, log, texts, receipts };
 }
 const FAILED = { status: "failed", errors: [{ code: 131026, title: "Message undeliverable" }] };
 const REPLY = { content: "See you at 9", status: "sent" };
+
+Deno.test("a delivery that loses to a failure is put to the hold again, which corrects the chat", async () => {
+  const delivered = { status: "delivered", biz_opaque_callback_data: "attempt-1" };
+  assertEquals((await deliver(delivered, REPLY, { status: "failed" })).receipts, ["sent", "failed"]);
+  assertEquals((await deliver(delivered, { ...REPLY, status: "failed" })).receipts, ["failed", "failed"]);
+  assertEquals((await deliver(delivered, REPLY)).receipts, ["sent"]);
+  assertEquals((await deliver({ ...FAILED, biz_opaque_callback_data: "attempt-1" }, REPLY)).receipts, ["sent"]);
+});
 
 Deno.test("a failure that was read before the delivery was saved cannot overwrite it, text the customer or mark the log", async () => {
   for (const reached of ["delivered", "read"]) {

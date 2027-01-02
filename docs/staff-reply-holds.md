@@ -70,8 +70,9 @@ acknowledgement, is a notice and is not held.
 - **The database decides what happens to a draft.** A held, stopped or refused
   one goes back for review. If a receipt says it went and the sender says it was
   refused, it stays approved, so it cannot be sent twice, and staff are told the
-  outcome is unknown. With a hold, the sender never changes the draft itself. While holds are on the database also clears the older drafts
-  a reply answers, so one that arrives while the reply is going stays.
+  outcome is unknown. With a hold, the sender never changes the draft itself.
+  While holds are on the database also clears the older drafts a reply answers, so
+  one that arrives while the reply is going stays.
 - **A text names the customer staff chose and its thread**, also on a number that
   two customers share. A first text creates its thread before sending, so there
   is somewhere to show the hold. This happens only while holds are on.
@@ -102,11 +103,16 @@ Clients may send `request_id` (a UUID, one per reply) and `freshness_token`
 With holds off, a delivery failure that arrives before the message has been
 written to the chat still shows as sent, as it did before this work.
 
+If the sender is stopped, or cannot reach the database twice, after a text has
+failed early, that failure and its STOP are not recorded. The hold stays open, and
+Twilio refuses the next text to that number, which records the STOP then.
+
 These apply with holds on or off:
 
-- A WhatsApp receipt can no longer replace a stronger one that was saved at the same
+- A WhatsApp failure can no longer replace "delivered" or "read" saved at the same
   moment. A failure that loses that way has no other effect: no fallback text, no
-  change to the notification log.
+  change to the notification log. When the failure is saved first, it stays, as
+  before, unless the message is a held reply. Then the database corrects it.
 - "That message is already saved" counts as recorded only when the saved row is this
   message in this chat.
 
