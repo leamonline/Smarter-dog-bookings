@@ -14,6 +14,8 @@ insert into public.humans (id, name, surname, phone, customer_user_id) values
   ('30200000-0000-4000-8000-000000000005','Synthetic','Five','07700 900615',null);
 insert into public.whatsapp_conversations (id, phone_e164, channel, human_id) values
   ('30200000-0000-4000-8000-000000000011','+447700900611','whatsapp','30200000-0000-4000-8000-000000000001'), ('30200000-0000-4000-8000-000000000012','+447700900611','sms','30200000-0000-4000-8000-000000000001'),
+  ('30200000-0000-4000-8000-000000000022','+447700900612','whatsapp','30200000-0000-4000-8000-000000000002'), ('30200000-0000-4000-8000-000000000032','+447700900612','sms','30200000-0000-4000-8000-000000000002'),
+  ('30200000-0000-4000-8000-000000000023','+447700900613','whatsapp','30200000-0000-4000-8000-000000000003'),
   ('30200000-0000-4000-8000-000000000013','+447700900614','whatsapp',null), ('30200000-0000-4000-8000-000000000014','+447700900614','sms',null);
 set local session_replication_role = origin;
 
@@ -85,19 +87,19 @@ select is((public.claim_staff_reply('app','typed','Hello',gen_random_uuid(),null
 
 select is((public.claim_staff_reply('whatsapp','draft','Hello',gen_random_uuid(),null,null,'30200000-0000-4000-8000-000000000011',null,null))->>'state', 'held', 'an automatic draft is held too');
 
-select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000102',null,'30200000-0000-4000-8000-000000000002',null,'30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'another customer is not held');
+select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000102',null,'30200000-0000-4000-8000-000000000002','30200000-0000-4000-8000-000000000022','30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'another customer is not held');
 
 select is((public.claim_staff_reply('whatsapp','typed','Yes, 9am is fine','30200000-0000-4000-8000-000000000101',null,null,'30200000-0000-4000-8000-000000000011','30200000-0000-4000-8000-000000000092',null))->>'state', 'handled', 'a repeat of the same request is not sent again');
 
 select is((public.claim_staff_reply('whatsapp','typed','Different words','30200000-0000-4000-8000-000000000101',null,null,'30200000-0000-4000-8000-000000000011','30200000-0000-4000-8000-000000000092',null))->>'state', 'request_mismatch', 'a used ID cannot carry other words');
 
-select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000101',null,'30200000-0000-4000-8000-000000000003',null,'30200000-0000-4000-8000-000000000092',null))->>'state', 'request_mismatch', 'a used ID cannot be sent to someone else');
+select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000101',null,'30200000-0000-4000-8000-000000000003','30200000-0000-4000-8000-000000000023','30200000-0000-4000-8000-000000000092',null))->>'state', 'request_mismatch', 'a used ID cannot be sent to someone else');
 
 select is((public.claim_staff_reply('whatsapp','typed','Hello',gen_random_uuid(),null,'30200000-0000-4000-8000-000000000001','30200000-0000-4000-8000-000000000013','30200000-0000-4000-8000-000000000092',null))->>'state', 'not_found', 'a thread that is not theirs is refused');
 
 select throws_ok($$select public.claim_staff_reply('whatsapp','typed','Hello',gen_random_uuid(),null,'30200000-0000-4000-8000-000000000001',null,'30200000-0000-4000-8000-000000000093',null)$$, '42501', 'not_staff', 'a non-staff account cannot be named as sender');
 
-select throws_ok($$select public.claim_staff_reply('whatsapp','typed','Hello',gen_random_uuid(),null,'30200000-0000-4000-8000-000000000003',null,null,null)$$, '22023', 'staff_required', 'a typed reply must name its sender');
+select throws_ok($$select public.claim_staff_reply('whatsapp','typed','Hello',gen_random_uuid(),null,'30200000-0000-4000-8000-000000000003','30200000-0000-4000-8000-000000000023',null,null)$$, '22023', 'staff_required', 'a typed reply must name its sender');
 
 
 -- ── Permission and result
@@ -134,13 +136,13 @@ select public.record_staff_reply_receipt('whatsapp','wamid.102','failed');
 
 select is((select delivery_state::text from smarter_dog_private.staff_reply_attempts where request_id='30200000-0000-4000-8000-000000000102'), 'delivered', 'a receipt out of order does not undo delivery');
 
-select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000103',null,'30200000-0000-4000-8000-000000000002',null,'30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'and the customer can be written to again');
+select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000103',null,'30200000-0000-4000-8000-000000000002','30200000-0000-4000-8000-000000000022','30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'and the customer can be written to again');
 
 select public.take_staff_reply_permission((select id from smarter_dog_private.staff_reply_attempts where request_id='30200000-0000-4000-8000-000000000103')); select public.settle_staff_reply((select id from smarter_dog_private.staff_reply_attempts where request_id='30200000-0000-4000-8000-000000000103'), 'refused');
 
 select is((select closed_as::text from smarter_dog_private.staff_reply_attempts where request_id='30200000-0000-4000-8000-000000000103'), 'not_sent', 'a clear refusal closes as not sent');
 
-select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000104',null,'30200000-0000-4000-8000-000000000002',null,'30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'a sender claims, then stalls');
+select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000104',null,'30200000-0000-4000-8000-000000000002','30200000-0000-4000-8000-000000000022','30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'a sender claims, then stalls');
 
 update smarter_dog_private.staff_reply_attempts set created_at = clock_timestamp() - interval '2 minutes' where request_id='30200000-0000-4000-8000-000000000104';
 
@@ -148,7 +150,7 @@ select ok(not public.take_staff_reply_permission((select id from smarter_dog_pri
 
 select is((select closed_as::text from smarter_dog_private.staff_reply_attempts where request_id='30200000-0000-4000-8000-000000000104'), 'not_sent', 'and nothing was sent');
 
-select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000105',null,'30200000-0000-4000-8000-000000000002',null,'30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'a sender claims, then gives up');
+select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000105',null,'30200000-0000-4000-8000-000000000002','30200000-0000-4000-8000-000000000022','30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'a sender claims, then gives up');
 
 select public.settle_staff_reply((select id from smarter_dog_private.staff_reply_attempts where request_id='30200000-0000-4000-8000-000000000105'), 'not_attempted');
 
@@ -197,7 +199,7 @@ select is((select closed_as::text from smarter_dog_private.staff_reply_attempts 
 
 select is((select actor_name from smarter_dog_private.staff_reply_events where attempt_id=(select id from smarter_dog_private.staff_reply_attempts where request_id='30200000-0000-4000-8000-000000000101') and kind='match_confirmed'), 'Sam Staff', 'with their name');
 
-select is((public.claim_staff_reply('sms','typed','Hello','30200000-0000-4000-8000-000000000106',null,'30200000-0000-4000-8000-000000000002',null,'30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'a text is claimed');
+select is((public.claim_staff_reply('sms','typed','Hello','30200000-0000-4000-8000-000000000106',null,'30200000-0000-4000-8000-000000000002','30200000-0000-4000-8000-000000000032','30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'a text is claimed');
 
 select public.take_staff_reply_permission((select id from smarter_dog_private.staff_reply_attempts where request_id='30200000-0000-4000-8000-000000000106'));
 
@@ -211,7 +213,7 @@ select is((select count(*) from smarter_dog_private.staff_reply_early_receipts),
 
 select is(public.record_staff_reply_receipt('sms','SM-reminder','delivered'), 'ignored', 'ordinary receipts are not copied when nothing is waiting');
 
-select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000107',null,'30200000-0000-4000-8000-000000000002',null,'30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'a reply whose receipt and answer disagree');
+select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000107',null,'30200000-0000-4000-8000-000000000002','30200000-0000-4000-8000-000000000022','30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'a reply whose receipt and answer disagree');
 
 select public.take_staff_reply_permission((select id from smarter_dog_private.staff_reply_attempts where request_id='30200000-0000-4000-8000-000000000107')); select public.record_staff_reply_receipt('whatsapp','wamid.107','sent', (select id from smarter_dog_private.staff_reply_attempts where request_id='30200000-0000-4000-8000-000000000107')::text); select public.settle_staff_reply((select id from smarter_dog_private.staff_reply_attempts where request_id='30200000-0000-4000-8000-000000000107'), 'refused');
 
@@ -230,7 +232,7 @@ select is((public.send_staff_app_reply('30200000-0000-4000-8000-000000000108', p
 
 reset role;
 
-select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000109',null,'30200000-0000-4000-8000-000000000002',null,'30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'a claimed reply');
+select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000109',null,'30200000-0000-4000-8000-000000000002','30200000-0000-4000-8000-000000000022','30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'a claimed reply');
 
 select pg_temp.act_as('30200000-0000-4000-8000-000000000094');
 
@@ -240,7 +242,7 @@ reset role;
 
 select ok(not public.take_staff_reply_permission((select id from smarter_dog_private.staff_reply_attempts where request_id='30200000-0000-4000-8000-000000000109')), 'the sender is then refused');
 
-select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000110',null,'30200000-0000-4000-8000-000000000002',null,'30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'a reply that gets permission first');
+select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000110',null,'30200000-0000-4000-8000-000000000002','30200000-0000-4000-8000-000000000022','30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'a reply that gets permission first');
 
 select public.take_staff_reply_permission((select id from smarter_dog_private.staff_reply_attempts where request_id='30200000-0000-4000-8000-000000000110'));
 
@@ -305,7 +307,7 @@ select is((select count(*) from public.salon_todos where human_id='30200000-0000
 
 update smarter_dog_private.staff_reply_attempts set permitted_at = clock_timestamp() - interval '11 minutes' where id = current_setting('t.a110')::uuid;
 
-select is((public.claim_staff_reply('whatsapp','typed','Hello',gen_random_uuid(),null,'30200000-0000-4000-8000-000000000002',null,'30200000-0000-4000-8000-000000000092',null))->>'state', 'held', 'time alone never releases a hold');
+select is((public.claim_staff_reply('whatsapp','typed','Hello',gen_random_uuid(),null,'30200000-0000-4000-8000-000000000002','30200000-0000-4000-8000-000000000022','30200000-0000-4000-8000-000000000092',null))->>'state', 'held', 'time alone never releases a hold');
 
 select pg_temp.act_as('30200000-0000-4000-8000-000000000091');
 
@@ -365,7 +367,7 @@ select is((select closed_as::text from smarter_dog_private.staff_reply_attempts 
 
 select is((select provider_id from smarter_dog_private.staff_reply_attempts where request_id='30200000-0000-4000-8000-000000000120'), (select id::text from public.app_messages where body='See you at ten'), 'the record points at the stored row');
 
-select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000121',null,'30200000-0000-4000-8000-000000000003',null,'30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'a held customer');
+select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000121',null,'30200000-0000-4000-8000-000000000003','30200000-0000-4000-8000-000000000023','30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'a held customer');
 
 select pg_temp.act_as('30200000-0000-4000-8000-000000000092');
 
@@ -395,9 +397,9 @@ select throws_ok($$select * from public.send_app_message('Old app', '30200000-00
 
 reset role;
 
-select is((public.claim_staff_reply('whatsapp','typed','Hello',gen_random_uuid(),null,'30200000-0000-4000-8000-000000000003',null,'30200000-0000-4000-8000-000000000092',null))->>'state', 'upgrade_required', 'so is an older website version');
+select is((public.claim_staff_reply('whatsapp','typed','Hello',gen_random_uuid(),null,'30200000-0000-4000-8000-000000000003','30200000-0000-4000-8000-000000000023','30200000-0000-4000-8000-000000000092',null))->>'state', 'upgrade_required', 'so is an older website version');
 
-select is((public.claim_staff_reply('whatsapp','draft','Hello','30200000-0000-4000-8000-000000000122',null,'30200000-0000-4000-8000-000000000003',null,null,null))->>'state', 'claimed', 'an automatic draft is not caught by the cut-off');
+select is((public.claim_staff_reply('whatsapp','draft','Hello','30200000-0000-4000-8000-000000000122',null,'30200000-0000-4000-8000-000000000003','30200000-0000-4000-8000-000000000023',null,null))->>'state', 'claimed', 'an automatic draft is not caught by the cut-off');
 
 select public.settle_staff_reply((select id from smarter_dog_private.staff_reply_attempts where request_id='30200000-0000-4000-8000-000000000122'), 'not_attempted');
 
@@ -455,7 +457,7 @@ select is((select count(*) from smarter_dog_private.staff_reply_attempts where h
 
 -- ── Clean-up
 
-select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000140',null,'30200000-0000-4000-8000-000000000003',null,'30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'an open hold');
+select is((public.claim_staff_reply('whatsapp','typed','Hello','30200000-0000-4000-8000-000000000140',null,'30200000-0000-4000-8000-000000000003','30200000-0000-4000-8000-000000000023','30200000-0000-4000-8000-000000000092',null))->>'state', 'claimed', 'an open hold');
 
 update smarter_dog_private.staff_reply_attempts set created_at = created_at - interval '200 days' where request_id='30200000-0000-4000-8000-000000000140';
 update smarter_dog_private.staff_reply_attempts set closed_at = clock_timestamp() - interval '91 days' where request_id='30200000-0000-4000-8000-000000000101';
