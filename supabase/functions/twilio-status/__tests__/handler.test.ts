@@ -187,3 +187,15 @@ Deno.test("a receipt the holds could not save answers 500, so Twilio sends it ag
   const res = await handleTwilioStatus(await post(UNDELIVERED), { client: r.client });
   assertEquals(res.status, 500);
 }));
+
+Deno.test("a failure that arrives while the sender is saving the text is not lost", withEnv(CONFIGURED, async () => {
+  const r = recorder(null, { onReceipt: () => r.db.whatsapp_messages.push({ ...MESSAGE }) });
+  await handleTwilioStatus(await post(UNDELIVERED), { client: r.client });
+  assertEquals(r.db.whatsapp_messages.map((m) => m.status), ["failed"]);
+}));
+
+Deno.test("when the holds cannot be updated the message still is", withEnv(CONFIGURED, async () => {
+  const r = recorder(MESSAGE, { faults: { record_staff_reply_receipt: "error" } });
+  const res = await handleTwilioStatus(await post(UNDELIVERED), { client: r.client });
+  assertEquals([res.status, r.db.whatsapp_messages[0].status], [500, "failed"]);
+}));

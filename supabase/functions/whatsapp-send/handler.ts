@@ -112,7 +112,7 @@ import {
 } from "../_shared/sendOutcome.ts";
 import { type IdentityDb, observeSendIdentity } from "../_shared/sendIdentity.ts";
 import { createLogger, type Logger, resolveRequestId } from "../_shared/log.ts";
-import { claimStaffReply, HOLD_CHECK_FAILED, type HoldDb, HOLDS_OFF, type ReplyHold } from "../_shared/staffReplyHold.ts";
+import { ALREADY_IN_CHAT, claimStaffReply, HOLD_CHECK_FAILED, type HoldDb, HOLDS_OFF, type ReplyHold } from "../_shared/staffReplyHold.ts";
 
 // One logger per request, so every line from this request (including those
 // written by helper functions that only receive `req`) shares one request id.
@@ -441,14 +441,15 @@ async function recordOutbound(
     status: "sent",
     sent_at: sentAt,
   });
-  if (error) console.error("recordOutbound failed:", error);
+  const recorded = !error || error.code === ALREADY_IN_CHAT;
+  if (!recorded) console.error("recordOutbound failed:", error);
 
   const { error: convError } = await supabase
     .from("whatsapp_conversations")
     .update({ last_outbound_at: sentAt })
     .eq("id", conversationId);
   if (convError) console.error("recordOutbound conversation update failed:", convError);
-  return { sentAt, recorded: !error, conversationUpdated: !convError };
+  return { sentAt, recorded, conversationUpdated: !convError };
 }
 
 /**
@@ -966,13 +967,14 @@ async function handleDraftMode(
   }
   const { hold } = claim;
 
+  const decidedAt = new Date().toISOString();
   const { data: claimed, error: claimErr } = await supabase
     .from("whatsapp_drafts")
     .update({
       state: body.edited_text ? "sent_after_edit" : "approved",
       edited_text: body.edited_text ?? null,
       decided_by: userId ?? null,
-      decided_at: new Date().toISOString(),
+      decided_at: decidedAt,
     })
     .eq("id", draft.id)
     .eq("state", "pending")
@@ -989,6 +991,7 @@ async function handleDraftMode(
     );
   }
 
+  // Only this approval is undone, never a newer one.
   const handBack = () =>
     supabase
       .from("whatsapp_drafts")
@@ -998,7 +1001,8 @@ async function handleDraftMode(
         decided_by: null,
         decided_at: null,
       })
-      .eq("id", draft.id);
+      .eq("id", draft.id)
+      .eq("decided_at", decidedAt);
   let sent: Awaited<ReturnType<typeof callMetaWithHold>>;
   try {
     sent = await callMetaWithHold(req, hold, conv.phone_e164, textToSend);
@@ -1006,9 +1010,10 @@ async function handleDraftMode(
     // Only a definite "not sent" hands the draft back for another approval.
     // After an unknown outcome the message may be out: the draft stays claimed
     // (approved / sent_after_edit) so nobody can approve it a second time and
-    // send the customer a duplicate.
+    // send the customer a duplicate. While holds are on the database does this
+    // itself, because a receipt may already have shown that the reply did go.
     if (canUndoAfter(err)) {
-      await handBack();
+      if (!hold.reference) await handBack();
     } else {
       console.error(`whatsapp-send draft mode: draft ${draft.id} left claimed: the send outcome is unknown`);
     }

@@ -67,7 +67,7 @@ async function run(scenario: Scenario) {
   } = scenario;
   const conversationsTable = conversations.map((r) => ({ ...r }));
   const messagesTable: Row[] = [];
-  const holds = fakeHolds(scenario.holds);
+  const holds = fakeHolds(scenario.holds, { messages: messagesTable });
   const twilioCalls: URLSearchParams[] = [];
 
   const oldFetch = globalThis.fetch;
@@ -122,6 +122,7 @@ async function run(scenario: Scenario) {
         if (messageInsertFails) return reply({ message: "insert failed" }, 500);
         const row = parsed as Row;
         if (!conversationsTable.some((c) => c.id === row.conversation_id)) return reply({ message: "fk violation", code: "23503" }, 409);
+        if (messagesTable.some((m) => m.meta_message_id === row.meta_message_id)) return reply({ message: "duplicate key", code: "23505" }, 409);
         messagesTable.push(row);
         return reply([{ id: "msg-1" }], 201);
       }
@@ -363,7 +364,32 @@ Deno.test("a new number whose thread cannot be created is not texted while holds
 
 Deno.test("a thread with no customer is held for the customer named in the request", async () => {
   const r = await run({ body: MANUAL, conversations: [SMS_CONV({ human_id: null })], holds: ON });
-  assertEquals([r.holds.attempts[0].humanId, r.holds.attempts[0].conversationId], ["h-1", null]);
+  assertEquals([r.holds.attempts[0].humanId, r.holds.attempts[0].conversationId], ["h-1", "conv-sms-1"]);
+});
+
+Deno.test("a first text to a known customer has a thread before it goes, so an unclear one can be found", async () => {
+  const body = { mode: "manual", to: "07700 900123", text: "Hi", human_id: "h-1" };
+  const first = await run({ body, conversations: [], twilio: "network", holds: ON });
+  assertEquals(first.conversationsTable.map((c) => [c.phone_e164, c.human_id]), [["+447700900123", "h-1"]]);
+  const [a] = first.holds.attempts;
+  assertEquals([a.humanId, a.conversationId, a.closedAs], ["h-1", first.conversationsTable[0].id, null]);
+  const fromThread = await run({
+    body: { ...body, human_id: undefined, conversation_id: a.conversationId }, conversations: first.conversationsTable,
+    holds: { on: true, attempts: first.holds.attempts },
+  });
+  assertEquals([fromThread.json.code, fromThread.twilioCalls.length], ["reply_held", 0]);
+});
+
+Deno.test("on a shared number the hold names the customer staff chose, not the thread's", async () => {
+  const body = { mode: "manual", to: "07700 900123", text: "Hi", human_id: "h-1" };
+  const r = await run({ body, conversations: [SMS_CONV({ human_id: "h-2" })], twilio: "network", holds: ON });
+  assertEquals([r.holds.attempts[0].humanId, r.holds.attempts[0].conversationId], ["h-1", "conv-sms-1"]);
+});
+
+Deno.test("the chat row the database wrote with the result is kept: one row, no warning, and a failure stays a failure", async () => {
+  const r = await run({ body: MANUAL, holds: { on: true, failedReceiptFirst: true } });
+  assertEquals([r.json.ok, r.json.recorded, r.json.warnings], [true, true, []]);
+  assertEquals(r.messagesTable.map((m) => [m.content, m.status]), [["See you at 9", "failed"]]);
 });
 
 Deno.test("Stop, or no answer from the database: no text is sent and the customer is not left held", async () => {

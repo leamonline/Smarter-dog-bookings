@@ -453,5 +453,9 @@ evidence.
   `claude/1694-staff-reply-holds-website`, stacked on the senders branch. The
   sending, reading and hold actions were run with signed-in staff and owner
   accounts against a local database. Not checked on staging or with VoiceOver.
+- **Independent review, 1 January 2027:** eight findings on the three draft pull
+  requests, all reproduced with failing tests and fixed on the branch each
+  belongs to. The database tests are in `303_staff_reply_hold_review.test.sql`,
+  and an eighth race was added.
 - **Next:** the iPhone app (step 6), with the switch off. Step 2, the SMS receipt
   proof, needs its own approval. Tracked on #1694.
