@@ -460,7 +460,9 @@ evidence.
   of the suspected deadlocks, which were reproduced with real connections, and one
   more case found while testing: two replies to one unlinked number. 36 database
   checks and four races cover them.
-- **Staging:** the [test plan](2027-01-02-staff-reply-holds-staging.md) is a draft
-  for the owner's approval. Nothing has been run.
+- **Staging:** the [test plan](2027-01-02-staff-reply-holds-staging.md) was rewritten
+  after the third review: isolation is shown with evidence before every part, each
+  part starts and ends with holds off, and nothing paused restarts by itself. It is a
+  draft for the owner's approval. Nothing has been run.
 - **Next:** the senders (step 4), with the switch off. Step 2, the SMS receipt proof, needs its own approval.
   Tracked on #1694.
