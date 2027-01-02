@@ -457,6 +457,12 @@ evidence.
   requests, all reproduced with failing tests and fixed on the branch each
   belongs to. The database tests are in `303_staff_reply_hold_review.test.sql`,
   and an eighth race was added.
+- **Second independent review, 2 January 2027:** eleven numbered findings, all
+  reproduced with failing tests and fixed on the branch each belongs to. Three were
+  blockers in the database: a late receipt during a second approval of a draft, a
+  receipt arriving while the result was being saved, and two replies under way for
+  customers who were then merged or linked. Three races were added. Differences
+  that apply with holds off are listed in each pull request.
 - **Staging:** the [test plan](2027-01-02-staff-reply-holds-staging.md) is a draft
   for the owner's approval. Nothing has been run.
 - **Next:** the iPhone app (step 6), with the switch off. Step 2, the SMS receipt

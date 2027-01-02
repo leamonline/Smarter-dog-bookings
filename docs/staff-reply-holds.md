@@ -26,7 +26,9 @@ Code: `supabase/migrations/20270101213000_staff_reply_holds.sql`. Tests:
    or as unknown. A reply that was not sent does not count.
 2. **Permission.** Immediately before calling WhatsApp or the SMS provider, the
    sender takes permission. It can be taken once. Staff can press Stop until
-   then. A sender that has been paused for a minute is refused.
+   then. A sender that has been paused for a minute is refused. So is one whose
+   customer has, through a link or a merge, become someone already waiting on
+   another reply, and one whose draft turns out to have gone already.
 3. **Result.** A clear yes or no closes the hold. Anything else leaves it open.
 
 A reply belongs to the customer staff chose and the thread it appears in. The
@@ -38,7 +40,12 @@ hold is found from either one. A WhatsApp or SMS claim with no thread is answere
 - **Sent:** the reply is written to the chat once, as sent, delivered or not
   delivered, whichever the receipts say. The sender's own write then finds it there.
 - **Not sent:** an approved draft goes back for review, or is superseded if the
-  customer has written since or the chat was closed.
+  customer has written since or the chat was closed. It is never offered again
+  while another attempt with the same draft went or may have gone.
+
+A result and a receipt for the same message take turns, so a delivery failure that
+arrives while the result is being saved is never lost. If a receipt says delivered
+after one said failed, delivered wins, in the hold and in the chat.
 
 ## What the senders do
 
@@ -50,10 +57,18 @@ acknowledgement, is a notice and is not held.
   holds are off, because the sender cannot know that they are off.
 - **The database decides what happens to a draft.** A held, stopped or refused
   one goes back for review. If a receipt says it went and the sender says it was
-  refused, it stays approved, so it cannot be sent twice.
+  refused, it stays approved, so it cannot be sent twice, and staff are told the
+  outcome is unknown. While holds are on the database also clears the older drafts
+  a reply answers, so one that arrives while the reply is going stays.
 - **A text names the customer staff chose and its thread**, also on a number that
   two customers share. A first text creates its thread before sending, so there
   is somewhere to show the hold. This happens only while holds are on.
+- **A text whose number is not its conversation's is refused** while holds are on,
+  because the hold would protect the wrong customer. While they are off it still
+  goes, with a warning.
+- **`closed: true` in an answer** means that the request ID is finished with. A
+  "not sent" without it is about that request only, and an earlier one with the
+  same ID may have gone.
 - **An SMS receipt is saved to the hold before the chat**, so a failure that
   arrives while the sender is still working is not lost.
 - **WhatsApp receipts** carry our reference, so they match even when Meta's
@@ -84,18 +99,24 @@ it, every typed reply and AI draft is refused.
   number together. If its answer is lost, staff are taken to the thread that holds it.
 - **After a reply**, the thread and its token are read again before the buttons
   unlock. Otherwise a second message sent straight after would be refused.
-- **Pressing Send again** on the same words after a lost answer uses the same ID
-  for ten minutes, so it asks about the first reply and does not send another.
-  The ID is dropped only when the answer is a clear "not sent". It is kept in the
-  page only and is lost on a refresh. The hold is not.
+- **Pressing Send again** on the same words after a lost answer uses the same ID,
+  however long staff wait, so it asks about the first reply and does not send
+  another. The ID is dropped only when the server says it is finished with. If the
+  first reply did go, staff are told so, and writing the same words again then
+  sends a new message. The ID is kept in the page only and is lost on a refresh.
+  The hold is not.
 - **If the conversation changed**, it reloads and the unsent words stay.
 - **A reply that went with a warning** is a success: the box clears, and a second
-  message says what to check and not to send it again.
+  message says what to check and not to send it again. That covers a reply that may
+  not show in the chat, is still held, went to a different number, or left older
+  suggested replies waiting. A late "last reply" time and a shared number are not
+  mentioned, as neither needs anything doing.
 - **"Replies to check"** above the chat list shows every open hold with its card,
   including one on a customer with no chat in the list. It appears only while
-  there is one, and looks for new ones every minute.
+  there is one, or when it could not look, and it looks again every minute.
 - **Changing customer while something is saving** never reloads or clears the
-  customer now on screen.
+  customer now on screen. Staff cannot pick someone else in the New message window
+  while a message is going, and a late answer names the number it was for.
 - **The card** sits above the reply box. It shows the words, channel, sender and
   time, then three separate facts: our system, the provider and delivery. It also
   lists other messages sent since, such as a reminder. Staff see only the actions
@@ -128,7 +149,8 @@ The owner can accept the risk only when ten minutes have passed since
 permission, no receipt has been matched, and a reason is given. The outcome
 stays recorded as unknown. Evidence that arrives later is added to the history
 and raises a staff to-do. It never changes the record. The same happens when a
-receipt shows that a reply recorded as not sent did go.
+receipt shows that a reply recorded as not sent was accepted after all, including
+one that then failed to arrive.
 
 Asking the owner makes one to-do per reply, also for a number with no customer.
 It moves to the customer when the number is linked or two customers are merged.
@@ -160,6 +182,8 @@ The plan did not spell these out. The owner reviewed and accepted all of them on
   written since" check and the seven-day cut-off. A hold still blocks it.
 - **Two customers who share a phone number are held separately**, as the plan
   holds by customer. A thread with that number and no customer counts for both.
+- **Two replies can be under way for one customer only after a link or a merge.**
+  The first to ask for permission goes and the other is refused.
 - **Staff names stay** in the history until its 90 days are up, including after a
   customer is deleted.
 
