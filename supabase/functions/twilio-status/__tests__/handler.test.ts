@@ -173,7 +173,7 @@ Deno.test("a signed receipt is passed to the staff reply holds by provider id, e
   const r = recorder(null);
   const res = await handleTwilioStatus(await post(UNDELIVERED), { client: r.client });
   assertEquals(res.status, 200);
-  assertEquals(r.receipts, [{ channel: "sms", providerId: "SM123", status: "undelivered", reference: null }]);
+  assertEquals(r.receipts, [{ channel: "sms", providerId: "SM123", status: "undelivered", reference: null, errorCode: "30003" }]);
 }));
 
 Deno.test("an unsigned receipt never reaches the staff reply holds", withEnv(CONFIGURED, async () => {

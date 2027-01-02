@@ -3,6 +3,8 @@
 // rules are tested in PostgreSQL (supabase/tests/302_staff_reply_holds.test.sql);
 // this copies only what a sender can observe. Nothing deployed imports it.
 
+import { phoneMatchKey } from "../optOut.ts";
+
 export interface FakeAttempt {
   id: string;
   requestId: string | null;
@@ -14,8 +16,9 @@ export interface FakeAttempt {
   staffUserId: string | null;
   draftId: string | null;
   sender: "claimed" | "permitted" | "finished" | "stopped";
-  closedAs: "sent" | "not_sent" | null;
+  closedAs: "sent" | "not_sent" | "risk_accepted" | "customer_deleted" | null;
   providerId: string | null;
+  permitted?: boolean;
 }
 
 export interface HoldOptions {
@@ -32,6 +35,10 @@ export interface HoldOptions {
   failedReceiptFirst?: boolean;
   /** A receipt says the reply went, so the database will not believe a refusal. */
   receiptSaysSent?: boolean;
+  /** The hold ends this way while the sender is still waiting for the provider. */
+  endedMeanwhile?: "sent" | "risk_accepted" | "customer_deleted";
+  /** A text failure, with its code, that came before the text was known. */
+  earlyFailure?: string;
   /** An earlier approval of the same draft turns out to have gone: permission is refused and the draft stays used. */
   draftAlreadyWent?: boolean;
   /** Runs when a receipt is saved, to model a sender finishing at that moment. */
@@ -46,6 +53,8 @@ type Row = Record<string, unknown>;
 export interface HoldTables {
   messages?: Row[];
   drafts?: Row[];
+  humans?: Row[];
+  conversations?: Row[];
 }
 
 const PREFIX = "/rest/v1/rpc/";
@@ -67,10 +76,20 @@ export function fakeHolds(options: HoldOptions = {}, tables: HoldTables = {}) {
       }
       return;
     }
-    if (options.draftAlreadyWent) return;
-    const draft = tables.drafts?.find((d) => d.id === a.draftId && d.state !== "pending");
-    if (draft) Object.assign(draft, { state: "pending", edited_text: null, decided_by: null, decided_at: null });
+    const draft = tables.drafts?.find((d) => d.id === a.draftId);
+    // A receipt for the earlier approval has put it back to used.
+    if (draft && options.draftAlreadyWent) draft.state = "approved";
+    else if (draft && a.permitted) Object.assign(draft, { state: "pending", edited_text: null, decided_by: null, decided_at: null });
     options.onNotSent?.(draft);
+  };
+
+  const same = (x: unknown, y: unknown) => phoneMatchKey(String(x ?? "")) === phoneMatchKey(String(y ?? ""));
+  /** What the claim checks when a test gives the tables: the thread, its channel and the number. */
+  const wrongTarget = (a: Record<string, unknown>): string | null => {
+    const thread = tables.conversations?.find((c) => c.id === a.p_conversation_id);
+    if (tables.conversations && a.p_conversation_id && thread?.channel !== a.p_channel) return "not_found";
+    const owner = a.p_conversation_id ? thread : tables.humans?.find((h) => h.id === a.p_human_id);
+    return owner && !same(owner.phone_e164 ?? owner.phone, a.p_phone) ? "number_mismatch" : null;
   };
 
   const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
@@ -85,6 +104,8 @@ export function fakeHolds(options: HoldOptions = {}, tables: HoldTables = {}) {
         ((x.conversationId !== null && x.conversationId === a.p_conversation_id) ||
           (x.humanId !== null && x.humanId === a.p_human_id))
       );
+      const wrong = wrongTarget(a);
+      if (wrong) return { state: wrong };
       if (open) return { state: "held", ...result(open) };
       if (a.p_channel !== "app" && !a.p_conversation_id) return { state: "thread_required" };
       const text = (v: unknown) => (typeof v === "string" ? v : null);
@@ -112,26 +133,38 @@ export function fakeHolds(options: HoldOptions = {}, tables: HoldTables = {}) {
         end(it, "not_sent");
       }
       if (it?.sender !== "claimed") return false;
+      const draft = tables.drafts?.find((d) => d.id === it.draftId);
+      if (draft && draft.state !== "pending") {
+        it.sender = "stopped";
+        it.closedAs = "not_sent";
+        return false;
+      }
+      if (draft) {
+        const edited = draft.proposed_text !== it.body;
+        Object.assign(draft, { state: edited ? "sent_after_edit" : "approved", edited_text: edited ? it.body : null, decided_by: it.staffUserId });
+      }
       it.sender = "permitted";
+      it.permitted = true;
+      if (options.endedMeanwhile) it.closedAs = options.endedMeanwhile;
       return true;
     },
     settle_staff_reply(a) {
       const it = attempts.find((x) => x.id === a.p_attempt_id);
       if (!it) return { state: "not_found" };
-      const taken = a.p_outcome === "draft_taken";
-      const giveUp = taken || a.p_outcome === "not_attempted";
+      const giveUp = a.p_outcome === "not_attempted";
       if (it.sender !== (giveUp ? "claimed" : "permitted")) return { state: "ignored", ...result(it) };
-      if (taken) it.draftId = null;
       it.sender = giveUp ? "stopped" : "finished";
+      if (it.closedAs !== null) return { state: "recorded", ...result(it) };
       if (giveUp || (a.p_outcome === "refused" && !options.receiptSaysSent)) end(it, "not_sent");
       if (a.p_outcome === "accepted") {
         it.providerId = String(a.p_provider_id);
         end(it, "sent");
       }
-      return { state: "recorded", ...result(it) };
+      const early = a.p_outcome === "accepted" && options.earlyFailure;
+      return { state: "recorded", ...result(it), ...(early ? { early: { status: "failed", error_code: early } } : {}) };
     },
     record_staff_reply_receipt(a) {
-      receipts.push({ channel: a.p_channel, providerId: a.p_provider_id, status: a.p_status, reference: a.p_reference });
+      receipts.push({ channel: a.p_channel, providerId: a.p_provider_id, status: a.p_status, reference: a.p_reference, ...(a.p_error_code ? { errorCode: a.p_error_code } : {}) });
       options.onReceipt?.();
       return "ignored";
     },

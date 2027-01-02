@@ -89,7 +89,7 @@ export async function handleTwilioStatus(req: Request, deps: TwilioStatusDeps = 
     // Staff reply holds (#1694) first: a sender that is still saving this text
     // then either finds this receipt, or has already written the message that the
     // next step updates.
-    const held = await recordReplyReceipt(client as HoldDb, { channel: "sms", providerId: sid, status });
+    const held = await recordReplyReceipt(client as HoldDb, { channel: "sms", providerId: sid, status, errorCode: params.ErrorCode });
     const result = await applySmsStatus(client, {
       sid,
       status,

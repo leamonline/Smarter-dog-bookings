@@ -66,19 +66,28 @@ stated.
 |---|---|---|
 | `reply_held` | 409 | An earlier reply to this customer is still unclear. |
 | `conversation_changed` | 409 | The customer wrote, or someone replied, since staff loaded the screen. |
-| `reply_stopped` | 409 | Staff pressed Stop, or the sender was too slow. |
+| `reply_stopped` | 409 | Staff pressed Stop, the sender was too slow, someone else decided the draft, or another reply to the same person went first. |
 | `app_out_of_date` | 409 | The request has no request ID or token, more than seven days after switch-on. |
 | `request_mismatch` | 409 | The request ID belongs to a different reply. |
 | `reply_already_handled` | 200 or 409 | A repeated request ID. `ok: true` if the first one was sent; otherwise `not_sent` or `unknown`. Never sent again. |
-| `number_mismatch` | 409 | The text's number is not its conversation's. Only while holds are on. |
+| `number_mismatch` | 409 | The number is not the conversation's, or for a first text the customer's. Nothing is recorded. Only while holds are on. |
 | `bad_request_id` | 400 | The request ID is not a UUID, or the token is not text. |
 | `customer_not_found` | 404 | No such customer or conversation. |
 | `reply_hold_check_failed` | 503 | The database could not be asked. |
 
 An answer may also carry `closed: true`: the request ID is finished with, so a new
 send needs a new one. Without it a client keeps the ID, because `not_sent` can be
-about this request only. If Meta or Twilio refuses a reply that a receipt says went,
-the answer is `delivery_outcome_unknown`, not `provider_rejected`.
+about this request only.
+
+**The answer follows the database, not only the provider.** When Meta or Twilio does
+not accept a reply:
+
+| How the hold stands | Answer |
+|---|---|
+| Ended as not sent | The refusal, `not_sent`, with `closed: true`. |
+| Still open, or the database did not answer | `delivery_outcome_unknown`, without `closed`. |
+| Ended as sent, because staff confirmed a receipt meanwhile | `reply_already_handled`, `ok: true`. |
+| Ended by the owner, or the customer was deleted | `reply_already_handled`, `unknown`, with `closed: true`. |
 
 The opt-out gates keep their own statuses and `reason`s (409, 503
 `opt_out_check_failed`); the 503 now also says `outcome: "not_sent"`.
@@ -91,6 +100,7 @@ The opt-out gates keep their own statuses and `reason`s (409, 503
 | `conversation_not_updated` | The row was written; the conversation's `last_outbound_at` did not move. |
 | `conversation_unavailable` | No conversation to record on (the send had none and one could not be created). |
 | `draft_supersede_failed` | A staff reply went, but older AI drafts could not be superseded. |
+| `delivery_not_recorded` | A text was reported as not delivered before it was in the chat, and that could not be added. If the customer had replied STOP, that may not be recorded either. |
 | `hold_not_released` | The reply went, but its hold could not be closed, so the customer may still show as held. |
 | `conversation_not_completed` | A booking confirmation went, but the conversation could not be closed. |
 | identity codes | See below. |
@@ -105,7 +115,8 @@ destination number, the customer, and the conversation. Disagreements come back
 as warnings and are logged (ids and codes only, never a number or a name).
 **Nothing is refused**, so this adds no new way for a message to fail. The one
 exception is separate: while [staff reply holds](staff-reply-holds.md) are on, a
-typed text whose number is not its conversation's is refused (`number_mismatch`).
+reply whose number is not its conversation's or customer's is refused
+(`number_mismatch`).
 
 | Code | A send where… |
 |---|---|

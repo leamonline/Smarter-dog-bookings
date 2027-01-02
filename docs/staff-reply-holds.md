@@ -68,19 +68,24 @@ acknowledgement, is a notice and is not held.
 - **The database decides what happens to a draft.** A held, stopped or refused
   one goes back for review. If a receipt says it went and the sender says it was
   refused, it stays approved, so it cannot be sent twice, and staff are told the
-  outcome is unknown. While holds are on the database also clears the older drafts
+  outcome is unknown. With a hold, the sender never changes the draft itself. While holds are on the database also clears the older drafts
   a reply answers, so one that arrives while the reply is going stays.
 - **A text names the customer staff chose and its thread**, also on a number that
   two customers share. A first text creates its thread before sending, so there
   is somewhere to show the hold. This happens only while holds are on.
-- **A text whose number is not its conversation's is refused** while holds are on,
-  because the hold would protect the wrong customer. While they are off it still
-  goes, with a warning.
+- **A reply whose number is not its conversation's, or for a first text the
+  customer's, is refused** while holds are on, because the hold would protect the
+  wrong customer. No thread is made and nothing is recorded. While they are off it
+  still goes, with a warning. If the customer's saved number is out of date, staff
+  correct it first.
+- **Staff are told what the database says happened**, not only what the provider
+  said. See [send outcomes](send-outcomes.md#staff-reply-holds).
 - **`closed: true` in an answer** means that the request ID is finished with. A
   "not sent" without it is about that request only, and an earlier one with the
   same ID may have gone.
 - **An SMS receipt is saved to the hold before the chat**, so a failure that
-  arrives while the sender is still working is not lost.
+  arrives while the sender is still working is not lost. The sender then records
+  its reason, and the STOP if that is what it was.
 - **WhatsApp receipts** carry our reference, so they match even when Meta's
   answer was lost. **SMS receipts match by Twilio's message ID only.** A text
   whose answer was lost has no ID, so it needs the owner exit.
@@ -94,6 +99,14 @@ Clients may send `request_id` (a UUID, one per reply) and `freshness_token`
 
 With holds off, a delivery failure that arrives before the message has been
 written to the chat still shows as sent, as it did before this work.
+
+These apply with holds on or off:
+
+- A WhatsApp receipt can no longer replace a stronger one that was saved at the same
+  moment. A failure that loses that way has no other effect: no fallback text, no
+  change to the notification log.
+- "That message is already saved" counts as recorded only when the saved row is this
+  message in this chat.
 
 **Release order:** apply the migration before deploying these senders. Without
 it, every typed reply and AI draft is refused.
