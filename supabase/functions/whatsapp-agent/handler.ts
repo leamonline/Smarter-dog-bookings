@@ -92,6 +92,7 @@ import { isOptOutRequest, phoneMatchKey, phoneMatchPattern } from "../_shared/op
 import { isPositiveConfirm } from "../_shared/agentHelpers.ts";
 import {
   notificationLogPatchForStatus,
+  replaceableWhatsAppStatuses,
   shouldAdvanceWhatsAppStatus,
 } from "../_shared/deliveryStatus.ts";
 import { type HoldDb, recordReplyReceipt } from "../_shared/staffReplyHold.ts";
@@ -2596,58 +2597,8 @@ async function sendCollectionFallbackSms(
   }
 }
 
-async function handleStatus(supabase: SupabaseClient, status: MetaStatus) {
-  if (!status.id || !status.status) return;
-
-  // Staff reply holds (#1694). First, because the steps below stop early for a
-  // receipt that arrives out of order. Losing one leaves the hold in place.
-  if (status.biz_opaque_callback_data) {
-    await recordReplyReceipt(supabase as unknown as HoldDb, {
-      channel: "whatsapp",
-      providerId: status.id,
-      status: status.status,
-      reference: status.biz_opaque_callback_data,
-    });
-  }
-
-  const { data: currentRow } = await supabase
-    .from("whatsapp_messages")
-    .select("status,delivered_at,read_at")
-    .eq("meta_message_id", status.id)
-    .eq("direction", "outbound")
-    .maybeSingle();
-
-  if (status.status === "failed" && status.errors?.some((error) => Number(error.code) === 131026) &&
-      currentRow?.status !== "delivered" && currentRow?.status !== "read" &&
-      !currentRow?.delivered_at && !currentRow?.read_at &&
-      Deno.env.get("STAFF_RESCHEDULE_NOTIFICATION_ROUTE") === "whatsapp_sms") {
-    const { error } = await supabase.rpc("staff_reschedule_delivery", {
-      p_operation_id: null, p_action: "whatsapp_undelivered", p_input: { providerId: status.id },
-    });
-    if (error) console.error("Could not record definitive staff reschedule non-delivery", error.code);
-  }
-
-  // Emergency Rebooking invitations. Both actions only touch a notification
-  // whose recorded WhatsApp id is this one, so any other message is a no-op.
-  // Any failure (whatever Meta's code) with no earlier delivery moves the
-  // invitation to SMS when the customer can be texted; the recovery job sends
-  // it. See emergencyStatusAction.
-  if (Deno.env.get("EMERGENCY_REBOOKING_ENABLED") === "1") {
-    const action = emergencyStatusAction(status.status, currentRow);
-    if (action) {
-      const { error } = await supabase.rpc("emergency_rebooking_delivery", {
-        p_closure_id: null,
-        p_action: action,
-        p_input: { providerId: status.id },
-      });
-      if (error) console.error("Could not record emergency invitation delivery status", error.code);
-    }
-  }
-
-  if (!shouldAdvanceWhatsAppStatus(currentRow?.status as string | null | undefined, status.status)) {
-    return;
-  }
-
+/** Write a receipt to the chat row, unless the row has a stronger one by then. */
+async function saveStatus(supabase: SupabaseClient, status: MetaStatus & { id: string; status: string }) {
   const patch: Record<string, unknown> = { status: status.status };
   if (status.status === "delivered" && status.timestamp) {
     patch.delivered_at = new Date(Number(status.timestamp) * 1000).toISOString();
@@ -2677,9 +2628,71 @@ async function handleStatus(supabase: SupabaseClient, status: MetaStatus) {
     .from("whatsapp_messages")
     .update(patch)
     .eq("meta_message_id", status.id)
-    .eq("direction", "outbound");
+    .eq("direction", "outbound")
+    .in("status", replaceableWhatsAppStatuses(status.status));
 
   if (error) console.error("handleStatus update failed:", error);
+}
+
+async function handleStatus(supabase: SupabaseClient, received: MetaStatus) {
+  if (!received.id || !received.status) return;
+  const status = { ...received, id: received.id, status: received.status };
+
+  // Staff reply holds (#1694). First, because the steps below stop early for a
+  // receipt that arrives out of order. Losing one leaves the hold in place.
+  if (status.biz_opaque_callback_data) {
+    await recordReplyReceipt(supabase as unknown as HoldDb, {
+      channel: "whatsapp",
+      providerId: status.id,
+      status: status.status,
+      reference: status.biz_opaque_callback_data,
+    });
+  }
+
+  const readRow = async () =>
+    (await supabase
+      .from("whatsapp_messages")
+      .select("status,delivered_at,read_at")
+      .eq("meta_message_id", status.id)
+      .eq("direction", "outbound")
+      .maybeSingle()).data;
+  let currentRow = await readRow();
+  const advances = shouldAdvanceWhatsAppStatus(currentRow?.status as string | null | undefined, status.status);
+  if (advances) {
+    await saveStatus(supabase, status);
+    // Another receipt may have been saved since the read above. What follows a
+    // failure (a text, a to-do, the log) goes by what was stored in the end.
+    if (status.status === "failed") currentRow = await readRow();
+  }
+
+  if (status.status === "failed" && status.errors?.some((error) => Number(error.code) === 131026) &&
+      currentRow?.status !== "delivered" && currentRow?.status !== "read" &&
+      !currentRow?.delivered_at && !currentRow?.read_at &&
+      Deno.env.get("STAFF_RESCHEDULE_NOTIFICATION_ROUTE") === "whatsapp_sms") {
+    const { error } = await supabase.rpc("staff_reschedule_delivery", {
+      p_operation_id: null, p_action: "whatsapp_undelivered", p_input: { providerId: status.id },
+    });
+    if (error) console.error("Could not record definitive staff reschedule non-delivery", error.code);
+  }
+
+  // Emergency Rebooking invitations. Both actions only touch a notification
+  // whose recorded WhatsApp id is this one, so any other message is a no-op.
+  // Any failure (whatever Meta's code) with no earlier delivery moves the
+  // invitation to SMS when the customer can be texted; the recovery job sends
+  // it. See emergencyStatusAction.
+  if (Deno.env.get("EMERGENCY_REBOOKING_ENABLED") === "1") {
+    const action = emergencyStatusAction(status.status, currentRow);
+    if (action) {
+      const { error } = await supabase.rpc("emergency_rebooking_delivery", {
+        p_closure_id: null,
+        p_action: action,
+        p_input: { providerId: status.id },
+      });
+      if (error) console.error("Could not record emergency invitation delivery status", error.code);
+    }
+  }
+
+  if (!advances || currentRow?.status === "delivered" || currentRow?.status === "read") return;
 
   // Tell the notification log too. It recorded 'sent' when Meta accepted the
   // message; without this a later "undeliverable" never reaches the staff

@@ -6,10 +6,13 @@
 //   claimStaffReply  before changing anything or calling the provider
 //   hold.permit()    immediately before the one provider call
 //   hold.settle()    with what the provider said
-//   hold.release()   instead, if it gives up before asking for permission
+//
+// Permission also uses an AI draft, so a sender never changes one itself.
 //
 // If the database cannot answer, nothing is sent. While holds are switched off
 // the claim says so, and every later step does nothing.
+
+import { UNKNOWN_OUTCOME_TEXT } from "./sendOutcome.ts";
 
 /** The one method of a supabase-js client this file needs. */
 export interface HoldDb {
@@ -22,6 +25,8 @@ export interface ReplyClaim {
   body: string;
   conversationId?: string | null;
   humanId?: string | null;
+  /** The number the provider will be given. The database refuses one that is not theirs. */
+  phone: string;
   /** From the verified sign-in, never the request. Missing for an automatic draft. */
   staffUserId?: string;
   draftId?: string;
@@ -34,13 +39,33 @@ export interface Refusal {
   body: Record<string, unknown>;
 }
 
+/** The one query `alreadyInChat` makes. */
+export interface ChatDb {
+  from(table: string): {
+    select(columns: string): {
+      eq(column: string, value: string): { eq(column: string, value: string): { eq(column: string, value: string): { maybeSingle(): PromiseLike<{ data: unknown }> } } };
+    };
+  };
+}
+
 /**
- * PostgreSQL's "that row already exists". When a hold ends as sent, the database
- * writes the reply into the chat itself, with what the receipts say so far. The
- * sender still writes its own row, for when holds are off or the result could
- * not be saved, and being told it is already there is a success.
+ * When a hold ends as sent, the database writes the reply into the chat itself, with
+ * what the receipts say so far. The sender still writes its own row, for when holds
+ * are off or the result could not be saved. PostgreSQL then says the row exists
+ * (23505), which is a success only if it is this message in this chat.
  */
-export const ALREADY_IN_CHAT = "23505";
+export async function alreadyInChat(
+  db: ChatDb,
+  error: { code?: string } | null,
+  conversationId: string,
+  providerId: string | null,
+): Promise<boolean> {
+  if (error?.code !== "23505" || !providerId) return false;
+  const { data } = await db.from("whatsapp_messages").select("id")
+    .eq("direction", "outbound").eq("meta_message_id", providerId).eq("conversation_id", conversationId)
+    .maybeSingle();
+  return Boolean(data);
+}
 
 export interface ReplyHold {
   /** Our reference, for the provider to return on receipts. Null while holds are off. */
@@ -48,16 +73,20 @@ export interface ReplyHold {
   /** Null means go ahead. Anything else is the answer to give: nothing was sent. */
   permit(): Promise<Refusal | null>;
   settle(outcome: "accepted" | "refused" | "unknown", providerId?: string | null): Promise<Settled>;
-  /** "draft_taken": someone else decided the draft first, and that is not ours to undo. */
-  release(why?: "draft_taken"): Promise<void>;
 }
 
-/**
- * "open": the customer is still held. Always so for "unknown", and for "refused"
- * when a receipt says the message went, so never call that one "not sent".
- * "lost": the database did not answer.
- */
-export type Settled = "closed" | "open" | "lost";
+export interface Settled {
+  /** This attempt's hold has ended, so its request ID is finished with. */
+  closed: boolean;
+  /**
+   * The answer to give in place of "refused" or "unknown". Receipts and staff can
+   * know more than this sender does, so a refusal is only "not sent" when the
+   * database agrees. Null: the provider's own answer stands.
+   */
+  instead: Refusal | null;
+  /** A failure that came before anyone knew which text it was about. */
+  early: { status: string; errorCode: string | null } | null;
+}
 
 export type ClaimResult =
   | { ok: true; hold: ReplyHold }
@@ -103,6 +132,14 @@ function alreadyHandled(answer: Record<string, unknown>): Refusal {
   return answer.open === false ? ended(unclear) : unclear;
 }
 
+const UNCLEAR = refuse("delivery_outcome_unknown", UNKNOWN_OUTCOME_TEXT, "unknown", 502);
+
+/** What to say when the provider did not accept the reply. */
+function insteadOf(outcome: "refused" | "unknown", answer: Record<string, unknown> | null): Refusal | null {
+  if (!answer || answer.open !== false) return UNCLEAR;
+  return outcome === "refused" && answer.closed_as === "not_sent" ? null : alreadyHandled(answer);
+}
+
 function refusalFor(answer: Record<string, unknown>): Refusal {
   switch (answer.state) {
     case "held":
@@ -118,6 +155,8 @@ function refusalFor(answer: Record<string, unknown>): Refusal {
       return alreadyHandled(answer);
     case "request_mismatch":
       return refuse("request_mismatch", "This reply doesn't match the one first sent with its ID, so nothing was sent. Send it again as a new message.");
+    case "number_mismatch":
+      return refuse("number_mismatch", "This number doesn't match the customer or conversation, so nothing was sent. Reload the page, then send it again.");
     case "not_found":
       return refuse("customer_not_found", "We couldn't find this customer or conversation, so nothing was sent. Reload the page.", "not_sent", 404);
     default:
@@ -153,20 +192,21 @@ function openHold(db: HoldDb, attemptId: string): ReplyHold {
   };
   return {
     reference: attemptId,
-    async release(why) {
-      await report(why ?? "not_attempted");
-    },
     async settle(outcome, providerId) {
       const answer = await report(outcome, providerId);
-      if (!answer) return "lost";
-      return answer.open === false ? "closed" : "open";
+      const early = answer?.early as { status: string; error_code: string | null } | undefined;
+      return {
+        closed: answer?.open === false,
+        instead: outcome === "accepted" ? null : insteadOf(outcome, answer),
+        early: early ? { status: early.status, errorCode: early.error_code } : null,
+      };
     },
     async permit() {
       // Never repeated: a lost answer may have been a yes.
       const { data } = await ask(db, "take_staff_reply_permission", { p_attempt_id: attemptId });
       if (data === true) return null;
       if (data === false) {
-        return ended(refuse("reply_stopped", "This reply was stopped before it went, so nothing was sent."));
+        return ended(refuse("reply_stopped", "This reply was stopped before it went, or another reply got there first, so nothing was sent."));
       }
       // No usable answer, so the provider is never called. If permission had in
       // fact been given, "not attempted" is ignored, and this sender is the only
@@ -182,8 +222,7 @@ function openHold(db: HoldDb, attemptId: string): ReplyHold {
 export const HOLDS_OFF: ReplyHold = {
   reference: null,
   permit: () => Promise.resolve(null),
-  settle: () => Promise.resolve("closed"),
-  release: () => Promise.resolve(),
+  settle: () => Promise.resolve({ closed: true, instead: null, early: null }),
 };
 
 export async function claimStaffReply(db: HoldDb, claim: ReplyClaim): Promise<ClaimResult> {
@@ -203,6 +242,7 @@ export async function claimStaffReply(db: HoldDb, claim: ReplyClaim): Promise<Cl
     p_conversation_id: claim.conversationId ?? null,
     p_staff_user_id: claim.staffUserId ?? null,
     p_draft_id: claim.draftId ?? null,
+    p_phone: claim.phone,
   });
   const answer = (data ?? {}) as Record<string, unknown>;
   const namesNobody = !data && code === "22023" && !claim.humanId && !claim.conversationId;
@@ -214,25 +254,20 @@ export async function claimStaffReply(db: HoldDb, claim: ReplyClaim): Promise<Cl
   return { ok: false, refusal: refusalFor(answer) };
 }
 
-/** The text's number is not its conversation's, so the hold would protect somebody else. */
-export const NUMBER_MISMATCH = ended(refuse(
-  "number_mismatch",
-  "This number doesn't match the conversation, so nothing was sent. Reload the page, then send it again.",
-));
-
 /**
  * Pass a receipt to the hold records. Only call this with a receipt whose
  * signature has been checked. False means it could not be saved.
  */
 export async function recordReplyReceipt(
   db: HoldDb,
-  receipt: { channel: "whatsapp" | "sms"; providerId: string; status: string; reference?: string | null },
+  receipt: { channel: "whatsapp" | "sms"; providerId: string; status: string; reference?: string | null; errorCode?: string | null },
 ): Promise<boolean> {
   const { data } = await ask(db, "record_staff_reply_receipt", {
     p_channel: receipt.channel,
     p_provider_id: receipt.providerId,
     p_status: receipt.status,
     p_reference: receipt.reference ?? null,
+    ...(receipt.errorCode ? { p_error_code: receipt.errorCode } : {}),
   });
   return typeof data === "string";
 }

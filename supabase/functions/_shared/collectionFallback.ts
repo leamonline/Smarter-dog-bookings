@@ -128,7 +128,8 @@ export async function chaseFailedCollectionNotice(
       .update({ status: "failed", error_message: errorMessage })
       .eq("meta_message_id", metaMessageId)
       .eq("direction", "outbound")
-      .neq("status", "failed")
+      // Not one already failed, nor one a receipt has shown to have arrived.
+      .not("status", "in", "(failed,delivered,read)")
       .select("id, content, sent_at, conversation_id");
     if (claimErr) {
       log(`collection fallback: claim failed for ${metaMessageId}: ${claimErr.message}`);

@@ -92,3 +92,11 @@ export function shouldAdvanceWhatsAppStatus(
   if (currentRank === undefined || incomingRank === undefined) return false;
   return incomingRank > currentRank;
 }
+
+/**
+ * The stored statuses an incoming one may replace, for the update itself. Two
+ * receipts can both have read 'sent', so the rule has to hold in the write too.
+ */
+export function replaceableWhatsAppStatuses(incoming: string): string[] {
+  return ["sent", "delivered", "read"].filter((current) => shouldAdvanceWhatsAppStatus(current, incoming));
+}

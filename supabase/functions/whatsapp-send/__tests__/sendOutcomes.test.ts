@@ -44,6 +44,8 @@ interface Scenario {
   /** Creating a conversation fails. */
   conversationCreateFails?: boolean;
   holds?: HoldOptions;
+  /** Rows already in the chat table. */
+  messages?: Row[];
   /** Reads of whatsapp_drafts fail once the message has gone. */
   supersedeFails?: boolean;
   handler?: typeof handleSendRequest;
@@ -109,8 +111,8 @@ async function run(scenario: Scenario) {
   } = scenario;
   const conversationsTable = conversations.map((r) => ({ ...r }));
   const draftsTable = drafts.map((r) => ({ ...r }));
-  const messagesTable: Row[] = [];
-  const holds = fakeHolds(scenario.holds, { messages: messagesTable, drafts: draftsTable });
+  const messagesTable: Row[] = (scenario.messages ?? []).map((r) => ({ ...r }));
+  const holds = fakeHolds(scenario.holds, { messages: messagesTable, drafts: draftsTable, humans, conversations: conversationsTable });
   const metaCalls: unknown[] = [];
 
   const oldFetch = globalThis.fetch;
@@ -188,7 +190,7 @@ async function run(scenario: Scenario) {
         messagesTable.push(row);
         return reply([{ id: "msg-1" }], 201);
       }
-      return reply([]);
+      return reply(filtered(messagesTable, p));
     }
     return reply([]);
   };
@@ -648,4 +650,40 @@ Deno.test("an answer says when this reply's ID is finished with, and only then",
   assertEquals(await closed({ on: true, faults: { settle_staff_reply: "error" } }, "reject"), undefined);
   const first = await run({ body, meta: "network", holds: ON });
   assertEquals([first.json.closed, await closed({ on: true, attempts: first.holds.attempts })], [undefined, undefined]);
+});
+
+// ── Third review, 2 January 2027 ────────────────────────────────────
+
+Deno.test("staff confirm a reply while Meta's refusal is on its way: it went, and is never called 'not sent'", async () => {
+  for (const [body, drafts] of [[MANUAL, []], [APPROVE, [DRAFT()]]] as [Row, Row[]][]) {
+    const r = await run({ body, drafts, meta: "reject", holds: { on: true, endedMeanwhile: "sent" } });
+    assertEquals([r.status, r.json.ok, r.json.code, r.json.outcome], [200, true, "reply_already_handled", undefined]);
+    assertEquals([r.metaCalls.length, r.draftsTable[0]?.state ?? "approved"], [1, "approved"]);
+  }
+});
+
+Deno.test("a refusal whose result could not be saved is unknown: a receipt may say it went", async () => {
+  for (const [body, drafts] of [[MANUAL, []], [APPROVE, [DRAFT()]]] as [Row, Row[]][]) {
+    for (const fault of ["error", "lost"] as const) {
+      const r = await run({ body, drafts, meta: "reject", holds: { on: true, receiptSaysSent: true, faults: { settle_staff_reply: fault } } });
+      assertEquals([r.json.outcome, r.json.code, r.json.closed], ["unknown", "delivery_outcome_unknown", undefined]);
+    }
+  }
+});
+
+Deno.test("a hold the owner ended, or whose customer was deleted, is finished with and its outcome is unknown", async () => {
+  for (const endedMeanwhile of ["risk_accepted", "customer_deleted"] as const) {
+    for (const meta of ["reject", "network"] as const) {
+      const r = await run({ body: MANUAL, meta, holds: { on: true, endedMeanwhile } });
+      assertEquals([r.json.ok, r.json.outcome, r.json.closed, r.metaCalls.length], [false, "unknown", true, 1]);
+    }
+  }
+});
+
+Deno.test("a message ID that is already in another chat does not count as recorded in this one", async () => {
+  const messages = [{ conversation_id: "conv-other", direction: "outbound", meta_message_id: "wamid.1", content: "Something else" }];
+  for (const holds of [undefined, ON]) {
+    const r = await run({ body: MANUAL, messages, holds });
+    assertEquals([r.json.ok, r.json.recorded, r.json.warnings], [true, false, ["message_not_recorded"]]);
+  }
 });
