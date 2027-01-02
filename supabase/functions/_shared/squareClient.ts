@@ -54,7 +54,7 @@ interface MoneyBody {
     status?: string;
     amount_money?: { amount?: number; currency?: string };
   };
-  errors?: { detail?: string; code?: string }[];
+  errors?: { category?: string; detail?: string; code?: string }[];
 }
 
 function errorText(body: MoneyBody | null, fallback: string): string {
@@ -68,7 +68,7 @@ async function squarePost(
   path: string,
   body: Record<string, unknown>,
   fetchImpl: typeof fetch,
-): Promise<{ response: Response | null; parsed: MoneyBody | null; error: string | null }> {
+): Promise<{ response: Response | null; parsed: MoneyBody | null; error: string | null; retried?: boolean }> {
   const token = Deno.env.get("SQUARE_ACCESS_TOKEN");
   if (!token || !squareLocationId()) {
     return { response: null, parsed: null, error: "square_not_configured" };
@@ -91,7 +91,12 @@ async function squarePost(
         lastError = errorText(parsed, `square_http_${response.status}`);
         continue;
       }
-      return { response, parsed, error: response.ok ? null : errorText(parsed, `square_http_${response.status}`) };
+      return {
+        response,
+        parsed,
+        error: response.ok ? null : errorText(parsed, `square_http_${response.status}`),
+        retried: attempt > 0,
+      };
     } catch {
       lastError = "square_unreachable";
     }
@@ -108,26 +113,54 @@ function isDefinitiveRejection(status: number): boolean {
   return status >= 400 && status < 500 && status !== 408 && status !== 429;
 }
 
-/** Charge the deposit. sourceId is a Square nonce, never a PAN. */
+/**
+ * Whether this refusal proves no money moved under this idempotency key.
+ *
+ * A reused key or a conflict means Square already has a payment for it. Once an
+ * earlier try has no known outcome, a refusal such as a bad token or an auth
+ * error is only about the latest request, so nothing but a real card decline
+ * counts. Getting this wrong tells a customer who has paid to pay again.
+ */
+function provesNothingTaken(status: number, body: MoneyBody | null, earlierUnresolved: boolean): boolean {
+  const errors = body?.errors ?? [];
+  if (status === 409 || errors.some((error) => error.code === "IDEMPOTENCY_KEY_REUSED")) return false;
+  if (!earlierUnresolved) return isDefinitiveRejection(status);
+  return isDefinitiveRejection(status) && errors.some((error) =>
+    error.category === "PAYMENT_METHOD_ERROR" && !error.code?.startsWith("CARD_TOKEN_")
+  );
+}
+
+export interface SquareChargeInput {
+  /** A Square nonce, never a PAN. */
+  sourceId: string;
+  idempotencyKey: string;
+  /** Our deposit_payments id. Square returns it, so a late answer finds this exact attempt. */
+  referenceId: string;
+  /** An earlier request used this key and its outcome was never recorded. */
+  earlierAttempt: boolean;
+}
+
+/** Charge the deposit. */
 export async function createSquarePayment(
-  input: { sourceId: string; idempotencyKey: string; bookingId: string },
+  input: SquareChargeInput,
   fetchImpl: typeof fetch = fetch,
 ): Promise<SquareCallResult> {
   const locationId = squareLocationId();
-  const { response, parsed, error } = await squarePost("/v2/payments", {
+  const { response, parsed, error, retried } = await squarePost("/v2/payments", {
     source_id: input.sourceId,
     idempotency_key: input.idempotencyKey,
     amount_money: { amount: SQUARE_DEPOSIT_PENCE, currency: SQUARE_DEPOSIT_CURRENCY },
     location_id: locationId,
-    reference_id: input.bookingId,
+    reference_id: input.referenceId,
     note: "Smarter Dog grooming deposit",
     autocomplete: true,
   }, fetchImpl);
 
   if (!response) return { status: null, id: null, amountPence: null, currency: null, error };
   const payment = parsed?.payment;
+  const nothingTaken = provesNothingTaken(response.status, parsed, input.earlierAttempt || Boolean(retried));
   return {
-    status: payment?.status ?? (response.ok || !isDefinitiveRejection(response.status) ? null : "FAILED"),
+    status: payment?.status ?? (nothingTaken ? "FAILED" : null),
     id: payment?.id ?? null,
     amountPence: payment?.amount_money?.amount ?? null,
     currency: payment?.amount_money?.currency ?? null,
