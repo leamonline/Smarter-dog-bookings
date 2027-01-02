@@ -444,5 +444,9 @@ evidence.
 - **Changed while building:** see
   [choices made in the database stage](../../staff-reply-holds.md#choices-made-while-building),
   accepted by the owner on 1 January 2027.
+- **Independent review, 1 January 2027:** eight findings on the three draft pull
+  requests, all reproduced with failing tests and fixed on the branch each
+  belongs to. The database tests are in `303_staff_reply_hold_review.test.sql`,
+  and an eighth race was added.
 - **Next:** the senders (step 4), with the switch off. Step 2, the SMS receipt proof, needs its own approval.
   Tracked on #1694.

@@ -10,17 +10,31 @@ uses it yet. Plan: [staff reply holds](plans/active/2026-12-30-staff-reply-holds
 tracked on #1694.
 
 Code: `supabase/migrations/20270101213000_staff_reply_holds.sql`. Tests:
-`supabase/tests/302_staff_reply_holds.test.sql` and
+`supabase/tests/302_staff_reply_holds.test.sql`,
+`supabase/tests/303_staff_reply_hold_review.test.sql` and
 `scripts/verify-staff-reply-holds-concurrency.sh`.
 
 ## How a reply goes out
 
 1. **Claim.** The sender asks for the customer. If a hold is open, or the
-   customer has written since staff loaded the screen, it is refused.
+   conversation has moved on since staff loaded the screen, it is refused. It
+   moves on when the customer writes, or when any staff reply is settled as sent
+   or as unknown. A reply that was not sent does not count.
 2. **Permission.** Immediately before calling WhatsApp or the SMS provider, the
    sender takes permission. It can be taken once. Staff can press Stop until
    then. A sender that has been paused for a minute is refused.
 3. **Result.** A clear yes or no closes the hold. Anything else leaves it open.
+
+A reply belongs to the customer staff chose and the thread it appears in. The
+hold is found from either one. A WhatsApp or SMS claim with no thread is answered
+`thread_required`, so a hold is never saved where staff cannot open it.
+
+**When a hold ends, everything that follows from it changes in the same step:**
+
+- **Sent:** the reply is written to the chat once, as sent, delivered or not
+  delivered, whichever the receipts say. The sender's own write then finds it there.
+- **Not sent:** an approved draft goes back for review, or is superseded if the
+  customer has written since or the chat was closed.
 
 ## Who can do what
 
@@ -37,13 +51,18 @@ Code: `supabase/migrations/20270101213000_staff_reply_holds.sql`. Tests:
 The owner can accept the risk only when ten minutes have passed since
 permission, no receipt has been matched, and a reason is given. The outcome
 stays recorded as unknown. Evidence that arrives later is added to the history
-and raises a staff to-do. It never changes the record.
+and raises a staff to-do. It never changes the record. The same happens when a
+receipt shows that a reply recorded as not sent did go.
+
+Asking the owner makes one to-do per reply, also for a number with no customer.
+It moves to the customer when the number is linked or two customers are merged.
 
 Nobody can read or write the tables directly, and time alone never closes a hold.
 
 ## What is kept
 
-- The message words are deleted when the hold ends.
+- The message words in the hold are deleted when it ends. If the reply went,
+  they are in the chat like any other message.
 - History is deleted 90 days after the hold ends, by a nightly job. Open holds
   never expire.
 - Deleting a customer ends their holds as "customer deleted", outcome unknown.
