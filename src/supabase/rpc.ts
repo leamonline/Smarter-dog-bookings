@@ -1305,7 +1305,7 @@ export function updateStaffBookingVisit(
   });
 }
 
-// Staff reply holds (migration 20270101213000). The database decides who may do
+// Staff reply holds (migration 20270102120000). The database decides who may do
 // what; docs/staff-reply-holds.md has the rules.
 
 /** Ask before loading the messages, so the token is never newer than the screen. */
