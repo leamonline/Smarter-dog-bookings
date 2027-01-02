@@ -5,6 +5,11 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(31);
 
+-- Customers cannot read these tables (20261224120000), so a check on what was
+-- saved, made while acting as a customer, reads through this instead.
+create function pg_temp.saved_bookings() returns setof public.bookings
+  language sql stable security definer as 'select * from public.bookings';
+
 -- Prove the command uses the salon's London wall clock rather than inheriting
 -- the database session timezone.
 set local timezone = 'Pacific/Auckland';
@@ -422,7 +427,7 @@ select ok(
   (select count(*) = 2
           and bool_and(status = 'Cancelled')
           and bool_and(cancel_reason = 'Changed plans')
-   from public.bookings
+   from pg_temp.saved_bookings()
    where group_id = '44000000-0000-4000-8000-000000000001'
      and booking_date = current_date + 30),
   'the whole group is cancelled with one reason'
@@ -430,26 +435,26 @@ select ok(
 
 select is(
   (select status
-   from public.bookings
+   from pg_temp.saved_bookings()
    where id = '43000000-0000-4000-8000-000000000003'),
   'Booked'::text,
   'a later recurring appointment sharing group_id remains booked'
 );
 
-select ok((select bool_and(cancellation_cause='customer') from public.bookings where group_id='44000000-0000-4000-8000-000000000001' and booking_date=current_date+30),'customer cancellation writes explicit customer provenance');
+select ok((select bool_and(cancellation_cause='customer') from pg_temp.saved_bookings() where group_id='44000000-0000-4000-8000-000000000001' and booking_date=current_date+30),'customer cancellation writes explicit customer provenance');
 
 select ok((
   select bool_and((b.cancellation_event_id is not null) =
     (b.id in (select unnest(cancelled_booking_ids) from _success_receipt)))
     and count(distinct b.cancellation_event_id) = (select cardinality(cancelled_booking_ids) from _success_receipt)
-  from public.bookings b where b.group_id = '44000000-0000-4000-8000-000000000001'
+  from pg_temp.saved_bookings() b where b.group_id = '44000000-0000-4000-8000-000000000001'
 ), 'only cancelled bookings receive a distinct cancellation identity');
 
 select results_eq(
   $$ select id,
             to_jsonb(b) - array['status', 'cancel_reason', 'cancellation_cause', 'cancellation_event_id', 'updated_at']::text[]
               as snapshot
-     from public.bookings b
+     from pg_temp.saved_bookings() b
      where group_id = '44000000-0000-4000-8000-000000000001'
      order by id $$,
   $$ select id,
@@ -496,7 +501,7 @@ select ok(
           and count(*) filter (where status = 'Booked') = 1
           and count(*) filter (where status = 'Completed') = 1
           and bool_and(cancel_reason is null)
-   from public.bookings
+   from pg_temp.saved_bookings()
    where group_id = '44000000-0000-4000-8000-000000000030'),
   'a rejected mixed-status group remains unchanged'
 );
@@ -514,7 +519,7 @@ select ok(
   (select count(*) = 2
           and bool_and(status = 'Booked')
           and bool_and(cancel_reason is null)
-   from public.bookings
+   from pg_temp.saved_bookings()
    where group_id = '44000000-0000-4000-8000-000000000040'),
   'a rejected mixed-ownership group remains unchanged'
 );
@@ -569,7 +574,7 @@ select ok(
           and cancel_reason is null
           and service = 'full-groom'
           and payment = 'Due at Pick-up'
-   from public.bookings
+   from pg_temp.saved_bookings()
    where id = '43000000-0000-4000-8000-000000000050'),
   'the blocked raw update changes no booking fields'
 );
@@ -588,7 +593,7 @@ select is(
 select ok(
   (select exists (
      select 1
-       from public.bookings
+       from pg_temp.saved_bookings()
       where id = '43000000-0000-4000-8000-000000000050'
    )),
   'the booking still exists after the blocked raw delete'

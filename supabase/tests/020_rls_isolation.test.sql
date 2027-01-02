@@ -35,12 +35,12 @@ set local session_replication_role = default;
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-00000000000a","role":"authenticated"}';
 set local role authenticated;
 
-select is((select count(*) from public.humans),   1::bigint, 'A sees exactly their own humans row');
-select is((select count(*) from public.dogs),     1::bigint, 'A sees only their own dog');
-select is((select count(*) from public.bookings), 1::bigint, 'A sees only their own booking');
+select is((select count(*) from public.customer_profile),   1::bigint, 'A sees exactly their own profile');
+select is((select count(*) from public.customer_dogs),     1::bigint, 'A sees only their own dog');
+select is((select count(*) from public.customer_bookings), 1::bigint, 'A sees only their own booking');
 select ok(
-  exists(select 1 from public.dogs where id = 'd1111111-1111-4111-8111-111111111111')
-  and not exists(select 1 from public.dogs where id = 'd2222222-2222-4222-8222-222222222222'),
+  exists(select 1 from public.customer_dogs where id = 'd1111111-1111-4111-8111-111111111111')
+  and not exists(select 1 from public.customer_dogs where id = 'd2222222-2222-4222-8222-222222222222'),
   'A sees DogA but not DogB'
 );
 
@@ -49,10 +49,10 @@ reset role;
 set local request.jwt.claims = '{"sub":"b0000000-0000-4000-8000-00000000000b","role":"authenticated"}';
 set local role authenticated;
 
-select is((select count(*) from public.bookings), 1::bigint, 'B sees only their own booking');
+select is((select count(*) from public.customer_bookings), 1::bigint, 'B sees only their own booking');
 select ok(
-  exists(select 1 from public.bookings where id = 'c2222222-2222-4222-8222-222222222222')
-  and not exists(select 1 from public.bookings where id = 'c1111111-1111-4111-8111-111111111111'),
+  exists(select 1 from public.customer_bookings where id = 'c2222222-2222-4222-8222-222222222222')
+  and not exists(select 1 from public.customer_bookings where id = 'c1111111-1111-4111-8111-111111111111'),
   'B sees their own booking, not A''s'
 );
 
