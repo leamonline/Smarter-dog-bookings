@@ -50,6 +50,11 @@ export function ConfirmReportedSize({ dog, onUpdateDog, onConfirmed, onFailed })
       <p className="m-0 min-w-0 flex-1 text-xs font-semibold text-slate-700">
         No size recorded. The owner thinks <strong className="text-brand-ink">{reported}</strong>
         {breed ? <> for a {breed}</> : null}.
+        {dog.sizeBeforeBreedChange ? (
+          <span className="block">
+            They were <strong className="text-brand-ink">{dog.sizeBeforeBreedChange}</strong> before the owner changed the breed.
+          </span>
+        ) : null}
         <span className="block text-caption font-medium text-ink-muted">
           They can’t book online until it’s set. Use Edit to choose a different size.
         </span>

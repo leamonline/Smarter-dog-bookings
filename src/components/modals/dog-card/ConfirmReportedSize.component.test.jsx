@@ -40,6 +40,24 @@ describe("ConfirmReportedSize", () => {
     );
   });
 
+  it("shows the size the dog had before the owner changed the breed", () => {
+    render(
+      <ConfirmReportedSize
+        dog={{ ...waiting, breed: "Chihuahua", reportedSize: "small", sizeBeforeBreedChange: "large" }}
+        onUpdateDog={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("group", { name: "Confirm size" }))
+      .toHaveTextContent("They were large before the owner changed the breed.");
+  });
+
+  it("says nothing about an earlier size when there wasn't one", () => {
+    render(<ConfirmReportedSize dog={waiting} onUpdateDog={vi.fn()} />);
+
+    expect(screen.getByRole("group", { name: "Confirm size" })).not.toHaveTextContent("They were");
+  });
+
   it("reports a failed save instead of claiming success", async () => {
     const onUpdateDog = vi.fn().mockResolvedValue(null);
     const onConfirmed = vi.fn();

@@ -138,7 +138,7 @@ Inputs · `p_visit_id uuid, p_expected_visit_revision integer, p_outcome text, p
 
 ### RPC0209
 
-**`public.refresh_dog_size_check_todo(uuid)`** · `supabase/migrations/20261010210000_dog_size_check_refresh.sql`
+**`public.refresh_dog_size_check_todo(uuid)`** · `supabase/migrations/20270102030000_customer_breed_change_size_review.sql`
 
 Refresh or close the named dog's size task. [Workflow](../workflows/customers.md)
 

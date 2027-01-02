@@ -490,19 +490,19 @@ Inputs · `no declared arguments`. Result · `trigger`.
 
 ### RPC0081
 
-**`public.dog_size_check_todo_text(text,text,text,text)`** · `supabase/migrations/20261010210000_dog_size_check_refresh.sql`
+**`public.dog_size_check_todo_text(text,text,text,text,text)`** · `supabase/migrations/20270102030000_customer_breed_change_size_review.sql`
 
 Construct the size-review task description. [Workflow](../workflows/customers.md)
 
 Reachable · invoked in the linked workflow subject to the caller and data checks below. SQL security **invoker**. Direct identity checks or context reads · none identified in this body.
-Inputs · `p_dog_name text, p_breed text, p_owner text, p_reported text`. Result · `text`.
+Inputs · `p_dog_name text, p_breed text, p_owner text, p_reported text, p_size_before text`. Result · `text`.
 
 - Referenced by [RPC0195](database-4.md#rpc0195) · [RPC0209](database-5.md#rpc0209).
 - Direct SQL · no named application table operation matched.
 - Calls · no further repository routine identified.
 - Failure indicators · no explicit error code located. Concurrency and retry evidence · no explicit lock or replay marker located. A lock alone gives no replay guarantee.
-- Access statements in order · revoke all public (20261010210000) → revoke all anon (20261010210000) → revoke all authenticated (20261010210000).
-- Test references · no direct test reference located.
+- Access statements in order · revoke all public (20270102030000) → revoke all anon (20270102030000) → revoke all authenticated (20270102030000).
+- Test references · `supabase/tests/306_customer_breed_change_keeps_size_decision.test.sql`.
 
 ### RPC0082
 

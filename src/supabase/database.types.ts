@@ -2852,6 +2852,7 @@ export type Database = {
           reported_size: string | null
           sex: string | null
           size: string | null
+          size_before_breed_change: string | null
           updated_at: string | null
           vet: string | null
         }
@@ -2876,6 +2877,7 @@ export type Database = {
           reported_size?: string | null
           sex?: string | null
           size?: string | null
+          size_before_breed_change?: string | null
           updated_at?: string | null
           vet?: string | null
         }
@@ -2900,6 +2902,7 @@ export type Database = {
           reported_size?: string | null
           sex?: string | null
           size?: string | null
+          size_before_breed_change?: string | null
           updated_at?: string | null
           vet?: string | null
         }
@@ -5359,6 +5362,7 @@ export type Database = {
           p_dog_name: string
           p_owner: string
           p_reported: string
+          p_size_before: string
         }
         Returns: string
       }

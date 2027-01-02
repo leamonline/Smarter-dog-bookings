@@ -506,7 +506,7 @@ Inputs · `p_name text, p_surname text, p_address text, p_postcode text optional
 
 ### RPC0282
 
-**`public.update_customer_dog(uuid,text,text,text,text)`** · `supabase/migrations/20260727120000_customer_canonical_breed_size.sql`
+**`public.update_customer_dog(uuid,text,text,text,text)`** · `supabase/migrations/20270102030000_customer_breed_change_size_review.sql`
 
 Update a dog available to the signed-in customer. [Workflow](../workflows/customers.md)
 

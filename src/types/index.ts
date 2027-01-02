@@ -90,6 +90,12 @@ export interface Dog {
    * hint for confirming size; dogs.size stays the only authority.
    */
   reportedSize?: DogSize | null;
+  /**
+   * The size on record when the owner's breed change sent it back to staff
+   * (dogs.size_before_breed_change). Staff-only, and only meaningful while
+   * size is null.
+   */
+  sizeBeforeBreedChange?: DogSize | null;
   /** Soft-archive timestamp (dogs.archived_at); null for a live dog. */
   archivedAt?: string | null;
   humanId: string;
