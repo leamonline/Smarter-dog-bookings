@@ -769,6 +769,9 @@ begin
     select jsonb_agg(smarter_dog_private.staff_reply_result(a) || jsonb_build_object(
         'request_id', a.request_id, 'kind', a.kind, 'human_id', a.human_id,
         'conversation_id', a.conversation_id, 'body', a.body, 'staff_name', a.staff_name,
+        'customer_name', coalesce(
+          (select nullif(btrim(concat_ws(' ', h.name, h.surname)), '') from public.humans h where h.id = a.human_id),
+          (select c.phone_e164 from public.whatsapp_conversations c where c.id = a.conversation_id)),
         'created_at', a.created_at, 'permitted_at', a.permitted_at, 'finished_at', a.finished_at,
         'can_stop', a.sender_state = 'claimed', 'can_confirm', a.provider_state = 'accepted',
         'owner_exit_from', case when a.provider_state = 'unknown' then a.permitted_at + interval '10 minutes' end,

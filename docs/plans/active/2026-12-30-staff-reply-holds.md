@@ -449,5 +449,9 @@ evidence.
   Deno tests pass, and the real senders and receipt handlers were run against a
   local database with fake providers. The staff in-app send is not claimed by a
   sender: `send_staff_app_reply` does it in the database.
+- **Independent review, 1 January 2027:** eight findings on the three draft pull
+  requests, all reproduced with failing tests and fixed on the branch each
+  belongs to. The database tests are in `303_staff_reply_hold_review.test.sql`,
+  and an eighth race was added.
 - **Next:** the website (step 5), with the switch off. Step 2, the SMS receipt proof, needs its own approval.
   Tracked on #1694.

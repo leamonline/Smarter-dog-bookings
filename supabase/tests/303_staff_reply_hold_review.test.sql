@@ -2,7 +2,7 @@
 -- Numbers in the headings are that review's. Synthetic data, rolled back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(54);
+select plan(56);
 
 create function pg_temp.i(n int) returns uuid language sql immutable as
   $$ select ('30300000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -189,6 +189,7 @@ select pg_temp.act_as(pg_temp.i(92));
 select is(public.add_staff_reply_note(current_setting('t.a')::uuid, 'Please look', true) ->> 'state', 'noted', 'staff ask the owner');
 select public.add_staff_reply_note(current_setting('t.a')::uuid, 'Please look again', true);
 select is((select count(*) from public.salon_todos where text like 'Reply check: staff need the owner%' and human_id is null), 1::bigint, 'there is exactly one to-do');
+select is((select jsonb_agg(h -> 'customer_name') from jsonb_array_elements(public.list_staff_reply_holds()) h), '["+447700900635"]'::jsonb, 'and it is in the list of every open hold, by number');
 reset role;
 update public.whatsapp_conversations set human_id = pg_temp.i(4) where id = pg_temp.i(15);
 select pg_temp.act_as(pg_temp.i(92));
@@ -208,6 +209,7 @@ select is(pg_temp.claim(702,'whatsapp',null,16), 'claimed', 'a reply to a custom
 select pg_temp.send(702, 'unknown');
 select set_config('t.a', pg_temp.a(702)::text, true);
 select pg_temp.act_as(pg_temp.i(91));
+select is(public.list_staff_reply_holds() -> 0 ->> 'customer_name', 'Synthetic B', 'the list names a known customer');
 select public.add_staff_reply_note(current_setting('t.a')::uuid, 'Please look', true);
 select public.merge_humans(pg_temp.i(3), pg_temp.i(2));
 reset role;
