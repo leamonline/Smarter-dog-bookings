@@ -47,10 +47,17 @@ export interface ReplyHold {
   reference: string | null;
   /** Null means go ahead. Anything else is the answer to give: nothing was sent. */
   permit(): Promise<Refusal | null>;
-  /** False when the customer may still show as held. Always false for "unknown". */
-  settle(outcome: "accepted" | "refused" | "unknown", providerId?: string | null): Promise<boolean>;
-  release(): Promise<void>;
+  settle(outcome: "accepted" | "refused" | "unknown", providerId?: string | null): Promise<Settled>;
+  /** "draft_taken": someone else decided the draft first, and that is not ours to undo. */
+  release(why?: "draft_taken"): Promise<void>;
 }
+
+/**
+ * "open": the customer is still held. Always so for "unknown", and for "refused"
+ * when a receipt says the message went, so never call that one "not sent".
+ * "lost": the database did not answer.
+ */
+export type Settled = "closed" | "open" | "lost";
 
 export type ClaimResult =
   | { ok: true; hold: ReplyHold }
@@ -72,19 +79,28 @@ export const HOLD_CHECK_FAILED = refuse(
   503,
 );
 
+/**
+ * This request's attempt has ended, so its ID is finished with. Without this the
+ * website keeps asking about the same attempt: a "not sent" can be about this press
+ * only, and an earlier press with the same ID may have gone.
+ */
+const ended = (refusal: Refusal): Refusal => ({ ...refusal, body: { ...refusal.body, closed: true } });
+
 /** What a repeated request ID is told. It never sends again. */
 function alreadyHandled(answer: Record<string, unknown>): Refusal {
   if (answer.closed_as === "sent") {
     return { status: 200, body: { ok: true, code: "reply_already_handled", warnings: ["already_handled"] } };
   }
   if (answer.closed_as === "not_sent") {
-    return refuse("reply_already_handled", "This reply was stopped or refused earlier, so it was not sent. Send it again as a new message.");
+    return ended(refuse("reply_already_handled", "This reply was stopped or refused earlier, so it was not sent. Send it again as a new message."));
   }
-  return refuse(
+  const unclear = refuse(
     "reply_already_handled",
     "This reply has already been tried, and we couldn't confirm whether it was sent. Check the conversation before sending again.",
     "unknown",
   );
+  // The owner may have accepted not knowing.
+  return answer.open === false ? ended(unclear) : unclear;
 }
 
 function refusalFor(answer: Record<string, unknown>): Refusal {
@@ -137,24 +153,27 @@ function openHold(db: HoldDb, attemptId: string): ReplyHold {
   };
   return {
     reference: attemptId,
-    async release() {
-      await report("not_attempted");
+    async release(why) {
+      await report(why ?? "not_attempted");
     },
     async settle(outcome, providerId) {
-      return (await report(outcome, providerId))?.open === false;
+      const answer = await report(outcome, providerId);
+      if (!answer) return "lost";
+      return answer.open === false ? "closed" : "open";
     },
     async permit() {
       // Never repeated: a lost answer may have been a yes.
       const { data } = await ask(db, "take_staff_reply_permission", { p_attempt_id: attemptId });
       if (data === true) return null;
       if (data === false) {
-        return refuse("reply_stopped", "This reply was stopped before it went, so nothing was sent.");
+        return ended(refuse("reply_stopped", "This reply was stopped before it went, so nothing was sent."));
       }
       // No usable answer, so the provider is never called. If permission had in
       // fact been given, "not attempted" is ignored, and this sender is the only
       // one who knows nothing went: say so, or the customer stays held.
-      if ((await report("not_attempted"))?.state === "ignored") await report("refused");
-      return HOLD_CHECK_FAILED;
+      let answer = await report("not_attempted");
+      if (answer?.state === "ignored") answer = await report("refused");
+      return answer?.open === false ? ended(HOLD_CHECK_FAILED) : HOLD_CHECK_FAILED;
     },
   };
 }
@@ -163,7 +182,7 @@ function openHold(db: HoldDb, attemptId: string): ReplyHold {
 export const HOLDS_OFF: ReplyHold = {
   reference: null,
   permit: () => Promise.resolve(null),
-  settle: () => Promise.resolve(true),
+  settle: () => Promise.resolve("closed"),
   release: () => Promise.resolve(),
 };
 
@@ -194,6 +213,12 @@ export async function claimStaffReply(db: HoldDb, claim: ReplyClaim): Promise<Cl
   }
   return { ok: false, refusal: refusalFor(answer) };
 }
+
+/** The text's number is not its conversation's, so the hold would protect somebody else. */
+export const NUMBER_MISMATCH = ended(refuse(
+  "number_mismatch",
+  "This number doesn't match the conversation, so nothing was sent. Reload the page, then send it again.",
+));
 
 /**
  * Pass a receipt to the hold records. Only call this with a receipt whose

@@ -32,6 +32,8 @@ export interface HoldOptions {
   failedReceiptFirst?: boolean;
   /** A receipt says the reply went, so the database will not believe a refusal. */
   receiptSaysSent?: boolean;
+  /** An earlier approval of the same draft turns out to have gone: permission is refused and the draft stays used. */
+  draftAlreadyWent?: boolean;
   /** Runs when a receipt is saved, to model a sender finishing at that moment. */
   onReceipt?: () => void;
   /** Runs when a reply ends as not sent, after its draft has been returned. */
@@ -65,6 +67,7 @@ export function fakeHolds(options: HoldOptions = {}, tables: HoldTables = {}) {
       }
       return;
     }
+    if (options.draftAlreadyWent) return;
     const draft = tables.drafts?.find((d) => d.id === a.draftId && d.state !== "pending");
     if (draft) Object.assign(draft, { state: "pending", edited_text: null, decided_by: null, decided_at: null });
     options.onNotSent?.(draft);
@@ -104,7 +107,7 @@ export function fakeHolds(options: HoldOptions = {}, tables: HoldTables = {}) {
     },
     take_staff_reply_permission(a) {
       const it = attempts.find((x) => x.id === a.p_attempt_id);
-      if (it && options.stoppedByStaff) {
+      if (it && (options.stoppedByStaff || options.draftAlreadyWent)) {
         it.sender = "stopped";
         end(it, "not_sent");
       }
@@ -115,8 +118,10 @@ export function fakeHolds(options: HoldOptions = {}, tables: HoldTables = {}) {
     settle_staff_reply(a) {
       const it = attempts.find((x) => x.id === a.p_attempt_id);
       if (!it) return { state: "not_found" };
-      const giveUp = a.p_outcome === "not_attempted";
+      const taken = a.p_outcome === "draft_taken";
+      const giveUp = taken || a.p_outcome === "not_attempted";
       if (it.sender !== (giveUp ? "claimed" : "permitted")) return { state: "ignored", ...result(it) };
+      if (taken) it.draftId = null;
       it.sender = giveUp ? "stopped" : "finished";
       if (giveUp || (a.p_outcome === "refused" && !options.receiptSaysSent)) end(it, "not_sent");
       if (a.p_outcome === "accepted") {

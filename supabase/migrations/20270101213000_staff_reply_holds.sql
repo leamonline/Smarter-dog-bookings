@@ -189,20 +189,50 @@ $$;
 -- Customer, then thread, then attempt, so this cannot deadlock with a merge, a
 -- link, a deletion or an arriving message. "for update" on the thread also waits
 -- for the foreign-key lock an arriving message takes before it touches drafts.
+-- The customer lock lets one attempt at a time act for a person. A link or merge
+-- can move an attempt while this waits, so it then lets go and starts again.
 create or replace function smarter_dog_private.staff_reply_lock(p_attempt uuid)
 returns smarter_dog_private.staff_reply_attempts
 language plpgsql security definer set search_path = '' as $$
-declare a smarter_dog_private.staff_reply_attempts%rowtype;
+declare
+  a smarter_dog_private.staff_reply_attempts%rowtype;
+  v_human uuid;
+  v_conversation uuid;
 begin
-  perform 1 from public.humans h
-   where h.id = (select human_id from smarter_dog_private.staff_reply_attempts where id = p_attempt)
-     for key share;
-  perform 1 from public.whatsapp_conversations c
-   where c.id = (select conversation_id from smarter_dog_private.staff_reply_attempts where id = p_attempt)
-     for update;
-  select * into a from smarter_dog_private.staff_reply_attempts where id = p_attempt for update;
-  return a;
+  loop
+    begin
+      select human_id, conversation_id into v_human, v_conversation
+        from smarter_dog_private.staff_reply_attempts where id = p_attempt;
+      perform 1 from public.humans where id = v_human for no key update;
+      perform 1 from public.whatsapp_conversations where id = v_conversation for update;
+      select * into a from smarter_dog_private.staff_reply_attempts where id = p_attempt for update;
+      if a.human_id is distinct from v_human or a.conversation_id is distinct from v_conversation then
+        raise exception 'staff_reply_moved' using errcode = 'SR001';
+      end if;
+      return a;
+    exception when sqlstate 'SR001' then null; -- this also lets go of the locks
+    end;
+  end loop;
 end;
+$$;
+
+-- A sender's result and a receipt for the same message take turns, or each could
+-- miss what the other has not committed yet. Always taken before any other lock.
+create or replace function smarter_dog_private.staff_reply_lock_message(p_channel text, p_provider_id text)
+returns void language sql security definer set search_path = '' as $$
+  select pg_advisory_xact_lock(hashtextextended('staff_reply_message|' || p_channel || '|' || p_provider_id, 0));
+$$;
+
+-- Whether another attempt with this draft went, or may have. A refused attempt
+-- can turn out to have gone when its receipt arrives.
+create or replace function smarter_dog_private.staff_reply_draft_went(p_draft uuid, p_except uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from smarter_dog_private.staff_reply_attempts o
+    where o.draft_id = p_draft and o.id <> p_except
+      and (o.provider_state = 'accepted' or o.closed_as in ('sent', 'risk_accepted')
+           or exists (select 1 from smarter_dog_private.staff_reply_events e
+                       where e.attempt_id = o.id and e.kind = 'conflict'
+                         and e.facts ->> 'receipt_says' in ('accepted', 'delivered'))));
 $$;
 
 -- A reply that went belongs in the chat. Written here, in the transaction that
@@ -227,7 +257,8 @@ begin
           a.permitted_at, a.channel)
   on conflict (direction, meta_message_id) where meta_message_id is not null do update
     set status = excluded.status, error_message = excluded.error_message
-    where m.status = 'sent' and excluded.status <> 'sent';
+    where (m.status = 'sent' and excluded.status <> 'sent')
+       or (m.status = 'failed' and excluded.status = 'delivered');
 
   -- As supersedeDraftsAfterStaffReply does in whatsapp-send: older suggestions no
   -- longer need an answer. STOP acknowledgements and booking proposals are kept.
@@ -269,7 +300,8 @@ begin
   if not found then return; end if;
   if p_as = 'sent' then
     perform smarter_dog_private.staff_reply_into_chat(a);
-  elsif p_as = 'not_sent' and a.draft_id is not null then
+  elsif p_as = 'not_sent' and a.draft_id is not null
+        and not smarter_dog_private.staff_reply_draft_went(a.draft_id, a.id) then
     perform smarter_dog_private.staff_reply_return_draft(a.draft_id);
   end if;
   update smarter_dog_private.staff_reply_attempts
@@ -431,19 +463,34 @@ $$;
 -- ── Permission ───────────────────────────────────────────────
 -- Taken once, immediately before the provider call. Staff can press Stop until
 -- then; the row lock lets only one of them win. A sender that has been paused
--- for a minute is refused, and nothing has gone, so the attempt closes.
+-- for a minute is refused, and nothing has gone, so the attempt closes. So is one
+-- whose customer turns out, after a link or merge, to be held for another reply,
+-- and one whose draft turns out to have gone already.
 create or replace function public.take_staff_reply_permission(p_attempt_id uuid)
 returns boolean language plpgsql security definer set search_path = '' as $$
-declare a smarter_dog_private.staff_reply_attempts%rowtype;
+declare
+  a smarter_dog_private.staff_reply_attempts%rowtype;
+  v_threads uuid[];
+  v_why text;
 begin
   a := smarter_dog_private.staff_reply_lock(p_attempt_id);
   if a.id is null or a.closed_at is not null or a.sender_state <> 'claimed' then
     return false;
   end if;
-  if a.created_at < clock_timestamp() - interval '1 minute' then
+  v_threads := smarter_dog_private.staff_reply_threads(a.human_id, a.conversation_id);
+  v_why := case
+    when a.created_at < clock_timestamp() - interval '1 minute' then 'sender_too_late'
+    -- Two that are both still waiting do not stop each other: the first to ask goes.
+    when exists (select 1 from smarter_dog_private.staff_reply_attempts o
+                  where o.id <> a.id and o.closed_at is null and o.sender_state <> 'claimed'
+                    and smarter_dog_private.staff_reply_concerns(o, a.human_id, a.conversation_id, v_threads))
+      then 'another_hold'
+    when a.draft_id is not null and smarter_dog_private.staff_reply_draft_went(a.draft_id, a.id) then 'draft_went'
+  end;
+  if v_why is not null then
     update smarter_dog_private.staff_reply_attempts
        set sender_state = 'stopped', finished_at = clock_timestamp() where id = a.id;
-    perform smarter_dog_private.staff_reply_log(a.id, 'stopped', '{"why":"sender_too_late"}');
+    perform smarter_dog_private.staff_reply_log(a.id, 'stopped', jsonb_build_object('why', v_why));
     perform smarter_dog_private.staff_reply_close(a.id, 'not_sent');
     return false;
   end if;
@@ -457,7 +504,9 @@ $$;
 
 -- ── Result ───────────────────────────────────────────────────
 -- The sender's own report. 'not_attempted' is only for a sender that gave up
--- before taking permission. 'unknown' leaves the hold open.
+-- before taking permission, and 'draft_taken' for one that gave up because its
+-- draft was no longer waiting: that approval is not its to undo. 'unknown' leaves
+-- the hold open.
 create or replace function public.settle_staff_reply(
   p_attempt_id uuid, p_outcome text, p_provider_id text default null
 ) returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -465,21 +514,27 @@ declare
   a smarter_dog_private.staff_reply_attempts%rowtype;
   v_early text;
 begin
-  if p_outcome not in ('accepted', 'refused', 'unknown', 'not_attempted') then
+  if p_outcome not in ('accepted', 'refused', 'unknown', 'not_attempted', 'draft_taken') then
     raise exception 'bad_outcome' using errcode = '22023';
   end if;
   if p_outcome = 'accepted' and nullif(btrim(p_provider_id), '') is null then
     raise exception 'provider_id_required' using errcode = '22023';
   end if;
+  if p_outcome = 'accepted' then
+    perform smarter_dog_private.staff_reply_lock_message(
+      (select channel from smarter_dog_private.staff_reply_attempts where id = p_attempt_id), p_provider_id);
+  end if;
   a := smarter_dog_private.staff_reply_lock(p_attempt_id);
   if a.id is null then return jsonb_build_object('state', 'not_found'); end if;
 
-  if p_outcome = 'not_attempted' then
+  if p_outcome in ('not_attempted', 'draft_taken') then
     if a.sender_state <> 'claimed' or a.closed_at is not null then
       return jsonb_build_object('state', 'ignored') || smarter_dog_private.staff_reply_result(a);
     end if;
     update smarter_dog_private.staff_reply_attempts
-       set sender_state = 'stopped', finished_at = clock_timestamp() where id = a.id;
+       set sender_state = 'stopped', finished_at = clock_timestamp(),
+           draft_id = case when p_outcome = 'draft_taken' then null else draft_id end
+     where id = a.id;
     perform smarter_dog_private.staff_reply_log(a.id, 'stopped', '{"why":"sender_gave_up"}');
     perform smarter_dog_private.staff_reply_close(a.id, 'not_sent');
   else
@@ -540,6 +595,7 @@ begin
      or p_channel not in ('whatsapp', 'sms') then
     return 'ignored';
   end if;
+  perform smarter_dog_private.staff_reply_lock_message(p_channel, p_provider_id);
   -- Text comparison: a reference that is not one of ours must not raise.
   select id into v_id from smarter_dog_private.staff_reply_attempts
    where channel = p_channel and id::text = p_reference;
@@ -567,11 +623,15 @@ begin
                     where e.attempt_id = a.id and e.kind = 'conflict' and e.facts ->> 'receipt_says' = v_status) then
       perform smarter_dog_private.staff_reply_log(a.id, 'conflict', jsonb_build_object('receipt_says', v_status));
     end if;
-    -- The sender was told no, yet it went. The hold has ended, so tell people.
-    if a.closed_as = 'not_sent' and a.permitted_at is not null and v_status <> 'failed' then
-      update public.whatsapp_drafts set state = 'approved', decided_at = now()
-       where id = a.draft_id and state = 'pending';
-      perform smarter_dog_private.staff_reply_late_evidence(a, 'accepted by the provider');
+    -- The sender was told no, yet it was taken. The hold has ended, so tell people.
+    -- One that then failed never reached the customer, so its draft stays usable.
+    if a.closed_as = 'not_sent' and a.permitted_at is not null then
+      if v_status <> 'failed' then
+        update public.whatsapp_drafts set state = 'approved', decided_at = now()
+         where id = a.draft_id and state = 'pending';
+      end if;
+      perform smarter_dog_private.staff_reply_late_evidence(a,
+        case v_status when 'failed' then 'accepted by the provider, then not delivered' else 'accepted by the provider' end);
     end if;
     return 'conflict';
   end if;
@@ -589,6 +649,12 @@ begin
          delivery_state = case when v_status = 'delivered' or delivery_state = 'delivered' then 'delivered'
                                when v_status = 'failed' then 'failed' else delivery_state end
    where id = a.id;
+  -- The webhooks never move a chat row on from failed. Delivered is proof.
+  if v_status = 'delivered' and a.closed_as = 'sent' then
+    update public.whatsapp_messages
+       set status = 'delivered', error_message = null, delivered_at = coalesce(delivered_at, now())
+     where direction = 'outbound' and meta_message_id = a.provider_id and status = 'failed';
+  end if;
   if not exists (select 1 from smarter_dog_private.staff_reply_events e
                   where e.attempt_id = a.id and e.kind = 'receipt' and e.facts ->> 'says' = v_status) then
     perform smarter_dog_private.staff_reply_log(a.id, 'receipt', jsonb_build_object('says', v_status));
@@ -986,6 +1052,24 @@ begin
     'conversation_id', v_message.conversation_id, 'created_at', v_message.created_at);
 end;
 $$;
+
+-- ── The chat row ─────────────────────────────────────────────
+-- A provider's message and its chat row have one ID. Somebody writing that row
+-- takes the thread first, as the commands above do. Without this, the insert holds
+-- the ID while its foreign key waits for the thread, and staff confirming the same
+-- message hold the thread while waiting for the ID. The insert updates the thread
+-- a moment later anyway, so this only takes the same lock sooner.
+create or replace function smarter_dog_private.whatsapp_message_thread_first()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  perform 1 from public.whatsapp_conversations where id = new.conversation_id for no key update;
+  return new;
+end;
+$$;
+drop trigger if exists whatsapp_message_thread_first on public.whatsapp_messages;
+create trigger whatsapp_message_thread_first before insert on public.whatsapp_messages
+  for each row when (new.direction = 'outbound' and new.meta_message_id is not null)
+  execute function smarter_dog_private.whatsapp_message_thread_first();
 
 -- ── Linking, merging and deleting ────────────────────────────
 -- A hold on an unlinked number becomes the customer's once the number is linked.
@@ -1527,7 +1611,7 @@ begin
   for f in select p.oid::regprocedure from pg_catalog.pg_proc p
             join pg_catalog.pg_namespace n on n.oid = p.pronamespace
            where (n.nspname = 'smarter_dog_private'
-                  and (p.proname like 'staff\_reply\_%' or p.proname in ('store_app_message', 'purge_staff_reply_history')))
+                  and (p.proname like 'staff\_reply\_%' or p.proname in ('store_app_message', 'purge_staff_reply_history', 'whatsapp_message_thread_first')))
               or (n.nspname = 'public' and p.proname in (
                   'claim_staff_reply', 'take_staff_reply_permission', 'settle_staff_reply',
                   'record_staff_reply_receipt', 'get_staff_reply_token', 'stop_staff_reply',

@@ -52,9 +52,10 @@ import { timingSafeEqualHeader } from "../_shared/webhook-auth.ts";
 import { sendSms, normaliseUkPhone } from "../_shared/twilio.ts";
 import { buildAllowedOrigins, buildCorsHeaders } from "../_shared/cors.ts";
 import { isRecipientUnsubscribed, isSmsOptedOutOnNumber, recordSmsStop } from "../_shared/smsStop.ts";
+import { phoneMatchKey } from "../_shared/optOut.ts";
 import { ProviderNotConfiguredError, UNKNOWN_OUTCOME_TEXT } from "../_shared/sendOutcome.ts";
 import { type IdentityDb, observeSendIdentity } from "../_shared/sendIdentity.ts";
-import { ALREADY_IN_CHAT, claimStaffReply, HOLD_CHECK_FAILED, type HoldDb, HOLDS_OFF, type Refusal, type ReplyHold } from "../_shared/staffReplyHold.ts";
+import { ALREADY_IN_CHAT, claimStaffReply, HOLD_CHECK_FAILED, type HoldDb, HOLDS_OFF, NUMBER_MISMATCH, type Refusal, type ReplyHold } from "../_shared/staffReplyHold.ts";
 import { createLogger, type Logger, resolveRequestId } from "../_shared/log.ts";
 import {
   EMERGENCY_ATTEMPT_INACTIVE,
@@ -264,14 +265,11 @@ async function claimTypedText(
   phoneE164: string,
   staffUserId: string,
 ): Promise<{ hold: ReplyHold } | { refusal: Refusal }> {
-  const threads = supabase.from("whatsapp_conversations").select("id, human_id");
+  const threads = supabase.from("whatsapp_conversations").select("id, human_id, phone_e164");
   const { data: thread, error } = await (body.conversation_id
     ? threads.eq("id", body.conversation_id)
     : threads.eq("phone_e164", phoneE164).eq("channel", "sms")).maybeSingle();
-  if (error) {
-    console.error("sms-send: thread lookup for the hold failed:", error.code);
-    return { refusal: HOLD_CHECK_FAILED };
-  }
+  if (error) console.error("sms-send: thread lookup for the hold failed:", error.code);
   const claimFor = (conversationId: string | null) =>
     claimStaffReply(supabase as unknown as HoldDb, {
       channel: "sms",
@@ -284,10 +282,15 @@ async function claimTypedText(
       freshnessToken: body.freshness_token,
     });
   let claim = await claimFor(thread?.id ?? null);
-  if (!claim.ok && claim.needsThread) {
+  // Without the thread a claim can only say that holds are off, when the text goes.
+  if (!claim.ok && claim.needsThread && !error) {
     const conversationId = await resolveOrCreateConversation(supabase, phoneE164, body.human_id ?? null);
     if (!conversationId) return { refusal: HOLD_CHECK_FAILED };
     claim = await claimFor(conversationId);
+  }
+  if (claim.ok && claim.hold.reference && thread && phoneMatchKey(thread.phone_e164) !== phoneMatchKey(phoneE164)) {
+    await claim.hold.release();
+    return { refusal: NUMBER_MISMATCH };
   }
   if (claim.ok) return { hold: claim.hold };
   return { refusal: claim.needsThread ? HOLD_CHECK_FAILED : claim.refusal };
@@ -392,7 +395,7 @@ async function handleSend(
     return unknownOutcome(req);
   }
 
-  const released = await hold.settle(
+  const settled = await hold.settle(
     twilioResult.outcome === "rejected" ? "refused" : twilioResult.outcome,
     twilioResult.sid,
   );
@@ -414,9 +417,13 @@ async function handleSend(
     );
   }
 
+  if (twilioResult.outcome === "rejected" && settled === "open") {
+    logFor(req).error("send_outcome_unknown", { status: twilioResult.status, outcome: "unknown" });
+    return unknownOutcome(req);
+  }
   if (twilioResult.outcome === "rejected") {
     logFor(req).error("provider_send_failed", { code: twilioResult.errorCode ?? String(twilioResult.status), status: twilioResult.status, outcome: "failed" });
-    return json(req, { ok: false, outcome: "not_sent", code: "provider_rejected", error: "send failed" }, 502);
+    return json(req, { ok: false, outcome: "not_sent", code: "provider_rejected", error: "send failed", ...(hold.reference && settled === "closed" ? { closed: true } : {}) }, 502);
   }
   if (twilioResult.outcome === "unknown") {
     // A 5xx, an unreadable answer, or a 2xx with no message sid.
@@ -454,7 +461,7 @@ async function handleSend(
 
   // Stable codes for what did not go perfectly AFTER the text went out. A
   // warning is never a reason to resend.
-  const warnings: string[] = released ? [] : ["hold_not_released"];
+  const warnings: string[] = settled === "closed" ? [] : ["hold_not_released"];
   if (!conversationId) warnings.push("conversation_unavailable");
   if (!rec.recorded) warnings.push("message_not_recorded");
   else if (!rec.conversationUpdated) warnings.push("conversation_not_updated");

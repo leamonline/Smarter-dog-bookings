@@ -119,6 +119,40 @@ for order in stop permission; do
 done
 echo 'Stop against permission: exactly one wins, in either order.'
 
+# The result is being saved when the delivery failure arrives, and the other way round.
+for order in result receipt; do
+  reset
+  sql "$(claim sms "$req" null "'$(id 14)'")" >/dev/null
+  attempt="$(sql "select id from smarter_dog_private.staff_reply_attempts where request_id=$req")"
+  sql "select public.take_staff_reply_permission('$attempt');" >/dev/null
+  result="select public.settle_staff_reply('$attempt','accepted','SMrace-$order')->>'closed_as';"
+  receipt="select public.record_staff_reply_receipt('sms','SMrace-$order','undelivered');"
+  if [[ "$order" == result ]]; then race "$result" "$receipt"; else race "$receipt" "$result"; fi
+  did_wait "result and receipt ($order first)"
+  [[ "$(sql "select delivery_state from smarter_dog_private.staff_reply_attempts where id='$attempt'")" == failed ]] \
+    || { echo "FAILED: a delivery failure was lost ($order first)"; exit 1; }
+done
+echo 'A delivery failure arriving while the result is saved: never lost.'
+
+# Staff confirm a receipt while the sender, which could not save its result, writes the chat row itself.
+reset
+sql "$(claim whatsapp "$req" null "'$(id 11)'")" >/dev/null
+attempt="$(sql "select id from smarter_dog_private.staff_reply_attempts where request_id=$req")"
+sql "select public.take_staff_reply_permission('$attempt'); select public.record_staff_reply_receipt('whatsapp','wamid.race2','delivered','$attempt');" >/dev/null
+race "$as_staff select (smarter_dog_private.staff_reply_lock('$attempt')).id; select pg_sleep(0.7); select public.confirm_staff_reply_match('$attempt')->>'state';" \
+  "insert into public.whatsapp_messages (conversation_id, direction, role, content, meta_message_id) values ('$(id 11)','outbound','assistant','Race','wamid.race2');"
+did_wait 'confirm and chat row'; check a '^closed$' 'staff can confirm'; check b 'duplicate key' 'the sender is told the row is there'
+echo 'Confirming while the sender writes the same chat row: one row, no deadlock.'
+
+# Two replies on their way to one customer on different channels, as after a merge.
+reset
+sql "insert into smarter_dog_private.staff_reply_attempts (request_id, channel, kind, human_id, conversation_id, staff_user_id, body) values
+  ('$(id 102)','whatsapp','typed','$(id 1)','$(id 11)','$staff','Race'), ('$(id 103)','sms','typed','$(id 1)',null,'$staff','Race');"
+permit() { echo "select 'permitted:' || public.take_staff_reply_permission((select id from smarter_dog_private.staff_reply_attempts where request_id='$1'));"; }
+race "$(permit "$(id 102)")" "$(permit "$(id 103)")"
+did_wait 'two permissions'; check a '^permitted:true$' 'the first may go'; check b '^permitted:false$' 'the second may not'
+echo 'Two replies already on their way to one customer: one goes.'
+
 reset
 merge="$as_staff select public.merge_humans('$(id 2)','$(id 1)');"
 race "$(claim app 'gen_random_uuid()' "'$(id 1)'" null)" "$merge"

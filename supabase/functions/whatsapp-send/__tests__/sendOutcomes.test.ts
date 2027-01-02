@@ -614,3 +614,38 @@ Deno.test("templates and automatic notices still go while a customer is held", a
     assertEquals(r.holds.calls, []);
   }
 });
+
+// ── Second review, 2 January 2027 ───────────────────────────────────
+
+Deno.test("a refusal that a receipt contradicts is unknown, never 'not sent'", async () => {
+  for (const [body, drafts] of [[MANUAL, []], [APPROVE, [DRAFT()]]] as [Row, Row[]][]) {
+    const r = await run({ body, drafts, meta: "reject", holds: { on: true, receiptSaysSent: true } });
+    assertEquals([r.json.outcome, r.json.code, r.json.closed], ["unknown", "delivery_outcome_unknown", undefined]);
+  }
+});
+
+Deno.test("a draft that turns out to have gone already is not handed back when its second approval is refused", async () => {
+  const r = await run({ body: APPROVE, drafts: [DRAFT()], holds: { on: true, draftAlreadyWent: true } });
+  assertEquals([r.metaCalls.length, r.json.outcome, r.draftsTable[0].state], [0, "not_sent", "approved"]);
+});
+
+Deno.test("with holds on the database clears older drafts, so the sender leaves one that came after permission", async () => {
+  const arrived = DRAFT({ id: "d-new", created_at: ago(0) });
+  const r = await run({ body: MANUAL, drafts: [arrived], holds: ON });
+  assertEquals([r.json.ok, r.draftsTable[0].state], [true, "pending"]);
+});
+
+Deno.test("an answer says when this reply's ID is finished with, and only then", async () => {
+  const body = { ...MANUAL, request_id: REQUEST_ID };
+  const closed = async (holds: HoldOptions, meta: MetaBehaviour = "ok") => (await run({ body, meta, holds })).json.closed;
+  assertEquals(await closed({ on: true }, "reject"), true);
+  assertEquals(await closed({ on: true, stoppedByStaff: true }), true);
+  assertEquals(await closed({ on: true, faults: { take_staff_reply_permission: "error" } }), true);
+  for (const state of ["held", "changed", "upgrade_required", "not_found"]) {
+    assertEquals(await closed({ on: true, claimState: state }), undefined);
+  }
+  assertEquals(await closed({ on: true, faults: { claim_staff_reply: "error" } }), undefined);
+  assertEquals(await closed({ on: true, faults: { settle_staff_reply: "error" } }, "reject"), undefined);
+  const first = await run({ body, meta: "network", holds: ON });
+  assertEquals([first.json.closed, await closed({ on: true, attempts: first.holds.attempts })], [undefined, undefined]);
+});
