@@ -1,7 +1,7 @@
 // Every reply whose outcome is unclear, in one place (#1694). The inbox list is
 // a list of chats, so a hold on someone with no chat in it would otherwise be
 // out of reach. Shown only while there is one. Rules: docs/staff-reply-holds.md.
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { PauseCircle } from "lucide-react";
 import { Button } from "../../../ui";
 import { ModalShell } from "../../../ui/ModalShell.jsx";
@@ -9,22 +9,33 @@ import { useStaffReplyHolds } from "../../../../supabase/hooks/useStaffReplyHold
 import { StaffReplyHoldCard } from "../thread/StaffReplyHoldCard.jsx";
 
 export function OpenReplyHolds({ conversations, isOwner = false, refreshKey, onOpenChat, onSettled }) {
-  const { holds, busy, act } = useStaffReplyHolds({ all: true, refreshKey });
+  const { holds, loadFailed, busy, act, refresh } = useStaffReplyHolds({ all: true, refreshKey });
   const [open, setOpen] = useState(false);
   const [said, setSaid] = useState("");
   const titleId = useId();
+  // Stands in for the opening button, which goes with the last hold, so that
+  // closing the list does not drop the keyboard at the top of the page.
+  const [standIn, setStandIn] = useState(false);
   const openerRef = useRef(null);
   const titleRef = useRef(null);
+  // Staff may be in another chat by the time an action is saved.
+  const onSettledRef = useRef(onSettled);
+  useEffect(() => { onSettledRef.current = onSettled; }, [onSettled]);
 
-  if (holds.length === 0 && !open) return null;
+  if (holds.length === 0 && !open && !standIn && !loadFailed) return null;
 
   const chatFor = (hold) => conversations.find((row) => row.id === hold.conversationId)
     ?? conversations.find((row) => hold.humanId && row.human_id === hold.humanId);
 
+  function close() {
+    setOpen(false);
+    setStandIn(holds.length === 0);
+  }
+
   async function handleAction(action, hold, words) {
     const result = await act(action, hold, words);
     setSaid(result.ok || result.closed ? result.message : "");
-    if (result.ok || result.closed) onSettled?.();
+    if (result.ok || result.closed) onSettledRef.current?.();
     // The button that had focus went with the card.
     if (result.closed) requestAnimationFrame(() => titleRef.current?.focus());
     return result;
@@ -38,15 +49,26 @@ export function OpenReplyHolds({ conversations, isOwner = false, refreshKey, onO
           variant="quiet"
           size="sm"
           className="min-h-11 w-full justify-start bg-brand-mustard-tint! text-brand-ink"
-          onClick={() => { setSaid(""); setOpen(true); }}
+          onClick={() => { setSaid(""); setStandIn(false); setOpen(true); }}
         >
           <PauseCircle size={16} aria-hidden="true" className="shrink-0" />
           {holds.length === 1 ? "1 reply to check" : `${holds.length} replies to check`}
         </Button>
       )}
+      {holds.length === 0 && standIn && (
+        <p ref={openerRef} tabIndex={-1} className="text-sm text-ink-muted" onBlur={() => setStandIn(false)}>
+          No replies left to check.
+        </p>
+      )}
+      {holds.length === 0 && !open && !standIn && loadFailed && (
+        <div className="flex items-center justify-between gap-2 text-sm text-brand-ink">
+          <p role="status">We couldn’t check for replies to settle.</p>
+          <Button variant="link" size="sm" onClick={() => { void refresh(); }}>Try again</Button>
+        </div>
+      )}
       {open && (
         <ModalShell
-          onClose={() => setOpen(false)}
+          onClose={close}
           titleId={titleId}
           returnFocusRef={openerRef}
           widthClass="w-[min(560px,95vw)]"
@@ -56,7 +78,7 @@ export function OpenReplyHolds({ conversations, isOwner = false, refreshKey, onO
                 <h2 id={titleId} ref={titleRef} tabIndex={-1} className="font-display text-lg font-bold text-brand-ink">Replies to check</h2>
                 <p className="text-sm text-ink-muted">Settle these before you reply to the customer again.</p>
               </div>
-              <Button variant="quiet" size="sm" onClick={() => setOpen(false)}>Close</Button>
+              <Button variant="quiet" size="sm" onClick={close}>Close</Button>
             </div>
           )}
         >

@@ -309,6 +309,8 @@ export function ComposeNewModal({
             {selectedHuman && (
               <HeaderIconButton
                 label="Back to customer picker"
+                // Its answer would otherwise close this on whoever is chosen next.
+                disabled={sending}
                 onClick={() => { setSelectedHuman(null); setError(null); }}
               >
                 <ChevronLeft size={18} strokeWidth={2.5} aria-hidden="true" />

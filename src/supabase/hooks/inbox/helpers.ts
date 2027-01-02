@@ -32,6 +32,8 @@ export interface FunctionErrorLike {
 export const SESSION_EXPIRED_MESSAGE = "Your login has expired. Please sign in again.";
 
 export interface FunctionErrorBody {
+  /** This request ID is finished with. Staff reply holds: docs/staff-reply-holds.md. */
+  closed?: boolean;
   /** The send functions add these: see docs/send-outcomes.md. */
   outcome?: unknown;
   code?: unknown;

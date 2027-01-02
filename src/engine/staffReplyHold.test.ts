@@ -89,6 +89,6 @@ describe("history", () => {
 });
 
 it("does not say a repeated reply was sent again", () => {
-  expect(replySentMessage({ code: "reply_already_handled" }, "Reply sent")).toBe("That reply had already been sent");
+  expect(replySentMessage({ code: "reply_already_handled" }, "Reply sent")).toBe("That reply had already been sent, so it wasn’t sent again. To send the same words as a new message, write them again");
   expect(replySentMessage({}, "Reply sent")).toBe("Reply sent");
 });

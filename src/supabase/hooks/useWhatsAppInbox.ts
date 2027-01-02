@@ -258,7 +258,6 @@ export function useWhatsAppInbox({ includeBookingWorkspaceData = false }: { incl
       setActionInFlight,
       setDraft,
       setConversations,
-      selectedIdRef,
       ...replies,
     });
 

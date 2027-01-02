@@ -101,4 +101,18 @@ describe("ComposeNewModal", () => {
     await waitFor(() => expect(getHumanById).toHaveBeenCalledWith(expect.anything(), "h-missing"));
     expect(screen.getByRole("searchbox", { name: "Search customers by name, phone or dog" })).toBeInTheDocument();
   });
+
+  it("does not let staff pick someone else while a text is on its way, or its answer would close their new one", async () => {
+    getHumanById.mockResolvedValueOnce({ id: "h1", name: "Ada", surname: "Lovelace", phone: "+447700900123", sms: true });
+    listForHuman.mockResolvedValue({ dogs: [], error: null });
+    let finish;
+    render(<ComposeNewModal initialHumanId="h1" onClose={vi.fn()} onSent={vi.fn()} onSentSMS={() => new Promise((resolve) => { finish = resolve; })} />);
+    const back = await screen.findByRole("button", { name: "Back to customer picker" });
+    fireEvent.click(screen.getByRole("radio", { name: "SMS" }));
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "Hi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send SMS" }));
+    expect(back).toBeDisabled();
+    finish({ ok: false, reason: "Held." });
+    await waitFor(() => expect(back).toBeEnabled());
+  });
 });

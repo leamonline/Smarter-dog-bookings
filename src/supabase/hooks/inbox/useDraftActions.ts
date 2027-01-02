@@ -19,7 +19,7 @@
 // isolation. Takes setters + refs from the monolith — same plumbing
 // pattern as useAIModeControls / useBookingActionDecisions.
 import { useCallback } from "react";
-import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { supabase } from "../../client";
 import { logger } from "../../../lib/logger";
 import { NO_ANSWER, sendReplyThroughFunction } from "../../staffReplies";
@@ -55,7 +55,6 @@ export interface UseDraftActionsArgs<D extends PendingDraft, C extends DraftConv
   setActionInFlight: (inFlight: boolean) => void;
   setDraft: Dispatch<SetStateAction<D | null>>;
   setConversations: Dispatch<SetStateAction<C[]>>;
-  selectedIdRef: MutableRefObject<string | null | undefined>;
   /** For the messages on screen; a caller showing a different set passes its own. */
   replyToken?: string | null;
   /** Runs before the buttons unlock, so the next reply starts from a fresh thread. */
@@ -84,7 +83,6 @@ export function useDraftActions<D extends PendingDraft, C extends DraftConversat
   setActionInFlight,
   setDraft,
   setConversations,
-  selectedIdRef,
   replyToken,
   afterReply,
 }: UseDraftActionsArgs<D, C>): UseDraftActionsResult {
@@ -153,11 +151,10 @@ export function useDraftActions<D extends PendingDraft, C extends DraftConversat
         .eq("id", draft.id)
         .eq("state", "pending");
       if (error) throw error;
-      setDraft(null);
+      // As in approveDraft: staff may have moved to another customer.
+      setDraft((shown) => (shown?.id === draft.id ? null : shown));
       setConversations((prev) =>
-        prev.map((c) =>
-          c.id === selectedIdRef.current ? { ...c, has_pending_draft: false } : c,
-        ),
+        prev.map((c) => (c.id === selectedId ? { ...c, has_pending_draft: false } : c)),
       );
       return { ok: true };
     } catch (err) {
@@ -168,7 +165,7 @@ export function useDraftActions<D extends PendingDraft, C extends DraftConversat
     } finally {
       setActionInFlight(false);
     }
-  }, [draft, actionInFlight, setActionInFlight, setDraft, setConversations, selectedIdRef]);
+  }, [draft, actionInFlight, selectedId, setActionInFlight, setDraft, setConversations]);
 
   const sendManualReply = useCallback(async (
     { text, freshnessToken = replyToken }: { text?: string | null; freshnessToken?: string | null } = {},

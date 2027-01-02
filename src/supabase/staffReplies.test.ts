@@ -48,14 +48,28 @@ describe("request IDs", () => {
     expect(ids()[1]).not.toBe(ids()[0]);
   });
 
-  it("starts afresh after a clear no, including for a reply that was stopped earlier", async () => {
+  it("starts afresh once the server says this reply is finished with", async () => {
     const { send, ids } = sender(
-      httpError(409, { outcome: "not_sent", code: "reply_held", error: "Held." }),
-      httpError(409, { outcome: "not_sent", code: "reply_already_handled", error: "Stopped earlier." }),
+      httpError(502, { outcome: "not_sent", code: "provider_rejected", error: "Refused.", closed: true }),
+      httpError(409, { outcome: "unknown", code: "reply_already_handled", error: "The owner carried on without knowing.", closed: true }),
       ok,
     );
     await send(); await send(); await send();
     expect(new Set(ids()).size).toBe(3);
+  });
+
+  // The first went, its hold closed, and only the answer was lost.
+  it.each([
+    ["reply_hold_check_failed", 503], ["reply_held", 409], ["conversation_changed", 409], ["opt_out_check_failed", 503],
+  ])("a later 'not sent' (%s) is about that press only, so the first reply is still asked about", async (code, status) => {
+    const { send, ids } = sender(
+      lost,
+      httpError(status, { outcome: "not_sent", code, error: "Nothing was sent." }),
+      { data: { ok: true, code: "reply_already_handled" }, error: null },
+    );
+    await send(); await send();
+    expect(await send()).toMatchObject({ ok: true, code: "reply_already_handled" });
+    expect(new Set(ids()).size).toBe(1);
   });
 
   it("keeps asking about the first reply until its outcome is known, so a late receipt cannot lead to a second", async () => {
@@ -69,12 +83,14 @@ describe("request IDs", () => {
     expect(new Set(ids()).size).toBe(1);
   });
 
-  it("does not let yesterday's lost reply swallow the same words today", async () => {
-    const { send, ids } = sender(lost, ok);
+  it("waiting does not turn a lost reply into a second one: staff are told, then the same words are a new message", async () => {
+    const { send, ids } = sender(lost, { data: { ok: true, code: "reply_already_handled" }, error: null }, ok);
     await send();
-    vi.setSystemTime(new Date("2027-01-01T10:10:01Z"));
+    vi.setSystemTime(new Date("2027-01-02T10:00:00Z"));
+    expect(await send()).toMatchObject({ ok: true, code: "reply_already_handled" });
     await send();
-    expect(ids()[1]).not.toBe(ids()[0]);
+    expect(ids()[1]).toBe(ids()[0]);
+    expect(ids()[2]).not.toBe(ids()[0]);
   });
 });
 
@@ -116,6 +132,9 @@ describe("a reply that went with a warning", () => {
     ["message_not_recorded", /may not show/],
     ["conversation_unavailable", /may not show/],
     ["hold_not_released", /still held/],
+    ["human_phone_mismatch", /different number/],
+    ["conversation_phone_mismatch", /different number/],
+    ["draft_supersede_failed", /older suggested replies/],
   ])("%s is still sent, with a notice that says not to send it again", async (warning, says) => {
     const result = await went(warning);
     expect(result).toMatchObject({ ok: true, notice: expect.stringMatching(says) });
@@ -126,7 +145,7 @@ describe("a reply that went with a warning", () => {
     const both = await went("hold_not_released", "message_not_recorded") as { notice: string };
     expect(both.notice).toMatch(/may not show/);
     expect(both.notice).toMatch(/still held/);
-    expect(await went("conversation_not_updated", "human_phone_mismatch")).not.toHaveProperty("notice");
+    expect(await went("conversation_not_updated", "conversation_human_conflict")).not.toHaveProperty("notice");
   });
 });
 
@@ -160,6 +179,16 @@ describe("in the app", () => {
     expect(await send(rpc, "seen again", text)).toMatchObject({ ok: true, code: "reply_already_handled" });
     expect(rpc.mock.calls.map((call) => call[0])).toEqual(["send_staff_app_reply", "send_staff_app_reply"]);
     expect(rpc.mock.calls[1][1].p_request_id).toBe(rpc.mock.calls[0][1].p_request_id);
+  });
+
+  it("keeps the ID of a lost reply when the next answer is not about it", async () => {
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: null, error: { code: "", message: "TypeError: Failed to fetch" } })
+      .mockResolvedValueOnce({ data: { state: "changed" }, error: null })
+      .mockResolvedValueOnce({ data: { state: "handled", closed_as: "sent" }, error: null });
+    const text = words();
+    await send(rpc, "seen", text); await send(rpc, "seen", text); await send(rpc, "seen", text);
+    expect(new Set(rpc.mock.calls.map((call) => call[1].p_request_id)).size).toBe(1);
   });
 
   it.each([

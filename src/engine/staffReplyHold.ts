@@ -46,7 +46,9 @@ export const ALREADY_HANDLED = "reply_already_handled";
 
 /** What to tell staff when a send comes back as done. */
 export function replySentMessage(result: { code?: string } | null | undefined, sent: string): string {
-  return result?.code === ALREADY_HANDLED ? "That reply had already been sent" : sent;
+  return result?.code === ALREADY_HANDLED
+    ? "That reply had already been sent, so it wasn’t sent again. To send the same words as a new message, write them again"
+    : sent;
 }
 
 /**
@@ -57,10 +59,15 @@ export function replySentMessage(result: { code?: string } | null | undefined, s
 export function sentNotice(warnings: readonly string[] | null | undefined): string | null {
   const notShown = warnings?.some((code) => code === "message_not_recorded" || code === "conversation_unavailable");
   const stillHeld = warnings?.includes("hold_not_released");
-  if (!notShown && !stillHeld) return null;
+  // A shared number is normal here, so "linked to another customer" is not a fault.
+  const wrongNumber = warnings?.some((code) => code === "human_phone_mismatch" || code === "conversation_phone_mismatch");
+  const oldDrafts = warnings?.includes("draft_supersede_failed");
+  if (!notShown && !stillHeld && !wrongNumber && !oldDrafts) return null;
   const what = [
+    wrongNumber ? "went to a different number from the one on this customer or chat" : "",
     notShown ? "may not show in the chat" : "",
     stillHeld ? "is still held, so other replies to this customer will be refused until you settle it" : "",
+    oldDrafts ? "may have left older suggested replies waiting, so read those before you approve one" : "",
   ].filter(Boolean).join(", and it ");
   return `That reply was sent, but it ${what}. Don’t send it again.`;
 }

@@ -20,18 +20,16 @@ import {
 import { getStaffReplyToken, listStaffReplyHolds, sendStaffAppReply } from "./rpc";
 
 // ── Request IDs ──────────────────────────────────────────────
-// Kept while the outcome is unclear, so pressing Send again on the same words
-// asks about the first reply instead of sending a second. Ten minutes only, or
-// the same short words sent tomorrow ("See you then") would be answered "already
-// sent" and never go. The database's hold does not depend on this.
-const KEEP_ID_MS = 10 * 60_000;
-const unsettled = new Map<string, { id: string; at: number }>();
+// Kept until the server says what happened to this reply, however long that takes,
+// so pressing Send again on the same words asks about the first instead of sending
+// a second. A "not sent" alone is not enough: it can be about the latest press only.
+// If the first did go, staff are told once, and the same words written again are
+// then a new message. Lost when the page is reloaded; the database's hold is not.
+const unsettled = new Map<string, string>();
 
 function requestIdFor(key: string): string {
-  const kept = unsettled.get(key);
-  if (kept && Date.now() - kept.at < KEEP_ID_MS) return kept.id;
-  const id = crypto.randomUUID();
-  unsettled.set(key, { id, at: Date.now() });
+  const id = unsettled.get(key) ?? crypto.randomUUID();
+  unsettled.set(key, id);
   return id;
 }
 
@@ -122,9 +120,9 @@ export async function sendReplyThroughFunction<T extends { error?: string; code?
   const serverError = status !== undefined && status >= 500;
   const lost = !answer && (serverError || (status === undefined && !failed.context?.json));
   const outcome = answer?.outcome ?? (lost || serverError ? "unknown" : undefined);
-  // Only a clear "not sent" ends this ID. While the first reply is unclear, every
-  // press keeps asking about it: a late receipt may be settling it right now.
-  if (outcome === "not_sent") unsettled.delete(key);
+  // `closed` is the server saying this ID is finished with. A mismatched ID can
+  // never be answered, so keeping it would refuse these words for good.
+  if (answer?.closed === true || code === "request_mismatch") unsettled.delete(key);
   return {
     ok: false,
     reason: OWN_WORDS[code ?? ""]
@@ -181,7 +179,7 @@ export async function sendReplyInApp(
     });
     if (error) return failure(error);
     const answer = (data ?? {}) as { state?: string; closed_as?: string | null };
-    unsettled.delete(key);
+    if (["stored", "handled", "request_mismatch"].includes(answer.state ?? "")) unsettled.delete(key);
     if (answer.state === "stored") return { ok: true };
     if (answer.state === "handled" && answer.closed_as === "sent") return { ok: true, code: ALREADY_HANDLED };
     if (answer.state === "handled") {

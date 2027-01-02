@@ -7,7 +7,7 @@
  * send it closes and selects the freshly-upserted conversation so staff land
  * straight in the thread; if the row hasn't arrived yet, realtime brings it.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { announceSent, type Toast } from "./useInboxActionHandlers";
 
 export interface OutboundConversation {
@@ -60,11 +60,17 @@ export function useOutboundCompose<T extends OutboundConversation>({
   // Bumped to ask the reply box to focus after a deep-link opens a thread.
   const [composeFocusSignal, setComposeFocusSignal] = useState(0);
 
+  // Which opening of the composer a send came from. A slow answer must not close,
+  // or navigate away from, one staff have since opened for somebody else.
+  const sessionRef = useRef(0);
+
   const openCompose = useCallback((humanId: string | null = null) => {
+    sessionRef.current += 1;
     setComposeInitialHumanId(humanId);
     setComposeOpen(true);
   }, []);
   const closeCompose = useCallback(() => {
+    sessionRef.current += 1;
     setComposeOpen(false);
     setComposeInitialHumanId(null);
   }, []);
@@ -100,16 +106,27 @@ export function useOutboundCompose<T extends OutboundConversation>({
     [conversations, selectConversation, toast],
   );
 
+  /** For an answer that came after staff moved on: say who it was about, and nothing else. */
+  const reportLate = useCallback((payload: OutboundPayload, res: SendResult, sent: string) => {
+    const about = payload.phoneE164 ? ` to ${payload.phoneE164}` : "";
+    if (res?.ok) announceSent(toast, res, `${sent}${about}.`);
+    else if (res?.reason) toast.show(`Your earlier message${about}: ${res.reason}`, "error");
+  }, [toast]);
+
   const handleComposeSent = useCallback(async (payload: OutboundPayload) => {
+    const session = sessionRef.current;
     const res = await sendOutboundTemplate(payload);
-    if (res?.ok) landInThread(payload, res, "whatsapp");
+    if (session !== sessionRef.current) reportLate(payload, res, "Template sent");
+    else if (res?.ok) landInThread(payload, res, "whatsapp");
     else if (res?.reason) toast.show(`Could not send: ${res.reason}`, "error");
     return res;
-  }, [sendOutboundTemplate, landInThread, toast]);
+  }, [sendOutboundTemplate, landInThread, reportLate, toast]);
 
   const handleComposeSMSSent = useCallback(async (payload: OutboundPayload) => {
+    const session = sessionRef.current;
     const res = await sendOutboundSMS(payload);
-    if (res?.ok) landInThread(payload, res, "sms");
+    if (session !== sessionRef.current) reportLate(payload, res, "SMS sent");
+    else if (res?.ok) landInThread(payload, res, "sms");
     else if (res?.heldIn && res.conversations?.some((c) => c.id === res.heldIn)) {
       // It may have gone. The thread shows the hold, with the words in it.
       setComposeOpen(false);
@@ -117,7 +134,7 @@ export function useOutboundCompose<T extends OutboundConversation>({
       selectConversation(res.heldIn);
     } else if (res?.reason) toast.show(`Could not send SMS: ${res.reason}`, "error");
     return res;
-  }, [sendOutboundSMS, landInThread, selectConversation, toast]);
+  }, [sendOutboundSMS, landInThread, reportLate, selectConversation, toast]);
 
   return {
     composeOpen,

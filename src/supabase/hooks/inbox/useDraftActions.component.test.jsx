@@ -42,7 +42,6 @@ function setup({
   const setActionInFlight = vi.fn();
   const setDraft = vi.fn();
   const setConversations = vi.fn();
-  const selectedIdRef = { current: selectedId };
   const { result } = renderHook(() =>
     useDraftActions({
       draft,
@@ -51,7 +50,6 @@ function setup({
       setActionInFlight,
       setDraft,
       setConversations,
-      selectedIdRef,
       ...rest,
     }),
   );
@@ -264,5 +262,15 @@ describe("useDraftActions", () => {
     expect(setDraft.mock.calls[0][0]({ id: "d-1" })).toBeNull();
     const rows = [{ id: "c-1", has_pending_draft: true }, { id: "c-2", has_pending_draft: true }];
     expect(setConversations.mock.calls[0][0](rows).map((row) => row.has_pending_draft)).toEqual([false, true]);
+  });
+
+  it("a slow Reject clears only the draft it was for", async () => {
+    const { result, setDraft, setConversations } = setup({ selectedId: "c-1" });
+    await act(async () => { await result.current.rejectDraft(); });
+    const clear = setDraft.mock.calls[0][0];
+    expect(clear({ id: "d-1" })).toBeNull();
+    expect(clear({ id: "d-2" })).toEqual({ id: "d-2" });
+    const rows = setConversations.mock.calls[0][0]([{ id: "c-1", has_pending_draft: true }, { id: "c-2", has_pending_draft: true }]);
+    expect(rows.map((c) => c.has_pending_draft)).toEqual([false, true]);
   });
 });

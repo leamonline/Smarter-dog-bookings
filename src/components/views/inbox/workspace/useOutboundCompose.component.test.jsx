@@ -35,4 +35,26 @@ describe("a new text from the composer", () => {
       ["SMS sent. The thread will appear in the inbox shortly.", "success"], ["It may not show in the chat.", "info"],
     ]);
   });
+
+  it.each([
+    ["unclear", { ok: false, outcome: "unknown", reason: "It may have gone.", heldIn: "c1", conversations: [{ id: "c1", channel: "sms" }] }],
+    ["sent", { ok: true, conversations: [{ id: "c1", channel: "sms", phone_e164: "07700 900111" }] }],
+  ])("a slow %s answer for one customer leaves the composer since opened for another alone", async (_, answer) => {
+    let finish;
+    const toast = { show: vi.fn() };
+    const selectConversation = vi.fn();
+    const { result } = renderHook(() => useOutboundCompose({
+      conversations: [], selectConversation, toast, sendOutboundTemplate: vi.fn(),
+      sendOutboundSMS: () => new Promise((resolve) => { finish = resolve; }),
+    }));
+    act(() => result.current.openCompose("h1"));
+    let sending;
+    act(() => { sending = result.current.handleComposeSMSSent({ phoneE164: "07700 900111" }); });
+    act(() => result.current.closeCompose());
+    act(() => result.current.openCompose("h2"));
+    await act(async () => { finish(answer); await sending; });
+    expect([result.current.composeOpen, result.current.composeInitialHumanId]).toEqual([true, "h2"]);
+    expect(selectConversation).not.toHaveBeenCalled();
+    expect(toast.show).toHaveBeenCalledWith(expect.stringContaining("07700 900111"), expect.anything());
+  });
 });
