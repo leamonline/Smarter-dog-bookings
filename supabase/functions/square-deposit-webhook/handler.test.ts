@@ -238,3 +238,27 @@ Deno.test("a signed terminal.checkout.updated normalises cancel_reason to upperc
   assertEquals(seen[0].p_status, "CANCELED");
   assertEquals(seen[0].p_error, "cancelled: TIMED_OUT");
 });
+
+Deno.test("a payment Square completes after the attempt was recorded as failed is settled, not ignored", async () => {
+  for (const [status, expected] of [["failed", 1], ["completed", 0], ["refunded", 0]] as [string, number][]) {
+    const body = JSON.stringify({
+      type: "payment.updated",
+      data: { object: { payment: { id: "sq_late", reference_id: "row-1", status: "COMPLETED", amount_money: { amount: 1000, currency: "GBP" } } } },
+    });
+    const settled: Record<string, unknown>[] = [];
+    const res = await createSquareDepositWebhookHandler({
+      makeAdminClient: () => ({
+        rpc: (fn, args) => {
+          if (fn === "deposit_payment_for_square_event") {
+            return Promise.resolve({ data: { deposit_payment_id: "row-1", status }, error: null });
+          }
+          settled.push(args);
+          return Promise.resolve({ data: { ok: true, status: "completed" }, error: null });
+        },
+      }),
+    })(post(body, await computeSquareSignature(KEY, URL, body)));
+    assertEquals(res.status, 200);
+    assertEquals(settled.length, expected);
+    if (expected) assertEquals([settled[0].p_payment_id, settled[0].p_square_payment_id], ["row-1", "sq_late"]);
+  }
+});
