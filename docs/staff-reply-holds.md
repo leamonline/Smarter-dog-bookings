@@ -22,7 +22,9 @@ Code: `supabase/migrations/20270101213000_staff_reply_holds.sql`. Tests:
    or as unknown. A reply that was not sent does not count.
 2. **Permission.** Immediately before calling WhatsApp or the SMS provider, the
    sender takes permission. It can be taken once. Staff can press Stop until
-   then. A sender that has been paused for a minute is refused.
+   then. A sender that has been paused for a minute is refused. So is one whose
+   customer has, through a link or a merge, become someone already waiting on
+   another reply, and one whose draft turns out to have gone already.
 3. **Result.** A clear yes or no closes the hold. Anything else leaves it open.
 
 A reply belongs to the customer staff chose and the thread it appears in. The
@@ -34,7 +36,12 @@ hold is found from either one. A WhatsApp or SMS claim with no thread is answere
 - **Sent:** the reply is written to the chat once, as sent, delivered or not
   delivered, whichever the receipts say. The sender's own write then finds it there.
 - **Not sent:** an approved draft goes back for review, or is superseded if the
-  customer has written since or the chat was closed.
+  customer has written since or the chat was closed. It is never offered again
+  while another attempt with the same draft went or may have gone.
+
+A result and a receipt for the same message take turns, so a delivery failure that
+arrives while the result is being saved is never lost. If a receipt says delivered
+after one said failed, delivered wins, in the hold and in the chat.
 
 ## Who can do what
 
@@ -52,7 +59,8 @@ The owner can accept the risk only when ten minutes have passed since
 permission, no receipt has been matched, and a reason is given. The outcome
 stays recorded as unknown. Evidence that arrives later is added to the history
 and raises a staff to-do. It never changes the record. The same happens when a
-receipt shows that a reply recorded as not sent did go.
+receipt shows that a reply recorded as not sent was accepted after all, including
+one that then failed to arrive.
 
 Asking the owner makes one to-do per reply, also for a number with no customer.
 It moves to the customer when the number is linked or two customers are merged.
@@ -84,6 +92,8 @@ The plan did not spell these out. The owner reviewed and accepted all of them on
   written since" check and the seven-day cut-off. A hold still blocks it.
 - **Two customers who share a phone number are held separately**, as the plan
   holds by customer. A thread with that number and no customer counts for both.
+- **Two replies can be under way for one customer only after a link or a merge.**
+  The first to ask for permission goes and the other is refused.
 - **Staff names stay** in the history until its 90 days are up, including after a
   customer is deleted.
 
