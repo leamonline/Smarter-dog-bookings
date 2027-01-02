@@ -420,7 +420,7 @@ API contract, the generated reference and the operations runbook.
 
 **Rollout**
 
-- [ ] The #1660 order is agreed.
+- [x] The #1660 order is agreed. It went first and merged in #1699.
 - [ ] The local iOS work is reconciled.
 - [ ] The database, sender, website and iPhone changes are ready in that order.
 - [ ] The full route passes on staging.
@@ -433,7 +433,36 @@ evidence.
 
 ## Checkpoint
 
-- **Revision and ownership:** draft plan written against `2615f45`. No
-  implementation has started and no writer is assigned.
-- **Evidence:** source review and the synthetic handler test above.
-- **Next:** owner review, then agree the #1660 order. Tracked on #1694.
+- **Revision and ownership:** the database stage (step 3) is written on
+  `claude/1694-staff-reply-holds-db`, from `b3340ff`. #1660 is settled: it
+  merged first, in #1699.
+- **Evidence, 1 January 2027, local database only:** the full pgTAP suite and
+  the seven races in `scripts/verify-staff-reply-holds-concurrency.sh` pass.
+  Nothing has been applied to staging or production, and no sender, website or
+  iPhone code uses it. Gates stay open until their evidence covers the whole
+  route.
+- **Changed while building:** see
+  [choices made in the database stage](../../staff-reply-holds.md#choices-made-while-building),
+  accepted by the owner on 1 January 2027.
+- **Independent review, 1 January 2027:** eight findings on the three draft pull
+  requests, all reproduced with failing tests and fixed on the branch each
+  belongs to. The database tests are in `303_staff_reply_hold_review.test.sql`,
+  and an eighth race was added.
+- **Second independent review, 2 January 2027:** eleven numbered findings, all
+  reproduced with failing tests and fixed on the branch each belongs to. Three were
+  blockers in the database: a late receipt during a second approval of a draft, a
+  receipt arriving while the result was being saved, and two replies under way for
+  customers who were then merged or linked. Three races were added. Differences
+  that apply with holds off are listed in each pull request.
+- **Third independent review, 2 January 2027:** eleven findings. In the database:
+  Stop could leave a draft approved that never went, and a second reply could follow
+  a settled one after a merge. Both failed new tests first and are fixed. So are two
+  of the suspected deadlocks, which were reproduced with real connections, and one
+  more case found while testing: two replies to one unlinked number. 36 database
+  checks and four races cover them.
+- **Staging:** the [test plan](2027-01-02-staff-reply-holds-staging.md) was rewritten
+  after the third review: isolation is shown with evidence before every part, each
+  part starts and ends with holds off, and nothing paused restarts by itself. It is a
+  draft for the owner's approval. Nothing has been run.
+- **Next:** the senders (step 4), with the switch off. Step 2, the SMS receipt proof, needs its own approval.
+  Tracked on #1694.

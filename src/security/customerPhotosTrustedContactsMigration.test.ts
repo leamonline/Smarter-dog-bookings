@@ -117,7 +117,7 @@ describe("customer trusted contacts migration (20261115120100)", () => {
   });
 
   it("keeps customer_trusted_contacts preserved in the latest merge_humans migration", () => {
-    const latestFile = "20261210020000_merge_humans_visit_child_preflight.sql";
+    const latestFile = "20270102120000_staff_reply_holds.sql";
     expect(lastDefiner("merge_humans")).toBe(latestFile);
     const latestMerge = extractFunction(read(latestFile), MERGE_HEADER);
     const moveIdx = latestMerge.indexOf("update public.customer_trusted_contacts");

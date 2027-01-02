@@ -4943,9 +4943,17 @@ export type Database = {
       }
     }
     Functions: {
+      accept_staff_reply_risk: {
+        Args: { p_attempt_id: string; p_reason: string }
+        Returns: Json
+      }
       activate_emergency_closure: { Args: { p_input: Json }; Returns: Json }
       active_slots: { Args: never; Returns: string[] }
       active_slots_for: { Args: { p_date: string }; Returns: string[] }
+      add_staff_reply_note: {
+        Args: { p_ask_owner?: boolean; p_attempt_id: string; p_note: string }
+        Returns: Json
+      }
       apply_booking_visit_backfill_reconciliation: {
         Args: {
           p_action: string
@@ -5120,6 +5128,21 @@ export type Database = {
         }
         Returns: Json
       }
+      claim_staff_reply: {
+        Args: {
+          p_body: string
+          p_channel: string
+          p_conversation_id?: string
+          p_draft_id?: string
+          p_human_id?: string
+          p_kind: string
+          p_phone?: string
+          p_request_id?: string
+          p_staff_user_id?: string
+          p_token?: string
+        }
+        Returns: Json
+      }
       close_day_with_rearrangement_tasks: {
         Args: { p_date: string }
         Returns: Json
@@ -5165,6 +5188,10 @@ export type Database = {
       confirm_square_terminal_checked: {
         Args: { p_checkout_id: string; p_staff_user_id: string }
         Returns: string
+      }
+      confirm_staff_reply_match: {
+        Args: { p_attempt_id: string }
+        Returns: Json
       }
       create_customer_booking_group: {
         Args: { p_booking_date: string; p_bookings: Json }
@@ -5568,6 +5595,10 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      get_staff_reply_token: {
+        Args: { p_conversation_id?: string; p_human_id?: string }
+        Returns: string
+      }
       get_supabase_url: { Args: never; Returns: string }
       get_webhook_secret: { Args: never; Returns: string }
       has_large_dog: {
@@ -5637,6 +5668,10 @@ export type Database = {
       list_emergency_closures: { Args: { p_limit?: number }; Returns: Json }
       list_staff_booking_policy_attention: { Args: never; Returns: Json }
       list_staff_booking_visit: { Args: { p_visit_id: string }; Returns: Json }
+      list_staff_reply_holds: {
+        Args: { p_conversation_id?: string; p_human_id?: string }
+        Returns: Json
+      }
       list_staff_unified_inbox: {
         Args: never
         Returns: {
@@ -5882,6 +5917,16 @@ export type Database = {
         }
         Returns: Json
       }
+      record_staff_reply_receipt: {
+        Args: {
+          p_channel: string
+          p_error_code?: string
+          p_provider_id: string
+          p_reference?: string
+          p_status: string
+        }
+        Returns: string
+      }
       record_visit_deposit_outcome: {
         Args: {
           p_bank_received_at: string
@@ -6105,6 +6150,15 @@ export type Database = {
           out_sender: string
         }[]
       }
+      send_staff_app_reply: {
+        Args: {
+          p_body: string
+          p_human_id: string
+          p_request_id: string
+          p_token: string
+        }
+        Returns: Json
+      }
       set_ai_whatsapp_enabled: {
         Args: { p_enabled: boolean }
         Returns: {
@@ -6183,6 +6237,14 @@ export type Database = {
         }
         Returns: boolean
       }
+      settle_staff_reply: {
+        Args: {
+          p_attempt_id: string
+          p_outcome: string
+          p_provider_id?: string
+        }
+        Returns: Json
+      }
       slots_are_hhmm: { Args: { p_slots: string[] }; Returns: boolean }
       staff_approve_emergency_notifications: {
         Args: { p_closure_id: string; p_visit_ids?: string[] }
@@ -6256,6 +6318,15 @@ export type Database = {
         Args: { p_phone: string }
         Returns: Json
       }
+      stop_staff_reply: {
+        Args: {
+          p_channel: string
+          p_conversation_id?: string
+          p_human_id?: string
+          p_request_id: string
+        }
+        Returns: Json
+      }
       submit_customer_signup: {
         Args: { p_dogs: Json; p_owner: Json }
         Returns: Json
@@ -6270,6 +6341,10 @@ export type Database = {
       sync_booking_visit_completion: {
         Args: { p_visit_id: string }
         Returns: string
+      }
+      take_staff_reply_permission: {
+        Args: { p_attempt_id: string }
+        Returns: boolean
       }
       update_booking_rules: { Args: { p_rules: Json }; Returns: Json }
       update_customer_contact_details: {
