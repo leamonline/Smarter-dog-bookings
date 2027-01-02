@@ -70,9 +70,15 @@ stated.
 | `app_out_of_date` | 409 | The request has no request ID or token, more than seven days after switch-on. |
 | `request_mismatch` | 409 | The request ID belongs to a different reply. |
 | `reply_already_handled` | 200 or 409 | A repeated request ID. `ok: true` if the first one was sent; otherwise `not_sent` or `unknown`. Never sent again. |
+| `number_mismatch` | 409 | The text's number is not its conversation's. Only while holds are on. |
 | `bad_request_id` | 400 | The request ID is not a UUID, or the token is not text. |
 | `customer_not_found` | 404 | No such customer or conversation. |
 | `reply_hold_check_failed` | 503 | The database could not be asked. |
+
+An answer may also carry `closed: true`: the request ID is finished with, so a new
+send needs a new one. Without it a client keeps the ID, because `not_sent` can be
+about this request only. If Meta or Twilio refuses a reply that a receipt says went,
+the answer is `delivery_outcome_unknown`, not `provider_rejected`.
 
 The opt-out gates keep their own statuses and `reason`s (409, 503
 `opt_out_check_failed`); the 503 now also says `outcome: "not_sent"`.
@@ -97,7 +103,9 @@ not changed in PR A (see "Known remaining exposure").
 `checkSendIdentity` compares what a request names: the endpoint's channel, the
 destination number, the customer, and the conversation. Disagreements come back
 as warnings and are logged (ids and codes only, never a number or a name).
-**Nothing is refused**, so this adds no new way for a message to fail.
+**Nothing is refused**, so this adds no new way for a message to fail. The one
+exception is separate: while [staff reply holds](staff-reply-holds.md) are on, a
+typed text whose number is not its conversation's is refused (`number_mismatch`).
 
 | Code | A send where… |
 |---|---|

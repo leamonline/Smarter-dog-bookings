@@ -55,10 +55,18 @@ acknowledgement, is a notice and is not held.
   holds are off, because the sender cannot know that they are off.
 - **The database decides what happens to a draft.** A held, stopped or refused
   one goes back for review. If a receipt says it went and the sender says it was
-  refused, it stays approved, so it cannot be sent twice.
+  refused, it stays approved, so it cannot be sent twice, and staff are told the
+  outcome is unknown. While holds are on the database also clears the older drafts
+  a reply answers, so one that arrives while the reply is going stays.
 - **A text names the customer staff chose and its thread**, also on a number that
   two customers share. A first text creates its thread before sending, so there
   is somewhere to show the hold. This happens only while holds are on.
+- **A text whose number is not its conversation's is refused** while holds are on,
+  because the hold would protect the wrong customer. While they are off it still
+  goes, with a warning.
+- **`closed: true` in an answer** means that the request ID is finished with. A
+  "not sent" without it is about that request only, and an earlier one with the
+  same ID may have gone.
 - **An SMS receipt is saved to the hold before the chat**, so a failure that
   arrives while the sender is still working is not lost.
 - **WhatsApp receipts** carry our reference, so they match even when Meta's
