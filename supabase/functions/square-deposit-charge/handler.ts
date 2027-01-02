@@ -17,6 +17,7 @@ import {
   depositsEnabled,
   squareConfigured,
   type SquareCallResult,
+  type SquareChargeInput,
 } from "../_shared/squareClient.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -70,7 +71,7 @@ interface AdminClientLike {
 export interface ChargeDeps {
   makeUserClient(authHeader: string): UserClientLike;
   makeAdminClient(): AdminClientLike;
-  createPayment(input: { sourceId: string; idempotencyKey: string; bookingId: string }): Promise<SquareCallResult>;
+  createPayment(input: SquareChargeInput): Promise<SquareCallResult>;
 }
 
 function json(req: Request, body: unknown, status = 200): Response {
@@ -164,7 +165,8 @@ export function createSquareDepositChargeHandler(deps: ChargeDeps = defaultDeps)
     const charged = await deps.createPayment({
       sourceId: input.value.sourceId,
       idempotencyKey: String(prepared.data.idempotency_key),
-      bookingId: input.value.bookingId,
+      referenceId: paymentId,
+      earlierAttempt: prepared.data.already_exists === true,
     });
 
     const settled = await admin.rpc("settle_square_deposit_charge", {
@@ -181,12 +183,16 @@ export function createSquareDepositChargeHandler(deps: ChargeDeps = defaultDeps)
 
     const status = String(settled.data.status ?? "failed");
     const ok = settled.data.ok === true && (status === "completed" || status === "pending");
+    // 402 tells the app nothing was taken and invites another card, so it is
+    // only for a failed payment. Money that was taken and is going back, or was
+    // kept, is a 409.
+    const declined = status === "failed";
     return json(req, {
       ok,
       status,
       depositPaymentId: paymentId,
-      reason: ok ? undefined : (settled.data.reason ?? "the card was declined"),
-    }, ok ? 200 : 402);
+      reason: ok ? undefined : (settled.data.reason ?? (declined ? "the card was declined" : status)),
+    }, ok ? 200 : declined ? 402 : 409);
   };
 }
 

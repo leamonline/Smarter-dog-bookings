@@ -9,7 +9,7 @@ notices and templates are never held.
 code uses it yet. Plan: [staff reply holds](plans/active/2026-12-30-staff-reply-holds.md),
 tracked on #1694.
 
-Code: `supabase/migrations/20270101213000_staff_reply_holds.sql`. Tests:
+Code: `supabase/migrations/20270102120000_staff_reply_holds.sql`. Tests:
 `supabase/tests/302_staff_reply_holds.test.sql`,
 `supabase/tests/303_staff_reply_hold_review.test.sql` and
 `scripts/verify-staff-reply-holds-concurrency.sh`. Senders:

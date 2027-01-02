@@ -1,5 +1,54 @@
 # Migration history
 
+## Customer views (#1700, #1705) — production applied 1 and 2 January 2027
+
+Customers read `customer_profile`, `customer_dogs` and `customer_bookings`. Direct
+reads of `humans`, `dogs` and `bookings` are for staff. It went out in two steps so
+the website never lost its data. Times are UTC.
+
+| | Step 1: add the views | Step 2: close the tables |
+|---|---|---|
+| Migration | `20261224110000_customer_safe_views.sql` | `20261224120000_close_customer_table_access.sql` |
+| Pull request | [#1700](https://github.com/leamonline/Smarter-dog-bookings/pull/1700) | [#1705](https://github.com/leamonline/Smarter-dog-bookings/pull/1705) |
+| Staging | 1 January, [run 53201364741](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/53201364741), from `c4eacd34` | 2 January, [run 53221265058](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/53221265058), from `1dcf8eb8` |
+| Production | 1 January 22:17, [run 53208016947](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/53208016947), from `987456b1` | 2 January 00:18, [run 53221771393](https://github.com/leamonline/Smarter-dog-bookings/actions/runs/53221771393), from `1dcf8eb8` |
+| Merged | 1 January 22:18, `eda88e5c` | 2 January 00:19, `0a689e54` |
+
+File SHA-256 (then with trailing whitespace trimmed):
+
+- Step 1: `d4c58ae702f09d6c10918e4ca296716dada209e3cdbe1164324be106647cc58e` (`47d492e4b953c4944288838c5b8fb00e2c577c77e64a6c404384477b1a73942c`)
+- Step 2: `2c78f8923209ab8d2272b9ceaae83c9f7f35b1adc354163ef443cad86e07d320` (`7b9ce2880daf28d2b23c3170b7d41ca1e248aba49e681e904f3f95afdd8cd1e5`)
+
+Every run verified the ledger, and both production postconditions returned true. On
+staging, synthetic customers in transactions that were rolled back saw only their own
+rows, and staff access was unchanged. The owner then confirmed the customer screens on
+production. Not tested: a signed-in customer against the staging Data API, and a card
+deposit request after `square-deposit-charge` was redeployed with #1700.
+
+**To undo step 2**, recreate the three customer policies listed in the header of
+`20261224120000` in a new migration, and restore `mcp_guard_api_request` from
+`20261224110000`. Step 1's views can stay.
+
+### Hosted policies differ from a rebuilt database
+
+Staging was built from a copy of production (`prod_baseline` in its ledger) and had read
+policies that no migration here created: one `combined_select_*` policy per table for
+staff and customers together, where a rebuilt database has separate ones. Passing pgTAP
+therefore did not show that step 2 would apply, and its first version would have failed
+on staging. The released version replaces either kind and stops if any other read
+policy is left. Production's policies were not read beforehand.
+
+Step 2 made the **read** policies on `humans`, `dogs`, `bookings`, `human_trusted_contacts`
+and `notification_log` equivalent in both. On 1 January these still differed on staging:
+
+- `salon_config`: one `combined_select_salon_config`, instead of separate staff and customer policies.
+- `human_trusted_contacts`: separate staff insert, update and delete policies, instead of `staff_all_trusted_contacts`.
+- `staff_profiles`: no `Owners can update any profile` or `Users can update own profile`.
+- `humans` and `dogs`: some staff write policies call `is_staff()` directly instead of `(select is_staff())`, with the same effect.
+
+Before a migration that alters or drops a policy, compare `pg_policies` on staging with a
+rebuilt database.
+
 ## Square Terminal check-out (#1537) — staging applied 21 December 2026, production pending
 
 `20261218120000_square_terminal_checkouts.sql` adds `public.square_terminal_checkouts`
