@@ -91,6 +91,55 @@ describe("OpenReplyHolds", () => {
     expect(screen.queryByText("No replies left to check.")).toBeNull();
   });
 
+  describe("closing the list while the last one is still being saved", () => {
+    async function closeEarly(rest = []) {
+      let finish;
+      let open = [row("1", { can_confirm: true }), ...rest];
+      db.rpc = vi.fn((name) => name === "list_staff_reply_holds"
+        ? Promise.resolve({ data: open, error: null })
+        : new Promise((resolve) => { finish = (answer) => { if (answer.data) open = rest; resolve(answer); }; }));
+      render(<><OpenReplyHolds conversations={[]} /><button type="button">Chat with B</button></>);
+      const opener = await screen.findByRole("button", { name: /to check$/ });
+      opener.focus();
+      fireEvent.click(opener);
+      fireEvent.click(screen.getAllByRole("button", { name: /confirm/i })[0]);
+      fireEvent.keyDown(document, { key: "Escape" });
+      await waitFor(() => expect(opener).toHaveFocus());
+      return { finish: (answer = { data: { state: "closed" }, error: null }) => finish(answer), opener };
+    }
+
+    it("keeps the keyboard's place when the button then goes", async () => {
+      const { finish } = await closeEarly();
+      finish();
+      const done = await screen.findByText("No replies left to check.");
+      await waitFor(() => expect(done).toHaveFocus());
+    });
+
+    it("leaves the keyboard alone if staff have moved on", async () => {
+      const { finish } = await closeEarly();
+      const elsewhere = screen.getByRole("button", { name: "Chat with B" });
+      elsewhere.focus();
+      finish();
+      await waitFor(() => expect(screen.queryByRole("button", { name: /to check$/ })).toBeNull());
+      expect(elsewhere).toHaveFocus();
+      expect(screen.queryByText("No replies left to check.")).toBeNull();
+    });
+
+    it("stays on the button when another reply is left", async () => {
+      const two = await closeEarly([row("2")]);
+      two.finish();
+      await screen.findByRole("button", { name: "1 reply to check" });
+      expect(two.opener).toHaveFocus();
+    });
+
+    it("stays on the button when saving fails", async () => {
+      const failed = await closeEarly();
+      failed.finish({ data: null, error: { code: "", message: "Failed to fetch" } });
+      await waitFor(() => expect(db.rpc.mock.calls.length).toBeGreaterThan(2));
+      expect(failed.opener).toHaveFocus();
+    });
+  });
+
   it("says when it could not look, instead of looking like there are none", async () => {
     let answer = { data: null, error: { code: "", message: "Failed to fetch" } };
     db.rpc = vi.fn(async () => answer);

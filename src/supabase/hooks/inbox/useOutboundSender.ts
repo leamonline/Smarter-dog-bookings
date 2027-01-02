@@ -98,7 +98,12 @@ export function useOutboundSender<C>({
         text,
         human_id: humanId ?? null,
         ...(conversationId ? { conversation_id: conversationId } : {}),
-      }, { freshnessToken: token, fallback: "SMS send failed" });
+      }, {
+        freshnessToken: token,
+        fallback: "SMS send failed",
+        // The same text can be repeated from the new message box or from its chat.
+        sameReply: [normalisePhoneDigits(phoneE164), text.trim()],
+      });
       await afterReply?.(result);
       if (!result.ok) {
         const { data: _data, ...failure } = result;

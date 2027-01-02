@@ -13,14 +13,18 @@ export function OpenReplyHolds({ conversations, isOwner = false, refreshKey, onO
   const [open, setOpen] = useState(false);
   const [said, setSaid] = useState("");
   const titleId = useId();
-  // Stands in for the opening button, which goes with the last hold, so that
-  // closing the list does not drop the keyboard at the top of the page.
+  // True while the keyboard is on the opening button. That goes with the last
+  // hold, which can be after the list was closed, so a line stands in for it and
+  // the keyboard is not dropped at the top of the page.
   const [standIn, setStandIn] = useState(false);
   const openerRef = useRef(null);
   const titleRef = useRef(null);
   // Staff may be in another chat by the time an action is saved.
   const onSettledRef = useRef(onSettled);
   useEffect(() => { onSettledRef.current = onSettled; }, [onSettled]);
+
+  const showStandIn = holds.length === 0 && standIn && !open;
+  useEffect(() => { if (showStandIn) openerRef.current?.focus(); }, [showStandIn]);
 
   if (holds.length === 0 && !open && !standIn && !loadFailed) return null;
 
@@ -29,7 +33,7 @@ export function OpenReplyHolds({ conversations, isOwner = false, refreshKey, onO
 
   function close() {
     setOpen(false);
-    setStandIn(holds.length === 0);
+    setStandIn(true);
   }
 
   async function handleAction(action, hold, words) {
@@ -49,6 +53,9 @@ export function OpenReplyHolds({ conversations, isOwner = false, refreshKey, onO
           variant="quiet"
           size="sm"
           className="min-h-11 w-full justify-start bg-brand-mustard-tint! text-brand-ink"
+          onFocus={() => setStandIn(true)}
+          // Switching to another window blurs it too, but leaves it active.
+          onBlur={(event) => { if (document.activeElement !== event.currentTarget) setStandIn(false); }}
           onClick={() => { setSaid(""); setStandIn(false); setOpen(true); }}
         >
           <PauseCircle size={16} aria-hidden="true" className="shrink-0" />

@@ -127,6 +127,22 @@ describe("useOutboundSender", () => {
     });
   });
 
+  it("asks about a new message whose answer was lost when the same words are sent again from its chat", async () => {
+    const lost = { data: null, error: { message: "Failed to send a request", context: new TypeError("Failed to fetch") } };
+    const stub = makeStub({ invokeResult: lost });
+    setSupabase(stub);
+    const { result } = renderHook(() => useOutboundSender({ refreshList: vi.fn() }));
+    const sent = () => stub.functions.invoke.mock.calls.map((call) => call[1].body.request_id);
+    await act(async () => {
+      await result.current.sendOutboundSMS({ humanId: "h1", phoneE164: "+44 7700 900144", text: "Ready at 3 " });
+      await result.current.sendOutboundSMS({ humanId: null, phoneE164: "+447700900144", text: "Ready at 3", conversationId: "conv-sms", freshnessToken: "t2" });
+      await result.current.sendOutboundSMS({ humanId: "h1", phoneE164: "+447700900145", text: "Ready at 3" });
+      await result.current.sendOutboundSMS({ humanId: "h1", phoneE164: "+447700900144", text: "Ready at 4" });
+    });
+    expect(sent()[1]).toBe(sent()[0]);
+    expect(new Set(sent()).size).toBe(3);
+  });
+
   it("sendOutboundSMS surfaces the function error's structured detail", async () => {
     const error = {
       message: "Edge Function returned a non-2xx status code",

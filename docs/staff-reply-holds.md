@@ -128,13 +128,17 @@ it, every typed reply and AI draft is refused.
   however long staff wait, so it asks about the first reply and does not send
   another. The ID is dropped only when the server says it is finished with. If the
   first reply did go, staff are told so, and writing the same words again then
-  sends a new message. The ID is kept in the page only and is lost on a refresh.
-  The hold is not.
+  sends a new message. A text started in the New message window and repeated from its
+  chat counts as the same reply. A late answer only ever finishes its own reply.
+- **The ID is kept in the page only** and is lost on a refresh, because keeping it
+  would mean storing who the reply was for and what it said. The unsent words go too.
+  If the first reply is still unclear, the hold stops a second. If it went, the chat
+  shows it, but nothing stops staff typing the same words again.
 - **If the conversation changed**, it reloads and the unsent words stay.
 - **A reply that went with a warning** is a success: the box clears, and a second
   message says what to check and not to send it again. That covers a reply that may
-  not show in the chat, is still held, went to a different number, or left older
-  suggested replies waiting. A late "last reply" time and a shared number are not
+  not show in the chat, may not have arrived, is still held, went to a different
+  number or someone else's chat, or left older suggested replies waiting. A late "last reply" time and a shared number are not
   mentioned, as neither needs anything doing.
 - **"Replies to check"** above the chat list shows every open hold with its card,
   including one on a customer with no chat in the list. It appears only while

@@ -25,12 +25,18 @@ import { getStaffReplyToken, listStaffReplyHolds, sendStaffAppReply } from "./rp
 // a second. A "not sent" alone is not enough: it can be about the latest press only.
 // If the first did go, staff are told once, and the same words written again are
 // then a new message. Lost when the page is reloaded; the database's hold is not.
+// Kept in memory only: the key holds the customer's number and the words.
 const unsettled = new Map<string, string>();
 
 function requestIdFor(key: string): string {
   const id = unsettled.get(key) ?? crypto.randomUUID();
   unsettled.set(key, id);
   return id;
+}
+
+/** An old answer can come after a newer reply with the same words took the key. */
+function finishedWith(key: string, id: string): void {
+  if (unsettled.get(key) === id) unsettled.delete(key);
 }
 
 // ── Answers ──────────────────────────────────────────────────
@@ -94,18 +100,24 @@ export async function sendReplyThroughFunction<T extends { error?: string; code?
   client: Parameters<typeof invokeWithSessionRetry>[0],
   fn: string,
   body: Record<string, unknown>,
-  { freshnessToken, fallback }: { freshnessToken?: string | null; fallback: string },
+  { freshnessToken, fallback, sameReply = body }: {
+    freshnessToken?: string | null;
+    fallback: string;
+    /** Who it is for and the words, when one reply can be sent from two places. */
+    sameReply?: unknown;
+  },
 ): Promise<{ ok: true; code?: string; notice?: string; data: T | null } | (ReplyFailure & { data?: T | null })> {
-  const key = JSON.stringify([fn, body]);
+  const key = JSON.stringify([fn, sameReply]);
+  const requestId = requestIdFor(key);
   const { data, error } = await invokeWithSessionRetry<T>(client, fn, {
     body: {
       ...body,
-      request_id: requestIdFor(key),
+      request_id: requestId,
       ...(freshnessToken ? { freshness_token: freshnessToken } : {}),
     },
   });
   if (!error && !data?.error) {
-    unsettled.delete(key);
+    finishedWith(key, requestId);
     const notice = sentNotice(data?.warnings);
     return { ok: true, ...(data?.code ? { code: data.code } : {}), ...(notice ? { notice } : {}), data };
   }
@@ -122,7 +134,7 @@ export async function sendReplyThroughFunction<T extends { error?: string; code?
   const outcome = answer?.outcome ?? (lost || serverError ? "unknown" : undefined);
   // `closed` is the server saying this ID is finished with. A mismatched ID can
   // never be answered, so keeping it would refuse these words for good.
-  if (answer?.closed === true || code === "request_mismatch") unsettled.delete(key);
+  if (answer?.closed === true || code === "request_mismatch") finishedWith(key, requestId);
   return {
     ok: false,
     reason: OWN_WORDS[code ?? ""]
@@ -169,19 +181,23 @@ export async function sendReplyInApp(
   if (!freshnessToken) return { ok: false, outcome: "not_sent", ...APP_ANSWERS.upgrade_required };
   const db = client as SupabaseClient;
   const key = JSON.stringify(["app", humanId, text]);
+  const requestId = requestIdFor(key);
   const failure = (error: RpcFailure): ReplyFailure => {
     if (wasLost(error)) return { ok: false, outcome: "unknown", reason: NO_ANSWER };
     return { ok: false, reason: describeError(error.message) };
   };
   try {
     const { data, error } = await sendStaffAppReply(db, {
-      requestId: requestIdFor(key), token: freshnessToken, humanId, body: text,
+      requestId, token: freshnessToken, humanId, body: text,
     });
     if (error) return failure(error);
     const answer = (data ?? {}) as { state?: string; closed_as?: string | null };
-    if (["stored", "handled", "request_mismatch"].includes(answer.state ?? "")) unsettled.delete(key);
+    if (["stored", "handled", "request_mismatch"].includes(answer.state ?? "")) finishedWith(key, requestId);
     if (answer.state === "stored") return { ok: true };
     if (answer.state === "handled" && answer.closed_as === "sent") return { ok: true, code: ALREADY_HANDLED };
+    if (answer.state === "handled" && answer.closed_as !== "not_sent") {
+      return { ok: false, outcome: "unknown", code: ALREADY_HANDLED, reason: NO_ANSWER };
+    }
     if (answer.state === "handled") {
       return { ok: false, outcome: "not_sent", code: ALREADY_HANDLED, reason: "This reply was stopped earlier, so it was not sent. Press Send again to send it." };
     }

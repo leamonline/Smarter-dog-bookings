@@ -59,12 +59,18 @@ export function replySentMessage(result: { code?: string } | null | undefined, s
 export function sentNotice(warnings: readonly string[] | null | undefined): string | null {
   const notShown = warnings?.some((code) => code === "message_not_recorded" || code === "conversation_unavailable");
   const stillHeld = warnings?.includes("hold_not_released");
-  // A shared number is normal here, so "linked to another customer" is not a fault.
+  // A shared number is normal here, so a chat "linked to another customer" is only a
+  // fault when this customer's own number could not be compared with it.
+  const wrongPerson = warnings?.includes("conversation_human_conflict")
+    && warnings.some((code) => code === "human_phone_invalid" || code === "human_not_found");
   const wrongNumber = warnings?.some((code) => code === "human_phone_mismatch" || code === "conversation_phone_mismatch");
   const oldDrafts = warnings?.includes("draft_supersede_failed");
-  if (!notShown && !stillHeld && !wrongNumber && !oldDrafts) return null;
+  const undelivered = warnings?.includes("delivery_not_recorded");
+  if (!notShown && !stillHeld && !wrongNumber && !oldDrafts && !undelivered && !wrongPerson) return null;
   const what = [
     wrongNumber ? "went to a different number from the one on this customer or chat" : "",
+    wrongPerson ? "went to a chat linked to someone else" : "",
+    undelivered ? "may not have arrived, and they may have opted out of texts" : "",
     notShown ? "may not show in the chat" : "",
     stillHeld ? "is still held, so other replies to this customer will be refused until you settle it" : "",
     oldDrafts ? "may have left older suggested replies waiting, so read those before you approve one" : "",

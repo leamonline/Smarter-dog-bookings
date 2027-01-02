@@ -94,6 +94,49 @@ describe("request IDs", () => {
   });
 });
 
+describe("an answer that comes late", () => {
+  const mismatch = httpError(409, { outcome: "not_sent", code: "request_mismatch", error: "Mismatch." });
+  const late = () => {
+    let answer: (value: unknown) => void = () => {};
+    return { promise: new Promise((resolve) => { answer = resolve; }), answer: (value: unknown) => answer(value) };
+  };
+
+  it("settles only its own reply, not a newer one with the same words that is still unclear", async () => {
+    const old = late();
+    const { send, ids } = sender(old.promise, mismatch, lost, { data: { ok: true, code: "reply_already_handled" }, error: null }, ok);
+    const first = send();
+    await send(); // the first ID is finished with
+    await send(); // a second ID, whose answer is lost
+    old.answer(ok);
+    await first;
+    await send(); // must ask about the second
+    await send(); // and only now is it a new message
+    const [one, two, three, four, five] = ids();
+    expect(two).toBe(one);
+    expect(three).not.toBe(one);
+    expect(four).toBe(three);
+    expect(five).not.toBe(three);
+  });
+
+  it("is the same in the app", async () => {
+    const old = late();
+    const rpc = vi.fn()
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValueOnce({ data: { state: "request_mismatch" }, error: null })
+      .mockResolvedValueOnce({ data: null, error: { code: "", message: "TypeError: Failed to fetch" } })
+      .mockResolvedValue({ data: { state: "handled", closed_as: "sent" }, error: null });
+    const text = words();
+    const send = () => sendReplyInApp({ rpc }, { humanId: "h1", text, freshnessToken: "seen", describeError: (m) => m });
+    const first = send();
+    await send(); await send();
+    old.answer({ data: { state: "stored" }, error: null });
+    await first;
+    await send();
+    const sent = rpc.mock.calls.map((call) => call[1].p_request_id);
+    expect(sent[3]).toBe(sent[2]);
+  });
+});
+
 describe("answers", () => {
   it("leaves the token out when there is none", async () => {
     const { send, invoke } = sender(ok);
@@ -132,6 +175,7 @@ describe("a reply that went with a warning", () => {
     ["message_not_recorded", /may not show/],
     ["conversation_unavailable", /may not show/],
     ["hold_not_released", /still held/],
+    ["delivery_not_recorded", /may not have arrived/],
     ["human_phone_mismatch", /different number/],
     ["conversation_phone_mismatch", /different number/],
     ["draft_supersede_failed", /older suggested replies/],
@@ -146,6 +190,13 @@ describe("a reply that went with a warning", () => {
     expect(both.notice).toMatch(/may not show/);
     expect(both.notice).toMatch(/still held/);
     expect(await went("conversation_not_updated", "conversation_human_conflict")).not.toHaveProperty("notice");
+  });
+
+  it("does not pass off a chat linked to someone else as a shared number when the number cannot be compared", async () => {
+    for (const unproven of ["human_phone_invalid", "human_not_found"]) {
+      expect(await went(unproven, "conversation_human_conflict")).toMatchObject({ notice: expect.stringMatching(/someone else/) });
+    }
+    expect(await went("human_phone_invalid")).not.toHaveProperty("notice");
   });
 });
 
@@ -209,6 +260,14 @@ describe("in the app", () => {
     expect(await send(rpc, "seen", text)).toMatchObject({ ok: false, outcome: "unknown" });
     expect(await send(rpc, "seen", text)).toEqual({ ok: true, code: "reply_already_handled" });
     expect(rpc.mock.calls[1][1].p_request_id).toBe(rpc.mock.calls[0][1].p_request_id);
+  });
+});
+
+describe("in the app, a reply whose customer was deleted", () => {
+  it("is not called stopped or not sent, because nobody knows", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { state: "handled", closed_as: "customer_deleted" }, error: null });
+    expect(await sendReplyInApp({ rpc }, { humanId: "h1", text: words(), freshnessToken: "seen", describeError: (m) => m }))
+      .toMatchObject({ ok: false, outcome: "unknown" });
   });
 });
 
