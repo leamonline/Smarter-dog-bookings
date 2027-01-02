@@ -77,7 +77,7 @@ did_wait 'same request'; check a '^claimed$' 'first request'; check b '^handled$
 echo 'The same request twice at once: one claim.'
 
 reset
-race "$(claim whatsapp "$req" "'$(id 2)'" null)" "$(claim whatsapp "$req" "'$(id 3)'" null)"
+race "$(claim app "$req" "'$(id 2)'" null)" "$(claim app "$req" "'$(id 3)'" null)"
 check a '^claimed$' 'first customer'; check b '^request_mismatch$' 'an ID cannot serve two customers'
 echo 'One request ID for two customers at once: one claim.'
 
@@ -92,6 +92,17 @@ did_wait 'linking'
 [[ "$(sql "select human_id from smarter_dog_private.staff_reply_attempts where staff_user_id='$staff'")" == "$(id 2)" ]] \
   || { echo 'FAILED: a hold missed the link'; exit 1; }
 echo 'A number linked mid-claim: the hold follows.'
+
+reset
+sql "$(claim whatsapp "$req" null "'$(id 11)'")" >/dev/null
+attempt="$(sql "select id from smarter_dog_private.staff_reply_attempts where request_id=$req")"
+sql "select public.take_staff_reply_permission('$attempt');" >/dev/null
+race "insert into public.whatsapp_messages (conversation_id, direction, role, content) values ('$(id 11)','inbound','user','Race');" \
+  "select public.settle_staff_reply('$attempt','accepted','wamid.race')->>'closed_as';"
+did_wait 'message and result'; check b '^sent$' 'the result is saved after the message'
+[[ "$(sql "select count(*) from public.whatsapp_messages where conversation_id='$(id 11)'")" == 2 ]] \
+  || { echo 'FAILED: the chat lost a message'; exit 1; }
+echo 'A message arriving while a result is saved: both are kept.'
 
 for order in stop permission; do
   reset
